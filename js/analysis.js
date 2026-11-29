@@ -233,7 +233,7 @@ function heatCard(ctx) {
   const dl = ['L', '', 'M', '', 'V', '', 'D'].map((t, i) => t ? `<text x="0" y="${top + i * (S + G) + 10}" class="heat-m">${t}</text>` : '').join('');
   const W = left + 54 * (S + G);
   $('heatBody').innerHTML = `<div class="heat-wrap"><svg viewBox="0 0 ${W} ${top + 7 * (S + G)}" class="heat">${mlab}${dl}${cells}</svg></div>
-    <div class="heat-foot"><span><b>${active}</b> giorni attivi</span><span><b>${tot.toLocaleString('it-IT')}</b> TSS</span><span><b>${bestStreak}</b> giorni di fila al massimo</span><span><b>${weekMax}</b> TSS nella settimana più carica</span>
+    <div class="heat-foot"><span><b>${active}</b> ${active === 1 ? 'giorno attivo' : 'giorni attivi'}</span><span><b>${tot.toLocaleString('it-IT')}</b> TSS</span><span><b>${bestStreak}</b> ${bestStreak === 1 ? 'giorno' : 'giorni di fila'} al massimo</span><span><b>${weekMax}</b> TSS nella settimana più carica</span>
     <span class="heat-leg">meno <i style="background:var(--line)"></i><i style="background:#b5d4f4"></i><i style="background:#6fa8e8"></i><i style="background:#2f6fde"></i><i style="background:#173e8a"></i> più</span></div>`;
   $('heatBody').querySelector('svg').onclick = e => {
     const k = e.target.dataset?.d;
