@@ -1121,7 +1121,37 @@ function cardOrder() {
   });
   return out;
 }
+// Larghezza scelta per ogni scheda: metà (affiancata) o tutta la riga. Il predefinito è nell'HTML (classe "half").
+function cardWidths() { try { return JSON.parse(localStorage.getItem('cardWidth')) || {}; } catch { return {}; } }
+function applyWidths() {
+  const w = cardWidths();
+  document.querySelectorAll('.card[data-card]').forEach(el => {
+    el.dataset.defHalf ??= el.classList.contains('half') ? '1' : '0';
+    const half = w[el.dataset.card] ? w[el.dataset.card] === 'half' : el.dataset.defHalf === '1';
+    el.classList.toggle('half', half);
+    let b = el.querySelector(':scope > .card-width');
+    if (!b) {
+      b = document.createElement('button');
+      b.className = 'card-width';
+      b.onclick = e => {
+        e.stopPropagation();
+        const cur = cardWidths();
+        cur[el.dataset.card] = el.classList.contains('half') ? 'full' : 'half';
+        try { localStorage.setItem('cardWidth', JSON.stringify(cur)); } catch { /* ok */ }
+        applyWidths(); pairHalves();
+        requestAnimationFrame(() => el.parentElement.querySelectorAll('canvas').forEach(cv => Chart.getChart(cv)?.resize()));
+      };
+      el.prepend(b);
+    }
+    b.innerHTML = half
+      ? '<svg viewBox="0 0 16 16" width="14" height="14"><path d="M2 8h12M2 8l3-3M2 8l3 3M14 8l-3-3M14 8l-3 3" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg>'
+      : '<svg viewBox="0 0 16 16" width="14" height="14"><rect x="1.5" y="3" width="5.5" height="10" rx="1.2" stroke="currentColor" stroke-width="1.5" fill="none"/><rect x="9" y="3" width="5.5" height="10" rx="1.2" stroke="currentColor" stroke-width="1.5" fill="none"/></svg>';
+    b.title = half ? 'Allarga a tutta la riga' : 'Affianca (metà riga)';
+    b.setAttribute('aria-label', b.title);
+  });
+}
 function applyLayout() {
+  applyWidths();
   const set = dashCards(), order = cardOrder();
   for (const k of order) {
     const el = document.querySelector(`[data-card="${k}"]`);

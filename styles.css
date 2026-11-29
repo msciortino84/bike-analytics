@@ -394,7 +394,7 @@ main .card { position: relative; }
 .card-toggle:hover { color: var(--text); }
 .card-title { padding-right: 34px; }
 .card-head.card-title .seg { margin-right: 4px; }
-.card.collapsed > :not(.card-title):not(.card-toggle) { display: none !important; }
+.card.collapsed > :not(.card-title):not(.card-toggle):not(.card-width) { display: none !important; }
 .card.collapsed > .card-title { margin-bottom: 0; }
 .card.collapsed > .card-head .seg { display: none; }
 
@@ -568,3 +568,9 @@ h1.brand img { display: block; filter: drop-shadow(0 0 6px #ffd16655); }
 .sky-bar { width: 34px; height: 100%; border-radius: 10px; background: linear-gradient(#0b1e4a22, #5b8ff022); border: 1px solid var(--line); position: relative; overflow: hidden; }
 .sky-bar i { position: absolute; left: 0; right: 0; bottom: 0; background: linear-gradient(0deg, #2f6fde, #7b3fbf); border-radius: 0 0 9px 9px; }
 .sky-ic { font-size: 20px; align-self: flex-start; margin-top: 2px; }
+
+/* Pulsante larghezza scheda (solo dove le schede si affiancano) */
+.card-width { position: absolute; top: 8px; right: 42px; z-index: 3; width: 28px; height: 28px; margin: 0; padding: 0; border-radius: 50%;
+  display: none; place-items: center; color: var(--muted); background: var(--bg); border: 1px solid var(--line); }
+.card-width:hover { color: var(--text); }
+@media (min-width: 800px) { .board > .card > .card-width { display: grid; } .board > .card > .card-title { padding-right: 72px; } }
