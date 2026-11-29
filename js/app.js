@@ -1114,12 +1114,19 @@ function fillLayoutList() {
     if (!$('layoutList').classList.contains('sorting')) return;
     e.preventDefault();
     const row = g.parentElement, list = $('layoutList');
-    row.classList.add('dragging'); g.setPointerCapture(e.pointerId);
-    g.onpointermove = ev => {
+    row.classList.add('dragging');
+    const move = ev => {
       const after = [...list.querySelectorAll('.lay-row:not(.dragging)')].find(r => { const b = r.getBoundingClientRect(); return ev.clientY < b.top + b.height / 2; });
       after ? list.insertBefore(row, after) : list.append(row);
     };
-    g.onpointerup = g.onpointercancel = () => { row.classList.remove('dragging'); g.onpointermove = null; saveLayout(); };
+    const end = () => {
+      row.classList.remove('dragging');
+      document.removeEventListener('pointermove', move);
+      document.removeEventListener('pointerup', end); document.removeEventListener('pointercancel', end);
+      saveLayout();
+    };
+    document.addEventListener('pointermove', move);
+    document.addEventListener('pointerup', end); document.addEventListener('pointercancel', end);
   });
 }
 $('sortBtn').onclick = () => {
