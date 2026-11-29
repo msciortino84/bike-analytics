@@ -462,9 +462,6 @@ h1.brand img { display: block; filter: drop-shadow(0 0 6px #ffd16655); }
 .board > .half { grid-column: auto; }
 #dashTop > .card { margin-bottom: 12px; }
 .ana-hint { margin: 4px 2px 12px; }
-.layout-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 6px 16px; }
-.layout-list label { display: flex; align-items: center; gap: 8px; font-size: 14px; }
-.layout-list .new { font-size: 10.5px; color: var(--accent); border: 1px solid var(--accent); border-radius: 6px; padding: 0 5px; }
 
 /* ---------- Schede di Analisi ---------- */
 .ana-nums { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 4px 0 8px; }
@@ -503,3 +500,18 @@ h1.brand img { display: block; filter: drop-shadow(0 0 6px #ffd16655); }
 .rec-list li { display: flex; gap: 10px; align-items: center; padding: 6px 4px; border-bottom: 1px solid var(--line); cursor: pointer; }
 .rec-t { display: flex; flex-direction: column; min-width: 0; }
 .rec-t small { color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* Elenco delle schede in Impostazioni: una riga per scheda, maniglia per ordinare */
+.layout-list { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.lay-row { display: flex; align-items: center; gap: 4px; background: var(--card); border-bottom: 1px solid var(--line); }
+.lay-row:last-child { border-bottom: 0; }
+.lay-lbl { display: flex; align-items: center; gap: 10px; flex: 1; margin: 0; padding: 11px 12px 11px 4px; font-size: 15px; color: var(--text); cursor: pointer; text-align: left; }
+.lay-lbl input { display: inline-block; width: 20px; height: 20px; margin: 0; padding: 0; flex: none; accent-color: var(--accent); }
+.lay-lbl span { flex: 1; }
+.lay-lbl .new { font-style: normal; font-size: 10.5px; color: var(--accent); border: 1px solid var(--accent); border-radius: 6px; padding: 0 5px; }
+.lay-grip { width: 0; overflow: hidden; color: var(--muted); font-size: 20px; text-align: center; transition: width .2s; touch-action: none; user-select: none; }
+.layout-list.sorting .lay-grip { width: 34px; cursor: grab; }
+.layout-list.sorting .lay-row { touch-action: pan-y; }
+.lay-row.dragging { background: color-mix(in srgb, var(--accent) 12%, var(--card)); box-shadow: 0 4px 14px #0003; position: relative; z-index: 2; }
+#layoutCard .card-head { display: flex; justify-content: space-between; align-items: center; }
+#sortBtn { margin: 0 34px 0 0; }

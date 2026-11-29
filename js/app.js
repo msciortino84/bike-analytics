@@ -1070,9 +1070,21 @@ function dashCards() {
   if (BETA) try { const v = JSON.parse(localStorage.getItem('dashCards')); if (Array.isArray(v)) return new Set(v); } catch { /* predefinite */ }
   return new Set(DASH_DEFAULT);
 }
+// Ordine scelto dall'utente (le schede nuove non ancora ordinate si aggiungono al loro posto predefinito)
+function cardOrder() {
+  let saved = [];
+  if (BETA) try { saved = JSON.parse(localStorage.getItem('cardOrder')) || []; } catch { /* predefinito */ }
+  const out = saved.filter(k => CARD_ORDER.includes(k));
+  CARD_ORDER.forEach((k, idx) => {
+    if (out.includes(k)) return;
+    const prev = CARD_ORDER.slice(0, idx).reverse().find(x => out.includes(x));
+    out.splice(prev ? out.indexOf(prev) + 1 : 0, 0, k);
+  });
+  return out;
+}
 function applyLayout() {
   const set = dashCards();
-  for (const k of CARD_ORDER) {
+  for (const k of cardOrder()) {
     const el = document.querySelector(`[data-card="${k}"]`);
     if (!el) continue;
     if (set.has(k)) (k === 'ready' ? $('dashTop') : $('dashBoard')).append(el);
@@ -1081,18 +1093,40 @@ function applyLayout() {
   // i grafici spostati si riadattano alla nuova larghezza
   requestAnimationFrame(() => document.querySelectorAll('canvas').forEach(cv => Chart.getChart(cv)?.resize()));
 }
+function saveLayout() {
+  const rows = [...$('layoutList').querySelectorAll('.lay-row')];
+  try {
+    localStorage.setItem('cardOrder', JSON.stringify(rows.map(r => r.dataset.k)));
+    localStorage.setItem('dashCards', JSON.stringify(rows.filter(r => r.querySelector('input').checked).map(r => r.dataset.k)));
+  } catch { /* ok */ }
+  applyLayout();
+}
 function fillLayoutList() {
   const set = dashCards();
-  $('layoutList').innerHTML = CARD_ORDER.map(k => {
+  $('layoutList').innerHTML = cardOrder().map(k => {
     const el = document.querySelector(`[data-card="${k}"]`);
-    return el ? `<label><input type="checkbox" data-k="${k}"${set.has(k) ? ' checked' : ''}> ${el.dataset.title}${NEW_CARDS.has(k) ? ' <span class="new">nuova</span>' : ''}</label>` : '';
+    return el ? `<div class="lay-row" data-k="${k}"><span class="lay-grip" aria-label="Trascina per spostare">≡</span>
+      <label class="lay-lbl"><input type="checkbox"${set.has(k) ? ' checked' : ''}><span>${el.dataset.title}</span>${NEW_CARDS.has(k) ? '<em class="new">nuova</em>' : ''}</label></div>` : '';
   }).join('');
-  $('layoutList').querySelectorAll('input').forEach(cb => cb.onchange = () => {
-    const ks = [...$('layoutList').querySelectorAll('input:checked')].map(x => x.dataset.k);
-    try { localStorage.setItem('dashCards', JSON.stringify(ks)); } catch { /* ok */ }
-    applyLayout();
+  $('layoutList').querySelectorAll('input').forEach(cb => cb.onchange = saveLayout);
+  // Trascinamento con dito o mouse dalla maniglia ≡ (attiva solo in modalità Ordina)
+  $('layoutList').querySelectorAll('.lay-grip').forEach(g => g.onpointerdown = e => {
+    if (!$('layoutList').classList.contains('sorting')) return;
+    e.preventDefault();
+    const row = g.parentElement, list = $('layoutList');
+    row.classList.add('dragging'); g.setPointerCapture(e.pointerId);
+    g.onpointermove = ev => {
+      const after = [...list.querySelectorAll('.lay-row:not(.dragging)')].find(r => { const b = r.getBoundingClientRect(); return ev.clientY < b.top + b.height / 2; });
+      after ? list.insertBefore(row, after) : list.append(row);
+    };
+    g.onpointerup = g.onpointercancel = () => { row.classList.remove('dragging'); g.onpointermove = null; saveLayout(); };
   });
 }
+$('sortBtn').onclick = () => {
+  const on = $('layoutList').classList.toggle('sorting');
+  $('sortBtn').textContent = on ? 'Fatto' : 'Ordina';
+  $('sortBtn').classList.toggle('primary', on);
+};
 if (BETA) { $('navAna').hidden = false; $('layoutCard').hidden = false; fillLayoutList(); }
 applyLayout();
 

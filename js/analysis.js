@@ -270,10 +270,17 @@ async function recCard(ctx) {
   const all = await ctx.getCurve('all', false);
   const pw = [[60, '1′'], [300, '5′'], [1200, '20′'], [3600, '60′']].filter(([s]) => all?.[s]);
   const pwHtml = pw.length ? `<div class="rec-pw">⚡ Record di potenza: ${pw.map(([s, l]) => `<span><small>${l}</small> <b>${Math.round(all[s])} W</b></span>`).join('')}</div>` : '';
-  const list = events.slice(-10).reverse().map(e => `<li data-id="${e.a.id}"><span class="rec-i">${e.r.icon}</span>
-      <span class="rec-t"><b>${e.r.name}: ${e.r.fmt(e.v)}</b><small>${dShort(e.a.date)} · ${e.a.name.replace(/</g, '&lt;')} · prima ${e.r.fmt(e.prev)}</small></span></li>`).join('');
+  // Una riga per tipo di record (l'ultima volta che è stato battuto), con quante volte nell'ultimo anno
+  const lastBy = new Map();
+  for (const e of events) lastBy.set(e.r.k, e);
+  const yearAgo = Date.now() - 365 * D;
+  const list = [...lastBy.values()].sort((x, y) => y.a.date - x.a.date).map(e => {
+    const n = events.filter(x => x.r.k === e.r.k && x.a.date >= yearAgo).length;
+    return `<li data-id="${e.a.id}"><span class="rec-i">${e.r.icon}</span>
+      <span class="rec-t"><b>${e.r.name}: ${e.r.fmt(e.v)}</b><small>${dShort(e.a.date)} · ${e.a.name.replace(/</g, '&lt;')} · prima ${e.r.fmt(e.prev)}${n > 1 ? ` · battuto ${n} volte in un anno` : ''}</small></span></li>`;
+  }).join('');
   $('recBody').innerHTML = `<div class="rec-grid">${tiles}</div>${pwHtml}
-    ${list ? `<h3 class="rec-h">Ultimi record battuti</h3><ul class="rec-list">${list}</ul>` : ''}`;
+    ${list ? `<h3 class="rec-h">Quando li hai battuti</h3><ul class="rec-list">${list}</ul>` : ''}`;
   const byId = new Map(ctx.acts.map(a => [a.id, a]));
   $('recBody').querySelectorAll('[data-id]').forEach(el => { el.onclick = () => ctx.openDetail(byId.get(el.dataset.id)); });
 }
