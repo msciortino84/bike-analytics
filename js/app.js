@@ -75,25 +75,33 @@ function revealPlugin(ms = 1200) {
 }
 // Radar: le aree si scoprono girando in senso orario dall'alto (come una lancetta) mentre crescono dal centro.
 // Gli archi colorati esterni si scoprono insieme; etichette e percentuale al centro restano ferme.
-function sweepPlugin(ms = 1300) {
-  let start = null, p = 0;
-  return {
-    id: 'sweep',
-    beforeDatasetsDraw(c) {
-      start ??= performance.now();
-      p = Math.min(1, (performance.now() - start) / ms);
-      c.$sweep = p;
-      const sc = c.scales.r, e = 1 - Math.pow(1 - p, 3), a0 = -Math.PI / 2 - Math.PI / (c.data.labels.length || 12);
-      c.ctx.save(); c.ctx.beginPath();
-      c.ctx.moveTo(sc.xCenter, sc.yCenter);
-      c.ctx.arc(sc.xCenter, sc.yCenter, sc.drawingArea + 60, a0, a0 + Math.PI * 2 * e);
-      c.ctx.closePath(); c.ctx.clip();
+// Radar in tre tempi: 1) gli archi esterni si scoprono girando in senso orario; 2) l'area di riferimento
+// ("Di sempre" / "Periodo precedente") cresce dal centro; 3) a grafico completo cresce l'area del periodo.
+// Etichette, griglia e percentuale al centro restano ferme (la percentuale sale insieme al periodo).
+function radarIntro() {
+  const T = { arcs: [0, 900], ref: [150, 1000], per: [1000, 1700] };
+  let start = null, now = 0;
+  const prog = ([a, b]) => { const p = Math.min(1, Math.max(0, (now - a) / (b - a))); return 1 - Math.pow(1 - p, 3); };
+  const isRef = ds => /sempre|precedente/i.test(ds.label || '');
+  const tick = c => { if (now < T.per[1]) requestAnimationFrame(() => c.ctx && c.draw()); };
+  return [{
+    id: 'radarIntro',
+    beforeDatasetsDraw(c) { start ??= performance.now(); now = performance.now() - start; c.$sweep = prog(T.per); },
+    beforeDatasetDraw(c, { index }) {
+      const ds = c.data.datasets[index], e = prog(isRef(ds) ? T.ref : T.per), sc = c.scales.r;
+      c.ctx.save();
+      c.ctx.translate(sc.xCenter, sc.yCenter); c.ctx.scale(e, e); c.ctx.translate(-sc.xCenter, -sc.yCenter);
     },
-    afterDatasetsDraw(c) { // subito dopo gli archi: la percentuale al centro non viene ritagliata
-      c.ctx.restore();
-      if (p < 1) requestAnimationFrame(() => c.ctx && c.draw());
+    afterDatasetDraw(c) { c.ctx.restore(); },
+    afterDatasetsDraw(c) { // prima degli archi: ritaglio a spicchio che gira
+      const sc = c.scales.r, e = prog(T.arcs), a0 = -Math.PI / 2 - Math.PI / (c.data.labels.length || 12);
+      c.ctx.save(); c.ctx.beginPath(); c.ctx.moveTo(sc.xCenter, sc.yCenter);
+      c.ctx.arc(sc.xCenter, sc.yCenter, sc.drawingArea + 60, a0, a0 + Math.PI * 2 * e); c.ctx.closePath(); c.ctx.clip();
     },
-  };
+  }, {
+    id: 'radarIntroEnd',
+    afterDatasetsDraw(c) { c.ctx.restore(); tick(c); }, // dopo gli archi, prima della percentuale
+  }];
 }
 function chart(id, cfg) {
   charts[id]?.destroy(); charts[id] = null;
@@ -110,9 +118,12 @@ function chart(id, cfg) {
     if (animate) {
       if (cfg.type === 'line') plugins.push(revealPlugin());
       else if (cfg.type === 'radar') {
-        const at = plugins.findIndex(pl => pl.id === 'radarArcs');
-        plugins.splice(at + 1, 0, sweepPlugin()); // dopo gli archi (ritagliati), prima della percentuale
-        animation = { duration: 1300, easing: 'easeOutCubic' }; // i valori crescono dal centro
+        const [intro, introEnd] = radarIntro(), at = plugins.findIndex(pl => pl.id === 'radarArcs');
+        if (at < 0) plugins.push(intro, introEnd);
+        else {
+          plugins.splice(at, 0, intro); // prima degli archi
+          plugins.splice(at + 2, 0, introEnd); // dopo gli archi, prima della percentuale
+        }
       }
       else animation = { duration: 900, easing: 'easeOutQuart' }; // barre: crescono dall'asse
     }
