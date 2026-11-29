@@ -73,19 +73,23 @@ function revealPlugin(ms = 1200) {
     },
   };
 }
-function spinPlugin(ms = 1100) {
+// Radar: le aree si scoprono girando in senso orario dall'alto (come una lancetta) mentre crescono dal centro.
+// Gli archi colorati esterni si scoprono insieme; etichette e percentuale al centro restano ferme.
+function sweepPlugin(ms = 1300) {
   let start = null, p = 0;
   return {
-    id: 'spin',
-    beforeDraw(c) {
+    id: 'sweep',
+    beforeDatasetsDraw(c) {
       start ??= performance.now();
       p = Math.min(1, (performance.now() - start) / ms);
-      const e = ease(p), s = 0.6 + 0.4 * e;
-      const x = (c.chartArea.left + c.chartArea.right) / 2, y = (c.chartArea.top + c.chartArea.bottom) / 2;
-      c.ctx.save(); c.ctx.globalAlpha = 0.3 + 0.7 * e;
-      c.ctx.translate(x, y); c.ctx.rotate(-(1 - e) * Math.PI * 0.75); c.ctx.scale(s, s); c.ctx.translate(-x, -y);
+      c.$sweep = p;
+      const sc = c.scales.r, e = 1 - Math.pow(1 - p, 3), a0 = -Math.PI / 2 - Math.PI / (c.data.labels.length || 12);
+      c.ctx.save(); c.ctx.beginPath();
+      c.ctx.moveTo(sc.xCenter, sc.yCenter);
+      c.ctx.arc(sc.xCenter, sc.yCenter, sc.drawingArea + 60, a0, a0 + Math.PI * 2 * e);
+      c.ctx.closePath(); c.ctx.clip();
     },
-    afterDraw(c) {
+    afterDatasetsDraw(c) { // subito dopo gli archi: la percentuale al centro non viene ritagliata
       c.ctx.restore();
       if (p < 1) requestAnimationFrame(() => c.ctx && c.draw());
     },
@@ -105,7 +109,11 @@ function chart(id, cfg) {
     let animation = false;
     if (animate) {
       if (cfg.type === 'line') plugins.push(revealPlugin());
-      else if (cfg.type === 'radar') { plugins.push(spinPlugin()); animation = { duration: 1100, easing: 'easeOutCubic' }; }
+      else if (cfg.type === 'radar') {
+        const at = plugins.findIndex(pl => pl.id === 'radarArcs');
+        plugins.splice(at + 1, 0, sweepPlugin()); // dopo gli archi (ritagliati), prima della percentuale
+        animation = { duration: 1300, easing: 'easeOutCubic' }; // i valori crescono dal centro
+      }
       else animation = { duration: 900, easing: 'easeOutQuart' }; // barre: crescono dall'asse
     }
     charts[id] = new Chart($(id), { ...cfg, plugins, options: { responsive: true, maintainAspectRatio: false,
@@ -583,7 +591,8 @@ const radarCenter = {
     ctx.beginPath(); ctx.arc(sc.xCenter, sc.yCenter, 30, 0, Math.PI * 2);
     ctx.fillStyle = css('--card'); ctx.globalAlpha = .92; ctx.fill(); ctx.globalAlpha = 1;
     ctx.textAlign = 'center'; ctx.fillStyle = css('--text');
-    ctx.font = '700 18px system-ui, sans-serif'; ctx.textBaseline = 'alphabetic'; ctx.fillText(o.text, sc.xCenter, sc.yCenter + 3);
+    ctx.font = '700 18px system-ui, sans-serif'; ctx.textBaseline = 'alphabetic'; const p = c.$sweep ?? 1, m = /^(\d+)%$/.exec(o.text); // durante l'entrata la percentuale sale
+    ctx.fillText(m && p < 1 ? `${Math.round(+m[1] * (1 - Math.pow(1 - p, 3)))}%` : o.text, sc.xCenter, sc.yCenter + 3);
     ctx.font = '600 9.5px system-ui, sans-serif'; ctx.fillStyle = css('--muted'); ctx.fillText(o.sub, sc.xCenter, sc.yCenter + 15);
     ctx.restore();
   },
