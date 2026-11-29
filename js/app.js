@@ -1081,7 +1081,7 @@ async function render() {
   // Calendario
   drawCalendar(acts, events);
   pairHalves(); // alcune schede compaiono o spariscono in base ai dati
-  // Analisi avanzate (anteprima: solo con ?beta)
+  // Analisi avanzate
   if (BETA) renderAnalysis({
     acts, p, events, dayLoads, settings, curve90: icuCurve, chart, resample, openDetail, R,
     // Curve di potenza per periodo: i mesi passati non cambiano, si salvano sul dispositivo
@@ -1100,10 +1100,7 @@ async function render() {
 
 // ---------- Schede spostabili tra Dashboard e Analisi ----------
 // Anteprima: la scheda Analisi compare aprendo l'app con ?beta (poi resta attiva su questo dispositivo; ?beta=0 la toglie)
-const BETA = (() => {
-  const q = new URLSearchParams(location.search).get('beta');
-  try { if (q !== null) localStorage.setItem('beta', q === '0' ? '0' : '1'); return localStorage.getItem('beta') === '1'; } catch { return q !== null && q !== '0'; }
-})();
+const BETA = true; // scheda Analisi e schede spostabili: pubblicate per tutti
 // La Readiness non è spostabile: resta sempre in cima alla Dashboard
 const DASH_DEFAULT = ['kpis', 'workout', 'pmc', 'advice', 'year', 'radarPower', 'radarHr', 'well', 'week', 'month', 'curve', 'zones'];
 const CARD_ORDER = [...DASH_DEFAULT, 'cp', 'ef', 'dur', 'goal', 'heat', 'rec'];

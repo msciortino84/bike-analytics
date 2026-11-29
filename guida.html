@@ -55,7 +55,7 @@
   <nav class="toc">
     <a href="#inizio">🚀 Per iniziare</a><a href="#readiness">✦ Readiness</a><a href="#dashboard">📊 Dashboard</a>
     <a href="#forma">📈 Fitness · Fatica · Forma</a><a href="#consigli">💡 Consigli</a><a href="#anno">🎯 Quest'anno</a>
-    <a href="#dischi">🟣 Livelli di potenza e cuore</a><a href="#grafici">📉 Altri grafici</a><a href="#attivita">🚴 Attività</a>
+    <a href="#dischi">🟣 Livelli di potenza e cuore</a><a href="#grafici">📉 Altri grafici</a><a href="#analisi">🔬 Analisi</a><a href="#attivita">🚴 Attività</a>
     <a href="#dettaglio">🔍 Dettaglio uscita</a><a href="#integrazione">🍌 Integrazione</a><a href="#calendario">📅 Calendario</a>
     <a href="#impostazioni">⚙️ Impostazioni</a><a href="#glossario">📖 Glossario</a>
   </nav>
@@ -253,6 +253,21 @@
     </div>
   </section>
 
+  <!-- ===================== ANALISI ===================== -->
+  <section class="g" id="analisi">
+    <h2>🔬 Analisi</h2>
+    <p>La scheda <span class="kw">Analisi</span> raccoglie gli approfondimenti, per non affollare la Dashboard. In alto ci sono gli stessi <b>filtri di periodo</b> della Dashboard.</p>
+    <div class="grid-mini">
+      <div class="mini"><b>🔋 Potenza critica · CP e W′</b>Dai tuoi migliori sforzi tra 3 e 20 minuti del periodo: la <b>CP</b> (simile all'FTP), la <b>W′</b> (riserva in kJ per gli scatti sopra la CP) e una <b>FTP stimata</b> (95% della CP). Se la stima supera la FTP impostata ti suggerisce di aggiornarla. Il grafico mostra la CP mese per mese.</div>
+      <div class="mini"><b>🫀 Efficienza aerobica</b>L'<b>EF</b> (NP ÷ FC media) di ogni uscita di fondo del periodo: punti verdi se il <b>disaccoppiamento</b> è sotto il 5%, linea = media delle ultime 6. Confronta la seconda metà del periodo con la prima: se sale, a parità di battito produci più watt.</div>
+      <div class="mini"><b>💪 Durabilità</b>Il tuo miglior <b>5 minuti</b> da fresco e dopo <b>1.000, 2.000 e 3.000 kJ</b> di lavoro, nelle uscite di almeno 2 ore. Più la percentuale resta alta, più reggi la fatica. Il pulsante <i>Analizza altre uscite lunghe</i> scarica quelle che mancano.</div>
+      <div class="mini"><b>🎯 Pianificatore obiettivo</b>Scegli evento, data e <b>fitness voluta</b>: ti dice quanto <b>TSS a settimana</b> fare, rispetto alla tua media e a quanto hai in calendario, con la curva prevista e lo scarico finale. Avvisa se la rampa è troppo ripida.</div>
+      <div class="mini"><b>🗓️ Anno a quadretti</b>Un quadretto per giorno, più scuro quanto più carico. Le frecce cambiano anno; tocca un giorno per aprire l'uscita.</div>
+      <div class="mini"><b>🏆 Bacheca dei record</b>Record attuali (distanza, tempo, dislivello, TSS, NP, velocità), record di potenza a 1′, 5′, 20′ e 60′, e quando li hai battuti. Tocca un record per aprire l'uscita.</div>
+    </div>
+    <p class="tip"><b>Scegli tu cosa vedere in Dashboard.</b> In <b>Impostazioni → Schede: Dashboard e Analisi</b> trascini ogni scheda dalla maniglia <span class="sym">≡</span> da una colonna all'altra e nell'ordine che vuoi; la freccia la sposta con un tocco. La <b>Readiness</b> resta sempre in cima alla Dashboard.</p>
+  </section>
+
   <!-- ===================== ATTIVITÀ ===================== -->
   <section class="g" id="attivita">
     <h2>🚴 Attività</h2>
@@ -335,6 +350,7 @@
       <li><b>intervals.icu</b>: ID atleta, chiave API ed eventuale proxy.</li>
       <li><b>Aspetto</b>: tema Automatico / Chiaro / Scuro e ordine del calendario.</li>
       <li><b>Soglie</b>: FTP, FC di soglia e peso. Si aggiornano da intervals a ogni sincronizzazione.</li>
+      <li><b>Schede: Dashboard e Analisi</b>: trascina le schede tra le due colonne e ordinale.</li>
       <li><b>Dati</b>: esporta lo storico o cancella i dati salvati sul dispositivo.</li>
     </ul>
     <p class="tip"><b>HRV e sonno dall'Apple Watch</b>: arrivano a intervals con il comando rapido giornaliero; lo storico si recupera una volta con lo script <code>tools/salute_a_intervals.py</code>.</p>
