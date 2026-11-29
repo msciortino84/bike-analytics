@@ -69,8 +69,11 @@
       <li><b>Sincronizzazione</b>: il pulsante con le <span class="sym">⟳</span> frecce rotonde in alto aggiorna i dati. All'apertura l'app <b>si aggiorna da sola</b> se l'ultimo aggiornamento ha più di 10 minuti.</li>
       <li><b>Tema</b>: l'interruttore <span class="sym">☀</span>/<span class="sym">☾</span> accanto alla sincronizzazione passa da chiaro a scuro. Per seguire il telefono: Impostazioni → Aspetto → <b>Automatico</b>.</li>
       <li><b>Su iPhone</b>: apri l'indirizzo in Safari → <b>Condividi → Aggiungi a Home</b>. Si apre a tutto schermo come un'app e funziona anche offline con gli ultimi dati.</li>
+      <li><b>Menu</b>: <span class="kw">Dashboard</span> · <span class="kw">Analisi</span> · <span class="kw">Calendario</span> · <span class="kw">Attività</span> · <span class="kw">Impostazioni</span>.</li>
       <li><b>Schede richiudibili</b>: ogni scheda ha in alto a destra <span class="sym">−</span> per chiuderla e <span class="sym">+</span> per riaprirla. Kairos <b>ricorda</b> quali hai chiuso.</li>
-      <li><b>Fumetti</b>: i riquadri con <span class="sym">ⓘ</span> mostrano dettagli in più passandoci sopra o <b>toccandoli</b>.</li>
+      <li><b>Schede su misura</b>: decidi tu quali schede stanno in Dashboard e quali in Analisi, e in che ordine (vedi <a href="#impostazioni">Impostazioni</a>).</li>
+      <li><b>Fumetti</b>: sui grafici basta <b>far scorrere il dito</b> (o il mouse): il fumetto segue la posizione. I riquadri con <span class="sym">ⓘ</span> mostrano dettagli in più toccandoli.</li>
+      <li><b>Animazioni</b>: all'apertura i grafici si compongono (linee da sinistra, barre dall'asse, dischi dal centro) e ripartono quando cambi periodo. Con <i>Riduci movimento</i> attivo sul telefono sono disattivate.</li>
     </ul>
   </section>
 
@@ -105,10 +108,11 @@
       <div>
         <p>La <b>forma</b> (TSB) dice solo quanta fatica hai accumulato. La <span class="kw">Readiness</span> unisce invece <b>cinque aspetti</b>: il carico, come risponde il corpo, il sonno, la sostenibilità del lavoro e la qualità dell'allenamento. Ogni aspetto è confrontato con <b>la tua media personale</b>, non con valori standard.</p>
         <ul>
-          <li><b>Anello interno</b>: il punteggio di oggi, colorato secondo il livello.</li>
+          <li><b>Anello interno</b>: il punteggio di oggi, colorato secondo il livello. All'apertura si riempie insieme al numero.</li>
           <li><b>Anello esterno</b>: un segmento per pilastro, con il nome scritto lungo la curva. La <b>lunghezza</b> indica quanto pesa, il <b>colore</b> come sta.</li>
           <li><b>Frase</b>: il consiglio del giorno e il <b>punto debole</b>, oppure il segnale che sta limitando il punteggio.</li>
-          <li><b>Andamento</b>: il piccolo grafico sotto mostra gli ultimi <b>30 giorni</b>.</li>
+          <li><b>Pilastri</b>: accanto a ogni nome un <b>pallino</b> del colore del pilastro; la barra e il numero sono colorati secondo il punteggio.</li>
+          <li><b>Andamento</b>: il grafico sotto mostra gli ultimi <b>30 giorni</b>. La linea è la Readiness; sotto, le <b>fasce tenui</b> impilate sono il contributo di ogni pilastro (stessi colori dei pallini). Se la linea scende sotto la cima delle fasce, un <b>limitatore</b> ha tagliato il punteggio.</li>
         </ul>
       </div>
     </div>
@@ -135,21 +139,22 @@
     <div class="tip"><b>Dati mancanti.</b> Se una notte mancano HRV o sonno, quel pilastro <b>non conta</b> e il suo peso passa agli altri. In fondo alla scheda leggi <i>"Basato su X pilastri su 5"</i>: più pilastri, più il numero è affidabile.</div>
     <div class="tip warn"><b>Limitatori.</b> Alcuni segnali molto negativi <b>abbassano il tetto</b> del punteggio anche se il resto va bene, perché un buon carico non deve nascondere un campanello d'allarme:
       <ul><li>HRV media di 7 giorni <b>molto sotto la tua fascia normale</b> (oltre 1,5 deviazioni standard) → massimo 45</li><li>meno di <b>5 ore</b> di sonno → massimo 50</li><li>forma sotto <b>-35</b> → massimo 40</li><li>ACWR sopra <b>1,8</b> → massimo 45</li></ul></div>
-    <p>La Readiness guida anche l'<span class="kw">allenamento consigliato</span>: sotto 40 propone riposo o recupero, sotto 60 solo fondo.</p>
+    <p>La Readiness guida anche l'<span class="kw">allenamento consigliato</span>: sotto 40 propone riposo o recupero, sotto 60 solo fondo. La scheda sta <b>sempre in cima alla Dashboard</b> e non si può spostare.</p>
   </section>
 
   <!-- ===================== DASHBOARD ===================== -->
   <section class="g" id="dashboard">
     <h2>📊 Dashboard</h2>
-    <p class="lead">La pagina principale, dall'alto verso il basso.</p>
+    <p class="lead">La pagina principale. In cima la Readiness, poi i filtri di periodo e le schede che hai scelto per la Dashboard (di base quelle descritte qui sotto).</p>
     <h3>Barra delle date</h3>
     <ul>
       <li>Scorciatoie <span class="sym">4 sett</span> <span class="sym">3 mesi</span> <span class="sym">6 mesi</span> <span class="sym">Anno</span> <span class="sym">12 mesi</span> <span class="sym">Tutto</span> oppure date <b>Dal / Al</b> a scelta.</li>
-      <li>Il periodo <b>rimodula</b> riquadri, grafici, dischi e i record delle attività. Su telefono la barra resta <b>fissa in alto</b> e diventa compatta mentre scorri; tocca <i>"cambia date"</i> per riaprirla.</li>
+      <li>Il periodo <b>rimodula</b> riquadri, grafici, dischi, le schede di Analisi che dipendono dal periodo e i record delle attività. La stessa barra compare anche in <b>Analisi</b>: se cambi periodo in una pagina, cambia anche nell'altra.</li>
+      <li>Su telefono la barra resta <b>fissa in alto</b> e diventa compatta mentre scorri; tocca <i>"cambia date"</i> per riaprirla.</li>
     </ul>
     <h3>Riquadri del periodo</h3>
     <div class="grid-mini">
-      <div class="mini"><b class="kw">Fitness · Fatica · Forma</b>Valori alla <b>fine</b> del periodo (vedi sotto).</div>
+      <div class="mini"><b class="kw">Fitness · Fatica · Forma</b>Valori alla <b>fine</b> del periodo, arrotondati come su intervals (vedi sotto).</div>
       <div class="mini"><b class="kw o">TSS periodo</b>Carico totale delle uscite nel periodo.</div>
       <div class="mini"><b class="kw">Ore · Km · Dislivello</b>Totali del periodo.</div>
       <div class="mini"><b class="kw p">FTP</b>Dal tuo profilo intervals, con i <b>W/kg</b>.</div>
@@ -177,7 +182,8 @@
         <li><span class="kw">Fitness (CTL)</span>: la media del carico degli ultimi <b>42 giorni</b>. Sale lentamente e rappresenta la tua <b>condizione</b>.</li>
         <li><span class="kw r">Fatica (ATL)</span>: la media del carico degli ultimi <b>7 giorni</b>. Sale e scende in fretta.</li>
         <li><span class="kw o">Forma (TSB)</span> = Fitness − Fatica. <b>Negativa</b>: stai caricando. Tra <b>+5 e +25</b>: sei fresco, ideale per gare e test. Sotto <b>-30</b>: troppa fatica.</li>
-        <li>I valori arrivano da intervals e comprendono <b>tutti gli sport</b>. Il TSS del giorno lo trovi nel fumetto.</li>
+        <li>Il calcolo è lo stesso di intervals: parte da un valore ufficiale di intervals e aggiunge giorno per giorno il carico di <b>tutti gli sport</b> (anche corsa, camminate, palestra). Per questo coincide con intervals anche nei giorni senza dati di benessere.</li>
+        <li>Nel fumetto trovi i valori con un decimale e il <b>TSS del giorno</b> (tutti gli sport).</li>
       </ul>
     </div>
   </section>
@@ -236,7 +242,7 @@
           <li>Ore passate in ogni <b>zona di battito</b> nel periodo (in rosso) e nel <b>periodo precedente</b> di uguale durata (grigio tratteggiato).</li>
           <li>Ogni zona ha il suo <b>arco colorato</b>; la scala è "compressa" perché la Z1 non schiacci le zone alte. Nel fumetto trovi le ore esatte e i bpm.</li>
         </ul>
-        <p class="tip">Passa il dito o il mouse su uno <b>spicchio</b>: il fumetto mostra sempre la voce di quello spicchio.</p>
+        <p class="tip">Passa il dito o il mouse su uno <b>spicchio</b>: il fumetto mostra sempre la voce di quello spicchio. All'apertura gli archi girano, l'area di riferimento cresce dal centro e poi compare il periodo; cambiando periodo si anima solo l'area del periodo.</p>
       </div>
     </div>
   </section>
@@ -244,7 +250,7 @@
   <section class="g" id="grafici">
     <h2>📉 Altri grafici della dashboard</h2>
     <div class="grid-mini">
-      <div class="mini"><b>❤️ Recupero</b>HRV media di 7 giorni rispetto alla tua norma, ore di sonno e FC a riposo.</div>
+      <div class="mini"><b>❤️ Recupero</b>HRV: i <b>punti</b> sono le singole notti, la <b>linea</b> la media di 7 giorni, la <b>banda verde</b> la tua fascia normale. Barre = ore di sonno, linea rossa = FC a riposo (solo valori plausibili, 30–90 bpm).</div>
       <div class="mini"><b>📊 Carico settimanale</b>TSS (barre) e ore (linea) di ogni settimana del periodo.</div>
       <div class="mini"><b>📅 Volume mensile</b>Ogni mese dell'anno <b>contro lo stesso mese dell'anno prima</b>, a barre sovrapposte. Interruttore <span class="sym">km</span> <span class="sym">ore</span> <span class="sym">D+</span>.</div>
       <div class="mini"><b>⚡ Curva di potenza</b>I tuoi migliori watt per ogni durata nel periodo.</div>
@@ -294,6 +300,8 @@
       <tr><td>Cadenza media</td><td><span class="sym">⟳</span> tempo pedalando · <span class="sym">⏸</span> senza pedalare</td></tr>
       <tr><td>Disaccoppiamento</td><td>✓ sotto il 5% (buona resistenza) · ⚠ sopra · <b>EF</b> efficienza</td></tr>
     </table>
+    <h3>💬 Chiedi a Claude</h3>
+    <p>Sotto i riquadri, il pulsante <span class="sym">💬 Chiedi a Claude</span> copia un <b>riassunto completo</b> dell'uscita (numeri, zone, carico, benessere degli ultimi giorni, uscite precedenti, Readiness e allenamenti in calendario) e apre Claude: incolla nella chat e ricevi un'analisi da coach.</p>
     <h3>Potenza e battito</h3>
     <ul>
       <li>Potenza in <span class="kw p">viola</span> e battito in <span class="kw r">rosso</span>, <b>smussati</b> per leggere l'andamento, con l'<b>altimetria</b> in grigio sullo sfondo e la linea della FTP.</li>
@@ -350,10 +358,16 @@
       <li><b>intervals.icu</b>: ID atleta, chiave API ed eventuale proxy.</li>
       <li><b>Aspetto</b>: tema Automatico / Chiaro / Scuro e ordine del calendario.</li>
       <li><b>Soglie</b>: FTP, FC di soglia e peso. Si aggiornano da intervals a ogni sincronizzazione.</li>
-      <li><b>Schede: Dashboard e Analisi</b>: trascina le schede tra le due colonne e ordinale.</li>
-      <li><b>Dati</b>: esporta lo storico o cancella i dati salvati sul dispositivo.</li>
+      <li><b>Schede: Dashboard e Analisi</b>: due colonne. Trascina una scheda dalla maniglia <span class="sym">≡</span> per spostarla da una colonna all'altra e metterla nell'ordine che vuoi; la freccia la manda nell'altra colonna con un tocco. Le mezze schede si affiancano a due a due; una rimasta sola si allarga a tutta riga.</li>
+      <li><b>Dati</b>: <span class="sym">❤️ Importa CSV Salute</span> per inviare a intervals HRV, FC a riposo e sonno dal file del comando rapido; esporta lo storico o cancella i dati salvati sul dispositivo.</li>
     </ul>
-    <p class="tip"><b>HRV e sonno dall'Apple Watch</b>: arrivano a intervals con il comando rapido giornaliero; lo storico si recupera una volta con lo script <code>tools/salute_a_intervals.py</code>.</p>
+    <h3>HRV, sonno e FC a riposo dall'Apple Watch</h3>
+    <ul>
+      <li><b>Ogni giorno</b>: un comando rapido di iPhone (automazione del mattino) legge da Salute l'HRV della notte, il battito a riposo e le ore di sonno e aggiunge una riga al file <code>salute.csv</code> in iCloud Drive → Comandi.</li>
+      <li><b>In Kairos</b>: Impostazioni → Dati → <span class="sym">❤️ Importa CSV Salute</span>, scegli il file e conferma. I giorni vengono inviati a intervals (solo i campi presenti) e l'app si risincronizza. Reimportare il file non crea doppioni.</li>
+      <li>Formato: una riga al giorno <code>data;hrv;fc_riposo;sonno_ore</code>, per esempio <code>2026-11-27;80;47;6,3</code>.</li>
+      <li><b>Storico</b>: per i mesi passati c'è lo script <code>tools/salute_a_intervals.py</code>, che legge l'esportazione completa di Salute.</li>
+    </ul>
   </section>
 
   <!-- ===================== GLOSSARIO ===================== -->
@@ -371,6 +385,10 @@
       <tr><td><b>HRV</b></td><td>Variabilità della frequenza cardiaca, misurata di notte: più alta del tuo solito = recuperato. Nel grafico del benessere i punti sono le singole notti, la linea è la media di 7 giorni e la banda è la tua fascia normale.</td></tr>
       <tr><td><b>Disaccoppiamento</b></td><td>Quanto sale il battito a parità di potenza tra prima e seconda metà di un'uscita costante. Sotto il 5% = buona resistenza aerobica.</td></tr>
       <tr><td><b>EF</b></td><td>Efficienza = NP / FC media: più è alta, più watt produci per battito.</td></tr>
+      <tr><td><b>CP</b></td><td>Potenza critica: la potenza che puoi sostenere a lungo, stimata dai migliori sforzi tra 3 e 20 minuti. Di solito l'FTP è circa il 95% della CP.</td></tr>
+      <tr><td><b>W′</b></td><td>La "riserva" di lavoro, in kJ, che puoi spendere sopra la CP (scatti, salite brevi) prima di dover rallentare.</td></tr>
+      <tr><td><b>kJ</b></td><td>Lavoro meccanico fatto: circa le kcal spese. Un'ora a 200 W = 720 kJ.</td></tr>
+      <tr><td><b>Durabilità</b></td><td>Quanta potenza conservi quando sei già stanco, per esempio il miglior 5′ dopo 2.000 kJ rispetto a quello da fresco.</td></tr>
       <tr><td><b>Zona grigia</b></td><td>Z3–Z4: troppo dura per recuperare, troppo facile per migliorare molto. Meglio tanto Z2 e poche sedute intense.</td></tr>
     </table>
   </section>
