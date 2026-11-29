@@ -85,10 +85,19 @@ async function cpCard(ctx) {
 // ---------- Efficienza aerobica: EF (NP ÷ FC) e disaccoppiamento delle uscite di fondo ----------
 function efCard(ctx) {
   const R = ctx.R;
-  const rides = ctx.acts.filter(a => a.ef > 0 && a.date >= R.from && a.date < R.to + D && (a.movingTime || 0) >= 2700 && (a.ifactor ?? 1) <= 0.85)
+  // Filtro Tutte / Indoor / Outdoor (ricordato sul dispositivo)
+  let mode = 'all';
+  try { mode = localStorage.getItem('efMode') || 'all'; } catch { /* predefinito */ }
+  $('efMode').querySelectorAll('button').forEach(b => {
+    b.classList.toggle('on', b.dataset.m === mode);
+    b.onclick = () => { try { localStorage.setItem('efMode', b.dataset.m); } catch { /* ok */ } efCard(ctx); };
+  });
+  const rides = ctx.acts.filter(a => a.ef > 0 && a.date >= R.from && a.date < R.to + D && (a.movingTime || 0) >= 2700 && (a.ifactor ?? 1) <= 0.85
+    && (mode === 'all' || (mode === 'in') === !!a.indoor))
     .sort((a, b) => a.date - b.date);
+  const kind = mode === 'in' ? ' indoor' : mode === 'out' ? " all'aperto" : '';
   if (rides.length < 3) {
-    $('efInfo').innerHTML = `<p class="hint">Nel periodo ${rangeLbl(R)} ci sono meno di 3 uscite di fondo (≥ 45 min, IF ≤ 0,85) con potenza e battito: allarga il periodo.</p>`;
+    $('efInfo').innerHTML = `<p class="hint">Nel periodo ${rangeLbl(R)} ci sono meno di 3 uscite di fondo${kind} (≥ 45 min, IF ≤ 0,85) con potenza e battito: allarga il periodo${mode !== 'all' ? ' o scegli Tutte' : ''}.</p>`;
     ctx.chart('efChart', { type: 'line', data: { labels: [], datasets: [] } });
     return;
   }
@@ -108,17 +117,18 @@ function efCard(ctx) {
   } else note = '<div class="hint">Per il confronto servono uscite di fondo in tutte e due le metà del periodo.</div>';
   $('efInfo').innerHTML = `<div class="ana-nums"><div><b>${avg(rides.map(a => a.ef)).toFixed(2)}</b><span>EF medio · periodo</span></div>
     <div><b>${dAvg != null ? dAvg.toFixed(1) + '%' : '–'}</b><span>Disaccoppiamento${decs.length ? ` · ${dOk}/${decs.length} sotto 5%` : ''}</span></div>
-    <div><b>${rides.length}</b><span>Uscite di fondo · periodo</span></div></div>${note}
-    <div class="hint">Punti: singole uscite (verdi se il disaccoppiamento è sotto il 5%). Linea: media delle ultime 6. Indoor e outdoor non sono del tutto confrontabili.</div>`;
+    <div><b>${rides.length}</b><span>Uscite di fondo${kind} · periodo</span></div></div>${note}
+    <div class="hint">Punti: singole uscite, verdi se il disaccoppiamento è sotto il 5%, arancio se sopra${mode === 'all' ? "; ■ indoor, ● all'aperto" : ''}. Linea: media delle ultime 6. Sui rulli il caldo alza il disaccoppiamento: confronta Indoor e Outdoor.</div>`;
   ctx.chart('efChart', {
     type: 'line',
     data: { labels: rides.map(a => dShort(a.date)), datasets: [
       { label: 'EF uscita', data: rides.map(a => +a.ef.toFixed(2)), showLine: false, pointRadius: 3.5,
+        pointStyle: rides.map(a => (mode === 'all' && a.indoor ? 'rect' : 'circle')),
         pointBackgroundColor: rides.map(a => a.decoupling == null ? '#8889' : Math.abs(a.decoupling) < 5 ? '#1f9d55bb' : '#d98a00bb'), borderColor: 'transparent' },
       { label: 'Media 6 uscite', data: roll.map(v => +v.toFixed(2)), borderColor: '#2f6fde', pointRadius: 0, tension: .3, borderWidth: 2 },
     ] },
     options: { interaction: { mode: 'index', intersect: false }, plugins: { legend: { display: false },
-      tooltip: { callbacks: { afterLabel: t => t.datasetIndex === 0 ? `${rides[t.dataIndex].name}${rides[t.dataIndex].decoupling != null ? ` · disacc. ${rides[t.dataIndex].decoupling.toFixed(1)}%` : ''}` : '' } } },
+      tooltip: { callbacks: { afterLabel: t => t.datasetIndex === 0 ? `${rides[t.dataIndex].name}${rides[t.dataIndex].indoor ? ' · indoor' : ''}${rides[t.dataIndex].decoupling != null ? ` · disacc. ${rides[t.dataIndex].decoupling.toFixed(1)}%` : ''}` : '' } } },
       scales: { x: { ticks: { maxTicksLimit: 6 } } } },
   });
 }
