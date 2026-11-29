@@ -80,11 +80,12 @@ function efCard(ctx) {
   const decs = rides.filter(a => a.decoupling != null).map(a => Math.abs(a.decoupling));
   const dAvg = avg(decs), dOk = decs.filter(x => x < 5).length;
   const half = Math.round((R.to + D - R.from) / D / 2);
-  const hl = half >= 60 ? `${Math.round(half / 30)} mesi` : half >= 14 ? `${Math.round(half / 7)} settimane` : `${half} giorni`;
+  const [hn, hu, fem] = half >= 60 ? [Math.round(half / 30), 'mesi', false] : half >= 14 ? [Math.round(half / 7), 'settimane', true] : [half, 'giorni', false];
+  const hl = `${hn} ${hu}`, ult = fem ? 'Ultime' : 'Ultimi', rif = fem ? 'alle' : 'ai';
   let note = '';
   if (e1 && e2) {
     const ch = (e2 / e1 - 1) * 100;
-    note = `<div class="ana-note ${ch >= 1 ? 'good' : ch <= -2 ? 'warn' : ''}">${ch >= 1 ? '↑' : ch <= -2 ? '↓' : '→'} Ultimi ${hl} ${ch >= 0 ? '+' : ''}${ch.toFixed(1)}% rispetto ai ${hl} prima: ${ch >= 1 ? 'a parità di battito produci più watt, la base aerobica migliora' : ch <= -2 ? 'efficienza in calo: fatica, caldo o poco fondo' : 'efficienza stabile'}.</div>`;
+    note = `<div class="ana-note ${ch >= 1 ? 'good' : ch <= -2 ? 'warn' : ''}">${ch >= 1 ? '↑' : ch <= -2 ? '↓' : '→'} ${ult} ${hl} ${ch >= 0 ? '+' : ''}${ch.toFixed(1)}% rispetto ${rif} ${hl} prima: ${ch >= 1 ? 'a parità di battito produci più watt, la base aerobica migliora' : ch <= -2 ? 'efficienza in calo: fatica, caldo o poco fondo' : 'efficienza stabile'}.</div>`;
   } else note = '<div class="hint">Per il confronto servono uscite di fondo in tutte e due le metà del periodo.</div>';
   $('efInfo').innerHTML = `<div class="ana-nums"><div><b>${avg(rides.map(a => a.ef)).toFixed(2)}</b><span>EF medio · periodo</span></div>
     <div><b>${dAvg != null ? dAvg.toFixed(1) + '%' : '–'}</b><span>Disaccoppiamento${decs.length ? ` · ${dOk}/${decs.length} sotto 5%` : ''}</span></div>
