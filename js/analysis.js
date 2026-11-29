@@ -287,6 +287,10 @@ const CITIES = [
   ['Belgrado', 44.787, 20.457], ['Sofia', 42.698, 23.322], ['Atene', 37.984, 23.728], ['Istanbul', 41.008, 28.978], ['Bucarest', 44.426, 26.103],
   ['Kiev', 50.450, 30.523], ['Mosca', 55.756, 37.617], ['Capo Nord', 71.170, 25.784], ['Londra', 51.507, -0.128], ['Edimburgo', 55.953, -3.188],
   ['Ankara', 39.933, 32.860], ['Teheran', 35.689, 51.389], ['Pechino', 39.904, 116.407], ['Gibilterra', 36.140, -5.354], ['San Pietroburgo', 59.934, 30.335],
+  ['Volgograd', 48.708, 44.513], ['Tbilisi', 41.716, 44.783], ['Baku', 40.409, 49.867], ['Astana', 51.169, 71.449], ['Almaty', 43.238, 76.946],
+  ['Tashkent', 41.299, 69.240], ['Samarcanda', 39.654, 66.976], ['Bishkek', 42.875, 74.570], ['Ürümqi', 43.825, 87.617], ['Novosibirsk', 55.008, 82.935],
+  ['Ulan Bator', 47.886, 106.906], ['Lanzhou', 36.061, 103.834], ["Xi'an", 34.341, 108.940], ['Ekaterinburg', 56.838, 60.597], ['Kazan', 55.796, 49.108],
+  ['Murmansk', 68.970, 33.075], ['Tromsø', 69.649, 18.956], ['Rovaniemi', 66.503, 25.729], ['Riga', 56.950, 24.105], ['Minsk', 53.900, 27.567],
 ];
 const DESTS = ['Roma', 'Milano', 'Parigi', 'Berlino', 'Londra', 'Madrid', 'Lisbona', 'Vienna', 'Istanbul', 'Atene', 'Mosca', 'Capo Nord', 'Pechino'];
 const rad = d => d * Math.PI / 180, deg = r => r * 180 / Math.PI;
@@ -314,7 +318,7 @@ function tripCard(ctx) {
   const A = city(from) || CITIES[0], B = city(to) || city('Parigi');
   const total = gcDist([A[1], A[2]], [B[1], B[2]]);
   const f = Math.min(1, km / total), pos = gcPoint([A[1], A[2]], [B[1], B[2]], f);
-  const near = CITIES.map(c => ({ c, d: gcDist(pos, [c[1], c[2]]) })).sort((x, z) => x.d - z.d)[0];
+  const near = CITIES.filter(c => c[0] !== B[0]).map(c => ({ c, d: gcDist(pos, [c[1], c[2]]) })).sort((x, z) => x.d - z.d)[0];
   const fmt = v => Math.round(v).toLocaleString('it-IT');
   const opt = (list, sel) => list.map(n => `<option${n === sel ? ' selected' : ''}>${n}</option>`).join('');
   const where = f >= 1 ? `<b>Sei arrivato a ${B[0]}!</b> E ti avanzano ancora <b>${fmt(km - total)} km</b>: scegli una meta più lontana.`
