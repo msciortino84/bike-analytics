@@ -1113,34 +1113,55 @@ function pairHalves() {
     if (open) open.classList.add('solo');
   }
 }
+// Due colonne in Impostazioni: Dashboard e Analisi. Si trascinano le righe da una all'altra e si ordinano.
 function saveLayout() {
-  const rows = [...$('layoutList').querySelectorAll('.lay-row')];
+  const keys = id => [...$(id).querySelectorAll('.lay-row')].map(r => r.dataset.k);
+  const dash = keys('layDash'), ana = keys('layAna');
   try {
-    localStorage.setItem('cardOrder', JSON.stringify(rows.map(r => r.dataset.k)));
-    localStorage.setItem('dashCards', JSON.stringify(rows.filter(r => r.querySelector('input').checked).map(r => r.dataset.k)));
+    localStorage.setItem('cardOrder', JSON.stringify([...dash, ...ana]));
+    localStorage.setItem('dashCards', JSON.stringify(dash));
   } catch { /* ok */ }
+  syncLayEmpty();
   applyLayout();
+}
+function syncLayEmpty() {
+  for (const id of ['layDash', 'layAna']) $(id).classList.toggle('empty', !$(id).querySelector('.lay-row'));
 }
 function fillLayoutList() {
   const set = dashCards();
-  $('layoutList').innerHTML = cardOrder().map(k => {
+  const row = k => {
     const el = document.querySelector(`[data-card="${k}"]`);
-    return el ? `<div class="lay-row" data-k="${k}"><span class="lay-grip" aria-label="Trascina per spostare">≡</span>
-      <label class="lay-lbl"><input type="checkbox"${set.has(k) ? ' checked' : ''}><span>${el.dataset.title}</span>${NEW_CARDS.has(k) ? '<em class="new">nuova</em>' : ''}</label></div>` : '';
-  }).join('');
-  $('layoutList').querySelectorAll('input').forEach(cb => cb.onchange = saveLayout);
-  // Trascinamento con dito o mouse dalla maniglia ≡ (attiva solo in modalità Ordina)
+    return el ? `<div class="lay-row" data-k="${k}"><span class="lay-grip" title="Trascina">≡</span>
+      <span class="lay-name">${el.dataset.title}${NEW_CARDS.has(k) ? ' <em class="new">nuova</em>' : ''}</span>
+      <button class="lay-move" title="Sposta nell'altra colonna" aria-label="Sposta nell'altra colonna"></button></div>` : '';
+  };
+  const order = cardOrder();
+  $('layDash').innerHTML = order.filter(k => set.has(k)).map(row).join('');
+  $('layAna').innerHTML = order.filter(k => !set.has(k)).map(row).join('');
+  syncLayEmpty();
+  // Tocco sulla freccia: manda la scheda in fondo all'altra colonna
+  $('layoutList').querySelectorAll('.lay-move').forEach(b => b.onclick = () => {
+    const r = b.parentElement, to = r.parentElement.id === 'layDash' ? 'layAna' : 'layDash';
+    $(to).append(r); saveLayout();
+  });
+  // Trascinamento dalla maniglia, con dito o mouse: attraversa le colonne e sceglie la posizione
   $('layoutList').querySelectorAll('.lay-grip').forEach(g => g.onpointerdown = e => {
-    if (!$('layoutList').classList.contains('sorting')) return;
     e.preventDefault();
-    const row = g.parentElement, list = $('layoutList');
-    row.classList.add('dragging');
+    const r = g.parentElement;
+    r.classList.add('dragging');
     const move = ev => {
-      const after = [...list.querySelectorAll('.lay-row:not(.dragging)')].find(r => { const b = r.getBoundingClientRect(); return ev.clientY < b.top + b.height / 2; });
-      after ? list.insertBefore(row, after) : list.append(row);
+      const lists = [$('layDash'), $('layAna')];
+      const list = lists.find(l => { const b = l.getBoundingClientRect(); return ev.clientX >= b.left && ev.clientX <= b.right && ev.clientY >= b.top - 30 && ev.clientY <= b.bottom + 30; })
+        || r.parentElement;
+      const after = [...list.querySelectorAll('.lay-row:not(.dragging)')].find(x => { const b = x.getBoundingClientRect(); return ev.clientY < b.top + b.height / 2; });
+      after ? list.insertBefore(r, after) : list.append(r);
+      lists.forEach(l => l.classList.toggle('over', l === list));
+      // vicino ai bordi dello schermo la pagina scorre da sola
+      if (ev.clientY < 60) window.scrollBy(0, -12); else if (ev.clientY > innerHeight - 60) window.scrollBy(0, 12);
     };
     const end = () => {
-      row.classList.remove('dragging');
+      r.classList.remove('dragging');
+      [$('layDash'), $('layAna')].forEach(l => l.classList.remove('over'));
       document.removeEventListener('pointermove', move);
       document.removeEventListener('pointerup', end); document.removeEventListener('pointercancel', end);
       saveLayout();
@@ -1149,11 +1170,6 @@ function fillLayoutList() {
     document.addEventListener('pointerup', end); document.addEventListener('pointercancel', end);
   });
 }
-$('sortBtn').onclick = () => {
-  const on = $('layoutList').classList.toggle('sorting');
-  $('sortBtn').textContent = on ? 'Fatto' : 'Ordina';
-  $('sortBtn').classList.toggle('primary', on);
-};
 if (BETA) { $('navAna').hidden = false; $('layoutCard').hidden = false; fillLayoutList(); }
 applyLayout();
 

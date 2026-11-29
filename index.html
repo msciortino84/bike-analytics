@@ -157,9 +157,12 @@
         <button id="saveThresholds">Salva soglie</button>
       </div>
       <div class="card" id="layoutCard" hidden>
-        <div class="card-head"><h2>Schede della Dashboard</h2><button id="sortBtn" class="mini-btn">Ordina</button></div>
-        <p class="hint">Spunta le schede da vedere in Dashboard: le altre restano nella scheda <b>Analisi</b>. Con <b>Ordina</b> trascini le righe dalla maniglia ≡ per cambiare l'ordine.</p>
-        <div id="layoutList" class="layout-list"></div>
+        <h2>Schede: Dashboard e Analisi</h2>
+        <p class="hint">Trascina le schede dalla maniglia <b>≡</b> per spostarle tra <b>Dashboard</b> e <b>Analisi</b> e metterle nell'ordine che vuoi. La freccia le manda nell'altra colonna con un tocco.</p>
+        <div id="layoutList" class="lay-cols">
+          <div class="lay-col"><h3>Dashboard</h3><div class="lay-list" id="layDash" data-empty="Trascina qui le schede da vedere in Dashboard"></div></div>
+          <div class="lay-col"><h3>Analisi</h3><div class="lay-list" id="layAna" data-empty="Nessuna scheda: sono tutte in Dashboard"></div></div>
+        </div>
       </div>
       <div class="card">
         <h2>Dati</h2>
