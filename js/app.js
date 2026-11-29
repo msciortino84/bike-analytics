@@ -80,19 +80,19 @@ function revealPlugin(ms = 1200) {
 // Etichette, griglia e percentuale al centro restano ferme (la percentuale sale insieme al periodo).
 function radarIntro() {
   const T = { arcs: [0, 900], ref: [150, 1000], per: [1000, 1700] };
-  let start = null, now = 0;
+  let start = null, now = 0, orig = null;
   const prog = ([a, b]) => { const p = Math.min(1, Math.max(0, (now - a) / (b - a))); return 1 - Math.pow(1 - p, 3); };
   const isRef = ds => /sempre|precedente/i.test(ds.label || '');
-  const tick = c => { if (now < T.per[1]) requestAnimationFrame(() => c.ctx && c.draw()); };
   return [{
     id: 'radarIntro',
-    beforeDatasetsDraw(c) { start ??= performance.now(); now = performance.now() - start; c.$sweep = prog(T.per); },
-    beforeDatasetDraw(c, { index }) {
-      const ds = c.data.datasets[index], e = prog(isRef(ds) ? T.ref : T.per), sc = c.scales.r;
-      c.ctx.save();
-      c.ctx.translate(sc.xCenter, sc.yCenter); c.ctx.scale(e, e); c.ctx.translate(-sc.xCenter, -sc.yCenter);
+    // I valori stessi crescono da zero: così area colorata, bordo e puntini si muovono insieme
+    beforeUpdate(c) {
+      orig ??= c.data.datasets.map(ds => [...ds.data]);
+      start ??= performance.now();
+      now = performance.now() - start;
+      c.$sweep = now < T.per[0] ? 0 : prog(T.per);
+      c.data.datasets.forEach((ds, i) => { const e = prog(isRef(ds) ? T.ref : T.per); ds.data = orig[i].map(v => v * e); });
     },
-    afterDatasetDraw(c) { c.ctx.restore(); },
     afterDatasetsDraw(c) { // prima degli archi: ritaglio a spicchio che gira
       const sc = c.scales.r, e = prog(T.arcs), a0 = -Math.PI / 2 - Math.PI / (c.data.labels.length || 12);
       c.ctx.save(); c.ctx.beginPath(); c.ctx.moveTo(sc.xCenter, sc.yCenter);
@@ -100,7 +100,10 @@ function radarIntro() {
     },
   }, {
     id: 'radarIntroEnd',
-    afterDatasetsDraw(c) { c.ctx.restore(); tick(c); }, // dopo gli archi, prima della percentuale
+    afterDatasetsDraw(c) { // dopo gli archi, prima della percentuale
+      c.ctx.restore();
+      if (now < T.per[1]) requestAnimationFrame(() => c.ctx && c.update('none'));
+    },
   }];
 }
 function chart(id, cfg) {
@@ -605,10 +608,12 @@ const radarCenter = {
   afterDatasetsDraw(c) {
     const o = c.options.plugins.radarCenter, sc = c.scales.r;
     if (!o || !sc) return;
-    const { ctx } = c;
+    const { ctx } = c, show = c.$sweep ?? 1; // durante l'entrata compare insieme al periodo
+    if (show <= 0) return;
     ctx.save();
+    ctx.globalAlpha = show;
     ctx.beginPath(); ctx.arc(sc.xCenter, sc.yCenter, 30, 0, Math.PI * 2);
-    ctx.fillStyle = css('--card'); ctx.globalAlpha = .92; ctx.fill(); ctx.globalAlpha = 1;
+    ctx.fillStyle = css('--card'); ctx.globalAlpha = .92 * show; ctx.fill(); ctx.globalAlpha = show;
     ctx.textAlign = 'center'; ctx.fillStyle = css('--text');
     ctx.font = '700 18px system-ui, sans-serif'; ctx.textBaseline = 'alphabetic'; const p = c.$sweep ?? 1, m = /^(\d+)%$/.exec(o.text); // durante l'entrata la percentuale sale
     ctx.fillText(m && p < 1 ? `${Math.round(+m[1] * (1 - Math.pow(1 - p, 3)))}%` : o.text, sc.xCenter, sc.yCenter + 3);
