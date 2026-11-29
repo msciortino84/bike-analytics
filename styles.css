@@ -567,4 +567,4 @@ h1.brand img { display: block; filter: drop-shadow(0 0 6px #ffd16655); }
 .sky-fig { display: flex; align-items: flex-end; justify-content: center; gap: 12px; height: 150px; }
 .sky-bar { width: 34px; height: 100%; border-radius: 10px; background: linear-gradient(#0b1e4a22, #5b8ff022); border: 1px solid var(--line); position: relative; overflow: hidden; }
 .sky-bar i { position: absolute; left: 0; right: 0; bottom: 0; background: linear-gradient(0deg, #2f6fde, #7b3fbf); border-radius: 0 0 9px 9px; }
-.sky-ic { font-size: 40px; align-self: flex-start; }
+.sky-ic { font-size: 20px; align-self: flex-start; margin-top: 2px; }

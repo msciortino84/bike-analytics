@@ -345,7 +345,9 @@ function tripCard(ctx) {
       L.polyline(done, { color: '#2f6fde', weight: 4 }),
       L.circleMarker([A[1], A[2]], { radius: 6, color: '#1f9d55', fillOpacity: 1 }).bindTooltip(A[0]),
       L.circleMarker([B[1], B[2]], { radius: 6, color: '#d64545', fillOpacity: 1 }).bindTooltip(B[0]),
-      L.marker(pos, { icon: L.divIcon({ className: 'trip-bike', html: '🚴', iconSize: [26, 26], iconAnchor: [13, 13] }) }).bindTooltip(`${fmt(km)} km`),
+      // L'emoji del ciclista guarda a sinistra: lo giriamo se il viaggio va verso est
+      L.marker(pos, { icon: L.divIcon({ className: 'trip-bike', iconSize: [26, 26], iconAnchor: [13, 13],
+        html: `<span style="display:inline-block;${gcPoint([A[1], A[2]], [B[1], B[2]], Math.min(1, f + 0.01))[1] > pos[1] ? 'transform:scaleX(-1)' : ''}">🚴</span>` }) }).bindTooltip(`${fmt(km)} km`),
     ]).addTo(tripMap);
     tripMap.fitBounds(L.latLngBounds(pts), { padding: [20, 20] });
   };
