@@ -456,10 +456,13 @@ h1.brand img { display: block; filter: drop-shadow(0 0 6px #ffd16655); }
 .rp-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 5px; vertical-align: 1px; opacity: .75; }
 
 /* ---------- Schede spostabili: griglia di Dashboard e Analisi ---------- */
-.board { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); align-items: start; margin-bottom: 12px; }
+.board { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); align-items: stretch; margin-bottom: 12px; }
+/* Due schede affiancate hanno la stessa altezza; una chiusa invece si accorcia */
+.board > .collapsed { align-self: start; }
 @media (min-width: 800px) { .board { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .board > * { grid-column: 1 / -1; margin-bottom: 0 !important; min-width: 0; }
 .board > .half { grid-column: auto; }
+.board > .half.solo { grid-column: 1 / -1; }
 #dashTop > .card { margin-bottom: 12px; }
 .ana-hint { margin: 4px 2px 12px; }
 

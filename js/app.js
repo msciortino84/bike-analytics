@@ -1042,6 +1042,7 @@ async function render() {
 
   // Calendario
   drawCalendar(acts, events);
+  pairHalves(); // alcune schede compaiono o spariscono in base ai dati
   // Analisi avanzate (anteprima: solo con ?beta)
   if (BETA) renderAnalysis({
     acts, p, events, dayLoads, settings, curve90: icuCurve, chart, resample, openDetail,
@@ -1094,8 +1095,23 @@ function applyLayout() {
     if (set.has(k)) (k === 'ready' && readyOnTop ? $('dashTop') : $('dashBoard')).append(el);
     else $('anaBoard').append(el);
   }
+  pairHalves();
   // i grafici spostati si riadattano alla nuova larghezza
   requestAnimationFrame(() => document.querySelectorAll('canvas').forEach(cv => Chart.getChart(cv)?.resize()));
+}
+// Le schede "half" stanno affiancate a due a due; una mezza scheda senza compagna (perché la successiva
+// è a tutta riga, è nascosta o è l'ultima) si allarga a tutta riga, così non restano buchi.
+function pairHalves() {
+  for (const b of [$('dashBoard'), $('anaBoard')]) {
+    let open = null;
+    for (const e of b.children) {
+      if (e.hidden) continue;
+      e.classList.remove('solo');
+      if (e.classList.contains('half')) open = open ? null : e;
+      else if (open) { open.classList.add('solo'); open = null; }
+    }
+    if (open) open.classList.add('solo');
+  }
 }
 function saveLayout() {
   const rows = [...$('layoutList').querySelectorAll('.lay-row')];
