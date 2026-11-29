@@ -134,7 +134,15 @@ function chart(id, cfg) {
 document.querySelectorAll('nav button').forEach(b => b.onclick = () => {
   document.querySelectorAll('nav button').forEach(x => x.classList.toggle('active', x === b));
   document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.id === 'tab-' + b.dataset.tab));
+  placeRangeBar(b.dataset.tab);
 });
+// I filtri di periodo valgono per Dashboard e Analisi: la barra segue la scheda aperta
+function placeRangeBar(tab) {
+  const bar = document.getElementById('rangeBar'), sen = document.getElementById('rangeSentinel');
+  const target = tab === 'ana' ? document.getElementById('anaBoard') : tab === 'dash' ? document.getElementById('dashBoard') : null;
+  if (!target || target.previousElementSibling === bar) return;
+  target.before(sen, bar);
+}
 
 // ---------- Impostazioni ----------
 function fillSettings() {
@@ -784,7 +792,7 @@ function setRange(r) {
   try { localStorage.setItem('range', JSON.stringify(r)); } catch {}
   syncRangeUi();
   // Nuovo periodo: i grafici della dashboard si ridisegnano con l'animazione d'entrata
-  document.querySelectorAll('#tab-dash canvas').forEach(c => { if (c.id !== 'readySpark') seenCharts.delete(c.id); });
+  document.querySelectorAll('#tab-dash canvas, #tab-ana canvas').forEach(c => { if (c.id !== 'readySpark') seenCharts.delete(c.id); });
   render();
 }
 function syncRangeUi() {
@@ -1054,7 +1062,7 @@ async function render() {
   pairHalves(); // alcune schede compaiono o spariscono in base ai dati
   // Analisi avanzate (anteprima: solo con ?beta)
   if (BETA) renderAnalysis({
-    acts, p, events, dayLoads, settings, curve90: icuCurve, chart, resample, openDetail,
+    acts, p, events, dayLoads, settings, curve90: icuCurve, chart, resample, openDetail, R,
     // Curve di potenza per periodo: i mesi passati non cambiano, si salvano sul dispositivo
     getCurve: async (key, persist) => {
       if (!settings.apiKey) return null;
@@ -1216,7 +1224,7 @@ function showTab(name) {
     if (cur && cur !== 'detail') backTo = { tab: cur, scroll: window.scrollY };
     $('backBtn').textContent = '← ' + (TAB_NAMES[backTo.tab] || 'Indietro');
   }
-  document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.id === 'tab-' + name));
+  document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.id === 'tab-' + name)); placeRangeBar(name);
   document.querySelectorAll('nav button').forEach(x => x.classList.toggle('active', x.dataset.tab === name));
   window.scrollTo(0, 0);
 }

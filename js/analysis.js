@@ -22,31 +22,39 @@ export function fitCP(curve) {
   return cp > 0 && wp > 0 ? { cp, wp } : null;
 }
 
+const rangeLbl = R => `${dShort(R.from)} → ${dShort(R.to)}`;
+
 async function cpCard(ctx) {
-  const now = new Date();
+  const R = ctx.R;
+  // Grafico: i mesi del periodo scelto (almeno gli ultimi 3, per avere comunque una tendenza)
+  const end = new Date(R.to);
+  const first = new Date(Math.min(R.from, new Date(end.getFullYear(), end.getMonth() - 2, 1).getTime()));
   const months = [];
-  for (let i = 11; i >= 0; i--) {
-    const d = new Date(now.getFullYear(), now.getMonth() - i, 1), e = new Date(d.getFullYear(), d.getMonth() + 1, 0);
-    months.push({ d, key: `r.${iso(d)}.${iso(i ? e : now)}`, past: i > 0 });
+  for (let d = new Date(first.getFullYear(), first.getMonth(), 1); d <= end; d = new Date(d.getFullYear(), d.getMonth() + 1, 1)) {
+    const e = new Date(d.getFullYear(), d.getMonth() + 1, 0), last = e >= end;
+    months.push({ d, key: `r.${iso(d)}.${iso(last ? end : e)}`, past: !last && e.getTime() < sod(Date.now()) });
   }
-  const curves = await Promise.all(months.map(m => ctx.getCurve(m.key, m.past)));
+  const [curves, curP] = await Promise.all([Promise.all(months.map(m => ctx.getCurve(m.key, m.past))),
+    ctx.getCurve(`r.${iso(R.from)}.${iso(R.to)}`, false)]);
   const fits = curves.map(fitCP);
-  const cur = fitCP(ctx.curve90);
+  const cur = fitCP(curP);
   const ftp = ctx.settings.ftp;
+  const short = (R.to - R.from) / D < 42;
   let html = '';
   if (cur) {
     const est = Math.round(cur.cp * 0.95);
     let tip = '';
     if (ftp && est > ftp * 1.03) tip = `<div class="ana-note good">↑ La stima supera la tua FTP di ${est - ftp} W: forse è ora di aggiornarla o di fare un test.</div>`;
-    else if (ftp && est < ftp * 0.93) tip = `<div class="ana-note warn">↓ La stima è sotto la tua FTP: negli ultimi 90 giorni mancano sforzi massimali tra 3 e 20 minuti, oppure la forma è calata.</div>`;
-    html = `<div class="ana-nums"><div><b>${Math.round(cur.cp)} W</b><span>CP · ultimi 90 gg</span></div>
+    else if (ftp && est < ftp * 0.93) tip = `<div class="ana-note warn">↓ La stima è sotto la tua FTP: nel periodo mancano sforzi massimali tra 3 e 20 minuti, oppure la forma è calata.</div>`;
+    html = `<div class="ana-nums"><div><b>${Math.round(cur.cp)} W</b><span>CP · periodo</span></div>
       <div><b>${(cur.wp / 1000).toFixed(1)} kJ</b><span>W′ · riserva sopra CP</span></div>
-      <div><b>${est} W</b><span>FTP stimata${ftp ? ` · tua ${ftp}` : ''}</span></div></div>${tip}`;
-  } else html = '<p class="hint">Servono almeno alcuni sforzi massimali tra 3 e 20 minuti negli ultimi 90 giorni.</p>';
-  $('cpInfo').innerHTML = html;
+      <div><b>${est} W</b><span>FTP stimata${ftp ? ` · tua ${ftp}` : ''}</span></div></div>${tip}
+      ${short ? '<div class="hint">Periodo breve: la stima è affidabile solo se contiene sforzi al massimo tra 3 e 20 minuti.</div>' : ''}`;
+  } else html = '<div class="ana-note warn">Nel periodo scelto mancano sforzi massimali tra 3 e 20 minuti: allarga il periodo per avere una stima.</div>';
+  $('cpInfo').innerHTML = html + `<div class="hint">Periodo ${rangeLbl(R)} · grafico: CP mese per mese.</div>`;
   ctx.chart('cpChart', {
     type: 'line',
-    data: { labels: months.map(m => MONTHS[m.d.getMonth()]), datasets: [
+    data: { labels: months.map(m => MONTHS[m.d.getMonth()] + (months.length > 12 ? ` ${String(m.d.getFullYear()).slice(2)}` : '')), datasets: [
       { label: 'CP', data: fits.map(f => f ? Math.round(f.cp) : null), borderColor: '#7b3fbf', backgroundColor: '#7b3fbf', pointRadius: 3, spanGaps: true, tension: .3 },
       ...(ftp ? [{ label: 'FTP impostata', data: months.map(() => ftp), borderColor: '#8888', borderDash: [4, 4], pointRadius: 0, borderWidth: 1 }] : []),
     ] },
@@ -57,26 +65,30 @@ async function cpCard(ctx) {
 
 // ---------- Efficienza aerobica: EF (NP ÷ FC) e disaccoppiamento delle uscite di fondo ----------
 function efCard(ctx) {
-  const rides = ctx.acts.filter(a => a.ef > 0 && a.date >= Date.now() - 365 * D && (a.movingTime || 0) >= 2700 && (a.ifactor ?? 1) <= 0.85)
+  const R = ctx.R;
+  const rides = ctx.acts.filter(a => a.ef > 0 && a.date >= R.from && a.date < R.to + D && (a.movingTime || 0) >= 2700 && (a.ifactor ?? 1) <= 0.85)
     .sort((a, b) => a.date - b.date);
   if (rides.length < 3) {
-    $('efInfo').innerHTML = '<p class="hint">Servono almeno 3 uscite di fondo (≥ 45 min, IF ≤ 0,85) con potenza e battito.</p>';
+    $('efInfo').innerHTML = `<p class="hint">Nel periodo ${rangeLbl(R)} ci sono meno di 3 uscite di fondo (≥ 45 min, IF ≤ 0,85) con potenza e battito: allarga il periodo.</p>`;
     ctx.chart('efChart', { type: 'line', data: { labels: [], datasets: [] } });
     return;
   }
   const roll = rides.map((_, i) => avg(rides.slice(Math.max(0, i - 5), i + 1).map(a => a.ef)));
-  const rec = rides.filter(a => a.date >= Date.now() - 30 * D), old = rides.filter(a => a.date < Date.now() - 30 * D && a.date >= Date.now() - 120 * D);
-  const eR = avg(rec.map(a => a.ef)), eO = avg(old.map(a => a.ef));
-  const decs = rec.filter(a => a.decoupling != null).map(a => Math.abs(a.decoupling));
-  const dR = avg(decs);
+  // Confronto: seconda metà del periodo contro la prima
+  const mid = R.from + (R.to + D - R.from) / 2;
+  const e2 = avg(rides.filter(a => a.date >= mid).map(a => a.ef)), e1 = avg(rides.filter(a => a.date < mid).map(a => a.ef));
+  const decs = rides.filter(a => a.decoupling != null).map(a => Math.abs(a.decoupling));
+  const dAvg = avg(decs), dOk = decs.filter(x => x < 5).length;
+  const half = Math.round((R.to + D - R.from) / D / 2);
+  const hl = half >= 60 ? `${Math.round(half / 30)} mesi` : half >= 14 ? `${Math.round(half / 7)} settimane` : `${half} giorni`;
   let note = '';
-  if (eR && eO) {
-    const ch = (eR / eO - 1) * 100;
-    note = `<div class="ana-note ${ch >= 1 ? 'good' : ch <= -2 ? 'warn' : ''}">${ch >= 1 ? '↑' : ch <= -2 ? '↓' : '→'} Ultimi 30 giorni ${ch >= 0 ? '+' : ''}${ch.toFixed(1)}% rispetto ai 3 mesi prima: ${ch >= 1 ? 'a parità di battito produci più watt, la base aerobica migliora' : ch <= -2 ? 'efficienza in calo: fatica, caldo o poco fondo' : 'efficienza stabile'}.</div>`;
-  }
-  $('efInfo').innerHTML = `<div class="ana-nums"><div><b>${eR ? eR.toFixed(2) : '–'}</b><span>EF · ultimi 30 gg</span></div>
-    <div><b>${dR != null ? dR.toFixed(1) + '%' : '–'}</b><span>Disaccoppiamento medio</span></div>
-    <div><b>${rides.length}</b><span>Uscite di fondo · 12 mesi</span></div></div>${note}
+  if (e1 && e2) {
+    const ch = (e2 / e1 - 1) * 100;
+    note = `<div class="ana-note ${ch >= 1 ? 'good' : ch <= -2 ? 'warn' : ''}">${ch >= 1 ? '↑' : ch <= -2 ? '↓' : '→'} Ultimi ${hl} ${ch >= 0 ? '+' : ''}${ch.toFixed(1)}% rispetto ai ${hl} prima: ${ch >= 1 ? 'a parità di battito produci più watt, la base aerobica migliora' : ch <= -2 ? 'efficienza in calo: fatica, caldo o poco fondo' : 'efficienza stabile'}.</div>`;
+  } else note = '<div class="hint">Per il confronto servono uscite di fondo in tutte e due le metà del periodo.</div>';
+  $('efInfo').innerHTML = `<div class="ana-nums"><div><b>${avg(rides.map(a => a.ef)).toFixed(2)}</b><span>EF medio · periodo</span></div>
+    <div><b>${dAvg != null ? dAvg.toFixed(1) + '%' : '–'}</b><span>Disaccoppiamento${decs.length ? ` · ${dOk}/${decs.length} sotto 5%` : ''}</span></div>
+    <div><b>${rides.length}</b><span>Uscite di fondo · periodo</span></div></div>${note}
     <div class="hint">Punti: singole uscite (verdi se il disaccoppiamento è sotto il 5%). Linea: media delle ultime 6. Indoor e outdoor non sono del tutto confrontabili.</div>`;
   ctx.chart('efChart', {
     type: 'line',
