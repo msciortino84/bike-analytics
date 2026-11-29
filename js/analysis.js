@@ -221,6 +221,13 @@ const MOUNTAINS = [
   { name: 'Aconcagua', h: 6961, where: 'Ande' },
   { name: 'Everest', h: 8849, where: 'Himalaya' },
 ];
+// Oltre l'Everest: traguardi verso il cielo
+const SKY = [
+  { name: "quota di volo di un aereo di linea", short: 'Aereo di linea', h: 11000, icon: '✈️' },
+  { name: 'lancio record di Felix Baumgartner', short: 'Baumgartner', h: 38969, icon: '🎈' },
+  { name: "linea di Kármán, dove inizia lo spazio", short: 'Inizio dello spazio', h: 100000, icon: '🚀' },
+  { name: 'Stazione Spaziale Internazionale', short: 'Stazione Spaziale', h: 408000, icon: '🛰️' },
+];
 function mountainSvg(frac, label) {
   // Sagoma stilizzata con cima innevata; il colore sale fino alla quota raggiunta
   const y = 150 - 135 * Math.min(1, frac);
@@ -239,22 +246,30 @@ function climbCard(ctx) {
   const up = ctx.acts.filter(a => a.date >= start).reduce((s, a) => s + (a.ascent || 0), 0);
   const upLy = ctx.acts.filter(a => a.date >= lyStart && a.date < lySame).reduce((s, a) => s + (a.ascent || 0), 0);
   const ev = MOUNTAINS[MOUNTAINS.length - 1];
-  const passed = MOUNTAINS.filter(m => up >= m.h);
-  let next = MOUNTAINS.find(m => up < m.h), nextH, nextName;
+  const ALL = [...MOUNTAINS, ...SKY];
+  const passed = ALL.filter(m => up >= m.h);
+  let next = ALL.find(m => up < m.h), nextH, nextName;
+  const top = ALL[ALL.length - 1];
   if (next) { nextH = next.h; nextName = next.name; }
-  else { const n = Math.floor(up / ev.h) + 1; nextH = n * ev.h; nextName = `${n} volte l'Everest`; }
-  const prevH = next ? (passed.length ? passed[passed.length - 1].h : 0) : (Math.floor(up / ev.h)) * ev.h;
+  else { const n = Math.floor(up / top.h) + 1; nextH = n * top.h; nextName = `${n} volte la ${top.name}`; }
+  const prevH = next ? (passed.length ? passed[passed.length - 1].h : 0) : Math.floor(up / top.h) * top.h;
   const times = up / ev.h;
   const fmt = v => Math.round(v).toLocaleString('it-IT');
+  const last = passed[passed.length - 1];
   const head = passed.length
-    ? `Quest'anno hai scalato <b>${fmt(up)} m</b>: ${times >= 1 ? `<b>${times.toLocaleString('it-IT', { maximumFractionDigits: 1 })} volte l'Everest</b>` : `più dell'<b>${passed[passed.length - 1].name}</b> (${fmt(passed[passed.length - 1].h)} m)`}.`
+    ? `Quest'anno hai scalato <b>${fmt(up)} m</b>${times >= 1 ? `, cioè <b>${times.toLocaleString('it-IT', { maximumFractionDigits: 1 })} volte l'Everest</b>` : ''}: hai superato ${last.icon || ''} <b>${last.name}</b> (${fmt(last.h)} m).`
     : `Quest'anno hai scalato <b>${fmt(up)} m</b>: sei in cammino verso il <b>${MOUNTAINS[0].name}</b>.`;
+  const isSky = !next || SKY.includes(next);
+  // In montagna: la sagoma si riempie; oltre l'Everest: una barra verso il cielo
+  const fig = isSky
+    ? `<div class="sky-fig"><div class="sky-bar"><i style="height:${Math.min(100, (up - prevH) / (nextH - prevH) * 100).toFixed(1)}%"></i></div><div class="sky-ic">${next?.icon || '🛰️'}</div></div>`
+    : mountainSvg((up - prevH) / (nextH - prevH), nextName);
   $('climbBody').innerHTML = `<div class="mt-wrap">
-      <div class="mt-fig">${mountainSvg((up - prevH) / (nextH - prevH), nextName)}<div class="mt-cap">${nextName} · ${fmt(nextH)} m</div></div>
+      <div class="mt-fig">${fig}<div class="mt-cap">${nextName} · ${fmt(nextH)} m</div></div>
       <div class="mt-txt"><p>${head}</p>
-        <p>Prossima vetta: <b>${nextName}</b>, mancano <b>${fmt(nextH - up)} m</b>.</p>
+        <p>Prossimo traguardo: <b>${nextName}</b>, mancano <b>${fmt(nextH - up)} m</b>.</p>
         ${upLy ? `<p class="hint">L'anno scorso alla stessa data: ${fmt(upLy)} m (${up >= upLy ? '+' : ''}${fmt(up - upLy)} m).</p>` : ''}
-        <div class="mt-list">${MOUNTAINS.map(m => `<span class="${up >= m.h ? 'ok' : ''}">${up >= m.h ? '✓' : '○'} ${m.name} <small>${fmt(m.h)} m</small></span>`).join('')}</div>
+        <div class="mt-list">${ALL.map(m => `<span class="${up >= m.h ? 'ok' : ''}">${up >= m.h ? '✓' : '○'} ${m.short || m.name} <small>${fmt(m.h)} m</small></span>`).join('')}</div>
       </div></div>`;
 }
 
@@ -293,7 +308,7 @@ let tripMap = null, tripLayer = null;
 function tripCard(ctx) {
   const y = new Date().getFullYear(), start = new Date(y, 0, 1).getTime();
   const km = ctx.acts.filter(a => a.date >= start).reduce((s, a) => s + (a.distance || 0), 0) / 1000;
-  let from = 'Palermo', to = 'Parigi';
+  let from = 'Palermo', to = 'Pechino';
   try { from = localStorage.getItem('tripFrom') || from; to = localStorage.getItem('tripTo') || to; } catch { /* predefiniti */ }
   const city = n => CITIES.find(c => c[0] === n);
   const A = city(from) || CITIES[0], B = city(to) || city('Parigi');
@@ -308,7 +323,10 @@ function tripCard(ctx) {
       <label>Partenza <select id="tripFrom">${opt(CITIES.map(c => c[0]).sort((p, q) => p.localeCompare(q)), A[0])}</select></label>
       <label>Meta <select id="tripTo">${opt(DESTS.filter(n => n !== A[0]), B[0])}</select></label></div>
     <p class="trip-txt">Con i <b>${fmt(km)} km</b> pedalati quest'anno, partendo da ${A[0]} in linea retta verso ${B[0]} (${fmt(total)} km): ${where}</p>
-    <div id="tripMap" class="trip-map"></div>`;
+    <div class="trip-reach">${DESTS.filter(n => n !== A[0]).map(n => { const c = city(n), d = gcDist([A[1], A[2]], [c[1], c[2]]);
+      return { n, d }; }).sort((p, q) => p.d - q.d).map(({ n, d }) => `<span class="${d <= km ? 'ok' : ''}">${d <= km ? '✓' : '○'} ${n} <small>${fmt(d)} km</small></span>`).join('')}</div>
+    <div id="tripMap" class="trip-map"></div>
+    <div class="hint">Distanze in linea d'aria dalla città di partenza: su strada sarebbero circa un quarto in più.</div>`;
   $('tripFrom').onchange = e => { try { localStorage.setItem('tripFrom', e.target.value); } catch { /* ok */ } tripCard(ctx); };
   $('tripTo').onchange = e => { try { localStorage.setItem('tripTo', e.target.value); } catch { /* ok */ } tripCard(ctx); };
   if (typeof L === 'undefined') return;
