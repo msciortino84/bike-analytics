@@ -108,7 +108,9 @@ function chart(id, cfg) {
       else if (cfg.type === 'radar') { plugins.push(spinPlugin()); animation = { duration: 1100, easing: 'easeOutCubic' }; }
       else animation = { duration: 900, easing: 'easeOutQuart' }; // barre: crescono dall'asse
     }
-    charts[id] = new Chart($(id), { ...cfg, plugins, options: { responsive: true, maintainAspectRatio: false, ...cfg.options, animation } });
+    charts[id] = new Chart($(id), { ...cfg, plugins, options: { responsive: true, maintainAspectRatio: false,
+      // Fumetto che segue il dito: basta scorrere sul grafico, non serve centrare il punto
+      interaction: { mode: 'index', intersect: false }, ...cfg.options, animation } });
   };
   if (!first) return make(false);
   // Aspetta che il grafico sia visibile (anche dopo uno scroll o aprendo una scheda chiusa)
