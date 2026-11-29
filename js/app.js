@@ -665,10 +665,10 @@ async function drawRadars(R, ra, acts) {
         pointBackgroundColor: perV.map(w => zoneOf(w).color), pointBorderColor: '#fff', order: 1 }, // order basso = disegnato sopra
     ] },
     options: {
-      layout: { padding: 6 },
+      layout: { padding: innerWidth < 700 ? { top: 16, bottom: 12, left: 2, right: 2 } : 6 },
       interaction: { mode: 'angle', intersect: false }, animation: false,
       scales: { r: { min: 0, max: 100, ticks: { display: false, stepCount: 5 }, angleLines: { color: css('--line') }, grid: { color: css('--line') },
-        pointLabels: { padding: 22, font: { size: 11, weight: '600' }, color: css('--text'),
+        pointLabels: { padding: 22, font: { size: innerWidth < 700 ? 10 : 11, weight: '600' }, color: css('--text'),
           callback: (l, i) => [l, perV[i] ? `${perV[i]} W` : '–'] } } },
       plugins: {
         radarArcs: { groups: RADAR_GROUPS },
@@ -701,10 +701,10 @@ async function drawRadars(R, ra, acts) {
         pointRadius: 5, pointBorderColor: '#fff', pointBorderWidth: 1.5, pointBackgroundColor: HR_COLORS.slice(0, nZ) },
     ] },
     options: {
-      layout: { padding: 6 },
+      layout: { padding: innerWidth < 700 ? { top: 16, bottom: 12, left: 2, right: 2 } : 6 },
       interaction: { mode: 'angle', intersect: false }, animation: false,
       scales: { r: { min: 0, ticks: { display: false }, angleLines: { color: css('--line') }, grid: { color: css('--line') },
-        pointLabels: { padding: 24, font: { size: 11, weight: '700' }, color: c => HR_COLORS[c.index] || css('--text'),
+        pointLabels: { padding: 24, font: { size: innerWidth < 700 ? 10 : 11, weight: '700' }, color: c => HR_COLORS[c.index] || css('--text'),
           // Su telefono solo sigla e ore, il nome della fascia resta nel fumetto
           callback: (l, i) => (innerWidth < 700 ? [`Z${i + 1}`, `${zc[i] || 0} h`] : [l, `${zc[i] || 0} h · ${Math.round((zc[i] || 0) / tot * 100)}%`]) } } },
       // Raggio = radice delle ore: la Z1 (molte ore) non schiaccia le zone alte

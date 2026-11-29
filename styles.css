@@ -332,7 +332,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 100%; }
 
 /* Grafici a disco */
 .chart.radar { height: 380px; }
-@media (max-width: 700px) { .chart.radar { height: 330px; } }
+@media (max-width: 700px) { .chart.radar { height: 350px; } }
 
 /* Calendario dal più recente: su telefono anche i giorni dall'ultimo al primo */
 @media (max-width: 700px) {
