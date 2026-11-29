@@ -1066,7 +1066,8 @@ const BETA = (() => {
   const q = new URLSearchParams(location.search).get('beta');
   try { if (q !== null) localStorage.setItem('beta', q === '0' ? '0' : '1'); return localStorage.getItem('beta') === '1'; } catch { return q !== null && q !== '0'; }
 })();
-const DASH_DEFAULT = ['ready', 'kpis', 'workout', 'pmc', 'advice', 'year', 'radarPower', 'radarHr', 'well', 'week', 'month', 'curve', 'zones'];
+// La Readiness non è spostabile: resta sempre in cima alla Dashboard
+const DASH_DEFAULT = ['kpis', 'workout', 'pmc', 'advice', 'year', 'radarPower', 'radarHr', 'well', 'week', 'month', 'curve', 'zones'];
 const CARD_ORDER = [...DASH_DEFAULT, 'cp', 'ef', 'dur', 'goal', 'heat', 'rec'];
 const NEW_CARDS = new Set(['cp', 'ef', 'dur', 'goal', 'heat', 'rec']);
 function dashCards() {
@@ -1087,12 +1088,10 @@ function cardOrder() {
 }
 function applyLayout() {
   const set = dashCards(), order = cardOrder();
-  // La Readiness sta sopra i filtri di periodo solo se è la prima scheda della Dashboard
-  const readyOnTop = order.find(k => set.has(k)) === 'ready';
   for (const k of order) {
     const el = document.querySelector(`[data-card="${k}"]`);
     if (!el) continue;
-    if (set.has(k)) (k === 'ready' && readyOnTop ? $('dashTop') : $('dashBoard')).append(el);
+    if (set.has(k)) $('dashBoard').append(el);
     else $('anaBoard').append(el);
   }
   pairHalves();
