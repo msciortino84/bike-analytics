@@ -78,8 +78,13 @@ function revealPlugin(ms = 1200) {
 // Radar in tre tempi: 1) gli archi esterni si scoprono girando in senso orario; 2) l'area di riferimento
 // ("Di sempre" / "Periodo precedente") cresce dal centro; 3) a grafico completo cresce l'area del periodo.
 // Etichette, griglia e percentuale al centro restano ferme (la percentuale sale insieme al periodo).
-function radarIntro() {
-  const T = { arcs: [0, 900], ref: [150, 1000], per: [1000, 1700] };
+// La prima volta il radar entra completo; quando cambi periodo si anima solo l'area del periodo
+// (archi e "Di sempre"/"Periodo precedente" compaiono subito).
+const radarRefShown = new Set();
+function radarIntro(id) {
+  const again = radarRefShown.has(id);
+  radarRefShown.add(id);
+  const T = again ? { arcs: [-1, 0], ref: [-1, 0], per: [0, 700] } : { arcs: [0, 900], ref: [150, 1000], per: [1000, 1700] };
   let start = null, now = 0, orig = null;
   const prog = ([a, b]) => { const p = Math.min(1, Math.max(0, (now - a) / (b - a))); return 1 - Math.pow(1 - p, 3); };
   const isRef = ds => /sempre|precedente/i.test(ds.label || '');
@@ -121,7 +126,7 @@ function chart(id, cfg) {
     if (animate) {
       if (cfg.type === 'line') plugins.push(revealPlugin());
       else if (cfg.type === 'radar') {
-        const [intro, introEnd] = radarIntro(), at = plugins.findIndex(pl => pl.id === 'radarArcs');
+        const [intro, introEnd] = radarIntro(id), at = plugins.findIndex(pl => pl.id === 'radarArcs');
         if (at < 0) plugins.push(intro, introEnd);
         else {
           plugins.splice(at, 0, intro); // prima degli archi
