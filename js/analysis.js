@@ -69,7 +69,7 @@ async function cpCard(ctx) {
     ] },
     options: { plugins: { legend: { display: false },
       tooltip: { callbacks: { label: t => t.dataset.label === 'W′' ? `W′: ${t.raw} kJ` : `${t.dataset.label}: ${t.raw} W` } } },
-      scales: { x: { ticks: { maxTicksLimit: 12 } }, y: { title: { display: false } },
+      scales: { x: { ticks: { maxTicksLimit: 12 } }, y: { grace: '8%', ...(ftp ? { suggestedMax: ftp + 10 } : {}) },
         y2: { position: 'right', beginAtZero: true, grid: { display: false }, ticks: { color: '#7b3fbf99', callback: v => `${v} kJ`, maxTicksLimit: 5 } } } },
   });
 }
