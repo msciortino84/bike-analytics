@@ -39,14 +39,15 @@
     <button data-tab="dash" class="active">Dashboard</button>
     <button data-tab="acts">Attività</button>
     <button data-tab="cal">Calendario</button>
+    <button data-tab="ana" id="navAna" hidden>Analisi</button>
     <button data-tab="set">Impostazioni</button>
   </nav>
   <div id="status"></div>
 
   <main>
     <section id="tab-dash" class="tab active">
-      <!-- Intervallo di date: rimodula KPI e grafici della dashboard -->
-      <div class="card ready" id="readyCard" hidden></div>
+      <!-- Le schede con data-card si possono spostare tra Dashboard e Analisi (Impostazioni → Schede della Dashboard) -->
+      <div id="dashTop"><div class="card ready" id="readyCard" data-card="ready" data-title="Readiness" hidden></div></div>
       <div class="range-sentinel" id="rangeSentinel"></div>
       <div class="range-bar" id="rangeBar">
         <div class="range-presets">
@@ -59,23 +60,31 @@
         </div>
         <div class="range-info" id="rangeInfo"></div>
       </div>
-      <div class="kpis" id="kpis"></div>
-      <div class="card workout" id="workout"></div>
-      <div class="card"><h2>Fitness · Fatica · Forma</h2><div class="chart"><canvas id="pmcChart"></canvas></div></div>
-      <div class="card"><h2>Consigli</h2><div id="advice"></div></div>
-      <div class="card year" id="yearCard" hidden></div>
-      <div class="grid2" id="radarRow">
-        <div class="card"><h2>Livelli di potenza</h2><div class="chart radar"><canvas id="radarPower"></canvas></div></div>
-        <div class="card"><h2>Zone cardiache</h2><div class="chart radar"><canvas id="radarHr"></canvas></div></div>
+      <div class="board" id="dashBoard">
+        <div class="kpis" id="kpis" data-card="kpis" data-title="Numeri del periodo"></div>
+        <div class="card workout" id="workout" data-card="workout" data-title="Allenamento consigliato"></div>
+        <div class="card" data-card="pmc" data-title="Fitness · Fatica · Forma"><h2>Fitness · Fatica · Forma</h2><div class="chart"><canvas id="pmcChart"></canvas></div></div>
+        <div class="card" data-card="advice" data-title="Consigli"><h2>Consigli</h2><div id="advice"></div></div>
+        <div class="card year" id="yearCard" data-card="year" data-title="Quest'anno" hidden></div>
+        <div class="card half" data-card="radarPower" data-title="Livelli di potenza"><h2>Livelli di potenza</h2><div class="chart radar"><canvas id="radarPower"></canvas></div></div>
+        <div class="card half" data-card="radarHr" data-title="Zone cardiache"><h2>Zone cardiache</h2><div class="chart radar"><canvas id="radarHr"></canvas></div></div>
+        <div class="card" id="wellCard" data-card="well" data-title="Recupero: HRV, sonno e FC a riposo" hidden><h2>Recupero: HRV, sonno e FC a riposo</h2><div class="chart"><canvas id="wellChart"></canvas></div></div>
+        <div class="card half" data-card="week" data-title="Carico settimanale"><h2>Carico settimanale (TSS e ore)</h2><div class="chart"><canvas id="weekChart"></canvas></div></div>
+        <div class="card half" data-card="month" data-title="Volume mensile"><div class="card-head"><h2 id="monthTitle">Volume mensile</h2><div class="seg mini" id="monthUnit"><button data-u="km" class="on">km</button><button data-u="h">ore</button><button data-u="up">D+</button></div></div><div class="chart"><canvas id="monthChart"></canvas></div></div>
+        <div class="card half" data-card="curve" data-title="Curva di potenza del periodo"><h2>Curva di potenza del periodo</h2><div class="chart"><canvas id="curveChart"></canvas></div></div>
+        <div class="card half" data-card="zones" data-title="Tempo nelle zone di potenza"><h2>Tempo nelle zone di potenza</h2><div class="chart"><canvas id="zoneChart"></canvas></div></div>
       </div>
-      <div class="card" id="wellCard" hidden><h2>Recupero: HRV, sonno e FC a riposo</h2><div class="chart"><canvas id="wellChart"></canvas></div></div>
-      <div class="grid2">
-        <div class="card"><h2>Carico settimanale (TSS e ore)</h2><div class="chart"><canvas id="weekChart"></canvas></div></div>
-        <div class="card"><div class="card-head"><h2 id="monthTitle">Volume mensile</h2><div class="seg mini" id="monthUnit"><button data-u="km" class="on">km</button><button data-u="h">ore</button><button data-u="up">D+</button></div></div><div class="chart"><canvas id="monthChart"></canvas></div></div>
-      </div>
-      <div class="grid2">
-        <div class="card"><h2>Curva di potenza del periodo</h2><div class="chart"><canvas id="curveChart"></canvas></div></div>
-        <div class="card"><h2>Tempo nelle zone di potenza</h2><div class="chart"><canvas id="zoneChart"></canvas></div></div>
+    </section>
+
+    <section id="tab-ana" class="tab">
+      <p class="hint ana-hint">Analisi approfondite. Scegli quali schede portare in Dashboard da <b>Impostazioni → Schede della Dashboard</b>.</p>
+      <div class="board" id="anaBoard">
+        <div class="card half" data-card="cp" data-title="Potenza critica (CP) e W′"><h2>Potenza critica · CP e W′</h2><div id="cpInfo" class="ana-info"></div><div class="chart"><canvas id="cpChart"></canvas></div></div>
+        <div class="card half" data-card="ef" data-title="Efficienza aerobica"><h2>Efficienza aerobica</h2><div id="efInfo" class="ana-info"></div><div class="chart"><canvas id="efChart"></canvas></div></div>
+        <div class="card half" data-card="dur" data-title="Durabilità"><h2>Durabilità</h2><div id="durBody"></div></div>
+        <div class="card half" data-card="goal" data-title="Pianificatore obiettivo"><h2>Pianificatore obiettivo</h2><div id="goalBody"></div><div class="chart"><canvas id="goalChart"></canvas></div></div>
+        <div class="card" data-card="heat" data-title="Anno a quadretti"><div class="card-head"><h2 id="heatTitle">Anno a quadretti</h2><div class="seg mini"><button id="heatPrev" aria-label="Anno precedente">‹</button><button id="heatNext" aria-label="Anno successivo">›</button></div></div><div id="heatBody"></div></div>
+        <div class="card" data-card="rec" data-title="Bacheca dei record"><h2>Bacheca dei record</h2><div id="recBody"></div></div>
       </div>
     </section>
 
@@ -146,6 +155,11 @@
         <label>FC soglia (bpm) <input id="lthr" type="number"></label>
         <label>Peso (kg) <input id="weight" type="number" step="0.1"></label>
         <button id="saveThresholds">Salva soglie</button>
+      </div>
+      <div class="card" id="layoutCard" hidden>
+        <h2>Schede della Dashboard</h2>
+        <p class="hint">Spunta le schede da vedere in Dashboard. Le altre restano nella scheda <b>Analisi</b>.</p>
+        <div id="layoutList" class="layout-list"></div>
       </div>
       <div class="card">
         <h2>Dati</h2>

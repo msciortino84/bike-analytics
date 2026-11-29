@@ -6,6 +6,7 @@ import { structuredAdvice } from './coach.js';
 import { computeReadiness, readinessHistory, PILLARS } from './readiness.js';
 import { renderCalendar, renderEventDetail } from './calendar.js';
 import { fuelPlan, fuelHtml } from './fuel.js';
+import { renderAnalysis } from './analysis.js';
 
 // ---------- Archivio locale (IndexedDB) ----------
 const db = await new Promise((res, rej) => {
@@ -1039,8 +1040,61 @@ async function render() {
 
   // Calendario
   drawCalendar(acts, events);
+  // Analisi avanzate (anteprima: solo con ?beta)
+  if (BETA) renderAnalysis({
+    acts, p, events, dayLoads, settings, curve90: icuCurve, chart, resample, openDetail,
+    // Curve di potenza per periodo: i mesi passati non cambiano, si salvano sul dispositivo
+    getCurve: async (key, persist) => {
+      if (!settings.apiKey) return null;
+      if (persist) { const all = (await kvGet('curves')) || {}; if (all[key]) return all[key]; }
+      if (!curveCache.has(key)) curveCache.set(key, fetchPowerCurve(settings, key).catch(() => ({})));
+      const c = await curveCache.get(key);
+      if (persist && c && Object.keys(c).length) { const all = (await kvGet('curves')) || {}; all[key] = c; await kvSet('curves', all); }
+      return c;
+    },
+    loadStreams: async a => { const st = await fetchStreams(settings, a.id); await putAct({ ...a, streams: st }); return st; },
+  });
   setupCollapsibles();
 }
+
+// ---------- Schede spostabili tra Dashboard e Analisi ----------
+// Anteprima: la scheda Analisi compare aprendo l'app con ?beta (poi resta attiva su questo dispositivo; ?beta=0 la toglie)
+const BETA = (() => {
+  const q = new URLSearchParams(location.search).get('beta');
+  try { if (q !== null) localStorage.setItem('beta', q === '0' ? '0' : '1'); return localStorage.getItem('beta') === '1'; } catch { return q !== null && q !== '0'; }
+})();
+const DASH_DEFAULT = ['ready', 'kpis', 'workout', 'pmc', 'advice', 'year', 'radarPower', 'radarHr', 'well', 'week', 'month', 'curve', 'zones'];
+const CARD_ORDER = [...DASH_DEFAULT, 'cp', 'ef', 'dur', 'goal', 'heat', 'rec'];
+const NEW_CARDS = new Set(['cp', 'ef', 'dur', 'goal', 'heat', 'rec']);
+function dashCards() {
+  if (BETA) try { const v = JSON.parse(localStorage.getItem('dashCards')); if (Array.isArray(v)) return new Set(v); } catch { /* predefinite */ }
+  return new Set(DASH_DEFAULT);
+}
+function applyLayout() {
+  const set = dashCards();
+  for (const k of CARD_ORDER) {
+    const el = document.querySelector(`[data-card="${k}"]`);
+    if (!el) continue;
+    if (set.has(k)) (k === 'ready' ? $('dashTop') : $('dashBoard')).append(el);
+    else $('anaBoard').append(el);
+  }
+  // i grafici spostati si riadattano alla nuova larghezza
+  requestAnimationFrame(() => document.querySelectorAll('canvas').forEach(cv => Chart.getChart(cv)?.resize()));
+}
+function fillLayoutList() {
+  const set = dashCards();
+  $('layoutList').innerHTML = CARD_ORDER.map(k => {
+    const el = document.querySelector(`[data-card="${k}"]`);
+    return el ? `<label><input type="checkbox" data-k="${k}"${set.has(k) ? ' checked' : ''}> ${el.dataset.title}${NEW_CARDS.has(k) ? ' <span class="new">nuova</span>' : ''}</label>` : '';
+  }).join('');
+  $('layoutList').querySelectorAll('input').forEach(cb => cb.onchange = () => {
+    const ks = [...$('layoutList').querySelectorAll('input:checked')].map(x => x.dataset.k);
+    try { localStorage.setItem('dashCards', JSON.stringify(ks)); } catch { /* ok */ }
+    applyLayout();
+  });
+}
+if (BETA) { $('navAna').hidden = false; $('layoutCard').hidden = false; fillLayoutList(); }
+applyLayout();
 
 let calMonth = new Date(); calMonth.setDate(1);
 function drawCalendar(acts, events) {
@@ -1069,7 +1123,7 @@ function drawCalendar(acts, events) {
 }
 // ---------- Dettaglio uscita ----------
 // Il dettaglio ricorda da dove è stato aperto (attività, calendario o dashboard) e la posizione di scorrimento.
-const TAB_NAMES = { acts: 'Storico', cal: 'Calendario', dash: 'Dashboard' };
+const TAB_NAMES = { acts: 'Storico', cal: 'Calendario', dash: 'Dashboard', ana: 'Analisi' };
 let backTo = { tab: 'acts', scroll: 0 };
 function showTab(name) {
   if (name === 'detail') {

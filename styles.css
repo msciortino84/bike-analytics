@@ -454,3 +454,52 @@ h1.brand img { display: block; filter: drop-shadow(0 0 6px #ffd16655); }
 
 /* Pallino del colore del pilastro: lo collega alla sua fascia nel grafico dell'andamento */
 .rp-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 5px; vertical-align: 1px; opacity: .75; }
+
+/* ---------- Schede spostabili: griglia di Dashboard e Analisi ---------- */
+.board { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); align-items: start; margin-bottom: 12px; }
+@media (min-width: 800px) { .board { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.board > * { grid-column: 1 / -1; margin-bottom: 0 !important; min-width: 0; }
+.board > .half { grid-column: auto; }
+#dashTop > .card { margin-bottom: 12px; }
+.ana-hint { margin: 4px 2px 12px; }
+.layout-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 6px 16px; }
+.layout-list label { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+.layout-list .new { font-size: 10.5px; color: var(--accent); border: 1px solid var(--accent); border-radius: 6px; padding: 0 5px; }
+
+/* ---------- Schede di Analisi ---------- */
+.ana-nums { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 4px 0 8px; }
+.ana-nums div { background: color-mix(in srgb, var(--line) 35%, transparent); border-radius: 8px; padding: 8px 10px; }
+.ana-nums b { display: block; font-size: 19px; }
+.ana-nums span { font-size: 11.5px; color: var(--muted); }
+.ana-note { font-size: 13px; padding: 7px 10px; border-radius: 8px; margin: 6px 0; background: color-mix(in srgb, var(--line) 30%, transparent); }
+.ana-note.good { background: color-mix(in srgb, #1f9d55 13%, transparent); }
+.ana-note.warn { background: color-mix(in srgb, #d98a00 15%, transparent); }
+.mini-btn { margin-top: 8px; font-size: 13px; padding: 6px 12px; }
+.dur-bars { display: grid; gap: 8px; margin: 6px 0 4px; }
+.dur-row { display: grid; grid-template-columns: 118px 1fr 58px 40px; gap: 8px; align-items: center; font-size: 13px; }
+.dur-row small { color: var(--muted); text-align: right; }
+.goal-form { display: grid; grid-template-columns: 1.4fr 1fr .8fr; gap: 8px; margin-bottom: 8px; }
+.goal-form label { display: flex; flex-direction: column; font-size: 12px; color: var(--muted); gap: 3px; }
+.goal-form input { width: 100%; min-width: 0; }
+@media (max-width: 520px) { .goal-form { grid-template-columns: 1fr 1fr; } .goal-form label:first-child { grid-column: 1 / -1; } .ana-nums b { font-size: 16px; } }
+.heat-wrap { overflow-x: auto; }
+.heat { width: 100%; min-width: 560px; display: block; }
+.heat-m { font-size: 9px; fill: var(--muted); }
+.heat-r { cursor: pointer; }
+.heat-r:hover { stroke: var(--text); stroke-width: 1; }
+.heat-foot { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 12.5px; color: var(--muted); margin-top: 8px; align-items: center; }
+.heat-foot b { color: var(--text); }
+.heat-leg { margin-left: auto; display: inline-flex; gap: 3px; align-items: center; }
+.heat-leg i { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
+.rec-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.rec-tile { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; background: color-mix(in srgb, var(--line) 30%, transparent); border: 0; border-radius: 10px; padding: 10px; cursor: pointer; color: inherit; font: inherit; }
+.rec-tile b { font-size: 18px; }
+.rec-tile span { font-size: 12px; color: var(--muted); }
+.rec-tile small { font-size: 11px; color: var(--muted); }
+.rec-i { font-size: 16px; }
+.rec-pw { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 10px 2px; font-size: 13px; }
+.rec-h { font-size: 13px; color: var(--muted); margin: 12px 0 6px; font-weight: 600; }
+.rec-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 4px; }
+.rec-list li { display: flex; gap: 10px; align-items: center; padding: 6px 4px; border-bottom: 1px solid var(--line); cursor: pointer; }
+.rec-t { display: flex; flex-direction: column; min-width: 0; }
+.rec-t small { color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
