@@ -534,3 +534,4 @@ h1.brand img { display: block; filter: drop-shadow(0 0 6px #ffd16655); }
 .ana-help summary::before { content: "ⓘ "; }
 .ana-help[open] summary { margin-bottom: 6px; }
 .ana-help p { margin: 6px 0; line-height: 1.45; }
+.cp-leg i.o { width: 8px; height: 8px; border: 1.5px solid #7b3fbf88; border-radius: 50%; }

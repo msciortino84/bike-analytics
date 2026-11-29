@@ -37,6 +37,11 @@ async function cpCard(ctx) {
   const [curves, curP] = await Promise.all([Promise.all(months.map(m => ctx.getCurve(m.key, m.past))),
     ctx.getCurve(`r.${iso(R.from)}.${iso(R.to)}`, false)]);
   const fits = curves.map(fitCP);
+  // Mese poco affidabile: W′ molto sopra il solito insieme a una CP sotto il solito.
+  // Succede quando nel mese ci sono sforzi brevi forti ma nessuno sforzo lungo al massimo.
+  const med = a => { const v = a.filter(x => x != null).sort((x, y) => x - y); return v.length ? v[Math.floor(v.length / 2)] : null; };
+  const mWp = med(fits.map(f => f?.wp)), mCp = med(fits.map(f => f?.cp));
+  const weak = fits.map(f => !!f && mWp && mCp && f.wp > mWp * 1.4 && f.cp < mCp);
   const cur = fitCP(curP);
   const ftp = ctx.settings.ftp;
   const short = (R.to - R.from) / D < 42;
@@ -51,7 +56,7 @@ async function cpCard(ctx) {
       <div><b>${est} W</b><span>FTP stimata${ftp ? ` · tua ${ftp}` : ''}</span></div></div>${tip}
       ${short ? '<div class="hint">Periodo breve: la stima è affidabile solo se contiene sforzi al massimo tra 3 e 20 minuti.</div>' : ''}`;
   } else html = '<div class="ana-note warn">Nel periodo scelto mancano sforzi massimali tra 3 e 20 minuti: allarga il periodo per avere una stima.</div>';
-  $('cpInfo').innerHTML = html + `<div class="cp-leg"><span><i class="l"></i>CP (W)</span><span><i class="b"></i>W′ (kJ, scala a destra)</span>${ftp ? '<span><i class="d"></i>FTP impostata</span>' : ''}<span class="cp-per">Periodo ${rangeLbl(R)}</span></div>`;
+  $('cpInfo').innerHTML = html + `<div class="cp-leg"><span><i class="l"></i>CP (W)</span>${weak.some(Boolean) ? '<span><i class="o"></i>mese poco affidabile</span>' : ''}<span><i class="b"></i>W′ (kJ, scala a destra)</span>${ftp ? '<span><i class="d"></i>FTP impostata</span>' : ''}<span class="cp-per">Periodo ${rangeLbl(R)}</span></div>`;
   $('cpHelp').innerHTML = `<details class="ana-help"><summary>Come leggerla</summary>
     <p><b>CP</b> è la potenza che sostieni a lungo: il tuo motore aerobico, molto vicino all'FTP. <b>W′</b> è la riserva, in kJ, da spendere <i>sopra</i> la CP: scatti, strappi, cambi di ritmo. Esempio: con CP 250 W e W′ 20 kJ, a 300 W svuoti la riserva in circa 6–7 minuti, a 350 W in poco più di 3.</p>
     <p><b>FTP stimata</b> ≈ 95% della CP. Se supera la FTP impostata di oltre il 3% (messaggio verde) aggiornala o fai un test: le tue zone sono troppo basse.</p>
@@ -62,13 +67,16 @@ async function cpCard(ctx) {
   ctx.chart('cpChart', {
     type: 'line',
     data: { labels: months.map(m => MONTHS[m.d.getMonth()] + (months.length > 12 ? ` ${String(m.d.getFullYear()).slice(2)}` : '')), datasets: [
-      { label: 'CP', data: fits.map(f => f ? Math.round(f.cp) : null), borderColor: '#7b3fbf', backgroundColor: '#7b3fbf', pointRadius: 3, spanGaps: true, tension: .3, order: 1 },
+      { label: 'CP', data: fits.map(f => f ? Math.round(f.cp) : null), borderColor: '#7b3fbf', backgroundColor: '#7b3fbf', spanGaps: true, tension: .3, order: 1,
+        pointRadius: weak.map(w => (w ? 4 : 3)), pointBackgroundColor: weak.map(w => (w ? 'transparent' : '#7b3fbf')), pointBorderColor: weak.map(w => (w ? '#7b3fbf88' : '#7b3fbf')),
+        segment: { borderDash: c => (weak[c.p0DataIndex] || weak[c.p1DataIndex] ? [4, 4] : undefined), borderColor: c => (weak[c.p0DataIndex] || weak[c.p1DataIndex] ? '#7b3fbf66' : undefined) } },
       ...(ftp ? [{ label: 'FTP impostata', data: months.map(() => ftp), borderColor: '#8888', borderDash: [4, 4], pointRadius: 0, borderWidth: 1, order: 2 }] : []),
       // W′: barre leggere sullo sfondo, con la sua scala a destra
-      { type: 'bar', label: 'W′', yAxisID: 'y2', data: fits.map(f => f ? +(f.wp / 1000).toFixed(1) : null), backgroundColor: '#7b3fbf1f', borderColor: '#7b3fbf55', borderWidth: 1, borderRadius: 4, barPercentage: .6, order: 3 },
+      { type: 'bar', label: 'W′', yAxisID: 'y2', data: fits.map(f => f ? +(f.wp / 1000).toFixed(1) : null), backgroundColor: weak.map(w => (w ? '#7b3fbf0a' : '#7b3fbf1f')), borderColor: weak.map(w => (w ? '#7b3fbf33' : '#7b3fbf55')), borderWidth: 1, borderRadius: 4, barPercentage: .6, order: 3 },
     ] },
     options: { plugins: { legend: { display: false },
-      tooltip: { callbacks: { label: t => t.dataset.label === 'W′' ? `W′: ${t.raw} kJ` : `${t.dataset.label}: ${t.raw} W` } } },
+      tooltip: { callbacks: { label: t => t.dataset.label === 'W′' ? `W′: ${t.raw} kJ` : `${t.dataset.label}: ${t.raw} W`,
+        footer: items => (weak[items[0]?.dataIndex] ? 'Stima poco affidabile: mancano sforzi al massimo di 12–20′' : '') } } },
       scales: { x: { ticks: { maxTicksLimit: 12 } }, y: { grace: '8%', ...(ftp ? { suggestedMax: ftp + 10 } : {}) },
         y2: { position: 'right', beginAtZero: true, grid: { display: false }, ticks: { color: '#7b3fbf99', callback: v => `${v} kJ`, maxTicksLimit: 5 } } } },
   });
