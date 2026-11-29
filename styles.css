@@ -520,3 +520,17 @@ h1.brand img { display: block; filter: drop-shadow(0 0 6px #ffd16655); }
 #layAna .lay-move::after { content: "←"; }
 @media (max-width: 759px) { #layDash .lay-move::after { content: "↓"; } #layAna .lay-move::after { content: "↑"; } }
 .lay-row.dragging { border-color: var(--accent); box-shadow: 0 6px 18px #0003; background: color-mix(in srgb, var(--accent) 10%, var(--card)); }
+
+/* Scheda CP: legenda leggera e "Come leggerla" */
+.cp-leg { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--muted); margin: 6px 0 2px; align-items: center; }
+.cp-leg i { display: inline-block; vertical-align: middle; margin-right: 5px; }
+.cp-leg i.l { width: 14px; height: 2.5px; background: #7b3fbf; border-radius: 2px; }
+.cp-leg i.b { width: 9px; height: 11px; background: #7b3fbf1f; border: 1px solid #7b3fbf55; border-radius: 2px; }
+.cp-leg i.d { width: 14px; border-top: 1.5px dashed #888; }
+.cp-leg .cp-per { margin-left: auto; }
+.ana-help { margin-top: 8px; font-size: 13px; }
+.ana-help summary { cursor: pointer; color: var(--accent); font-weight: 600; list-style: none; }
+.ana-help summary::-webkit-details-marker { display: none; }
+.ana-help summary::before { content: "ⓘ "; }
+.ana-help[open] summary { margin-bottom: 6px; }
+.ana-help p { margin: 6px 0; line-height: 1.45; }

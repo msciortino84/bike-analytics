@@ -51,15 +51,26 @@ async function cpCard(ctx) {
       <div><b>${est} W</b><span>FTP stimata${ftp ? ` · tua ${ftp}` : ''}</span></div></div>${tip}
       ${short ? '<div class="hint">Periodo breve: la stima è affidabile solo se contiene sforzi al massimo tra 3 e 20 minuti.</div>' : ''}`;
   } else html = '<div class="ana-note warn">Nel periodo scelto mancano sforzi massimali tra 3 e 20 minuti: allarga il periodo per avere una stima.</div>';
-  $('cpInfo').innerHTML = html + `<div class="hint">Periodo ${rangeLbl(R)} · grafico: CP mese per mese.</div>`;
+  $('cpInfo').innerHTML = html + `<div class="cp-leg"><span><i class="l"></i>CP (W)</span><span><i class="b"></i>W′ (kJ, scala a destra)</span>${ftp ? '<span><i class="d"></i>FTP impostata</span>' : ''}<span class="cp-per">Periodo ${rangeLbl(R)}</span></div>`;
+  $('cpHelp').innerHTML = `<details class="ana-help"><summary>Come leggerla</summary>
+    <p><b>CP</b> è la potenza che sostieni a lungo: il tuo motore aerobico, molto vicino all'FTP. <b>W′</b> è la riserva, in kJ, da spendere <i>sopra</i> la CP: scatti, strappi, cambi di ritmo. Esempio: con CP 250 W e W′ 20 kJ, a 300 W svuoti la riserva in circa 6–7 minuti, a 350 W in poco più di 3.</p>
+    <p><b>FTP stimata</b> ≈ 95% della CP. Se supera la FTP impostata di oltre il 3% (messaggio verde) aggiornala o fai un test: le tue zone sono troppo basse.</p>
+    <p><b>Messaggio arancione</b>: quasi sempre significa che nel periodo <i>non hai fatto sforzi al massimo</i> tra 3 e 20 minuti, non che sei peggiorato. Senza uno sforzo vero la stima esce bassa.</p>
+    <p><b>Grafico</b>: guarda i <b>picchi</b> della linea, che dicono quanto vali; le valli sono spesso mesi di solo fondo o di pausa. Le barre chiare sono la W′ del mese: alte = più esplosivo, basse con CP alta = passista.</p>
+    <p><b>Per una stima affidabile</b> allarga il periodo a 3–6 mesi e ogni tanto fai uno sforzo al massimo di 3–5 minuti e uno di 12–20 minuti.</p>
+  </details>`;
   ctx.chart('cpChart', {
     type: 'line',
     data: { labels: months.map(m => MONTHS[m.d.getMonth()] + (months.length > 12 ? ` ${String(m.d.getFullYear()).slice(2)}` : '')), datasets: [
-      { label: 'CP', data: fits.map(f => f ? Math.round(f.cp) : null), borderColor: '#7b3fbf', backgroundColor: '#7b3fbf', pointRadius: 3, spanGaps: true, tension: .3 },
-      ...(ftp ? [{ label: 'FTP impostata', data: months.map(() => ftp), borderColor: '#8888', borderDash: [4, 4], pointRadius: 0, borderWidth: 1 }] : []),
+      { label: 'CP', data: fits.map(f => f ? Math.round(f.cp) : null), borderColor: '#7b3fbf', backgroundColor: '#7b3fbf', pointRadius: 3, spanGaps: true, tension: .3, order: 1 },
+      ...(ftp ? [{ label: 'FTP impostata', data: months.map(() => ftp), borderColor: '#8888', borderDash: [4, 4], pointRadius: 0, borderWidth: 1, order: 2 }] : []),
+      // W′: barre leggere sullo sfondo, con la sua scala a destra
+      { type: 'bar', label: 'W′', yAxisID: 'y2', data: fits.map(f => f ? +(f.wp / 1000).toFixed(1) : null), backgroundColor: '#7b3fbf1f', borderColor: '#7b3fbf55', borderWidth: 1, borderRadius: 4, barPercentage: .6, order: 3 },
     ] },
-    options: { interaction: { mode: 'index', intersect: false }, plugins: { legend: { display: false },
-      tooltip: { callbacks: { afterLabel: t => t.datasetIndex === 0 && fits[t.dataIndex] ? `W′ ${(fits[t.dataIndex].wp / 1000).toFixed(1)} kJ` : '' } } } },
+    options: { plugins: { legend: { display: false },
+      tooltip: { callbacks: { label: t => t.dataset.label === 'W′' ? `W′: ${t.raw} kJ` : `${t.dataset.label}: ${t.raw} W` } } },
+      scales: { x: { ticks: { maxTicksLimit: 12 } }, y: { title: { display: false } },
+        y2: { position: 'right', beginAtZero: true, grid: { display: false }, ticks: { color: '#7b3fbf99', callback: v => `${v} kJ`, maxTicksLimit: 5 } } } },
   });
 }
 
