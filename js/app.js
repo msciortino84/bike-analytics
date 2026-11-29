@@ -1083,11 +1083,13 @@ function cardOrder() {
   return out;
 }
 function applyLayout() {
-  const set = dashCards();
-  for (const k of cardOrder()) {
+  const set = dashCards(), order = cardOrder();
+  // La Readiness sta sopra i filtri di periodo solo se è la prima scheda della Dashboard
+  const readyOnTop = order.find(k => set.has(k)) === 'ready';
+  for (const k of order) {
     const el = document.querySelector(`[data-card="${k}"]`);
     if (!el) continue;
-    if (set.has(k)) (k === 'ready' ? $('dashTop') : $('dashBoard')).append(el);
+    if (set.has(k)) (k === 'ready' && readyOnTop ? $('dashTop') : $('dashBoard')).append(el);
     else $('anaBoard').append(el);
   }
   // i grafici spostati si riadattano alla nuova larghezza
