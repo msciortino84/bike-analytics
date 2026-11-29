@@ -1103,8 +1103,8 @@ async function render() {
 const BETA = true; // scheda Analisi e schede spostabili: pubblicate per tutti
 // La Readiness non è spostabile: resta sempre in cima alla Dashboard
 const DASH_DEFAULT = ['kpis', 'workout', 'pmc', 'advice', 'year', 'radarPower', 'radarHr', 'well', 'week', 'month', 'curve', 'zones'];
-const CARD_ORDER = [...DASH_DEFAULT, 'cp', 'ef', 'dur', 'goal', 'heat', 'rec'];
-const NEW_CARDS = new Set(['cp', 'ef', 'dur', 'goal', 'heat', 'rec']);
+const CARD_ORDER = [...DASH_DEFAULT, 'cp', 'ef', 'dur', 'goal', 'climb', 'trip', 'heat', 'rec'];
+const NEW_CARDS = new Set(['climb', 'trip']);
 function dashCards() {
   if (BETA) try { const v = JSON.parse(localStorage.getItem('dashCards')); if (Array.isArray(v)) return new Set(v); } catch { /* predefinite */ }
   return new Set(DASH_DEFAULT);

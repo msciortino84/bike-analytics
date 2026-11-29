@@ -154,29 +154,52 @@ function durCard(ctx) {
   const withS = long.filter(a => a.streams?.power?.some(x => x > 0));
   const missing = long.filter(a => !withS.includes(a) && a.source === 'intervals');
   const best = Object.fromEntries(KJ.map(k => [k, 0])), cnt = Object.fromEntries(KJ.map(k => [k, 0]));
+  const per = [];
   for (const a of withS) {
-    const r = durabilityOf(ctx.resample(a.streams.time, a.streams.power));
+    const pw = ctx.resample(a.streams.time, a.streams.power);
+    const r = durabilityOf(pw);
+    const kj = Math.round(pw.reduce((s, x) => s + (x || 0), 0) / 1000);
+    per.push({ a, r, kj });
     for (const k of KJ) if (r[k]) { best[k] = Math.max(best[k], r[k]); cnt[k]++; }
   }
+  const fmtK = k => (k ? `dopo ${k / 1000}.000 kJ` : 'da fresco');
   let html = '';
   if (best[0]) {
     html += '<div class="dur-bars">' + KJ.map(k => {
       const pct = best[k] ? best[k] / best[0] * 100 : null;
+      const few = cnt[k] > 0 && cnt[k] < 3;
       const col = pct == null ? 'var(--line)' : pct >= 95 ? '#1f9d55' : pct >= 90 ? '#2f6fde' : pct >= 85 ? '#d98a00' : '#d64545';
-      return `<div class="dur-row"><span>${k ? `dopo ${k / 1000}.000 kJ` : 'da fresco'}</span>
+      return `<div class="dur-row${few ? ' few' : ''}"><span>${fmtK(k)}</span>
         <span class="rp-bar"><i style="width:${pct ?? 0}%;background:${col}"></i></span>
-        <b style="color:${col}">${best[k] ? Math.round(best[k]) + ' W' : '–'}</b><small>${pct != null ? Math.round(pct) + '%' : `${cnt[k]} uscite`}</small></div>`;
+        <b style="color:${col}">${best[k] ? Math.round(best[k]) + ' W' : '–'}</b>
+        <small>${pct != null ? Math.round(pct) + '%' : ''}<em>${cnt[k]} usc.</em></small></div>`;
     }).join('') + '</div>';
-    const p2 = best[2000] ? best[2000] / best[0] * 100 : null;
-    html += `<div class="ana-note ${p2 == null ? '' : p2 >= 95 ? 'good' : p2 < 88 ? 'warn' : ''}">${p2 == null
-      ? 'Ancora nessuna uscita oltre i 2.000 kJ con un 5′ intenso: servono uscite lunghe con un finale impegnativo.'
-      : p2 >= 95 ? 'Ottima durabilità: anche stanco mantieni quasi tutta la potenza.'
-      : p2 >= 88 ? 'Buona durabilità. Uscite lunghe con lavori nel finale la migliorano ancora.'
-      : 'La potenza cala molto con la fatica: inserisci lavori a soglia nell\'ultima ora delle uscite lunghe.'}</div>`;
-  } else html += '<p class="hint">Nessuna uscita lunga analizzata ancora.</p>';
-  html += `<div class="hint">Miglior 5 minuti dopo aver speso 1.000, 2.000 e 3.000 kJ, su ${withS.length} uscite di almeno 2 ore degli ultimi 12 mesi.</div>`;
+    const k2 = cnt[2000] >= 3 ? 2000 : cnt[1000] >= 3 ? 1000 : null;
+    const pk = k2 ? best[k2] / best[0] * 100 : null;
+    let msg;
+    if (pk == null) msg = `<div class="ana-note">Pochi dati: servono almeno 3 uscite che superano i 1.000–2.000 kJ. ${missing.length ? 'Tocca il pulsante qui sotto per analizzare le altre uscite lunghe.' : 'Fai uscite lunghe con un 5′ forte nel finale.'}</div>`;
+    else if (pk >= 95) msg = `<div class="ana-note good">Ottima durabilità: ${fmtK(k2)} tieni ancora il ${Math.round(pk)}% del tuo 5′ da fresco.</div>`;
+    else if (pk >= 88) msg = `<div class="ana-note">Buona durabilità: ${fmtK(k2)} tieni il ${Math.round(pk)}% del 5′ da fresco. Lavori nel finale delle uscite lunghe la migliorano.</div>`;
+    else msg = `<div class="ana-note warn">${fmtK(k2)} il tuo miglior 5′ è il ${Math.round(pk)}% di quello da fresco. Può essere poca tenuta, oppure semplicemente non hai mai spinto forte nel finale: prova un 5′ a tutta nell'ultima ora di un'uscita lunga.</div>`;
+    html += msg;
+    // Le ultime uscite analizzate: quanto lavoro hanno e cosa hai fatto dopo
+    const rows = per.sort((x, y) => y.a.date - x.a.date).slice(0, 5).map(({ a, r, kj }) => {
+      const last = [3000, 2000, 1000].find(k => r[k]);
+      return `<li data-id="${a.id}"><span>${dShort(a.date)}</span><span class="dur-n">${a.name.replace(/</g, '&lt;')}</span>
+        <span>${kj.toLocaleString('it-IT')} kJ</span><span>${r[0] ? Math.round(r[0]) + ' W' : '–'} → ${last ? Math.round(r[last]) + ' W' : '–'}</span></li>`;
+    }).join('');
+    html += `<details class="ana-help"><summary>Uscite analizzate (${per.length})</summary><div class="hint">kJ totali dell'uscita · miglior 5′ da fresco → miglior 5′ nell'ultima fascia raggiunta</div><ul class="dur-list">${rows}</ul></details>`;
+  } else html += '<p class="hint">Nessuna uscita lunga analizzata ancora: tocca il pulsante qui sotto.</p>';
   if (missing.length) html += `<button id="durLoad" class="mini-btn">Analizza altre ${missing.length} uscite lunghe</button>`;
+  html += `<details class="ana-help"><summary>Come leggerla</summary>
+    <p>Misura quanta potenza <b>conservi quando sei già stanco</b>. Per ogni uscita di almeno 2 ore Kairos conta il lavoro fatto (kJ, circa le kcal spese) e cerca il tuo miglior 5 minuti <b>da fresco</b> e <b>dopo</b> 1.000, 2.000 e 3.000 kJ. Ogni riga mostra il migliore tra tutte le uscite e in quante uscite hai superato quella soglia.</p>
+    <p>La <b>percentuale</b> confronta con il 5′ da fresco: sopra il 95% ottima, 88–95% buona, sotto l'88% la potenza cala molto con la fatica.</p>
+    <p><b>Attenzione</b>: è il miglior 5′ che hai <i>fatto</i>, non il massimo che <i>potevi</i>. Se nel finale delle uscite lunghe vai solo piano, la percentuale esce bassa anche se le gambe c'erano. Le righe con meno di 3 uscite sono sbiadite: troppo pochi dati.</p>
+    <p>Per misurarla davvero: ogni tanto, nell'ultima ora di un'uscita lunga, fai un 5′ a tutta.</p>
+  </details>`;
   $('durBody').innerHTML = html;
+  const byId = new Map(ctx.acts.map(a => [a.id, a]));
+  $('durBody').querySelectorAll('.dur-list li').forEach(li => { li.onclick = () => ctx.openDetail(byId.get(li.dataset.id)); });
   const btn = $('durLoad');
   if (btn) btn.onclick = async () => {
     btn.disabled = true;
@@ -187,6 +210,127 @@ function durCard(ctx) {
     }
     durCard(ctx);
   };
+}
+
+// ---------- Quanto hai scalato: il dislivello dell'anno confrontato con montagne famose ----------
+const MOUNTAINS = [
+  { name: 'Vesuvio', h: 1281, where: 'Campania' },
+  { name: 'Etna', h: 3357, where: 'Sicilia' },
+  { name: 'Monte Bianco', h: 4806, where: 'Alpi' },
+  { name: 'Kilimangiaro', h: 5895, where: 'Tanzania' },
+  { name: 'Aconcagua', h: 6961, where: 'Ande' },
+  { name: 'Everest', h: 8849, where: 'Himalaya' },
+];
+function mountainSvg(frac, label) {
+  // Sagoma stilizzata con cima innevata; il colore sale fino alla quota raggiunta
+  const y = 150 - 135 * Math.min(1, frac);
+  return `<svg viewBox="0 0 240 160" class="mt-svg" aria-label="${label}">
+    <defs><clipPath id="mtClip"><path d="M0 150 L60 80 L85 98 L125 15 L160 70 L180 58 L240 150 Z"/></clipPath>
+      <linearGradient id="mtFill" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#2f6fde"/><stop offset="1" stop-color="#7b3fbf"/></linearGradient></defs>
+    <path d="M0 150 L60 80 L85 98 L125 15 L160 70 L180 58 L240 150 Z" fill="var(--line)"/>
+    <g clip-path="url(#mtClip)"><rect x="0" y="${y.toFixed(1)}" width="240" height="${(150 - y).toFixed(1)}" fill="url(#mtFill)" opacity=".85"/>
+      <path d="M125 15 L108 50 L118 45 L126 54 L134 44 L143 50 Z" fill="#fff" opacity=".9"/></g>
+    <line x1="0" x2="240" y1="${y.toFixed(1)}" y2="${y.toFixed(1)}" stroke="#7b3fbf" stroke-dasharray="3 3" stroke-width="1"/>
+  </svg>`;
+}
+function climbCard(ctx) {
+  const now = new Date(), y = now.getFullYear(), start = new Date(y, 0, 1).getTime();
+  const lyStart = new Date(y - 1, 0, 1).getTime(), lySame = new Date(y - 1, now.getMonth(), now.getDate()).getTime() + D;
+  const up = ctx.acts.filter(a => a.date >= start).reduce((s, a) => s + (a.ascent || 0), 0);
+  const upLy = ctx.acts.filter(a => a.date >= lyStart && a.date < lySame).reduce((s, a) => s + (a.ascent || 0), 0);
+  const ev = MOUNTAINS[MOUNTAINS.length - 1];
+  const passed = MOUNTAINS.filter(m => up >= m.h);
+  let next = MOUNTAINS.find(m => up < m.h), nextH, nextName;
+  if (next) { nextH = next.h; nextName = next.name; }
+  else { const n = Math.floor(up / ev.h) + 1; nextH = n * ev.h; nextName = `${n} volte l'Everest`; }
+  const prevH = next ? (passed.length ? passed[passed.length - 1].h : 0) : (Math.floor(up / ev.h)) * ev.h;
+  const times = up / ev.h;
+  const fmt = v => Math.round(v).toLocaleString('it-IT');
+  const head = passed.length
+    ? `Quest'anno hai scalato <b>${fmt(up)} m</b>: ${times >= 1 ? `<b>${times.toLocaleString('it-IT', { maximumFractionDigits: 1 })} volte l'Everest</b>` : `più dell'<b>${passed[passed.length - 1].name}</b> (${fmt(passed[passed.length - 1].h)} m)`}.`
+    : `Quest'anno hai scalato <b>${fmt(up)} m</b>: sei in cammino verso il <b>${MOUNTAINS[0].name}</b>.`;
+  $('climbBody').innerHTML = `<div class="mt-wrap">
+      <div class="mt-fig">${mountainSvg((up - prevH) / (nextH - prevH), nextName)}<div class="mt-cap">${nextName} · ${fmt(nextH)} m</div></div>
+      <div class="mt-txt"><p>${head}</p>
+        <p>Prossima vetta: <b>${nextName}</b>, mancano <b>${fmt(nextH - up)} m</b>.</p>
+        ${upLy ? `<p class="hint">L'anno scorso alla stessa data: ${fmt(upLy)} m (${up >= upLy ? '+' : ''}${fmt(up - upLy)} m).</p>` : ''}
+        <div class="mt-list">${MOUNTAINS.map(m => `<span class="${up >= m.h ? 'ok' : ''}">${up >= m.h ? '✓' : '○'} ${m.name} <small>${fmt(m.h)} m</small></span>`).join('')}</div>
+      </div></div>`;
+}
+
+// ---------- In viaggio: i km dell'anno come un viaggio in linea d'aria da una città ----------
+const CITIES = [
+  ['Palermo', 38.116, 13.361], ['Catania', 37.502, 15.087], ['Messina', 38.193, 15.554], ['Reggio Calabria', 38.111, 15.647], ['Cosenza', 39.298, 16.254],
+  ['Bari', 41.117, 16.872], ['Napoli', 40.852, 14.268], ['Roma', 41.903, 12.496], ['Pescara', 42.462, 14.216], ['Perugia', 43.112, 12.389],
+  ['Firenze', 43.770, 11.256], ['Bologna', 44.495, 11.343], ['Genova', 44.406, 8.934], ['Venezia', 45.440, 12.316], ['Verona', 45.438, 10.993],
+  ['Milano', 45.464, 9.190], ['Torino', 45.070, 7.687], ['Trieste', 45.650, 13.777], ['Bolzano', 46.498, 11.354], ['Nizza', 43.710, 7.262],
+  ['Marsiglia', 43.296, 5.370], ['Lione', 45.764, 4.836], ['Ginevra', 46.204, 6.143], ['Zurigo', 47.377, 8.541], ['Monaco di Baviera', 48.135, 11.582],
+  ['Vienna', 48.208, 16.373], ['Lubiana', 46.056, 14.505], ['Zagabria', 45.815, 15.982], ['Budapest', 47.498, 19.040], ['Praga', 50.075, 14.438],
+  ['Berlino', 52.520, 13.405], ['Amburgo', 53.551, 9.994], ['Francoforte', 50.110, 8.682], ['Parigi', 48.857, 2.352], ['Bruxelles', 50.850, 4.352],
+  ['Amsterdam', 52.368, 4.904], ['Copenaghen', 55.676, 12.568], ['Oslo', 59.914, 10.752], ['Stoccolma', 59.329, 18.069], ['Helsinki', 60.170, 24.938],
+  ['Varsavia', 52.230, 21.012], ['Barcellona', 41.385, 2.173], ['Madrid', 40.417, -3.704], ['Lisbona', 38.722, -9.139], ['Siviglia', 37.389, -5.984],
+  ['Belgrado', 44.787, 20.457], ['Sofia', 42.698, 23.322], ['Atene', 37.984, 23.728], ['Istanbul', 41.008, 28.978], ['Bucarest', 44.426, 26.103],
+  ['Kiev', 50.450, 30.523], ['Mosca', 55.756, 37.617], ['Capo Nord', 71.170, 25.784], ['Londra', 51.507, -0.128], ['Edimburgo', 55.953, -3.188],
+  ['Ankara', 39.933, 32.860], ['Teheran', 35.689, 51.389], ['Pechino', 39.904, 116.407], ['Gibilterra', 36.140, -5.354], ['San Pietroburgo', 59.934, 30.335],
+];
+const DESTS = ['Roma', 'Milano', 'Parigi', 'Berlino', 'Londra', 'Madrid', 'Lisbona', 'Vienna', 'Istanbul', 'Atene', 'Mosca', 'Capo Nord', 'Pechino'];
+const rad = d => d * Math.PI / 180, deg = r => r * 180 / Math.PI;
+function gcDist(a, b) {
+  const [l1, g1] = [rad(a[0]), rad(a[1])], [l2, g2] = [rad(b[0]), rad(b[1])];
+  return 2 * 6371 * Math.asin(Math.sqrt(Math.sin((l2 - l1) / 2) ** 2 + Math.cos(l1) * Math.cos(l2) * Math.sin((g2 - g1) / 2) ** 2));
+}
+function gcPoint(a, b, f) { // punto a frazione f del cerchio massimo tra a e b
+  const [l1, g1] = [rad(a[0]), rad(a[1])], [l2, g2] = [rad(b[0]), rad(b[1])];
+  const d = gcDist(a, b) / 6371;
+  if (d === 0) return a;
+  const A = Math.sin((1 - f) * d) / Math.sin(d), B = Math.sin(f * d) / Math.sin(d);
+  const x = A * Math.cos(l1) * Math.cos(g1) + B * Math.cos(l2) * Math.cos(g2);
+  const y = A * Math.cos(l1) * Math.sin(g1) + B * Math.cos(l2) * Math.sin(g2);
+  const z = A * Math.sin(l1) + B * Math.sin(l2);
+  return [deg(Math.atan2(z, Math.hypot(x, y))), deg(Math.atan2(y, x))];
+}
+let tripMap = null, tripLayer = null;
+function tripCard(ctx) {
+  const y = new Date().getFullYear(), start = new Date(y, 0, 1).getTime();
+  const km = ctx.acts.filter(a => a.date >= start).reduce((s, a) => s + (a.distance || 0), 0) / 1000;
+  let from = 'Palermo', to = 'Parigi';
+  try { from = localStorage.getItem('tripFrom') || from; to = localStorage.getItem('tripTo') || to; } catch { /* predefiniti */ }
+  const city = n => CITIES.find(c => c[0] === n);
+  const A = city(from) || CITIES[0], B = city(to) || city('Parigi');
+  const total = gcDist([A[1], A[2]], [B[1], B[2]]);
+  const f = Math.min(1, km / total), pos = gcPoint([A[1], A[2]], [B[1], B[2]], f);
+  const near = CITIES.map(c => ({ c, d: gcDist(pos, [c[1], c[2]]) })).sort((x, z) => x.d - z.d)[0];
+  const fmt = v => Math.round(v).toLocaleString('it-IT');
+  const opt = (list, sel) => list.map(n => `<option${n === sel ? ' selected' : ''}>${n}</option>`).join('');
+  const where = f >= 1 ? `<b>Sei arrivato a ${B[0]}!</b> E ti avanzano ancora <b>${fmt(km - total)} km</b>: scegli una meta più lontana.`
+    : `Saresti ${near.d < 40 ? `a <b>${near.c[0]}</b>` : `a ${fmt(near.d)} km da <b>${near.c[0]}</b>`}, al <b>${Math.round(f * 100)}%</b> del viaggio: mancano <b>${fmt(total - km)} km</b> a ${B[0]}.`;
+  $('tripBody').innerHTML = `<div class="trip-form">
+      <label>Partenza <select id="tripFrom">${opt(CITIES.map(c => c[0]).sort((p, q) => p.localeCompare(q)), A[0])}</select></label>
+      <label>Meta <select id="tripTo">${opt(DESTS.filter(n => n !== A[0]), B[0])}</select></label></div>
+    <p class="trip-txt">Con i <b>${fmt(km)} km</b> pedalati quest'anno, partendo da ${A[0]} in linea retta verso ${B[0]} (${fmt(total)} km): ${where}</p>
+    <div id="tripMap" class="trip-map"></div>`;
+  $('tripFrom').onchange = e => { try { localStorage.setItem('tripFrom', e.target.value); } catch { /* ok */ } tripCard(ctx); };
+  $('tripTo').onchange = e => { try { localStorage.setItem('tripTo', e.target.value); } catch { /* ok */ } tripCard(ctx); };
+  if (typeof L === 'undefined') return;
+  const draw = () => {
+    if (tripMap) { tripMap.remove(); tripMap = null; }
+    tripMap = L.map('tripMap', { zoomControl: false, attributionControl: true, scrollWheelZoom: false });
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 12, attribution: '© OpenStreetMap' }).addTo(tripMap);
+    const pts = Array.from({ length: 65 }, (_, i) => gcPoint([A[1], A[2]], [B[1], B[2]], i / 64));
+    const done = Array.from({ length: 33 }, (_, i) => gcPoint([A[1], A[2]], [B[1], B[2]], f * i / 32));
+    tripLayer = L.layerGroup([
+      L.polyline(pts, { color: '#8891a0', weight: 3, dashArray: '6 6' }),
+      L.polyline(done, { color: '#2f6fde', weight: 4 }),
+      L.circleMarker([A[1], A[2]], { radius: 6, color: '#1f9d55', fillOpacity: 1 }).bindTooltip(A[0]),
+      L.circleMarker([B[1], B[2]], { radius: 6, color: '#d64545', fillOpacity: 1 }).bindTooltip(B[0]),
+      L.marker(pos, { icon: L.divIcon({ className: 'trip-bike', html: '🚴', iconSize: [26, 26], iconAnchor: [13, 13] }) }).bindTooltip(`${fmt(km)} km`),
+    ]).addTo(tripMap);
+    tripMap.fitBounds(L.latLngBounds(pts), { padding: [20, 20] });
+  };
+  // La mappa si crea quando la scheda è visibile (in una scheda nascosta Leaflet non conosce le dimensioni)
+  const el = $('tripMap');
+  const io = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) { io.disconnect(); draw(); } });
+  io.observe(el);
 }
 
 // ---------- Pianificatore: carico settimanale per arrivare alla fitness voluta in una data ----------
@@ -328,7 +472,7 @@ async function recCard(ctx) {
 }
 
 export async function renderAnalysis(ctx) {
-  for (const f of [efCard, durCard, goalCard, heatCard]) {
+  for (const f of [efCard, durCard, goalCard, heatCard, climbCard, tripCard]) {
     try { f(ctx); } catch (e) { console.error(f.name, e); }
   }
   for (const f of [cpCard, recCard]) f(ctx).catch(e => console.error(f.name, e));

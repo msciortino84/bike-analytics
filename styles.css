@@ -535,3 +535,29 @@ h1.brand img { display: block; filter: drop-shadow(0 0 6px #ffd16655); }
 .ana-help[open] summary { margin-bottom: 6px; }
 .ana-help p { margin: 6px 0; line-height: 1.45; }
 .cp-leg i.o { width: 8px; height: 8px; border: 1.5px solid #7b3fbf88; border-radius: 50%; }
+
+/* Durabilità: righe con pochi dati sbiadite, elenco uscite */
+.dur-row { grid-template-columns: 118px 1fr 58px 64px; }
+.dur-row.few { opacity: .55; }
+.dur-row small em { font-style: normal; display: block; font-size: 10.5px; }
+.dur-list { list-style: none; margin: 4px 0 0; padding: 0; font-size: 12.5px; }
+.dur-list li { display: grid; grid-template-columns: 70px 1fr 70px 100px; gap: 6px; padding: 5px 0; border-bottom: 1px solid var(--line); cursor: pointer; }
+.dur-list .dur-n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 520px) { .dur-list li { grid-template-columns: 60px 1fr 90px; } .dur-list li span:nth-child(3) { display: none; } }
+/* Quanto hai scalato */
+.mt-wrap { display: grid; grid-template-columns: 220px 1fr; gap: 16px; align-items: center; }
+@media (max-width: 560px) { .mt-wrap { grid-template-columns: 1fr; } .mt-fig { max-width: 260px; margin: 0 auto; } }
+.mt-svg { width: 100%; display: block; }
+.mt-cap { text-align: center; font-size: 12px; color: var(--muted); margin-top: 2px; }
+.mt-txt p { margin: 4px 0 8px; font-size: 14.5px; }
+.mt-list { display: flex; flex-wrap: wrap; gap: 6px 12px; font-size: 13px; color: var(--muted); }
+.mt-list .ok { color: #1f9d55; font-weight: 600; }
+.mt-list small { font-weight: 400; color: var(--muted); }
+/* In viaggio */
+.trip-form { display: flex; gap: 10px; flex-wrap: wrap; }
+.trip-form label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; margin: 0; }
+.trip-form select { font: inherit; font-size: 14px; padding: 7px 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--text); }
+.trip-txt { font-size: 14.5px; margin: 10px 0; }
+.trip-map { height: 320px; border-radius: 10px; overflow: hidden; border: 1px solid var(--line); }
+@media (max-width: 700px) { .trip-map { height: 260px; } }
+.trip-bike { font-size: 22px; line-height: 26px; text-align: center; filter: drop-shadow(0 1px 2px #0006); }
