@@ -371,7 +371,9 @@ function setupCollapsibles() {
 }
 
 // ---------- Sensazione (anteprima: ?beta=sensazione) ----------
-// Livello 1 scarsa … 5 ottima. Si salva su questo dispositivo (il benessere di intervals non ha una scala 1–5 per la sensazione).
+// Livello 1 scarsa … 5 ottima. Si salva sul dispositivo e su intervals nel campo "Umore" del benessere,
+// che ha 4 livelli (1 ottimo … 4 pessimo): 5→1, 4→2, 3→3, 2 e 1→4. Tornando da intervals l'umore 4 vale "così così".
+const MOOD_OF = { 5: 1, 4: 2, 3: 3, 2: 4, 1: 4 }, FEEL_OF = { 1: 5, 2: 4, 3: 3, 4: 2 };
 const FEEL_BETA = (() => {
   const q = new URLSearchParams(location.search).get('beta');
   try {
@@ -385,7 +387,7 @@ function localFeel() { try { return JSON.parse(localStorage.getItem('feel')) || 
 // Sensazioni: quelle di intervals (convertite) e sopra quelle indicate qui
 function feelMap(wellness) {
   const m = {};
-  for (const w of wellness) if (w.feel >= 1 && w.feel <= 5) m[dayIso(w.date)] = 6 - w.feel;
+  for (const w of wellness) if (FEEL_OF[w.mood]) m[dayIso(w.date)] = FEEL_OF[w.mood];
   return Object.assign(m, localFeel());
 }
 const feelToday = () => localFeel()[dayIso(Date.now())] ?? null;
@@ -395,6 +397,10 @@ async function setFeel(level) {
   try { localStorage.setItem('feel', JSON.stringify(all)); } catch { /* ok */ }
   render();
   status(`Sensazione di oggi: ${FEEL[level].t} ${FEEL[level].f}`);
+  if (settings.apiKey) {
+    try { await putWellness(settings, k, { mood: MOOD_OF[level] }); status(`Sensazione di oggi: ${FEEL[level].t} ${FEEL[level].f} · salvata anche su intervals`); }
+    catch (e) { status(`Sensazione salvata qui; intervals: ${e.message}`); }
+  }
 }
 
 // ---------- Prontezza: anello in cima alla dashboard ----------
