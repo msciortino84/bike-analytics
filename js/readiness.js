@@ -165,7 +165,9 @@ export function computeReadiness({ pmc, wellness, activities, day, feel }) {
     if (lv >= 1 && lv <= 5) {
       res.feel = FEEL[lv].s;
       notes.feel = `Oggi ${FEEL[lv].t} ${FEEL[lv].f}`;
-      if (lv === 1) caps.push({ cap: 50, why: 'ti senti scarso oggi' });
+      // Se ti senti male nessun numero buono deve convincerti a spingere
+      if (lv === 1) caps.push({ cap: 40, why: 'ti senti scarso oggi' });
+      else if (lv === 2) caps.push({ cap: 60, why: 'oggi ti senti così così' });
     } else { res.feel = null; notes.feel = 'Non hai ancora indicato come ti senti oggi'; }
   }
 
