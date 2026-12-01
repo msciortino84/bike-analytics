@@ -3,7 +3,7 @@ import { analyzeRecords, pmc, CURVE_DURATIONS, POWER_ZONES, startOfDay, bestEffo
 import { fetchAthlete, fetchActivities, fetchEvents, fetchPowerCurve, fetchWellness, fetchStreams, createWorkout, putWellness } from './intervals.js';
 import { wellnessStatus, suggestWorkout } from './advice.js';
 import { structuredAdvice } from './coach.js';
-import { computeReadiness, readinessHistory, PILLARS } from './readiness.js';
+import { computeReadiness, readinessHistory, PILLARS, FEEL } from './readiness.js';
 import { renderCalendar, renderEventDetail } from './calendar.js';
 import { fuelPlan, fuelHtml } from './fuel.js';
 import { renderAnalysis } from './analysis.js';
@@ -370,6 +370,36 @@ function setupCollapsibles() {
   });
 }
 
+// ---------- Sensazione (anteprima: ?beta=sensazione) ----------
+// Livello 1 scarsa … 5 ottima. Si salva sul dispositivo e su intervals (campo "feel": 1 = ottimo … 5 = pessimo, scala invertita).
+const FEEL_BETA = (() => {
+  const q = new URLSearchParams(location.search).get('beta');
+  try {
+    if (q === 'sensazione') localStorage.setItem('betaFeel', '1');
+    if (q === '0') localStorage.removeItem('betaFeel');
+    return localStorage.getItem('betaFeel') === '1';
+  } catch { return q === 'sensazione'; }
+})();
+const dayIso = t => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+function localFeel() { try { return JSON.parse(localStorage.getItem('feel')) || {}; } catch { return {}; } }
+// Sensazioni: quelle di intervals (convertite) e sopra quelle indicate qui
+function feelMap(wellness) {
+  const m = {};
+  for (const w of wellness) if (w.feel >= 1 && w.feel <= 5) m[dayIso(w.date)] = 6 - w.feel;
+  return Object.assign(m, localFeel());
+}
+const feelToday = () => localFeel()[dayIso(Date.now())] ?? null;
+async function setFeel(level) {
+  const all = localFeel(), k = dayIso(Date.now());
+  all[k] = level;
+  try { localStorage.setItem('feel', JSON.stringify(all)); } catch { /* ok */ }
+  render();
+  if (settings.apiKey) {
+    try { await putWellness(settings, k, { feel: 6 - level }); status(`Sensazione salvata anche su intervals (${FEEL[level].t}).`); }
+    catch (e) { status(`Sensazione salvata qui; intervals non raggiungibile: ${e.message}`); }
+  }
+}
+
 // ---------- Prontezza: anello in cima alla dashboard ----------
 // Riempimento dell'anello all'apertura: numero e arco salgono veloci e rallentano fino al valore.
 // Se la scheda viene ridisegnata durante l'animazione (es. dopo la sync) l'animazione prosegue.
@@ -398,13 +428,13 @@ function drawReadiness(r, hist) {
   if (!r) return;
   const R = 62, C = 2 * Math.PI * R, gap = 4;
   // Anello esterno: un arco per pilastro, lungo quanto il suo peso, colorato in base al suo punteggio
-  const tot = PILLARS.reduce((s, x) => s + x.weight, 0);
+  const tot = r.pillars.reduce((s, x) => s + x.weight, 0);
   let off = 0;
   // Un solo criterio di colore ovunque: il colore dice COME sta il pilastro (stessa scala dell'indice)
   const pcol = sc => (sc == null ? 'var(--line)' : sc >= 80 ? '#1f9d55' : sc >= 60 ? '#2f6fde' : sc >= 40 ? '#d98a00' : '#d64545');
   const RO = 76, CO = 2 * Math.PI * RO;
   // Nome del pilastro scritto lungo la curva, leggermente staccato, nello stesso verso della ruota
-  const RT = 90, ringName = { load: 'Carico' };
+  const RT = 90, ringName = { load: 'Carico', feel: 'Sensazione' };
   let tdefs = '';
   const segs = r.pillars.map((pl, i) => {
     const len = pl.weight / tot * CO;
@@ -433,21 +463,23 @@ function drawReadiness(r, hist) {
       </div>
       <div class="ready-side">
         <div class="ready-sentence">${esc(r.sentence)}</div>
+        ${FEEL_BETA ? `<div class="feel-row"><span>Come ti senti oggi?</span><div class="feel-btns">${[1, 2, 3, 4, 5].map(l => `<button data-feel="${l}" class="${feelToday() === l ? 'on' : ''}" title="${l} · ${FEEL[l].t}" aria-label="${FEEL[l].t}">${FEEL[l].f}</button>`).join('')}</div></div>` : ''}
         <div class="ready-pillars">${r.pillars.map(pl => `
           <div class="rp${pl.score == null ? ' na' : ''}" title="${esc(pl.note)}">
             <span class="rp-i">${pl.icon}</span><span class="rp-n"><span><i class="rp-dot" style="background:${pl.color}"></i>${pl.name}</span><small>${esc(pl.note)}</small></span>
             <span class="rp-bar"><i style="width:${pl.score ?? 0}%;background:${pcol(pl.score)}"></i></span><b style="color:${pcol(pl.score)}">${pl.score ?? '–'}</b>
           </div>`).join('')}</div>
-        <div class="ready-foot">Basato su ${r.coverage} pilastri su 5${r.coverage < 5 ? ' · i mancanti non contano' : ''}</div>
+        <div class="ready-foot">Basato su ${r.coverage} pilastri su ${r.pillars.length}${r.coverage < r.pillars.length ? ' · i mancanti non contano' : ''}</div>
         <div class="chart spark"><canvas id="readySpark"></canvas></div>
       </div>
     </div>`;
   animateReadiness(card, r.score, C);
+  card.querySelectorAll('[data-feel]').forEach(b => b.onclick = () => setFeel(+b.dataset.feel));
   chart('readySpark', {
     type: 'line',
     data: { labels: hist.map(h => new Date(h.date).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' })), datasets: [
       // Contributo dei pilastri impilato, tenue; la linea è la Readiness finale (sotto la pila se un limite l'ha tagliata)
-      ...PILLARS.map((pl, i) => ({ label: pl.name, data: hist.map(h => +(h.contrib?.[pl.key] ?? 0).toFixed(1)), stack: 'p',
+      ...r.pillars.map((pl, i) => ({ label: pl.name, data: hist.map(h => +(h.contrib?.[pl.key] ?? 0).toFixed(1)), stack: 'p',
         borderColor: pl.color + '99', borderWidth: 0.6, backgroundColor: pl.color + '26', fill: i ? '-1' : 'origin', pointRadius: 0, tension: .35 })),
       { label: 'Readiness', data: hist.map(h => h.score), stack: 'r', borderColor: r.level.color, fill: false,
         pointRadius: 0, borderWidth: 2, tension: .35 }] },
@@ -880,7 +912,7 @@ async function render() {
 
   // Allenamento del giorno
   // Indice di Prontezza (oggi) e andamento degli ultimi 30 giorni
-  const rArgs = { pmc: p, wellness, activities: acts };
+  const rArgs = { pmc: p, wellness, activities: acts, feel: FEEL_BETA ? feelMap(wellness) : undefined };
   const ready = acts.length ? computeReadiness(rArgs) : null;
   aiCtx = { p, ready, wellness, events, acts };
   drawReadiness(ready, ready ? readinessHistory(rArgs, 30) : []);

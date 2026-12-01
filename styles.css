@@ -574,3 +574,10 @@ h1.brand img { display: block; filter: drop-shadow(0 0 6px #ffd16655); }
   display: none; place-items: center; color: var(--muted); background: var(--bg); border: 1px solid var(--line); }
 .card-width:hover { color: var(--text); }
 @media (min-width: 800px) { .board > .card > .card-width { display: grid; } .board > .card > .card-title { padding-right: 72px; } }
+
+/* Sensazione: 5 faccine nella scheda Readiness */
+.feel-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 4px 0 10px; font-size: 13.5px; color: var(--muted); }
+.feel-btns { display: flex; gap: 6px; }
+.feel-btns button { margin: 0; padding: 0; width: 38px; height: 38px; border-radius: 50%; font-size: 21px; line-height: 1; background: var(--bg); border: 1.5px solid var(--line); filter: grayscale(.85); opacity: .7; transition: transform .12s, filter .12s, opacity .12s; }
+.feel-btns button:hover { filter: none; opacity: 1; }
+.feel-btns button.on { filter: none; opacity: 1; border-color: #d4537e; background: color-mix(in srgb, #d4537e 14%, var(--card)); transform: scale(1.12); }

@@ -17,12 +17,17 @@ const lerp = (x, pts) => {
 };
 
 export const PILLARS = [
-  { key: 'fresh', name: 'Freschezza', icon: '🔋', weight: 30, color: '#2f6fde' },
-  { key: 'body', name: 'Recupero', icon: '❤️', weight: 30, color: '#d64545' },
-  { key: 'sleep', name: 'Sonno', icon: '😴', weight: 20, color: '#7b3fbf' },
-  { key: 'load', name: 'Equilibrio carico', icon: '📊', weight: 10, color: '#d98a00' },
-  { key: 'quality', name: 'Qualità', icon: '🎯', weight: 10, color: '#1f9d55' },
+  { key: 'fresh', name: 'Freschezza', icon: '🔋', weight: 30, wFeel: 25, color: '#2f6fde' },
+  { key: 'body', name: 'Recupero', icon: '❤️', weight: 30, wFeel: 25, color: '#d64545' },
+  { key: 'sleep', name: 'Sonno', icon: '😴', weight: 20, wFeel: 15, color: '#7b3fbf' },
+  { key: 'feel', name: 'Sensazione', icon: '🙂', weight: 0, wFeel: 15, color: '#d4537e', feelOnly: true },
+  { key: 'load', name: 'Equilibrio carico', icon: '📊', weight: 10, wFeel: 10, color: '#d98a00' },
+  { key: 'quality', name: 'Qualità', icon: '🎯', weight: 10, wFeel: 10, color: '#1f9d55' },
 ];
+// Pilastri attivi: con la Sensazione (anteprima) i pesi diventano 25/25/15/15/10/10, senza restano 30/30/20/10/10
+export const activePillars = feelOn => PILLARS.filter(p => feelOn || !p.feelOnly).map(p => ({ ...p, weight: feelOn ? p.wFeel : p.weight }));
+// Sensazione 1 (scarsa) … 5 (ottima) → punteggio del pilastro
+export const FEEL = [null, { s: 10, t: 'scarsa', f: '😫' }, { s: 35, t: 'così così', f: '😕' }, { s: 60, t: 'normale', f: '😐' }, { s: 80, t: 'buona', f: '🙂' }, { s: 100, t: 'ottima', f: '😄' }];
 
 export const LEVELS = [
   { min: 80, name: 'Pronto', color: '#1f9d55', advice: 'giornata adatta alla qualità' },
@@ -38,7 +43,8 @@ export const levelOf = s => LEVELS.find(l => s >= l.min);
  * activities: uscite { date, tss, ifactor, movingTime, zones, indoor, decoupling }
  * day: inizio giornata da valutare (default oggi)
  */
-export function computeReadiness({ pmc, wellness, activities, day }) {
+export function computeReadiness({ pmc, wellness, activities, day, feel }) {
+  const PL = activePillars(!!feel); // feel = { "AAAA-MM-GG": 1..5 } se la Sensazione è attiva
   const idx = day == null ? pmc.length - 1 : pmc.findIndex(d => d.date === day);
   if (idx < 7) return null;
   const t = pmc[idx].date;
@@ -152,15 +158,26 @@ export function computeReadiness({ pmc, wellness, activities, day }) {
     notes.quality = qn.join(' · ');
   } else { res.quality = null; notes.quality = 'Poche uscite recenti'; }
 
+  // ---------- 🙂 Sensazione: come ti senti oggi, da 1 (scarsa) a 5 (ottima) ----------
+  if (feel) {
+    const d0 = new Date(t), k = `${d0.getFullYear()}-${String(d0.getMonth() + 1).padStart(2, '0')}-${String(d0.getDate()).padStart(2, '0')}`;
+    const lv = feel[k];
+    if (lv >= 1 && lv <= 5) {
+      res.feel = FEEL[lv].s;
+      notes.feel = `Oggi ${FEEL[lv].t} ${FEEL[lv].f}`;
+      if (lv === 1) caps.push({ cap: 50, why: 'ti senti scarso oggi' });
+    } else { res.feel = null; notes.feel = 'Non hai ancora indicato come ti senti oggi'; }
+  }
+
   // ---------- Punteggio finale ----------
-  const avail = PILLARS.filter(p => res[p.key] != null);
+  const avail = PL.filter(p => res[p.key] != null);
   const wsum = avail.reduce((s, p) => s + p.weight, 0);
   let score = avail.reduce((s, p) => s + res[p.key] * p.weight, 0) / wsum;
   const raw = score;
   const cap = caps.length ? Math.min(...caps.map(c => c.cap)) : 100;
   score = Math.round(Math.min(score, cap));
 
-  const pillars = PILLARS.map(p => ({ ...p, score: res[p.key] == null ? null : Math.round(res[p.key]), note: notes[p.key] }));
+  const pillars = PL.map(p => ({ ...p, score: res[p.key] == null ? null : Math.round(res[p.key]), note: notes[p.key] }));
   const weakest = pillars.filter(p => p.score != null).sort((a, b) => a.score - b.score)[0];
   const lvl = levelOf(score);
   let sentence = `${lvl.name}: ${lvl.advice}.`;
@@ -168,7 +185,7 @@ export function computeReadiness({ pmc, wellness, activities, day }) {
   else if (weakest && weakest.score < 60) sentence += ` Punto debole: ${weakest.name.toLowerCase()} (${weakest.note}).`;
 
   // Contributo di ogni pilastro al punteggio (pesi ridistribuiti): la somma fa il punteggio prima dei limiti
-  const contrib = Object.fromEntries(PILLARS.map(p => [p.key, res[p.key] == null ? 0 : res[p.key] * p.weight / wsum]));
+  const contrib = Object.fromEntries(PL.map(p => [p.key, res[p.key] == null ? 0 : res[p.key] * p.weight / wsum]));
   return { date: t, score, raw: Math.round(raw), level: lvl, pillars, caps, coverage: avail.length, sentence, contrib };
 }
 
