@@ -371,7 +371,7 @@ function setupCollapsibles() {
 }
 
 // ---------- Sensazione (anteprima: ?beta=sensazione) ----------
-// Livello 1 scarsa … 5 ottima. Si salva sul dispositivo e su intervals (campo "feel": 1 = ottimo … 5 = pessimo, scala invertita).
+// Livello 1 scarsa … 5 ottima. Si salva su questo dispositivo (il benessere di intervals non ha una scala 1–5 per la sensazione).
 const FEEL_BETA = (() => {
   const q = new URLSearchParams(location.search).get('beta');
   try {
@@ -394,10 +394,7 @@ async function setFeel(level) {
   all[k] = level;
   try { localStorage.setItem('feel', JSON.stringify(all)); } catch { /* ok */ }
   render();
-  if (settings.apiKey) {
-    try { await putWellness(settings, k, { feel: 6 - level }); status(`Sensazione salvata anche su intervals (${FEEL[level].t}).`); }
-    catch (e) { status(`Sensazione salvata qui; intervals non raggiungibile: ${e.message}`); }
-  }
+  status(`Sensazione di oggi: ${FEEL[level].t} ${FEEL[level].f}`);
 }
 
 // ---------- Prontezza: anello in cima alla dashboard ----------
