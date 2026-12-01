@@ -374,14 +374,7 @@ function setupCollapsibles() {
 // Livello 1 scarsa … 5 ottima. Si salva sul dispositivo e su intervals nel campo "Umore" del benessere,
 // che ha 4 livelli (1 ottimo … 4 pessimo): 5→1, 4→2, 3→3, 2 e 1→4. Tornando da intervals l'umore 4 vale "così così".
 const MOOD_OF = { 5: 1, 4: 2, 3: 3, 2: 4, 1: 4 }, FEEL_OF = { 1: 5, 2: 4, 3: 3, 4: 2 };
-const FEEL_BETA = (() => {
-  const q = new URLSearchParams(location.search).get('beta');
-  try {
-    if (q === 'sensazione') localStorage.setItem('betaFeel', '1');
-    if (q === '0') localStorage.removeItem('betaFeel');
-    return localStorage.getItem('betaFeel') === '1';
-  } catch { return q === 'sensazione'; }
-})();
+const FEEL_BETA = true; // Sensazione: pubblicata per tutti
 const dayIso = t => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 function localFeel() { try { return JSON.parse(localStorage.getItem('feel')) || {}; } catch { return {}; } }
 // Sensazioni: quelle di intervals (convertite) e sopra quelle indicate qui
