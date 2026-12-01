@@ -399,7 +399,7 @@ function goalCard(ctx) {
   const labels = [], proj = [];
   let c = C0;
   for (let i = 0; i <= days; i++) {
-    labels.push(new Date(today + i * D).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' }));
+    labels.push(new Date(today + i * D + D / 2).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' }));
     if (i) c += ((i <= n ? L : L * 0.5) - c) * (1 - a);
     proj.push(+c.toFixed(1));
   }

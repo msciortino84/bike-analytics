@@ -131,7 +131,7 @@ export function renderCalendar(el, { month, acts, events, reverse = false }) {
     html += `<div class="cal-week"><div class="cal-wlabel">Settimana ${wk}
       <span>${dayOf(w).getDate()} ${dayOf(w).toLocaleDateString('it-IT', { month: 'short' })} – ${wEnd.getDate()} ${wEnd.toLocaleDateString('it-IT', { month: 'short' })}</span></div>`;
     for (let i = 0; i < 7; i++) {
-      const d = startOfDay(dayOf(w).getTime() + i * 864e5);
+      const d = startOfDay(dayOf(w).getTime() + i * 864e5 + 432e5); // +12 h: giusto anche col cambio dell'ora legale
       const date = new Date(d);
       const out = date.getMonth() !== month.getMonth();
       const dayActs = byDay(acts, d);

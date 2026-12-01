@@ -113,7 +113,8 @@ export function pmc(activities, days = 180) {
   const today = startOfDay(Date.now());
   let ctl = 0, atl = 0;
   const out = [];
-  for (let t = start; t <= today; t += 86400000) {
+  // Un giorno alla volta sul calendario (non +24 h): col cambio dell'ora legale i giorni restano a mezzanotte
+  for (let d = new Date(start), t = start; t <= today; d.setDate(d.getDate() + 1), t = d.getTime()) {
     const load = byDay.get(dayKey(t)) || 0;
     const tsb = ctl - atl;
     ctl += (load - ctl) / 42;
