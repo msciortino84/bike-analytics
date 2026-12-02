@@ -94,3 +94,240 @@ export function renderHabits(el, h) {
     <div class="hab-list">${rows}</div>
     <p class="hint">Ricavate dalle uscite ${h.enough ? `delle ultime ${h.weeks} settimane` : ''}: durata e TSS tipici di ogni giorno. Il piano metterà gli allenamenti nei giorni in cui esci di solito, con questi tempi.</p>`;
 }
+
+// =====================================================================================
+// Piano dei prossimi 7 giorni, legato all'obiettivo
+// =====================================================================================
+const A42 = Math.exp(-1 / 42), A7 = Math.exp(-1 / 7);
+const round5 = x => Math.round(x / 5) * 5;
+const m = min => min * 60;
+
+// Obiettivo (fitness voluta a una data) → carico giornaliero medio da tenere, fase e scarico.
+// Stesse formule del Pianificatore obiettivo: CTL si avvicina al carico medio con costante 42 giorni.
+export function goalTarget(goal, C0, now = Date.now()) {
+  if (!goal?.date || !(goal.ctl > 0)) return null;
+  const today = sod(now), date = sod(new Date(goal.date + 'T00:00:00').getTime());
+  const days = Math.round((date - today) / D);
+  if (!(days > 0)) return null;
+  const taper = days >= 21 ? 7 : days >= 10 ? 4 : 0, n = days - taper;
+  const Tp = goal.ctl * (taper ? 1.03 : 1);
+  const L = n > 0 ? (Tp - C0 * A42 ** n) / (1 - A42 ** n) : C0 * 0.6;
+  const phase = days <= taper ? 'taper' : days > 56 ? 'base' : days > 21 ? 'build' : 'specific';
+  return { ...goal, date, days, taper, taperFrom: addDays(date, -taper), L, phase };
+}
+
+export const PHASES = {
+  base: { name: 'Base', text: 'tanto fondo, una seduta di qualità moderata', quality: ['tempo', 'sweetspot'], n: 1 },
+  build: { name: 'Costruzione', text: 'due sedute di qualità: soglia e VO2max', quality: ['threshold', 'vo2'], n: 2 },
+  specific: { name: 'Specifica', text: 'lavori vicini all’impegno dell’evento', quality: ['threshold', 'sweetspot'], n: 2 },
+  taper: { name: 'Scarico', text: 'meno volume, brevi richiami di intensità', quality: ['vo2'], n: 1 },
+  keep: { name: 'Crescita graduale', text: 'nessun obiettivo: si mantiene la fitness e la si fa salire piano', quality: ['sweetspot', 'vo2'], n: 2 },
+};
+
+// ---------- Allenamenti: blocchi in % FTP, testo per intervals, nome breve con i watt ----------
+const ZONE = p => (p < 56 ? 'Z1' : p < 76 ? 'Z2' : p < 91 ? 'Z3' : p < 106 ? 'Z4' : p < 121 ? 'Z5' : 'Z6');
+const SETS = { // durata serie, % FTP, recupero, serie min/max
+  tempo: { name: 'Tempo', work: 15, pct: 83, rec: 5, min: 2, max: 4 },
+  sweetspot: { name: 'Sweet spot', work: 12, pct: 90, rec: 5, min: 2, max: 4 },
+  threshold: { name: 'Soglia', work: 10, pct: 98, rec: 5, min: 2, max: 4 },
+  vo2: { name: 'VO2max', work: 4, pct: 115, rec: 4, min: 4, max: 6 },
+};
+export const KIND_NAME = { rest: 'Riposo', recovery: 'Recupero', endurance: 'Fondo', long: 'Lunga', openers: 'Attivazione', tempo: 'Tempo', sweetspot: 'Sweet spot', threshold: 'Soglia', vo2: 'VO2max' };
+export const isQuality = k => ['tempo', 'sweetspot', 'threshold', 'vo2'].includes(k);
+
+// secs = durata voluta; opts.sets / opts.pct per le modifiche (passo 3)
+export function makeWorkout(kind, secs, ftp, opts = {}) {
+  const W = p => (ftp ? `${round5(p * ftp / 100)} W` : `${p}% FTP`);
+  const B = [], desc = [];
+  const add = (min, from, to = from) => B.push({ secs: m(min), from, to });
+  let short = '';
+  if (kind === 'rest') return { kind, name: 'Riposo', short: 'riposo o 20–30′ di camminata', blocks: [], description: '', secs: 0, tss: 0 };
+  if (kind === 'recovery') {
+    const t = Math.min(60, Math.max(30, Math.round(secs / 60 / 5) * 5));
+    add(t, opts.pct || 52); desc.push(`- ${t}m ${opts.pct || 52}% 90rpm`);
+    short = `${t}′ Z1 sotto ${W(55)}`;
+  } else if (kind === 'endurance' || kind === 'long') {
+    const pct = opts.pct || (kind === 'long' ? 70 : 68);
+    const t = Math.max(40, Math.round(secs / 60 / 5) * 5);
+    add(10, 50, 65); add(t - 15, pct); add(5, 50);
+    desc.push('Riscaldamento', '- 10m ramp 50-65%', '', 'Fondo', `- ${t - 15}m ${pct}%`, '', 'Defaticamento', '- 5m 50%');
+    short = `${fmtDur(m(t))} Z2 a ${W(pct)}`;
+  } else if (kind === 'openers') {
+    add(20, 60); for (let i = 0; i < 3; i++) { add(1, 110); add(3, 55); } add(13, 55);
+    desc.push('- 20m 60%', '', '3x', '- 1m 110%', '- 3m 55%', '', '- 13m 55%');
+    short = `45′ facili con 3×1′ a ${W(110)}`;
+  } else {
+    const s = SETS[kind], pct = opts.pct || s.pct, total = Math.max(m(45), secs);
+    const room = total / 60 - 25; // 15′ riscaldamento + 10′ defaticamento
+    const n = opts.sets || Math.max(s.min, Math.min(s.max, Math.floor((room + s.rec) / (s.work + s.rec))));
+    const work = opts.work || s.work;
+    add(15, 50, 75);
+    for (let i = 0; i < n; i++) { add(work, pct); if (i < n - 1) add(s.rec, 55); }
+    const used = 25 + n * work + (n - 1) * s.rec, fill = Math.max(0, Math.round((total / 60 - used) / 5) * 5);
+    if (fill) add(fill, 65);
+    add(10, 50);
+    desc.push('Riscaldamento', '- 15m ramp 50-75%', '', `Serie ${n}x`, `- ${work}m ${pct}%`, `- ${s.rec}m 55%`, '');
+    if (fill) desc.push(`- ${fill}m 65%`, '');
+    desc.push('Defaticamento', '- 10m 50%');
+    short = `${n}×${work}′ ${ZONE(pct)} a ${W(pct)}`;
+  }
+  const T = B.reduce((x, b) => x + b.secs, 0);
+  const np4 = B.reduce((x, b) => x + b.secs * ((b.from + b.to) / 200) ** 4, 0) / (T || 1);
+  const IF = np4 ** 0.25;
+  return { kind, name: KIND_NAME[kind], short, blocks: B, description: desc.join('\n'), secs: T, tss: Math.round(T / 3600 * IF * IF * 100), IF: +IF.toFixed(2) };
+}
+
+// ---------- Il piano ----------
+// ctx: { habits, pmc, events, acts, goal, ready, ftp, now }
+export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = null, ready = null, ftp = null, now = Date.now() }) {
+  const today = sod(now);
+  const last = pmc[pmc.length - 1] || { ctl: 0, atl: 0 };
+  const C0 = last.ctl || 0, A0 = last.atl || 0;
+  const g = goalTarget(goal, C0, now);
+  const phaseKey = g ? g.phase : 'keep';
+  const notes = [];
+
+  // Carico della settimana: dall'obiettivo, entro limiti di sicurezza (rampa fitness max +8 a settimana)
+  const safeMax = (C0 + 8 / (1 - A42 ** 7)) * 7;
+  let target;
+  if (g) {
+    target = g.L * 7;
+    if (target > safeMax) { notes.push({ level: 'warn', text: `L'obiettivo chiederebbe ${Math.round(target)} TSS a settimana: troppo. Il piano si ferma a ${Math.round(safeMax)} (rampa sostenibile).` }); target = safeMax; }
+    if (target < C0 * 7 * 0.8 && g.phase !== 'taper') target = C0 * 7 * 0.8; // già sopra l'obiettivo: si mantiene
+  } else {
+    target = Math.min(Math.max(C0 * 7, h.weeklyTss4) * 1.08, (C0 + 5 / (1 - A42 ** 7)) * 7);
+  }
+  target = Math.max(target, 120);
+
+  // I 7 giorni: fatto oggi, allenamenti già in calendario (fissi), giorni liberi
+  const plan = [];
+  for (let i = 0; i < 7; i++) {
+    const date = addDays(today, i), wd = (new Date(date).getDay() + 6) % 7;
+    const done = acts.filter(a => sod(a.date) === date);
+    const fixed = events.filter(e => sod(e.date) === date && (e.category === 'WORKOUT' || /RACE/.test(e.category || '')));
+    const day = { date, wd, habit: h.days[wd] };
+    if (done.length) Object.assign(day, { state: 'done', name: done.map(a => a.name).join(' + '), tss: done.reduce((s, a) => s + (a.tss || 0), 0), secs: done.reduce((s, a) => s + (a.movingTime || 0), 0), hard: done.some(a => (a.ifactor ?? 0) >= HARD_IF) });
+    else if (fixed.length) {
+      const e = fixed[0], hrs = (e.duration || 0) / 3600, IF = e.load && hrs ? Math.sqrt(e.load / hrs / 100) : 0;
+      Object.assign(day, { state: 'fixed', event: e, name: e.name, tss: e.load || 0, secs: e.duration || 0, hard: /RACE/.test(e.category || '') || IF >= 0.85 });
+    } else if (g && date === g.date) Object.assign(day, { state: 'goal', name: g.name || 'Obiettivo', tss: 0, secs: 0, hard: true });
+    else day.state = 'free';
+    plan.push(day);
+  }
+  const locked = plan.filter(d => d.state !== 'free').reduce((s, d) => s + (d.tss || 0), 0);
+
+  // Giorni in cui allenarsi: quelli abituali; se non bastano per il carico, anche quelli "a volte"
+  const free = plan.filter(d => d.state === 'free');
+  let use = free.filter(d => d.habit.kind === 'usual');
+  const habitTss = list => list.reduce((s, d) => s + Math.max(d.habit.tss, 40), 0);
+  if (habitTss(use) < 0.85 * (target - locked)) use = free.filter(d => d.habit.kind !== 'rare');
+  if (!use.length && target - locked > 0) use = free.slice(0, 3);
+
+  // Scarico: dentro il periodo finale si riduce il volume; negli ultimi 3 giorni prima dell'obiettivo niente lunga né qualità
+  const inTaper = d => g && d.date < g.date && (g.taper ? d.date >= g.taperFrom : g.date - d.date <= 3 * D);
+  const nearGoal = d => g && d.date < g.date && g.date - d.date <= 3 * D;
+  // Obiettivo dentro la settimana: il giorno prima attivazione, il giorno dopo recupero
+  if (g && g.date < addDays(today, 7)) for (const d of free) {
+    const k = Math.round((g.date - d.date) / D);
+    if (k === 1) { d.kind = 'openers'; if (!use.includes(d)) use.push(d); }
+    else if (k === -1 && use.includes(d)) d.kind = 'recovery';
+  }
+  use.sort((a, b) => a.date - b.date);
+  // Lunga, poi sedute di qualità (non attaccate tra loro né alla lunga), poi fondo
+  const P = PHASES[phaseKey];
+  const longDay = use.find(d => d.habit.long && !d.kind && !inTaper(d));
+  if (longDay) longDay.kind = 'long';
+  const hardDates = () => plan.filter(d => d.hard || isQuality(d.kind) || d.kind === 'long' || d.state === 'goal').map(d => d.date);
+  const near = d => hardDates().some(t => t !== d.date && Math.abs(t - d.date) <= 1.1 * D);
+  let nQ = P.n - plan.filter(d => d.state === 'fixed' && d.hard).length;
+  const cand = use.filter(d => !d.kind).sort((a, b) => b.habit.hardShare - a.habit.hardShare || b.habit.secs - a.habit.secs);
+  // Readiness bassa: oggi niente qualità
+  const lowToday = ready && ready.score < 60;
+  let qi = 0;
+  for (const d of cand) {
+    if (nQ <= 0) break;
+    if (d.date === today && lowToday) continue;
+    if (near(d)) continue;
+    if (nearGoal(d)) continue;
+    d.kind = P.quality[qi++ % P.quality.length]; nQ--;
+  }
+  for (const d of use) if (!d.kind) d.kind = 'endurance';
+  if (lowToday) {
+    const d = plan[0];
+    if (d.state === 'free' && d.kind && d.kind !== 'rest') { d.kind = ready.score < 25 ? 'rest' : ready.score < 40 ? 'recovery' : d.kind === 'openers' ? d.kind : 'endurance'; d.why = `Readiness ${ready.score}: oggi leggero`; }
+  }
+
+  // Durate: si parte dalle abitudini di ogni giorno e si scala per avvicinarsi al carico della settimana (±30%)
+  const build = (d, f = 1) => {
+    if (!d.kind || d.kind === 'rest') return Object.assign(d, makeWorkout('rest', 0, ftp));
+    const base = Math.max(m(45), d.habit.secs || m(60)) * (inTaper(d) ? 0.6 : 1);
+    const secs = d.kind === 'openers' ? m(45) : Math.min(m(300), Math.round(base * (isQuality(d.kind) ? Math.min(f, 1.15) : f) / m(5)) * m(5));
+    return Object.assign(d, makeWorkout(d.kind, secs, ftp));
+  };
+  use.forEach(d => build(d));
+  if (plan[0].state === 'free' && plan[0].kind) build(plan[0]);
+  const sumFree = () => plan.filter(d => d.state === 'free').reduce((s, d) => s + (d.tss || 0), 0);
+  const want = Math.max(0, target - locked);
+  if (sumFree() > 0) {
+    const f = Math.max(0.7, Math.min(1.3, want / sumFree()));
+    plan.filter(d => d.state === 'free' && d.kind && d.kind !== 'rest' && d.kind !== 'openers' && d.kind !== 'recovery').forEach(d => build(d, f));
+  }
+  plan.filter(d => d.state === 'free' && !d.kind).forEach(d => Object.assign(d, makeWorkout('rest', 0, ftp)));
+
+  // Forma prevista giorno per giorno; qualità con troppa fatica addosso → fondo
+  // si riparte da ieri, così oggi conta una volta sola (fatto o previsto)
+  const y = [...pmc].reverse().find(x => x.date < today) || { ctl: C0, atl: A0 };
+  const simulate = () => {
+    let c = y.ctl || 0, a = y.atl || 0;
+    for (const d of plan) {
+      const load = d.tss || 0;
+      d.formBefore = c - a;
+      c += (load - c) * (1 - A42); a += (load - a) * (1 - A7);
+      d.ctl = c; d.tsb = c - a;
+    }
+  };
+  simulate();
+  for (const d of plan) if (d.state === 'free' && isQuality(d.kind) && d.formBefore < -30) {
+    d.why = `forma prevista ${Math.round(d.formBefore)}: troppa fatica per un lavoro intenso`;
+    d.kind = 'endurance'; build(d); simulate();
+  }
+
+  const total = plan.reduce((s, d) => s + (d.tss || 0), 0);
+  const end = plan[plan.length - 1];
+  if (total < target * 0.9 && !(g && g.days <= 7)) notes.push({ level: 'warn', text: `Con i tuoi tempi abituali arrivi a ${Math.round(total)} TSS su ${Math.round(target)}: per restare nel piano allunga qualche uscita o aggiungine una.` });
+  if (g) {
+    const left = g.days - 7;
+    const eve = plan.find(d => d.date === addDays(g.date, -1)); // obiettivo dentro la settimana: fitness della vigilia
+    const atGoal = left > 0 ? g.L + (end.ctl - g.L) * A42 ** left : (eve?.ctl ?? end.ctl);
+    notes.push({ level: Math.round(atGoal) >= g.ctl - 1 ? 'good' : '', text: `Tenendo questo ritmo arrivi ${g.name ? `a ${esc(g.name)} ` : ''}con fitness circa <b>${Math.round(atGoal)}</b> (obiettivo ${g.ctl}).` });
+  }
+  return { days: plan, target: Math.round(target), total: Math.round(total), phase: phaseKey, goal: g, ctl0: C0, ctlEnd: end.ctl, tsbEnd: end.tsb, notes };
+}
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+// ---------- Scheda "Prossimi 7 giorni" ----------
+const WD = ['Lun', 'Mar', 'Mer', 'Gio', 'Ven', 'Sab', 'Dom'];
+export function renderPlan(el, plan, { svg = () => '' } = {}) {
+  const P = PHASES[plan.phase];
+  const today = sod(Date.now());
+  const dayLbl = d => d.date === today ? 'Oggi' : d.date === addDays(today, 1) ? 'Domani' : `${WD[d.wd]} ${new Date(d.date).getDate()}`;
+  const rows = plan.days.map(d => {
+    let body;
+    if (d.state === 'done') body = `<div class="pl-n">✓ ${esc(d.name)}</div><div class="pl-s">fatto · ${fmtDur(d.secs)} · ${Math.round(d.tss)} TSS</div>`;
+    else if (d.state === 'fixed') body = `<div class="pl-n">📌 ${esc(d.name)}</div><div class="pl-s">già in calendario${d.secs ? ` · ${fmtDur(d.secs)}` : ''}${d.tss ? ` · ${d.tss} TSS` : ''}</div>`;
+    else if (d.state === 'goal') body = `<div class="pl-n">🏁 ${esc(d.name)}</div><div class="pl-s">obiettivo</div>`;
+    else if (d.kind === 'rest') body = `<div class="pl-n muted">Riposo</div>`;
+    else body = `<div class="pl-n"><span class="pl-k k-${d.kind}">${KIND_NAME[d.kind]}</span> ${esc(d.short)}</div>
+      ${svg(d.blocks)}<div class="pl-s">${fmtDur(d.secs)} · ${d.tss} TSS${d.why ? ` · <em>${esc(d.why)}</em>` : ''}</div>`;
+    return `<div class="pl-day ${d.state} ${d.kind || ''}"><div class="pl-d">${dayLbl(d)}</div><div class="pl-b">${body}</div></div>`;
+  }).join('');
+  const pct = plan.target ? Math.round(plan.total / plan.target * 100) : 0;
+  el.innerHTML = `<div class="pl-head">
+      <div><b>Fase: ${P.name}</b><span>${P.text}${plan.goal ? ` · ${plan.goal.days} giorni all'obiettivo` : ''}</span></div>
+      <div class="pl-tot ${pct >= 90 && pct <= 110 ? 'ok' : 'warn'}"><b>${plan.total}</b><span>/ ${plan.target} TSS</span></div>
+    </div>
+    <div class="pl-list">${rows}</div>
+    <div class="hint">Fitness ${Math.round(plan.ctl0)} → ${Math.round(plan.ctlEnd)} · forma a fine periodo ${plan.tsbEnd >= 0 ? '+' : ''}${Math.round(plan.tsbEnd)}</div>
+    ${plan.notes.map(n => `<div class="ana-note ${n.level}">${n.text}</div>`).join('')}
+    <p class="hint">Proposta calcolata da obiettivo, abitudini, forma e Readiness. Si aggiorna da sola ogni giorno. Presto potrai modificarla (troppo / poco) e caricarla su intervals.</p>`;
+}

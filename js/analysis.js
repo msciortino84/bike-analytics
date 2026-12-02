@@ -373,6 +373,7 @@ export function goalCard(ctx) {
     const ng = { name: $('goalName').value.trim(), date: $('goalDate').value, ctl: +$('goalCtl').value };
     try { localStorage.setItem('goal', JSON.stringify(ng)); } catch { /* ok */ }
     goalCard(ctx);
+    ctx.onChange?.();
   };
   ['goalName', 'goalDate', 'goalCtl'].forEach(id => $(id).addEventListener('change', save));
 

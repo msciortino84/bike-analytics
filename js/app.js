@@ -4,10 +4,10 @@ import { fetchAthlete, fetchActivities, fetchEvents, fetchPowerCurve, fetchWelln
 import { wellnessStatus, suggestWorkout } from './advice.js';
 import { structuredAdvice } from './coach.js';
 import { computeReadiness, readinessHistory, PILLARS, FEEL } from './readiness.js';
-import { renderCalendar, renderEventDetail, mondayOf, addWeeks } from './calendar.js';
+import { renderCalendar, renderEventDetail, mondayOf, addWeeks, workoutSvg } from './calendar.js';
 import { fuelPlan, fuelHtml } from './fuel.js';
 import { renderAnalysis, goalCard } from './analysis.js';
-import { habits, renderHabits } from './plan.js';
+import { habits, renderHabits, buildPlan, renderPlan } from './plan.js';
 
 // ---------- Archivio locale (IndexedDB) ----------
 const db = await new Promise((res, rej) => {
@@ -1114,8 +1114,16 @@ async function render() {
   });
 
   // Piano: obiettivo e abitudini
-  try { goalCard({ p, events, chart }); } catch (e) { console.error('goalCard', e); }
-  try { renderHabits($('habitsBody'), habits(acts)); } catch (e) { console.error('habits', e); }
+  const hab = habits(acts);
+  const drawPlan = () => {
+    let goal = null;
+    try { goal = JSON.parse(localStorage.getItem('goal')); } catch { /* nessun obiettivo */ }
+    try { renderPlan($('planBody'), buildPlan({ habits: hab, pmc: p, events, acts, goal, ready, ftp: settings.ftp }), { svg: workoutSvg }); } catch (e) { console.error('plan', e); }
+  };
+  // cambiando l'obiettivo il piano si ricalcola subito
+  try { goalCard({ p, events, chart, onChange: drawPlan }); } catch (e) { console.error('goalCard', e); }
+  try { renderHabits($('habitsBody'), hab); } catch (e) { console.error('habits', e); }
+  drawPlan();
   // Calendario
   drawCalendar(acts, events);
   pairHalves(); // alcune schede compaiono o spariscono in base ai dati
