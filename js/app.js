@@ -1268,9 +1268,14 @@ applyLayout();
 let calMonth = new Date(); calMonth.setDate(1);
 // Telefono: si parte dalla settimana corrente e si aggiungono settimane con le frecce.
 // Le settimane caricate restano finché l'app è aperta (anche cambiando pagina); riaprendo l'app si riparte da oggi.
-let calWeeks = null;
+let calWeeks = null, calData = null;
+// "Telefono" anche in orizzontale: schermo stretto, oppure touch con poca altezza (telefono ruotato)
+const PHONE_MQ = matchMedia('(max-width: 700px), (pointer: coarse) and (max-height: 500px)');
+// Ruotando il telefono il calendario si ridisegna nella vista giusta, mantenendo le settimane caricate
+PHONE_MQ.addEventListener?.('change', () => { if (calData) drawCalendar(calData.acts, calData.events); });
 function drawCalendar(acts, events) {
-  const phone = matchMedia('(max-width: 700px)').matches;
+  calData = { acts, events };
+  const phone = PHONE_MQ.matches;
   if (phone) calWeeks ??= { from: mondayOf(Date.now()), to: mondayOf(Date.now()) };
   renderCalendar($('calView'), { month: calMonth, acts, events, reverse: settings.calOrder === 'desc', weeks: phone ? calWeeks : null });
   $('calView').querySelectorAll('[data-cal]').forEach(b => b.onclick = () => {
