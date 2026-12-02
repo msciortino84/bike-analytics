@@ -38,6 +38,7 @@
   <nav>
     <button data-tab="dash" class="active">Dashboard</button>
     <button data-tab="ana" id="navAna" hidden>Analisi</button>
+    <button data-tab="plan">Piano</button>
     <button data-tab="cal">Calendario</button>
     <button data-tab="acts">Attività</button>
     <button data-tab="set">Impostazioni</button>
@@ -82,11 +83,17 @@
         <div class="card half" data-card="cp" data-title="Potenza critica (CP) e W′"><h2>Potenza critica · CP e W′</h2><div id="cpInfo" class="ana-info"></div><div class="chart"><canvas id="cpChart"></canvas></div><div id="cpHelp"></div></div>
         <div class="card half" data-card="ef" data-title="Efficienza aerobica"><div class="card-head"><h2>Efficienza aerobica</h2><div class="seg mini" id="efMode"><button data-m="all">Tutte</button><button data-m="in">Indoor</button><button data-m="out">Outdoor</button></div></div><div id="efInfo" class="ana-info"></div><div class="chart"><canvas id="efChart"></canvas></div></div>
         <div class="card half" data-card="dur" data-title="Durabilità"><h2>Durabilità</h2><div id="durBody"></div></div>
-        <div class="card half" data-card="goal" data-title="Pianificatore obiettivo"><h2>Pianificatore obiettivo</h2><div id="goalBody"></div><div class="chart"><canvas id="goalChart"></canvas></div></div>
         <div class="card" data-card="heat" data-title="Anno a quadretti"><div class="card-head"><h2 id="heatTitle">Anno a quadretti</h2><div class="seg mini"><button id="heatPrev" aria-label="Anno precedente">‹</button><button id="heatNext" aria-label="Anno successivo">›</button></div></div><div id="heatBody"></div></div>
         <div class="card" data-card="climb" data-title="Quanto hai scalato"><h2>⛰️ Quanto hai scalato</h2><div id="climbBody"></div></div>
         <div class="card" data-card="trip" data-title="In viaggio"><h2>🗺️ In viaggio</h2><div id="tripBody"></div></div>
         <div class="card" data-card="rec" data-title="Bacheca dei record"><h2>Bacheca dei record</h2><div id="recBody"></div></div>
+      </div>
+    </section>
+
+    <section id="tab-plan" class="tab">
+      <div class="board" id="planBoard">
+        <div class="card half"><h2>🎯 Obiettivo</h2><div id="goalBody"></div><div class="chart"><canvas id="goalChart"></canvas></div></div>
+        <div class="card half"><h2>📊 Le tue abitudini</h2><div id="habitsBody"></div></div>
       </div>
     </section>
 

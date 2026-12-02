@@ -6,7 +6,8 @@ import { structuredAdvice } from './coach.js';
 import { computeReadiness, readinessHistory, PILLARS, FEEL } from './readiness.js';
 import { renderCalendar, renderEventDetail, mondayOf, addWeeks } from './calendar.js';
 import { fuelPlan, fuelHtml } from './fuel.js';
-import { renderAnalysis } from './analysis.js';
+import { renderAnalysis, goalCard } from './analysis.js';
+import { habits, renderHabits } from './plan.js';
 
 // ---------- Archivio locale (IndexedDB) ----------
 const db = await new Promise((res, rej) => {
@@ -1112,6 +1113,9 @@ async function render() {
     b.classList.toggle('tip-on');
   });
 
+  // Piano: obiettivo e abitudini
+  try { goalCard({ p, events, chart }); } catch (e) { console.error('goalCard', e); }
+  try { renderHabits($('habitsBody'), habits(acts)); } catch (e) { console.error('habits', e); }
   // Calendario
   drawCalendar(acts, events);
   pairHalves(); // alcune schede compaiono o spariscono in base ai dati
@@ -1137,7 +1141,7 @@ async function render() {
 const BETA = true; // scheda Analisi e schede spostabili: pubblicate per tutti
 // La Readiness non è spostabile: resta sempre in cima alla Dashboard
 const DASH_DEFAULT = ['kpis', 'workout', 'pmc', 'advice', 'year', 'radarPower', 'radarHr', 'well', 'week', 'month', 'curve', 'zones'];
-const CARD_ORDER = [...DASH_DEFAULT, 'cp', 'ef', 'dur', 'goal', 'climb', 'trip', 'heat', 'rec'];
+const CARD_ORDER = [...DASH_DEFAULT, 'cp', 'ef', 'dur', 'climb', 'trip', 'heat', 'rec']; // l'obiettivo sta nella pagina Piano
 const NEW_CARDS = new Set(['climb', 'trip']);
 function dashCards() {
   if (BETA) try { const v = JSON.parse(localStorage.getItem('dashCards')); if (Array.isArray(v)) return new Set(v); } catch { /* predefinite */ }
@@ -1316,7 +1320,7 @@ function drawCalendar(acts, events) {
 }
 // ---------- Dettaglio uscita ----------
 // Il dettaglio ricorda da dove è stato aperto (attività, calendario o dashboard) e la posizione di scorrimento.
-const TAB_NAMES = { acts: 'Storico', cal: 'Calendario', dash: 'Dashboard', ana: 'Analisi' };
+const TAB_NAMES = { acts: 'Storico', cal: 'Calendario', dash: 'Dashboard', ana: 'Analisi', plan: 'Piano' };
 let backTo = { tab: 'acts', scroll: 0 };
 function showTab(name) {
   if (name === 'detail') {

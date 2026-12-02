@@ -1,5 +1,5 @@
 // Analisi avanzate (scheda "Analisi"; ogni scheda si può portare in Dashboard dalle Impostazioni).
-// CP e W′, efficienza aerobica, durabilità, pianificatore obiettivo, anno a quadretti, record.
+// CP e W′, efficienza aerobica, durabilità, pianificatore obiettivo (mostrato nella pagina Piano), anno a quadretti, record.
 const D = 864e5;
 const $ = id => document.getElementById(id);
 const avg = a => (a.length ? a.reduce((s, x) => s + x, 0) / a.length : null);
@@ -358,7 +358,7 @@ function tripCard(ctx) {
 }
 
 // ---------- Pianificatore: carico settimanale per arrivare alla fitness voluta in una data ----------
-function goalCard(ctx) {
+export function goalCard(ctx) {
   let g = null;
   try { g = JSON.parse(localStorage.getItem('goal')); } catch { /* nessun obiettivo */ }
   const C0 = ctx.p[ctx.p.length - 1]?.ctl || 0;
@@ -496,7 +496,7 @@ async function recCard(ctx) {
 }
 
 export async function renderAnalysis(ctx) {
-  for (const f of [efCard, durCard, goalCard, heatCard, climbCard, tripCard]) {
+  for (const f of [efCard, durCard, heatCard, climbCard, tripCard]) {
     try { f(ctx); } catch (e) { console.error(f.name, e); }
   }
   for (const f of [cpCard, recCard]) f(ctx).catch(e => console.error(f.name, e));
