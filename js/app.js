@@ -4,7 +4,7 @@ import { fetchAthlete, fetchActivities, fetchEvents, fetchPowerCurve, fetchWelln
 import { wellnessStatus, suggestWorkout } from './advice.js';
 import { structuredAdvice } from './coach.js';
 import { computeReadiness, readinessHistory, PILLARS, FEEL } from './readiness.js';
-import { renderCalendar, renderEventDetail } from './calendar.js';
+import { renderCalendar, renderEventDetail, mondayOf, addWeeks } from './calendar.js';
 import { fuelPlan, fuelHtml } from './fuel.js';
 import { renderAnalysis } from './analysis.js';
 
@@ -1266,12 +1266,22 @@ if (BETA) { $('navAna').hidden = false; $('layoutCard').hidden = false; fillLayo
 applyLayout();
 
 let calMonth = new Date(); calMonth.setDate(1);
+// Telefono: si parte dalla settimana corrente e si aggiungono settimane con le frecce.
+// Le settimane caricate restano finché l'app è aperta (anche cambiando pagina); riaprendo l'app si riparte da oggi.
+let calWeeks = null;
 function drawCalendar(acts, events) {
-  renderCalendar($('calView'), { month: calMonth, acts, events, reverse: settings.calOrder === 'desc' });
+  const phone = matchMedia('(max-width: 700px)').matches;
+  if (phone) calWeeks ??= { from: mondayOf(Date.now()), to: mondayOf(Date.now()) };
+  renderCalendar($('calView'), { month: calMonth, acts, events, reverse: settings.calOrder === 'desc', weeks: phone ? calWeeks : null });
   $('calView').querySelectorAll('[data-cal]').forEach(b => b.onclick = () => {
     const step = +b.dataset.cal;
-    if (step === 0) { calMonth = new Date(); calMonth.setDate(1); }
+    if (step === 0) { calMonth = new Date(); calMonth.setDate(1); calWeeks = null; }
     else calMonth = new Date(calMonth.getFullYear(), calMonth.getMonth() + step, 1);
+    drawCalendar(acts, events);
+  });
+  $('calView').querySelectorAll('[data-calw]').forEach(b => b.onclick = () => {
+    if (b.dataset.calw === 'next') calWeeks.to = addWeeks(calWeeks.to, 1);
+    else calWeeks.from = addWeeks(calWeeks.from, -1);
     drawCalendar(acts, events);
   });
   $('calView').querySelectorAll('[data-ev]').forEach(b => b.onclick = () => {

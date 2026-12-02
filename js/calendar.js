@@ -108,15 +108,32 @@ function paceBadge(tss, time, pTss, pTime, future) {
 }
 const DOW = ['Lun', 'Mar', 'Mer', 'Gio', 'Ven', 'Sab', 'Dom'];
 
-export function renderCalendar(el, { month, acts, events, reverse = false }) {
-  const first = new Date(month.getFullYear(), month.getMonth(), 1);
-  const start = startOfDay(first.getTime() - ((first.getDay() + 6) % 7) * 864e5); // lunedì
-  const last = new Date(month.getFullYear(), month.getMonth() + 1, 0);
+// Lunedì della settimana che contiene t (a mezzanotte)
+export function mondayOf(t) { const d = new Date(t); d.setHours(12); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return startOfDay(d.getTime()); }
+export const addWeeks = (t, n) => { const d = new Date(t); d.setHours(12); d.setDate(d.getDate() + 7 * n); return startOfDay(d.getTime()); };
+const weekLbl = w => { const a = new Date(w), b = new Date(addWeeks(w, 1) - 864e5);
+  return `Settimana ${isoWeek(new Date(a.getTime() + 432e5))} · ${a.getDate()} ${a.toLocaleDateString('it-IT', { month: 'short' })} – ${b.getDate()} ${b.toLocaleDateString('it-IT', { month: 'short' })}`; };
+
+// weeks = { from, to } (lunedì): vista a settimane per il telefono, al posto del mese intero
+export function renderCalendar(el, { month, acts, events, reverse = false, weeks = null }) {
+  const first = weeks ? new Date(weeks.from) : new Date(month.getFullYear(), month.getMonth(), 1);
+  const start = weeks ? weeks.from : startOfDay(first.getTime() - ((first.getDay() + 6) % 7) * 864e5); // lunedì
+  const last = weeks ? new Date(addWeeks(weeks.to, 1) - 864e5) : new Date(month.getFullYear(), month.getMonth() + 1, 0);
   const today = startOfDay(Date.now());
   const byDay = (list, d) => list.filter(x => startOfDay(x.date) === d);
   const dayOf = t => { const d = new Date(t); d.setHours(12); return d; };
 
-  let html = `<div class="cal-head"><button data-cal="-1" aria-label="Mese precedente">‹</button>
+  // Telefono: in alto la freccia per caricare una settimana in più, nel verso scelto in Impostazioni
+  // (dal più recente: in alto si aggiunge la settimana dopo; dal più vecchio: quella prima). In fondo l'altra direzione.
+  const nextW = weeks && addWeeks(weeks.to, 1), prevW = weeks && addWeeks(weeks.from, -1);
+  const arrow = (dir, w, up) => `<button class="cal-more" data-calw="${dir}">${up ? '▲' : '▼'} ${weekLbl(w)}</button>`;
+  const topBtn = weeks ? (reverse ? arrow('next', nextW, true) : arrow('prev', prevW, true)) : '';
+  const botBtn = weeks ? (reverse ? arrow('prev', prevW, false) : arrow('next', nextW, false)) : '';
+  let html = weeks
+    ? `<div class="cal-head cal-head-w"><b>${weeks.from === weeks.to ? 'Questa settimana' : `${(weeks.to - weeks.from) / 6048e5 + 1} settimane`}</b>
+      ${weeks.from !== mondayOf(Date.now()) || weeks.to !== mondayOf(Date.now()) ? '<button data-cal="0">Oggi</button>' : ''}</div>${topBtn}
+      <div class="cal-grid${reverse ? ' rev' : ''}">`
+    : `<div class="cal-head"><button data-cal="-1" aria-label="Mese precedente">‹</button>
     <b>${first.toLocaleDateString('it-IT', { month: 'long', year: 'numeric' })}</b>
     <button data-cal="1" aria-label="Mese successivo">›</button>
     <button data-cal="0">Oggi</button></div>
@@ -133,7 +150,7 @@ export function renderCalendar(el, { month, acts, events, reverse = false }) {
     for (let i = 0; i < 7; i++) {
       const d = startOfDay(dayOf(w).getTime() + i * 864e5); // dayOf parte già da mezzogiorno: giusto anche col cambio dell'ora legale
       const date = new Date(d);
-      const out = date.getMonth() !== month.getMonth();
+      const out = !weeks && date.getMonth() !== month.getMonth();
       const dayActs = byDay(acts, d);
       const dayEvs = byDay(events, d);
       dayActs.forEach(a => { wTss += a.tss || 0; wTime += a.movingTime || 0; });
@@ -169,7 +186,7 @@ export function renderCalendar(el, { month, acts, events, reverse = false }) {
   }
   // Le settimane restano sempre in ordine cronologico: con "dal più recente" le capovolge il CSS
   // solo nella vista verticale (telefono); la griglia larga resta dal giorno 1 in alto.
-  html = head + weeksHtml.join('') + '</div><div id="calDetail"></div>';
+  html = head + weeksHtml.join('') + '</div>' + botBtn + '<div id="calDetail"></div>';
   el.innerHTML = html;
 }
 
