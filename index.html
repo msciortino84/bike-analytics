@@ -132,6 +132,13 @@
         <button id="saveSettings" type="submit" class="primary">Accedi e sincronizza</button>
       </form>
       <div class="card">
+        <h2>Garmin Connect (facoltativo)</h2>
+        <p class="hint">Sonno, HRV e FC a riposo da Garmin prendono il posto di quelli di intervals; le uscite che intervals non ha vengono aggiunte.
+          Serve il tuo Worker Cloudflare con la chiave Garmin: vedi la guida. Lascia vuoto per non usare Garmin.</p>
+        <label>Indirizzo del Worker <input id="garminUrl" autocomplete="off" autocapitalize="off" autocorrect="off" placeholder="https://kairos-garmin.nome.workers.dev"></label>
+        <label>Parola d'ordine Kairos <input id="garminKey" type="password" autocomplete="off"></label>
+      </div>
+      <div class="card">
         <h2>Aspetto</h2>
         <div class="seg" role="radiogroup" aria-label="Tema">
           <label><input type="radio" name="theme" value="auto">Automatico</label>

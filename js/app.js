@@ -6,6 +6,7 @@ import { structuredAdvice } from './coach.js';
 import { computeReadiness, readinessHistory, PILLARS, FEEL } from './readiness.js';
 import { renderCalendar, renderEventDetail, mondayOf, addWeeks } from './calendar.js';
 import { fuelPlan, fuelHtml } from './fuel.js';
+import { fetchGarminHealth, fetchGarminActivities, mergeWellness, newGarminRides } from './garmin.js';
 import { renderAnalysis } from './analysis.js';
 
 // ---------- Archivio locale (IndexedDB) ----------
@@ -165,7 +166,7 @@ function placeRangeBar(tab) {
 
 // ---------- Impostazioni ----------
 function fillSettings() {
-  for (const k of ['athleteId', 'apiKey', 'proxyUrl', 'ftp', 'lthr', 'weight']) $(k).value = settings[k] ?? '';
+  for (const k of ['athleteId', 'apiKey', 'proxyUrl', 'ftp', 'lthr', 'weight', 'garminUrl', 'garminKey']) $(k).value = settings[k] ?? '';
 }
 function storeLogin() {
   settings = { ...settings, athleteId: $('athleteId').value.trim(), apiKey: $('apiKey').value.trim(), proxyUrl: $('proxyUrl').value.trim() };
@@ -181,6 +182,8 @@ $('loginForm').addEventListener('submit', e => {
 });
 // Salvataggio automatico appena scrivi (anche quando il portachiavi compila i campi).
 for (const k of ['athleteId', 'apiKey', 'proxyUrl']) $(k).addEventListener('change', storeLogin);
+// Garmin: indirizzo del proprio Worker e parola d'ordine (la chiave Garmin resta nel Worker)
+for (const k of ['garminUrl', 'garminKey']) $(k).addEventListener('change', () => { settings = { ...settings, [k]: $(k).value.trim() }; saveSettings(settings); });
 $('saveThresholds').onclick = () => {
   settings = { ...settings, ftp: +$('ftp').value || null, lthr: +$('lthr').value || null, weight: +$('weight').value || null };
   saveSettings(settings); status('Soglie salvate.'); render();
@@ -246,6 +249,7 @@ async function sync({ auto = false } = {}) {
     return;
   }
   syncing = true;
+  let garErr = null;
   $('syncBtn').disabled = true;
   $('syncBtn').classList.add('spin');
   try {
@@ -255,22 +259,35 @@ async function sync({ auto = false } = {}) {
     settings = { ...settings, ftp: ath.ftp || settings.ftp, lthr: ath.lthr || settings.lthr, weight: ath.weight || settings.weight,
       hrZoneNames: ath.hrZoneNames || settings.hrZoneNames, hrZones: ath.hrZones || settings.hrZones };
     saveSettings(settings); fillSettings();
-    const [acts, events, curve] = await Promise.all([fetchActivities(settings, 1100), fetchEvents(settings), fetchPowerCurve(settings)]);
+    const garminOn = !!settings.garminUrl;
+    const [acts, events, curve, garHealth, garActs] = await Promise.all([fetchActivities(settings, 1100), fetchEvents(settings), fetchPowerCurve(settings),
+      // Garmin (facoltativo): un errore qui non blocca la sincronizzazione con intervals
+      garminOn ? fetchGarminHealth(settings).catch(e => (garErr = e.message, null)) : null,
+      garminOn ? fetchGarminActivities(settings).catch(e => (garErr = e.message, null)) : null]);
+    // Uscite Garmin che intervals non ha già (stessa partenza = stessa uscita: vince intervals)
+    const garNew = garActs ? newGarminRides(acts, garActs) : [];
     // Mantiene gli stream già scaricati per il dettaglio, così non vanno riscaricati.
     const prev = new Map((await getAll()).map(a => [a.id, a]));
-    for (const a of acts) await putAct(prev.get(a.id)?.streams ? { ...a, streams: prev.get(a.id).streams } : a);
+    for (const a of [...acts, ...garNew]) await putAct(prev.get(a.id)?.streams ? { ...a, streams: prev.get(a.id).streams } : a);
     // Uscite cancellate su intervals: si tolgono anche da qui (solo quelle venute da intervals, nel periodo scaricato;
     // i file caricati a mano restano). Se intervals risponde con zero uscite non si cancella nulla, per prudenza.
     if (acts.length) {
       const got = new Set(acts.map(a => a.id)), from = Date.now() - 1100 * 864e5;
       for (const a of prev.values()) if (a.source === 'intervals' && a.date >= from && !got.has(a.id)) await delAct(a.id);
     }
+    // Lo stesso per Garmin (ultimi 90 giorni), compresi i doppioni ora coperti da intervals; con Garmin spento si tolgono tutte
+    if (garActs || !garminOn) {
+      const got = new Set(garNew.map(a => a.id)), from = garminOn ? Date.now() - 89 * 864e5 : 0;
+      for (const a of prev.values()) if (a.source === 'garmin' && a.date >= from && !got.has(a.id)) await delAct(a.id);
+    }
     await kvSet('events', events);
     await kvSet('dayLoads', acts.dayLoads);
     await kvSet('curve', curve);
-    await kvSet('wellness', await fetchWellness(settings, 1100).catch(() => []));
+    const icuWell = await fetchWellness(settings, 1100).catch(() => []);
+    await kvSet('wellness', garHealth?.length ? mergeWellness(icuWell, garHealth) : icuWell);
     await kvSet('lastSync', Date.now());
-    status(`Aggiornato alle ${new Date().toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })} · ${acts.length} uscite, ${events.length} eventi.`);
+    status(`Aggiornato alle ${new Date().toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })} · ${acts.length} uscite, ${events.length} eventi.`
+      + (garErr ? ` · ${garErr}` : garminOn ? ` · Garmin: ${garHealth?.length || 0} giorni di benessere${garNew.length ? `, ${garNew.length} uscite in più` : ''}.` : ''));
     render();
   } catch (e) {
     status(e instanceof TypeError
