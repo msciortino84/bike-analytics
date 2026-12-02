@@ -167,8 +167,9 @@ export function renderCalendar(el, { month, acts, events, reverse = false }) {
     </div></div>`;
     weeksHtml.push(html);
   }
-  // Ordine scelto in Impostazioni: dal più recente = settimane al contrario
-  html = head + (reverse ? weeksHtml.reverse() : weeksHtml).join('') + '</div><div id="calDetail"></div>';
+  // Le settimane restano sempre in ordine cronologico: con "dal più recente" le capovolge il CSS
+  // solo nella vista verticale (telefono); la griglia larga resta dal giorno 1 in alto.
+  html = head + weeksHtml.join('') + '</div><div id="calDetail"></div>';
   el.innerHTML = html;
 }
 

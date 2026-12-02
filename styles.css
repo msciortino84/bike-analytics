@@ -334,8 +334,10 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 100%; }
 .chart.radar { height: 380px; }
 @media (max-width: 700px) { .chart.radar { height: 350px; } }
 
-/* Calendario dal più recente: su telefono anche i giorni dall'ultimo al primo */
+/* Calendario dal più recente: solo su telefono (vista verticale), settimane e giorni dall'ultimo al primo.
+   Nella griglia larga l'ordine resta cronologico. */
 @media (max-width: 700px) {
+  .cal-grid.rev { display: flex; flex-direction: column-reverse; }
   .cal-grid.rev .cal-week { display: flex; flex-direction: column-reverse; }
   .cal-grid.rev .cal-wlabel { order: 99; }
   .cal-grid.rev .cal-sum { order: -1; }
