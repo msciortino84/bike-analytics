@@ -123,7 +123,7 @@ export function renderCalendar(el, { month, acts, events, reverse = false }) {
     <div class="cal-grid${reverse ? ' rev' : ''}"><div class="cal-dow">${DOW.map(d => `<span>${d}</span>`).join('')}<span>Settimana</span></div>`;
 
   const head = html, weeksHtml = [];
-  for (let w = start; w <= last.getTime(); w += 7 * 864e5) {
+  for (let w = start; w <= last.getTime(); w = startOfDay(dayOf(w).getTime() + 7 * 864e5)) { // passo da mezzogiorno: giusto anche col cambio dell'ora legale
     html = '';
     let wTss = 0, wTime = 0, pTss = 0, pTime = 0, pTssNow = 0, pTimeNow = 0; // *Now = previsto fino a oggi
     const wEnd = new Date(dayOf(w).getTime() + 6 * 864e5);
@@ -131,7 +131,7 @@ export function renderCalendar(el, { month, acts, events, reverse = false }) {
     html += `<div class="cal-week"><div class="cal-wlabel">Settimana ${wk}
       <span>${dayOf(w).getDate()} ${dayOf(w).toLocaleDateString('it-IT', { month: 'short' })} – ${wEnd.getDate()} ${wEnd.toLocaleDateString('it-IT', { month: 'short' })}</span></div>`;
     for (let i = 0; i < 7; i++) {
-      const d = startOfDay(dayOf(w).getTime() + i * 864e5 + 432e5); // +12 h: giusto anche col cambio dell'ora legale
+      const d = startOfDay(dayOf(w).getTime() + i * 864e5); // dayOf parte già da mezzogiorno: giusto anche col cambio dell'ora legale
       const date = new Date(d);
       const out = date.getMonth() !== month.getMonth();
       const dayActs = byDay(acts, d);
