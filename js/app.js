@@ -259,6 +259,12 @@ async function sync({ auto = false } = {}) {
     // Mantiene gli stream già scaricati per il dettaglio, così non vanno riscaricati.
     const prev = new Map((await getAll()).map(a => [a.id, a]));
     for (const a of acts) await putAct(prev.get(a.id)?.streams ? { ...a, streams: prev.get(a.id).streams } : a);
+    // Uscite cancellate su intervals: si tolgono anche da qui (solo quelle venute da intervals, nel periodo scaricato;
+    // i file caricati a mano restano). Se intervals risponde con zero uscite non si cancella nulla, per prudenza.
+    if (acts.length) {
+      const got = new Set(acts.map(a => a.id)), from = Date.now() - 1100 * 864e5;
+      for (const a of prev.values()) if (a.source === 'intervals' && a.date >= from && !got.has(a.id)) await delAct(a.id);
+    }
     await kvSet('events', events);
     await kvSet('dayLoads', acts.dayLoads);
     await kvSet('curve', curve);

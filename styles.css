@@ -586,5 +586,5 @@ h1.brand img { display: block; filter: drop-shadow(0 0 6px #ffd16655); }
 
 /* Calendario su telefono: settimane caricate con le frecce */
 .cal-head-w b { text-align: left; }
-.cal-more { display: block; width: 100%; margin: 0 0 10px; padding: 9px 12px; font-size: 13.5px; color: var(--accent); background: color-mix(in srgb, var(--accent) 7%, var(--card)); border: 1px dashed color-mix(in srgb, var(--accent) 45%, var(--line)); border-radius: 10px; text-align: center; }
-.cal-grid + .cal-more { margin: 10px 0 0; }
+.cal-more { display: block; width: 100%; margin: 0 0 6px; padding: 3px 10px; font-size: 12px; line-height: 1.4; min-height: 0; color: var(--accent); background: color-mix(in srgb, var(--accent) 7%, var(--card)); border: 1px dashed color-mix(in srgb, var(--accent) 45%, var(--line)); border-radius: 8px; text-align: center; }
+.cal-grid + .cal-more { margin: 6px 0 0; }
