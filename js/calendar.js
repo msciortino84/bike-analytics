@@ -132,7 +132,7 @@ export function renderCalendar(el, { month, acts, events, reverse = false, weeks
   let html = weeks
     ? `<div class="cal-head cal-head-w"><b>${weeks.from === weeks.to ? 'Questa settimana' : `${(weeks.to - weeks.from) / 6048e5 + 1} settimane`}</b>
       ${weeks.from !== mondayOf(Date.now()) || weeks.to !== mondayOf(Date.now()) ? '<button data-cal="0">Oggi</button>' : ''}</div>${topBtn}
-      <div class="cal-grid${reverse ? ' rev' : ''}">`
+      <div class="cal-grid${reverse ? ' rev' : ''}"><div class="cal-dow">${DOW.map(d => `<span>${d}</span>`).join('')}<span>Settimana</span></div>`
     : `<div class="cal-head"><button data-cal="-1" aria-label="Mese precedente">‹</button>
     <b>${first.toLocaleDateString('it-IT', { month: 'long', year: 'numeric' })}</b>
     <button data-cal="1" aria-label="Mese successivo">›</button>

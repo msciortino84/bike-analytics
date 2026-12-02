@@ -1273,11 +1273,14 @@ let calWeeks = null, calData = null;
 const PHONE_MQ = matchMedia('(max-width: 700px), (pointer: coarse) and (max-height: 500px)');
 // Ruotando il telefono il calendario si ridisegna nella vista giusta, mantenendo le settimane caricate
 PHONE_MQ.addEventListener?.('change', () => { if (calData) drawCalendar(calData.acts, calData.events); });
+// Vista verticale (stretta): solo qui vale l'ordine "dal più recente"; la griglia larga (anche telefono in orizzontale) è sempre cronologica
+const NARROW_MQ = matchMedia('(max-width: 700px)');
+NARROW_MQ.addEventListener?.('change', () => { if (calData) drawCalendar(calData.acts, calData.events); });
 function drawCalendar(acts, events) {
   calData = { acts, events };
   const phone = PHONE_MQ.matches;
   if (phone) calWeeks ??= { from: mondayOf(Date.now()), to: mondayOf(Date.now()) };
-  renderCalendar($('calView'), { month: calMonth, acts, events, reverse: settings.calOrder === 'desc', weeks: phone ? calWeeks : null });
+  renderCalendar($('calView'), { month: calMonth, acts, events, reverse: settings.calOrder === 'desc' && NARROW_MQ.matches, weeks: phone ? calWeeks : null });
   $('calView').querySelectorAll('[data-cal]').forEach(b => b.onclick = () => {
     const step = +b.dataset.cal;
     if (step === 0) { calMonth = new Date(); calMonth.setDate(1); calWeeks = null; }
