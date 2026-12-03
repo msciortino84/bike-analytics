@@ -627,3 +627,9 @@ h1.brand img { display: block; filter: drop-shadow(0 0 6px #ffd16655); }
 .pl-opts .pl-cancel { align-self: flex-end; padding: 3px 10px; font-size: 12px; }
 .pl-ok { color: #1f9d55; } .pl-sent { font-size: 11px; color: #fff; background: #1f9d55; border-radius: 4px; padding: 0 5px; }
 .pl-send { display: block; width: 100%; margin: 10px 0 4px; }
+
+/* Obiettivo: su iPhone il campo data ha una larghezza minima propria e sbordava sul campo accanto */
+.goal-form label { min-width: 0; }
+.goal-form input { box-sizing: border-box; max-width: 100%; }
+.goal-form input[type="date"] { -webkit-appearance: none; appearance: none; min-height: 2.6em; text-align: left; }
+.goal-form input[type="date"]::-webkit-date-and-time-value { text-align: left; }
