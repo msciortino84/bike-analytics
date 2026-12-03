@@ -5,6 +5,7 @@ const $ = id => document.getElementById(id);
 const sod = t => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); };
 const mondayOf = t => { const d = new Date(t); d.setHours(12); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return sod(d.getTime()); };
 const addDays = (t, n) => { const d = new Date(t); d.setHours(12); d.setDate(d.getDate() + n); return sod(d.getTime()); };
+const isoD = t => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const median = a => { if (!a.length) return null; const s = [...a].sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
 export const DAYS = ['Lunedì', 'Martedì', 'Mercoledì', 'Giovedì', 'Venerdì', 'Sabato', 'Domenica'];
 const HARD_IF = 0.85; // come nei consigli: IF da 0,85 in su = seduta intensa
@@ -61,8 +62,14 @@ export function habits(acts, { now = Date.now(), weeks = 12 } = {}) {
     weeklyTss: Math.round(wkTss.reduce((s, x) => s + x, 0) / nWeeks),
     weeklyTss4: Math.round(last4.reduce((s, x) => s + x, 0) / last4.length),
     weeklySecs: Math.round(out.reduce((s, d) => s + d.secs * d.freq, 0)),
+    // il tuo TSS per ora di allenamento (tanto fondo ≈ 40, tanti lavori ≈ 55+)
+    tssPerHour: tphOf(inWin),
   };
 }
+const tphOf = list => {
+  const secs = list.reduce((s, a) => s + (a.movingTime || 0), 0), tss = list.reduce((s, a) => s + (a.tss || 0), 0);
+  return secs >= 5 * 3600 && tss > 0 ? Math.round(Math.max(30, Math.min(75, tss / secs * 3600))) : 45;
+};
 
 // Chi non ha ancora storico: 3 uscite (martedì, giovedì, domenica lunga), carico basso
 function defaultHabits(weeks) {
@@ -71,7 +78,7 @@ function defaultHabits(weeks) {
     i, name, freq: plan[i] ? 1 : 0, rides: 0, secs: plan[i] || 0, tss: plan[i] ? Math.round(plan[i] / 3600 * 50) : 0,
     indoor: 0, hardShare: 0, kind: plan[i] ? 'usual' : 'rare', long: i === 6,
   }));
-  return { enough: false, weeks, days, ridesPerWeek: 3, hardPerWeek: 1, weeklyTss: 200, weeklyTss4: 200, weeklySecs: 14400 };
+  return { enough: false, weeks, days, ridesPerWeek: 3, hardPerWeek: 1, weeklyTss: 200, weeklyTss4: 200, weeklySecs: 14400, tssPerHour: 45 };
 }
 
 const fmtH = s => { const h = Math.floor(s / 3600), mm = Math.round((s % 3600) / 60); return mm ? `${h}h${String(mm).padStart(2, '0')}` : `${h} ore`; };
@@ -124,6 +131,46 @@ export function goalTarget(goal, C0, now = Date.now()) {
 // Rampa sostenibile massima: +8 di fitness a settimana → carico settimanale massimo
 export const SAFE_RAMP = 8;
 export const safeWeekly = C0 => (C0 + SAFE_RAMP / (1 - A42 ** 7)) * 7;
+// Ore a settimana → carico medio che ci sta. Con il ciclo 3+1 la settimana più carica (110%) deve stare nelle ore,
+// quindi la media sul ciclo è più bassa del massimo.
+export function hoursLoad(hours, tph, cycle = true) {
+  const cap = hours * tph;
+  return { cap, avg: cycle ? cap * CYCLE_AVG / CYCLE[2] : cap };
+}
+// Fattibilità dell'obiettivo con le ore che hai: 'ok' (rampa fino a +5 a settimana), 'risk' (+5–8),
+// 'impossible' (oltre +8, o più carico di quanto le ore permettono). Più la data più vicina sostenibile
+// e la fitness proposta (dove arrivi alla data senza superare +5 a settimana e le ore).
+export const EASY_RAMP = 5;
+export function goalCheck(goal, C0, { hours, tph, now = Date.now() }) {
+  const gt = goalTarget(goal, C0, now);
+  if (!gt) return null;
+  const cyc = gt.days > 35;
+  const { cap, avg } = hoursLoad(hours, tph, cyc);
+  const rampOf = L => (L - C0) * (1 - A42 ** 7);
+  const ramp = rampOf(gt.L), need = gt.L * 7;
+  const easyWeekly = (C0 + EASY_RAMP / (1 - A42 ** 7)) * 7;
+  const weekly = Math.min(need, safeWeekly(C0), avg);
+  const pr = goalProjection(gt, C0, weekly), reach = pr.length > 1 ? pr[pr.length - 2] : C0;
+  const pe = goalProjection(gt, C0, Math.max(C0 * 7, Math.min(easyWeekly, avg))), suggest = Math.floor(pe.length > 1 ? pe[pe.length - 2] : C0);
+  // a regime: la fitness che le ore reggono nel lungo periodo
+  const ceiling = avg / 7;
+  let verdict = 'ok', reason = null;
+  if (gt.days <= 7) verdict = 'taper';
+  else if (ramp <= 0.5 && goal.ctl <= C0 + 1) verdict = 'hold';
+  else if (need > avg * 1.02) { verdict = 'impossible'; reason = 'hours'; }
+  else if (ramp > SAFE_RAMP) { verdict = 'impossible'; reason = 'ramp'; }
+  else if (ramp > EASY_RAMP) verdict = 'risk';
+  // data più vicina in cui ci arrivi con rampa ≤ +5 e dentro le ore
+  let earliest = null;
+  if (goal.ctl > C0 + 1) for (let d = 14; d <= 400; d++) {
+    const g2 = goalTarget({ ...goal, date: isoD(addDays(sod(now), d)) }, C0, now);
+    if (!g2) continue;
+    if (rampOf(g2.L) <= EASY_RAMP && g2.L * 7 <= hoursLoad(hours, tph, d > 35).avg * 1.02) { earliest = g2.date; break; }
+  }
+  // ore che servirebbero per arrivarci alla data scelta
+  const hoursNeeded = Math.ceil(need / (cyc ? CYCLE_AVG / CYCLE[2] : 1) / tph * 2) / 2;
+  return { ...gt, ramp, need, weekly, reach, suggest, ceiling, cap, avg, verdict, reason, earliest, hoursNeeded, hours, tph };
+}
 // Fitness prevista giorno per giorno verso l'obiettivo: carico settimanale `weekly` (già entro i limiti) fino allo
 // scarico, poi il 60%. Usata sia dalla scheda Obiettivo sia dal piano, così i numeri coincidono.
 export function goalProjection(g, C0, weekly, from = 0) {
@@ -684,11 +731,15 @@ export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = 
   let wantGoal = null;
   // scarico: anche rispetto a quello che fai davvero (55–60% delle ultime 4 settimane)
   if (inDeload && h.weeklyTss4) target = Math.max(120, Math.min(target, 0.6 * h.weeklyTss4));
+  // ore a settimana: il carico medio che ci sta col tuo TSS orario (la settimana più carica del ciclo sta nelle ore)
+  const hoursAvg = hoursCap && g ? hoursLoad(hoursCap / 3600, h.tssPerHour || 45, cycFac != null).avg : Infinity;
+  let byHours = false;
   if (cycFac != null && !inDeload) {
     const sMax = locked + (sumFree() - scal) + scal * (hoursCap ? 1.6 : 1.3);
-    const level = Math.min(target / cycFac, sMax * CYCLE_AVG / CYCLE[2]);
+    const level = Math.min(target / cycFac, sMax * CYCLE_AVG / CYCLE[2], hoursAvg);
+    byHours = level === hoursAvg;
     if (level * cycFac < target * 0.97) { wantGoal = target; target = Math.max(120, level * cycFac); }
-  }
+  } else if (!inDeload && target > hoursAvg * 1.03) { wantGoal = target; byHours = true; target = Math.max(120, hoursAvg); }
   const want = Math.max(0, target - locked);
   const f = scal > 0 ? Math.max(0.7, Math.min(hoursCap ? 1.6 : 1.3, (want - outTss - (sumFree() - outTss - scal)) / scal)) : 1;
   if (outTss) notes.push({ level: '', text: `Giri all’aperto del weekend stimati dalle tue uscite: circa <b>${Math.round(outTss)} TSS</b>. I giorni indoor sono dimensionati sul resto.` });
@@ -760,7 +811,8 @@ export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = 
   const end = plan[plan.length - 1];
   const WDN = ['lunedì', 'martedì', 'mercoledì', 'giovedì', 'venerdì', 'sabato', 'domenica'];
   if (added.length) notes.push({ level: '', text: `Con i tuoi giorni abituali non arrivavi al carico dell’obiettivo: ho aggiunto un’uscita di fondo ${LIST(added.map(d => WDN[d.wd]))}. Se non puoi, tocca <b>Non posso</b>.` });
-  if (wantGoal) notes.push({ level: 'warn', text: `Per l’obiettivo servirebbero circa ${Math.round(wantGoal)} TSS in questa settimana: con i tuoi giorni il massimo è intorno a ${Math.round(target / cycFac * CYCLE[2] / CYCLE_AVG)}, e il ciclo 3+1 cresce fino lì. Per avvicinarti aggiungi un giorno nell’obiettivo o abbassa la fitness voluta.` });
+  if (wantGoal && byHours) notes.push({ level: 'warn', text: `Per l’obiettivo servirebbero circa ${Math.round(wantGoal)} TSS in questa settimana, ma con ${fmtH(hoursCap)} a settimana ne stanno circa ${Math.round(target)}. Nella scheda Obiettivo trovi la fitness raggiungibile con le tue ore, oppure aumentale.` });
+  else if (wantGoal) notes.push({ level: 'warn', text: `Per l’obiettivo servirebbero circa ${Math.round(wantGoal)} TSS in questa settimana: con i tuoi giorni il massimo è intorno a ${Math.round(target / cycFac * CYCLE[2] / CYCLE_AVG)}, e il ciclo 3+1 cresce fino lì. Per avvicinarti aggiungi un giorno nell’obiettivo o abbassa la fitness voluta.` });
   if (total < target * 0.9 && !(g && g.days <= 7) && !inDeload) {
     // un'altra strada darebbe più carico con gli stessi giorni? si prova e, se conviene, si propone
     let alt = null;
