@@ -652,7 +652,10 @@ export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = 
     let secs = d.kind === 'openers' ? m(45) : Math.min(m(300), Math.round(base * scale / m(5)) * m(5));
     if (d.kind === 'long') secs = Math.min(secs, Math.round((Math.max(habitSecs, m(90)) + m(60)) / m(5)) * m(5)); // la lunga cresce al massimo di un'ora rispetto al solito
     if (d.lowCap) secs = Math.min(secs, m(60)); // Readiness bassa: fondo breve
-    if (isQuality(d.kind)) secs = Math.min(secs, m(150)); // uno specifico (anche il sabato fuori) non oltre 2h30
+    // sabato: il tuo giro lungo abituale con lo specifico dentro; negli altri giorni uno specifico non oltre 2h30
+    const satLong = d.wd === 5 && satQ && isQuality(d.kind) && d.habit.secs >= m(120) && !(withEdits && sized(d));
+    if (satLong) { secs = Math.round(Math.min(m(300), d.habit.secs) / m(5)) * m(5); d.why = 'giro lungo abituale con lo specifico dentro'; }
+    else if (isQuality(d.kind)) secs = Math.min(secs, m(150));
     if (withEdits && sized(d)) { secs = d.edit.secs ?? secs; return Object.assign(d, makeWorkout(d.kind, secs, ftp, { v: vOf(d), ...(d.q || {}), ...d.edit })); }
     // lunga: in Specifica (e nella terza settimana di Costruzione) con il finale in tempo
     const lv = d.kind === 'long' ? ((phaseKey === 'specific' && P.type !== 'breve') || (phaseKey === 'build' && pos === 2) ? 1 : 0) : vOf(d);
@@ -664,7 +667,7 @@ export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = 
       d.why = `Readiness ${ready.score}: una serie in meno`;
     }
     // mai oltre il TSS massimo di un giorno (lo stesso limite di "+ Poco")
-    const cap = Math.max(150, 3.5 * C0) * (d.kind === 'long' ? 1.3 : 1);
+    const cap = Math.max(150, 3.5 * C0) * (d.kind === 'long' || satLong ? 1.3 : 1);
     if (wo.tss > cap) wo = makeWorkout(d.kind, Math.round(secs * cap / wo.tss / m(5)) * m(5), ftp, { v: lv, ...q });
     return Object.assign(d, wo);
   };
@@ -673,7 +676,7 @@ export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = 
   const sumFree = () => plan.filter(d => d.state === 'free').reduce((s, d) => s + (d.tss || 0), 0);
   // i giri all'aperto non si scalano: i giorni indoor si dimensionano su quello che resta
   const outTss = use.filter(d => d.outFixed).reduce((s, d) => s + (d.tss || 0), 0);
-  const scal = use.filter(d => !d.outFixed && !d.recall && d.kind !== 'recovery').reduce((s, d) => s + (d.tss || 0), 0);
+  const scal = use.filter(d => !d.outFixed && !d.recall && d.kind !== 'recovery' && !(d.wd === 5 && satQ && isQuality(d.kind))).reduce((s, d) => s + (d.tss || 0), 0);
   // Ciclo 3+1 con i tuoi giorni: se l'obiettivo chiede più di quanto riesci a fare, la terza settimana va al massimo
   // possibile e le prime due crescono fino lì (90% → 100% → 110%), invece di essere tutte uguali
   let wantGoal = null;
