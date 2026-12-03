@@ -1,3 +1,4 @@
+import { GOAL_TYPES, GOAL_STYLES } from './plan.js';
 // Analisi avanzate (scheda "Analisi"; ogni scheda si può portare in Dashboard dalle Impostazioni).
 // CP e W′, efficienza aerobica, durabilità, pianificatore obiettivo (mostrato nella pagina Piano), anno a quadretti, record.
 const D = 864e5;
@@ -368,14 +369,16 @@ export function goalCard(ctx) {
       <label>Evento <input id="goalName" placeholder="es. Granfondo" value="${(g.name || '').replace(/"/g, '&quot;')}"></label>
       <label>Data <input type="date" id="goalDate" value="${g.date}"></label>
       <label>Fitness voluta <input type="number" id="goalCtl" min="10" max="150" value="${g.ctl}"></label>
+      <label class="goal-wide">Tipo di evento <select id="goalType">${Object.entries(GOAL_TYPES).map(([k, v]) => `<option value="${k}"${(g.type || '') === k ? ' selected' : ''}>${v}</option>`).join('')}</select></label>
+      <label class="goal-wide">Come ci arrivo <select id="goalStyle">${Object.entries(GOAL_STYLES).map(([k, v]) => `<option value="${k}"${(g.style || 'balanced') === k ? ' selected' : ''}>${v}</option>`).join('')}</select></label>
     </div><div id="goalOut"></div>`;
   const save = () => {
-    const ng = { name: $('goalName').value.trim(), date: $('goalDate').value, ctl: +$('goalCtl').value };
+    const ng = { name: $('goalName').value.trim(), date: $('goalDate').value, ctl: +$('goalCtl').value, type: $('goalType').value, style: $('goalStyle').value };
     try { localStorage.setItem('goal', JSON.stringify(ng)); } catch { /* ok */ }
     goalCard(ctx);
     ctx.onChange?.();
   };
-  ['goalName', 'goalDate', 'goalCtl'].forEach(id => $(id).addEventListener('change', save));
+  ['goalName', 'goalDate', 'goalCtl', 'goalType', 'goalStyle'].forEach(id => $(id).addEventListener('change', save));
 
   const a = Math.exp(-1 / 42), today = sod(Date.now());
   const days = Math.round((sod(new Date(g.date + 'T00:00:00')) - today) / D);
