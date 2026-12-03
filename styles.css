@@ -654,3 +654,4 @@ h1.brand img { display: block; filter: drop-shadow(0 0 6px #ffd16655); }
 .goal-form select { display: block; width: 100%; min-width: 0; box-sizing: border-box; margin-top: 4px; padding: 9px; min-height: 2.6em; font: inherit; font-size: 16px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--text); }
 .goal-form .goal-wide { grid-column: span 1; }
 @media (min-width: 521px) { .goal-form { grid-template-columns: 1.4fr 1fr .8fr; } .goal-form .goal-wide:nth-of-type(4) { grid-column: 1 / 2; } .goal-form .goal-wide:nth-of-type(5) { grid-column: 2 / 4; } }
+.pl-style { display: block; margin-top: 8px; }

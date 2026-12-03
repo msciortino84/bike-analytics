@@ -249,7 +249,8 @@ function strengthWorkout(secs) {
 // ---------- Il piano ----------
 // ctx: { habits, pmc, events, acts, goal, ready, ftp, now }
 // edits: modifiche dell'utente per giorno ({ 'AAAA-MM-GG': { skip, add, kind, secs, sets, work, pct, ok, sent } })
-export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = null, ready = null, ftp = null, now = Date.now(), edits = {} }) {
+export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = null, ready = null, ftp = null, now = Date.now(), edits = {}, noAlt = false } = {}) {
+  const args = arguments[0];
   const today = sod(now);
   const last = pmc[pmc.length - 1] || { ctl: 0, atl: 0 };
   const C0 = last.ctl || 0, A0 = last.atl || 0;
@@ -386,6 +387,18 @@ export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = 
   const want = Math.max(0, target - locked);
   const f = sumFree() > 0 ? Math.max(0.7, Math.min(1.3, want / sumFree())) : 1;
   use.forEach(d => build(d, f));
+  // Se le tue abitudini non bastano per l'obiettivo: si aggiunge un giorno (al massimo due) tra quelli di riposo,
+  // prima quelli in cui a volte esci; resta sempre almeno un giorno di riposo vero
+  const added = [];
+  if (!(g && g.days <= 7)) {
+    const pure = () => free.filter(d => (!d.kind || d.kind === 'rest') && !d.edit);
+    const cands = pure().filter(d => !nearGoal(d) && !(g && d.date > g.date && d.date - g.date <= D) && !(d.date === today && lowToday))
+      .sort((a, b) => (isKey(plan[plan.indexOf(a) + 1]) ? 1 : 0) - (isKey(plan[plan.indexOf(b) + 1]) ? 1 : 0) || b.habit.freq - a.habit.freq || b.habit.secs - a.habit.secs);
+    for (const d of cands) {
+      if (sumFree() >= 0.9 * want || added.length >= 2 || pure().length < 2) break;
+      d.kind = 'endurance'; d.why = 'aggiunta per arrivare al carico dell’obiettivo'; use.push(d); build(d, f); added.push(d);
+    }
+  }
   plan.filter(d => d.state === 'free' && !d.kind).forEach(d => Object.assign(d, makeWorkout('rest', 0, ftp)));
 
   // Forma prevista giorno per giorno; qualità con troppa fatica addosso → fondo
@@ -408,7 +421,20 @@ export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = 
 
   const total = plan.reduce((s, d) => s + (d.tss || 0), 0);
   const end = plan[plan.length - 1];
-  if (total < target * 0.9 && !(g && g.days <= 7)) notes.push({ level: 'warn', text: `Con i tuoi tempi abituali arrivi a ${Math.round(total)} TSS su ${Math.round(target)}: per restare nel piano allunga qualche uscita o aggiungine una.` });
+  const WDN = ['lunedì', 'martedì', 'mercoledì', 'giovedì', 'venerdì', 'sabato', 'domenica'];
+  if (added.length) notes.push({ level: '', text: `Con i tuoi giorni abituali non arrivavi al carico dell’obiettivo: ho aggiunto un’uscita di fondo ${LIST(added.map(d => WDN[d.wd]))}. Se non puoi, tocca <b>Non posso</b>.` });
+  if (total < target * 0.9 && !(g && g.days <= 7)) {
+    // un'altra strada darebbe più carico con gli stessi giorni? si prova e, se conviene, si propone
+    let alt = null;
+    if (g && !noAlt && g.phase !== 'taper') for (const style of Object.keys(GOAL_STYLES)) {
+      if (style === P.style) continue;
+      const t = buildPlan({ ...args, goal: { ...goal, style }, noAlt: true }).total;
+      if (t > total * 1.05 && (!alt || t > alt.t)) alt = { style, t };
+    }
+    notes.push({ level: 'warn', text: `Con i tuoi tempi arrivi a ${Math.round(total)} TSS su ${Math.round(target)}.${alt
+      ? ` Con la strada <b>${GOAL_STYLES[alt.style]}</b> arriveresti a circa ${Math.round(alt.t)}. <button class="pl-style" data-style="${alt.style}">Passa a ${GOAL_STYLES[alt.style].split(' (')[0]}</button>`
+      : ' Per restare nel piano allunga qualche uscita o abbassa la fitness voluta.'}` });
+  }
   if (g) {
     const left = g.days - 7;
     const eve = plan.find(d => d.date === addDays(g.date, -1)); // obiettivo dentro la settimana: fitness della vigilia
@@ -479,7 +505,7 @@ export function adjustOptions(d, dir, ftp, ctl = 0) {
 
 // ---------- Scheda "Prossimi 7 giorni" ----------
 const WD = ['Lun', 'Mar', 'Mer', 'Gio', 'Ven', 'Sab', 'Dom'];
-export function renderPlan(el, plan, { svg = () => '', ftp = null, onEdit = null, onUpload = null } = {}) {
+export function renderPlan(el, plan, { svg = () => '', ftp = null, onEdit = null, onUpload = null, onGoal = null } = {}) {
   const P = plan.phaseInfo || PHASES[plan.phase];
   const today = sod(Date.now());
   const dayLbl = d => d.date === today ? 'Oggi' : d.date === addDays(today, 1) ? 'Domani' : `${WD[d.wd]} ${new Date(d.date).getDate()}`;
@@ -538,6 +564,7 @@ export function renderPlan(el, plan, { svg = () => '', ftp = null, onEdit = null
     else if (b.dataset.skip) { el._open = {}; onEdit(b.dataset.skip, { skip: true }); }
     else if (b.dataset.undo) { el._open = {}; onEdit(b.dataset.undo, null); }
     else if (b.dataset.send != null) onUpload(toSend);
+    else if (b.dataset.style) onGoal?.({ style: b.dataset.style });
   };
 }
 // "Va bene": il giorno resta com'è anche se domani il piano si ricalcola
