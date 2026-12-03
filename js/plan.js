@@ -597,7 +597,7 @@ export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = 
     const atGoal = proj.length >= 2 ? proj[proj.length - 2] : proj.length ? end.ctl : (eve?.ctl ?? end.ctl);
     notes.push({ level: Math.round(atGoal) >= g.ctl - 1 ? 'good' : '', text: `Tenendo questo ritmo arrivi ${g.name ? `a ${esc(g.name)} ` : ''}con fitness circa <b>${Math.round(atGoal)}</b> (obiettivo ${g.ctl}).` });
   }
-  return { days: plan, wkStart, target: Math.round(target), total: Math.round(total), phase: phaseKey, phaseInfo: { name: inDeload ? `${P.name} · recupero` : P.name, text: inDeload ? 'settimana di recupero del ciclo 3+1' : phaseText(P, plan) }, goal: g, ctl0: C0, ctlEnd: end.ctl, tsbEnd: end.tsb, notes };
+  return { days: plan, wkStart, ready: ready ? { score: ready.score, layoff: !!ready.layoff } : null, target: Math.round(target), total: Math.round(total), phase: phaseKey, phaseInfo: { name: inDeload ? `${P.name} · recupero` : P.name, text: inDeload ? 'settimana di recupero del ciclo 3+1' : phaseText(P, plan) }, goal: g, ctl0: C0, ctlEnd: end.ctl, tsbEnd: end.tsb, notes };
 }
 export const dayKey = t => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -694,6 +694,18 @@ export function renderPlan(el, plan, { svg = () => '', ftp = null, onEdit = null
         okBtn = `<button class="pl-okbtn${ed?.ok ? ' on' : ''}" data-ok="${key}" aria-pressed="${!!ed?.ok}" title="${ed?.ok ? 'Confermato: tocca per togliere' : 'Va bene così'}">${ed?.ok ? '✓ OK' : 'OK'}</button>`;
       }
     }
+    // Oggi: un allenamento già deciso (in calendario o confermato) che non va d'accordo con la Readiness di oggi
+    let warn = '';
+    const rd = plan.ready;
+    const heavy = d.state === 'fixed' ? (d.hard || d.fk === 'long') : d.state === 'free' && ed && (isQuality(d.kind) || d.kind === 'long');
+    if (d.date === today && rd && heavy && (rd.score < 70 || rd.layoff)) {
+      const strong = rd.score < 60 || rd.layoff;
+      const txt = strong ? `La tua Readiness di oggi (${rd.score}${rd.layoff ? ', rientro da un fermo' : ''}) non si sposa bene con questo allenamento: ti propongo di rigenerare il giorno con un lavoro più leggero.`
+        : `Readiness ${rd.score}: non sei al massimo. Puoi rigenerare il giorno con una serie in meno.`;
+      const btn = d.state === 'fixed' ? (onDeleteEvent && d.event?.id != null ? `<button class="pl-regen" data-regen-ev="${key}">↻ Rigenera oggi</button>` : '')
+        : `<button class="pl-regen" data-undo="${key}">↻ Rigenera oggi</button>`;
+      warn = `<div class="ana-note ${strong ? 'warn' : ''} pl-warn">${txt}${d.state === 'fixed' && btn ? ' L’allenamento viene tolto dal calendario e il piano ne propone uno adatto.' : ''} ${btn}</div>`;
+    }
     let panel = '';
     if (open.key === key) {
       const list = adjustOptions(d, open.dir, ftp, plan.ctl0);
@@ -703,7 +715,7 @@ export function renderPlan(el, plan, { svg = () => '', ftp = null, onEdit = null
     }
     // pulsanti e opzioni sotto, a tutta larghezza della riga (anche sui telefoni piccoli stanno in una riga)
     const selectable = d.state === 'fixed' && onDeleteEvent && d.event?.id != null;
-    return `<div class="pl-day ${d.state}${d.date < today ? ' past-day' : ''} ${d.kind || ''}${ed?.ok ? ' ok' : ''}${selectable ? ' selectable' : ''}${selectable && el._sel === key ? ' sel' : ''}"${selectable ? ` data-day="${key}"` : ''}><div class="pl-d">${dayLbl(d)}</div><div class="pl-b">${body}</div>${okBtn ? `<div class="pl-okc">${okBtn}</div>` : ''}${acts ? `<div class="pl-acts">${acts}</div>` : ''}${panel}</div>`;
+    return `<div class="pl-day ${d.state}${d.date < today ? ' past-day' : ''} ${d.kind || ''}${ed?.ok ? ' ok' : ''}${selectable ? ' selectable' : ''}${selectable && el._sel === key ? ' sel' : ''}"${selectable ? ` data-day="${key}"` : ''}><div class="pl-d">${dayLbl(d)}</div><div class="pl-b">${body}</div>${okBtn ? `<div class="pl-okc">${okBtn}</div>` : ''}${acts ? `<div class="pl-acts">${acts}</div>` : ''}${warn}${panel}</div>`;
   }).join('');
   const pct = plan.target ? Math.round(plan.total / plan.target * 100) : 0;
   const toSend = plan.days.filter(d => d.state === 'free' && d.kind && d.kind !== 'rest' && !d.edit?.sent);
@@ -741,6 +753,7 @@ export function renderPlan(el, plan, { svg = () => '', ftp = null, onEdit = null
     else if (b.dataset.wk != null) { el._open = {}; el._sel = null; onWeek?.(+b.dataset.wk); }
     else if (b.dataset.send != null) onUpload(toSend);
     else if (b.dataset.style) onGoal?.({ style: b.dataset.style });
+    else if (b.dataset.regenEv) { const d = plan.days.find(x => dayKey(x.date) === b.dataset.regenEv); if (d?.event) onDeleteEvent(d.event); }
     else if (b.dataset.delev) { el._open = {}; const d = plan.days.find(x => dayKey(x.date) === b.dataset.delev); if (d?.event) onDeleteEvent(d.event); }
   };
 }
