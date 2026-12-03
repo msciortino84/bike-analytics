@@ -20,13 +20,17 @@ export function structuredAdvice(pmcData, activities, events, wstat) {
   // ---------- Carico ----------
   const carico = [];
   const acwr = ctl > 0 ? atl / ctl : 0;
-  if (acwr > 1.5) carico.push({ level: 'bad', text: `Rapporto fatica/fitness (ACWR) ${acwr.toFixed(2)}: il carico recente è molto più alto di quello a cui sei abituato. Sopra 1,5 cresce il rischio di sovrallenamento e infortuni: riduci per qualche giorno.` });
+  // con meno di 6 settimane di storico la fitness parte da zero: ACWR e crescita non sono ancora affidabili
+  const young = pmcData.length < 42;
+  if (young) carico.push({ level: 'info', text: `Storico breve (${pmcData.length} giorni): rapporto fatica/fitness e crescita della fitness diventano affidabili dopo circa 6 settimane di dati.` });
+  else if (acwr > 1.5) carico.push({ level: 'bad', text: `Rapporto fatica/fitness (ACWR) ${acwr.toFixed(2)}: il carico recente è molto più alto di quello a cui sei abituato. Sopra 1,5 cresce il rischio di sovrallenamento e infortuni: riduci per qualche giorno.` });
   else if (acwr > 1.3) carico.push({ level: 'ok', text: `ACWR ${acwr.toFixed(2)}: stai spingendo. Va bene per un blocco di carico breve, non per più di 1–2 settimane.` });
   else if (acwr >= 0.8) carico.push({ level: 'good', text: `ACWR ${acwr.toFixed(2)}: carico recente in equilibrio con la tua fitness (zona ideale 0,8–1,3).` });
   else carico.push({ level: 'info', text: `ACWR ${acwr.toFixed(2)}: stai facendo meno di quanto la tua fitness sopporti; se non è una settimana di scarico, puoi aumentare.` });
 
   const wk = sum(loads(7));
-  const prev4 = [1, 2, 3, 4].map(i => sum(pmcData.slice(-(7 * (i + 1)), -(7 * i)).map(d => d.load || 0)));
+  // solo le settimane che rientrano davvero nello storico (le mancanti non contano come settimane a zero)
+  const prev4 = [1, 2, 3, 4].filter(i => pmcData.length >= 7 * (i + 1)).map(i => sum(pmcData.slice(-(7 * (i + 1)), -(7 * i)).map(d => d.load || 0)));
   const avg4 = avg(prev4);
   if (avg4 > 0) {
     const r = wk / avg4;
@@ -37,10 +41,10 @@ export function structuredAdvice(pmcData, activities, events, wstat) {
   }
   // Monotonia di Foster: giorni troppo simili tra loro = poco recupero
   const l7 = loads(7), m = avg(l7), sd = Math.sqrt(avg(l7.map(x => (x - m) ** 2)));
-  if (sd > 0 && m / sd > 2) carico.push({ level: 'ok', text: `Monotonia ${(m / sd).toFixed(1)}: i giorni della settimana sono troppo simili. Alterna giorni duri a giorni davvero facili o di riposo.` });
+  if (m > 0 && (sd === 0 || m / sd > 2)) carico.push({ level: 'ok', text: `Monotonia ${sd ? (m / sd).toFixed(1) : 'massima'}: i giorni della settimana sono troppo simili. Alterna giorni duri a giorni davvero facili o di riposo.` });
   const ramp = ctl - (pmcData[Math.max(0, pmcData.length - 8)]?.ctl ?? ctl);
-  const rampTxt = ramp > 8 ? ': troppo rapido, rischi di non recuperare' : ramp > 5 ? ': al limite alto consigliato (5–7 a settimana)' : ramp >= 2 ? ': crescita sostenibile' : '';
-  carico.push({ level: ramp > 8 ? 'bad' : ramp > 5 ? 'ok' : 'good', text: `Fitness ${ramp >= 0 ? 'in crescita' : 'in calo'} di ${Math.abs(ramp).toFixed(1)} punti in 7 giorni${rampTxt}.` });
+  const rampTxt = ramp > 8 ? ': troppo rapido, rischi di non recuperare' : ramp > 5 ? ': impegnativo (fino a +5 è sostenibile, oltre +8 troppo)' : ramp >= 2 ? ': crescita sostenibile' : '';
+  if (!young) carico.push({ level: ramp > 8 ? 'bad' : ramp > 5 ? 'ok' : 'good', text: `Fitness ${ramp >= 0 ? 'in crescita' : 'in calo'} di ${Math.abs(ramp).toFixed(1)} punti in 7 giorni${rampTxt}.` });
   groups.push({ title: 'Carico', icon: '📈', items: carico });
 
   // ---------- Recupero ----------
@@ -90,9 +94,10 @@ export function structuredAdvice(pmcData, activities, events, wstat) {
   let c = ctl, a = atl;
   const fut = [];
   for (let i = 1; i <= 14; i++) {
-    const t = today + i * D, load = planned.get(t) || 0;
+    const dt = new Date(today); dt.setDate(dt.getDate() + i); // per giorni di calendario: regge il cambio dell'ora
+    const t = dt.getTime(), load = planned.get(t) || 0;
     const form = c - a; // la forma di un giorno usa i valori della sera prima
-    c += (load - c) / 42; a += (load - a) / 7;
+    c += (load - c) * (1 - Math.exp(-1 / 42)); a += (load - a) * (1 - Math.exp(-1 / 7)); // stesse costanti del grafico
     fut.push({ t, form, ctl: c });
   }
   const wd = t => new Date(t).toLocaleDateString('it-IT', { weekday: 'short', day: 'numeric' });

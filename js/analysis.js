@@ -1,4 +1,4 @@
-import { GOAL_TYPES, GOAL_STYLES } from './plan.js';
+import { GOAL_TYPES, GOAL_STYLES, goalTarget, goalProjection, safeWeekly, SAFE_RAMP } from './plan.js';
 // Analisi avanzate (scheda "Analisi"; ogni scheda si può portare in Dashboard dalle Impostazioni).
 // CP e W′, efficienza aerobica, durabilità, pianificatore obiettivo (mostrato nella pagina Piano), anno a quadretti, record.
 const D = 864e5;
@@ -364,6 +364,7 @@ export function goalCard(ctx) {
   try { g = JSON.parse(localStorage.getItem('goal')); } catch { /* nessun obiettivo */ }
   const C0 = ctx.p[ctx.p.length - 1]?.ctl || 0;
   const def = { date: iso(Date.now() + 70 * D), ctl: Math.round(C0 + 10), name: '' };
+  const saved = !!g;
   g = { ...def, ...g };
   $('goalBody').innerHTML = `<div class="goal-form">
       <label>Evento <input id="goalName" placeholder="es. Granfondo" value="${(g.name || '').replace(/"/g, '&quot;')}"></label>
@@ -381,31 +382,32 @@ export function goalCard(ctx) {
   ['goalName', 'goalDate', 'goalCtl', 'goalType', 'goalStyle'].forEach(id => $(id).addEventListener('change', save));
 
   const a = Math.exp(-1 / 42), today = sod(Date.now());
-  const days = Math.round((sod(new Date(g.date + 'T00:00:00')) - today) / D);
   const out = $('goalOut');
-  if (!(days > 0) || !(g.ctl > 0)) { out.innerHTML = '<p class="hint">Scegli una data futura e la fitness che vuoi avere.</p>'; return; }
-  const taper = days >= 21 ? 7 : days >= 10 ? 4 : 0, n = days - taper;
-  const Tp = g.ctl * (taper ? 1.03 : 1); // nello scarico la fitness cala un po'
-  const L = (Tp - C0 * a ** n) / (1 - a ** n);
+  // stesse formule del Piano (plan.js), così scheda e settimana proposta dicono gli stessi numeri
+  const gt = goalTarget(g, C0);
+  if (!gt || !(g.ctl > 0)) { out.innerHTML = '<p class="hint">Scegli una data da oggi in avanti e la fitness che vuoi avere.</p>'; return; }
+  const { days, taper, L } = gt;
   const ramp = (L - C0) * (1 - a ** 7);
+  const weekly = Math.min(L * 7, safeWeekly(C0));
   const loads4 = ctx.p.slice(-28).reduce((s, d) => s + (d.load || 0), 0) / 4;
   const planned = ctx.events.filter(e => e.date >= today && e.date < today + 7 * D).reduce((s, e) => s + (e.load || 0), 0);
-  const Lsafe = C0 + 6 / (1 - a ** 7), reach = Lsafe + (C0 - Lsafe) * a ** n;
+  const projArr = goalProjection(gt, C0, weekly);
+  const reach = projArr.length > 1 ? projArr[projArr.length - 2] : C0;
   let msg;
-  if (L <= C0 * 0.9 && g.ctl <= C0) msg = `<div class="ana-note good">Sei già sopra l'obiettivo: puoi mantenere o arrivare più fresco.</div>`;
-  else if (ramp > 8) msg = `<div class="ana-note warn">Servirebbe una rampa di +${ramp.toFixed(1)} di fitness a settimana: troppo ripida, rischio di sovraccarico. Con una rampa sostenibile (+6) arriveresti a circa <b>${Math.round(reach)}</b>.</div>`;
+  if (days <= 7) msg = `<div class="ana-note">Settimana dell'obiettivo: scarico, per arrivare freschi. Il Piano lo gestisce da solo.</div>`;
+  else if (ramp <= 0.5 && g.ctl <= C0 + 1) msg = `<div class="ana-note good">Sei già all'obiettivo o sopra: si mantiene, e si arriva più freschi.</div>`;
+  else if (ramp > SAFE_RAMP) msg = `<div class="ana-note warn">Servirebbe una rampa di +${ramp.toFixed(1)} di fitness a settimana: troppo ripida, rischio di sovraccarico. Il Piano si ferma a +${SAFE_RAMP} a settimana: così arrivi a circa <b>${Math.round(reach)}</b>.</div>`;
   else msg = `<div class="ana-note ${ramp > 5 ? '' : 'good'}">Rampa di +${ramp.toFixed(1)} a settimana: ${ramp > 5 ? 'impegnativa ma fattibile' : 'sostenibile'}.</div>`;
-  out.innerHTML = `<div class="ana-nums">
-      <div><b>${Math.round(L * 7)}</b><span>TSS a settimana da fare</span></div>
+  const cycle = days > 35 ? ` Con il ciclo 3+1: circa <b>${Math.round(weekly * 4 / 3.7)}</b> nelle settimane di carico e <b>${Math.round(weekly * 0.7 * 4 / 3.7)}</b> in quella di recupero.` : '';
+  out.innerHTML = `${saved ? '' : '<p class="ana-note">Obiettivo non ancora salvato: cambia un campo per salvarlo e il Piano lo userà.</p>'}<div class="ana-nums">
+      <div><b>${Math.round(weekly)}</b><span>TSS a settimana da fare</span></div>
       <div><b>${Math.round(loads4)}</b><span>Media ultime 4 settimane</span></div>
       <div><b>${Math.round(planned)}</b><span>In calendario prossimi 7 gg</span></div>
-    </div>${msg}<div class="hint">Fitness oggi ${Math.round(C0)} → ${g.ctl} ${g.name ? `per ${g.name.replace(/</g, '&lt;')} ` : ''}in ${days} giorni${taper ? `, con ${taper} giorni di scarico finale` : ''}.</div>`;
+    </div>${msg}<div class="hint">Fitness oggi ${Math.round(C0)} → ${g.ctl} ${g.name ? `per ${g.name.replace(/</g, '&lt;')} ` : ''}${days ? `in ${days} giorni` : 'oggi'}${taper ? `, con ${taper} giorni di scarico finale` : ''}.${cycle}</div>`;
   const labels = [], proj = [];
-  let c = C0;
   for (let i = 0; i <= days; i++) {
     labels.push(new Date(today + i * D + D / 2).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' }));
-    if (i) c += ((i <= n ? L : L * 0.5) - c) * (1 - a);
-    proj.push(+c.toFixed(1));
+    proj.push(+(i ? projArr[i - 1] : C0).toFixed(1));
   }
   ctx.chart('goalChart', {
     type: 'line',

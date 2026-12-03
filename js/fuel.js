@@ -36,7 +36,7 @@ export function fuelPlan({ secs, ifactor, weight, kj, hot = false }) {
     ? `2–3 ore prima: pasto con circa ${r5(w * 1.5)}–${r5(w * 2)} g di carboidrati (pasta, riso, pane, frutta), poco grasso e fibre.`
     : h >= 1 ? 'Uno spuntino con 30–60 g di carboidrati 1–2 ore prima (es. banana e fette biscottate).' : 'Non serve nulla di particolare: parti idratato.';
   const post = h >= 1.5 || IF >= 0.85
-    ? `Entro 1 ora: ${r5(w * 1)}–${r5(w * 1.2)} g di carboidrati e 20–30 g di proteine, più circa ${Math.round((totFl[0] + totFl[1]) / 2 * 1.2 / 100) * 100} ml di liquidi.`
+    ? `Entro 1 ora: ${r5(w * 1)}–${r5(w * 1.2)} g di carboidrati e 20–30 g di proteine, più circa ${Math.round(Math.min(1500, 500 + Math.max(0, h - 1) * 250) / 100) * 100} ml di liquidi (di più se hai sudato molto).`
     : 'Un pasto normale e acqua bastano.';
 
   return { h, IF, cho, fl, na, totCho, totFl, kcal, bottles, gels, pre, post };

@@ -21,9 +21,11 @@ const db = await new Promise((res, rej) => {
 });
 const tx = (store, mode = 'readonly') => db.transaction(store, mode).objectStore(store);
 const req = r => new Promise((res, rej) => { r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
-const getAll = () => req(tx('activities').getAll());
-const putAct = a => req(tx('activities', 'readwrite').put(a));
-const delAct = id => req(tx('activities', 'readwrite').delete(id));
+// L'elenco delle attività resta in memoria tra un disegno e l'altro: si rilegge dal database solo dopo una modifica
+let actsCache = null;
+const getAll = async () => (actsCache ??= await req(tx('activities').getAll())).slice();
+const putAct = a => { actsCache = null; return req(tx('activities', 'readwrite').put(a)); };
+const delAct = id => { actsCache = null; return req(tx('activities', 'readwrite').delete(id)); };
 const kvGet = k => req(tx('kv').get(k));
 const kvSet = (k, v) => req(tx('kv', 'readwrite').put(v, k));
 
@@ -233,8 +235,11 @@ $('healthCsv').onchange = async e => {
 };
 
 $('clearBtn').onclick = async () => {
-  if (!confirm('Cancellare tutte le attività salvate su questo dispositivo?')) return;
-  await req(tx('activities', 'readwrite').clear()); render();
+  if (!confirm('Cancellare tutte le attività salvate su questo dispositivo?\nAlla prossima sincronizzazione si riscaricano da intervals, storico completo compreso.')) return;
+  actsCache = null;
+  await req(tx('activities', 'readwrite').clear());
+  await kvSet('history', null); // così lo storico vecchio si riscarica davvero
+  render();
 };
 
 // ---------- Sincronizzazione intervals.icu ----------
@@ -269,8 +274,9 @@ async function sync({ auto = false } = {}) {
     }
     await kvSet('events', events);
     await kvSet('dayLoads', acts.dayLoads);
-    await kvSet('curve', curve);
-    await kvSet('wellness', await fetchWellness(settings, 1100).catch(() => []));
+    if (curve && Object.keys(curve).length) await kvSet('curve', curve); // se intervals non risponde si tiene quella salvata
+    const well = await fetchWellness(settings, SYNC_DAYS).catch(() => null);
+    if (well) await kvSet('wellness', well);
     await kvSet('lastSync', Date.now());
     status(`Aggiornato alle ${new Date().toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })} · ${acts.length} uscite, ${events.length} eventi.`);
     render();
@@ -344,7 +350,7 @@ async function importFiles(files) {
         ok++;
       } else if (/\.json$/i.test(f.name)) {
         const data = JSON.parse(await f.text());
-        for (const a of Array.isArray(data) ? data : [data]) { await putAct(normalizeJson(a)); ok++; }
+        for (const a of Array.isArray(data) ? data : [data]) { const n = normalizeJson(a); if (!Number.isFinite(n.date)) continue; await putAct(n); ok++; } // senza data valida si salta
       }
     } catch (e) { status(`Errore in ${f.name}: ${e.message}`); }
   }
@@ -610,7 +616,7 @@ function activityCards(list, all, R) {
   };
   let html = '', curMonth = '';
   const monthStats = {};
-  for (const a of list) {
+  for (const a of all) { // totali del mese su tutte le uscite, anche quelle non ancora mostrate
     const k = new Date(a.date).toLocaleDateString('it-IT', { month: 'long', year: 'numeric' });
     (monthStats[k] ||= { n: 0, km: 0, h: 0 }); monthStats[k].n++; monthStats[k].km += (a.distance || 0) / 1000; monthStats[k].h += a.movingTime || 0;
   }
@@ -619,7 +625,7 @@ function activityCards(list, all, R) {
     if (m !== curMonth) {
       if (curMonth) html += '</div>';
       const st = monthStats[m];
-      html += `<div class="act-month"><b>${m}</b><span>${st.n} uscite · ${Math.round(st.km)} km · ${fmtDur(st.h)}</span></div><div class="act-grid">`;
+      html += `<div class="act-month"><b>${m}</b><span>${st.n} ${st.n === 1 ? 'uscita' : 'uscite'} · ${Math.round(st.km)} km · ${fmtDur(st.h)}</span></div><div class="act-grid">`;
       curMonth = m;
     }
     const b = base.get(a.id) || {};
@@ -724,12 +730,13 @@ const radarArcs = {
   },
 };
 
-async function drawRadars(R, ra, acts) {
+async function drawRadars(R, ra, acts, seq) {
   // Potenza: periodo vs di sempre, ogni asse in % del tuo record assoluto per quella durata
   let allC = null, perC = null;
   if (settings.apiKey) {
     if (!curveCache.has('all')) curveCache.set('all', fetchPowerCurve(settings, 'all').catch(() => ({})));
     [allC, perC] = await Promise.all([curveCache.get('all'), curveForRange(R)]);
+    if (seq != null && seq !== renderSeq) return;
   }
   const best = (c, s) => (c?.[s] || 0);
   const allV = RADAR_SECS.map(s => Math.max(best(allC, s), ...acts.map(a => a.curve?.[s] || 0)));
@@ -800,8 +807,8 @@ async function drawRadars(R, ra, acts) {
 function yearProgress(acts) {
   const now = new Date(), y = now.getFullYear();
   const startY = new Date(y, 0, 1).getTime(), startPrev = new Date(y - 1, 0, 1).getTime();
-  const dayOfYear = Math.floor((startOfDay(now.getTime()) - startY) / 864e5) + 1;
-  const sameDayPrev = startPrev + dayOfYear * 864e5; // stessa data dell'anno scorso
+  const dayOfYear = Math.round((startOfDay(now.getTime()) - startY) / 864e5) + 1;
+  const sameDayPrev = new Date(y - 1, 0, dayOfYear + 1).getTime(); // stessa data dell'anno scorso (fine giornata)
   const tot = list => ({ km: list.reduce((s, a) => s + (a.distance || 0), 0) / 1000, h: list.reduce((s, a) => s + (a.movingTime || 0), 0),
     up: list.reduce((s, a) => s + (a.ascent || 0), 0), n: list.length, tss: list.reduce((s, a) => s + (a.tss || 0), 0) });
   const cur = tot(acts.filter(a => a.date >= startY));
@@ -844,7 +851,7 @@ function yearProgress(acts) {
   // Km progressivi giorno per giorno: quest'anno vs anno scorso
   const cum = (from, days) => {
     const byDay = new Array(days).fill(0);
-    for (const a of acts) { const i = Math.floor((startOfDay(a.date) - from) / 864e5); if (i >= 0 && i < days) byDay[i] += (a.distance || 0) / 1000; }
+    for (const a of acts) { const i = Math.round((startOfDay(a.date) - from) / 864e5); if (i >= 0 && i < days) byDay[i] += (a.distance || 0) / 1000; }
     let s = 0; return byDay.map(v => Math.round((s += v)));
   };
   const prevDays = Math.round((startY - startPrev) / 864e5);
@@ -872,7 +879,7 @@ function getRange() {
   const pr = PRESETS[range.preset];
   if (pr === 'ytd') return { from: new Date(new Date().getFullYear(), 0, 1).getTime(), to: today };
   if (pr === 'all') return { from: firstActDate ?? today - 365 * 864e5, to: today };
-  if (pr) return { from: today - (pr - 1) * 864e5, to: today };
+  if (pr) { const f = new Date(today); f.setDate(f.getDate() - (pr - 1)); return { from: startOfDay(f.getTime()), to: today }; }
   const from = startOfDay(new Date(range.from + 'T12:00').getTime()), to = startOfDay(new Date(range.to + 'T12:00').getTime());
   return from <= to ? { from, to } : { from: to, to: from };
 }
@@ -912,11 +919,20 @@ async function curveForRange(R) {
 }
 
 // ---------- Rendering ----------
+let renderSeq = 0;
+let actsShown = 300; // uscite mostrate in Attività ("Mostra altre" ne aggiunge 300)
 async function render() {
-  const acts = (await getAll()).sort((a, b) => b.date - a.date);
+  const seq = ++renderSeq;
+  const all0 = await getAll();
+  const icuTimes = all0.filter(a => a.source === 'intervals').map(a => a.date).sort((x, y) => x - y);
+  const dupOfIcu = a => { if (a.source === 'intervals' || !icuTimes.length) return false; // binaria: uscita intervals entro 2 minuti
+    let lo = 0, hi = icuTimes.length - 1; while (lo < hi) { const mid = (lo + hi) >> 1; if (icuTimes[mid] < a.date) lo = mid + 1; else hi = mid; }
+    return [icuTimes[lo], icuTimes[lo - 1]].some(t => t != null && Math.abs(t - a.date) <= 120e3); };
+  const acts = all0.filter(a => Number.isFinite(a.date) && !dupOfIcu(a)).sort((a, b) => b.date - a.date);
   firstActDate = acts.length ? startOfDay(acts[acts.length - 1].date) : null;
   syncRangeUi();
   const events = (await kvGet('events')) || [];
+  const lastSyncAt = (await kvGet('lastSync')) || 0;
   const icuCurve = (await kvGet('curve')) || {};
   // Se ci sono i valori ufficiali di intervals (che includono tutti gli sport) usiamo quelli,
   // altrimenti li calcoliamo dalle uscite salvate.
@@ -929,7 +945,9 @@ async function render() {
     // Senza carichi di tutti gli sport (sync vecchia) usa i valori di intervals giorno per giorno.
     const ofDay = new Map(wellness.map(w => [startOfDay(w.date), w]));
     const kc = 1 - Math.exp(-1 / 42), ka = 1 - Math.exp(-1 / 7);
-    const seedFrom = startOfDay(Date.now()) - 120 * 864e5;
+    // si parte dal primo giorno coperto dai carichi di tutti gli sport (~3 anni), così la curva non ha salti a metà
+    const dlFirst = dayLoads && Object.keys(dayLoads).sort()[0];
+    const seedFrom = dlFirst ? startOfDay(new Date(dlFirst + 'T12:00').getTime()) : startOfDay(Date.now()) - 120 * 864e5;
     const key = t => { const x = new Date(t); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };
     let prev = null;
     p = p.map(d => {
@@ -1103,6 +1121,7 @@ async function render() {
 
   // Curva di potenza del periodo: da intervals (scaricata per l'intervallo scelto) + file FIT caricati
   const rangeCurve = await curveForRange(R);
+  if (seq !== renderSeq) return; // nel frattempo è partito un disegno più nuovo
   const curve = {};
   for (const d of CURVE_DURATIONS) {
     let best = rangeCurve?.[d] || 0;
@@ -1127,14 +1146,17 @@ async function render() {
   });
 
   // Grafici a disco: livelli di potenza e zone cardiache del periodo
-  drawRadars(R, ra, acts);
+  drawRadars(R, ra, acts, seq);
 
   // Progresso annuale (sempre sull'anno solare, indipendente dal periodo)
   $('yearCard').hidden = !acts.length;
   if (acts.length) yearProgress(acts);
 
   // Storico
-  $('actList').innerHTML = acts.length ? activityCards(acts.slice(0, 300), acts, R) : '<p class="hint">Nessuna attività. Sincronizza da intervals.icu o carica un file.</p>';
+  $('actList').innerHTML = acts.length ? activityCards(acts.slice(0, actsShown), acts, R)
+    + (acts.length > actsShown ? `<button class="act-more" id="actMore">Mostra altre ${Math.min(300, acts.length - actsShown)} uscite (${acts.length - actsShown} più vecchie)</button>` : '')
+    : '<p class="hint">Nessuna attività. Sincronizza da intervals.icu o carica un file.</p>';
+  if ($('actMore')) $('actMore').onclick = () => { actsShown += 300; render(); };
   document.querySelectorAll('[data-del]').forEach(b => b.onclick = async e => {
     e.stopPropagation();
     if (confirm('Eliminare questa attività dallo storico locale?')) { await delAct(b.dataset.del); render(); }
@@ -1152,6 +1174,14 @@ async function render() {
     let goal = null;
     try { goal = JSON.parse(localStorage.getItem('goal')); } catch { /* nessun obiettivo */ }
     const edits = planEdits();
+    // un allenamento caricato e poi cancellato direttamente su intervals torna una proposta modificabile
+    // (solo se dopo il caricamento c'è stata una sincronizzazione riuscita, che l'avrebbe riportato)
+    let changed = false;
+    for (const [k, e] of Object.entries(edits)) {
+      if (!e?.sent || !(lastSyncAt > (e.sentAt || 0))) continue;
+      if (!events.some(ev => dayKey(ev.date) === k && (ev.category === 'WORKOUT' || /RACE/.test(ev.category || '')))) { delete edits[k]; changed = true; }
+    }
+    if (changed) savePlanEdits(edits);
     try {
       renderPlan($('planBody'), buildPlan({ habits: hab, pmc: p, events, acts, goal, ready, ftp: settings.ftp, edits }), {
         svg: workoutSvg, ftp: settings.ftp,
@@ -1215,7 +1245,7 @@ async function uploadPlan(days, redraw) {
         ? { date: d.date, name: `${d.name} · ${Math.round(d.secs / 60)}′`, description: d.description, type: 'WeightTraining', secs: d.secs, load: d.tss }
         : { date: d.date, name: `${d.name} · ${d.short}`, description: d.description });
       const k = dayKey(d.date);
-      all[k] = { ...(all[k] || {}), kind: d.kind, secs: d.secs, ...d.params, sent: true };
+      all[k] = { ...(all[k] || {}), kind: d.kind, secs: d.secs, ...d.params, sent: true, sentAt: Date.now() };
       ok++;
     }
     status(`${ok} allenamenti caricati su intervals.`);
@@ -1535,13 +1565,15 @@ function drawMap(s, keys, startTime) {
 let mapScrub = () => {};
 
 // Riporta uno stream a 1 valore al secondo.
-function resample(time, values) {
+// Con moving = true salta le pause (buchi oltre 5 s): serve per la NP, che altrimenti le conterebbe come zeri.
+function resample(time, values, moving = false) {
   if (!time.length) return [];
-  const out = new Array(time[time.length - 1] + 1).fill(0);
+  const n = time[time.length - 1] + 1, out = moving ? [] : new Array(n).fill(0);
   let j = 0;
-  for (let t = 0; t < out.length; t++) {
+  for (let t = 0; t < n; t++) {
     while (j + 1 < time.length && time[j + 1] <= t) j++;
-    out[t] = t - time[j] > 5 ? 0 : values[j] ?? 0;
+    const gap = t - time[j] > 5;
+    if (moving) { if (!gap) out.push(values[j] ?? 0); } else out[t] = gap ? 0 : values[j] ?? 0;
   }
   return out;
 }
@@ -1643,25 +1675,32 @@ async function copyText(t) {
   const ok = document.execCommand('copy'); ta.remove(); return ok;
 }
 
+let detailSeq = 0;
 async function openDetail(a) {
   if (!a) return;
+  const seq = ++detailSeq; // se nel frattempo apri un'altra uscita, la risposta di questa viene ignorata
   showTab('detail');
   $('dTitle').textContent = `${a.name} · ${fmtDate(a.date)}`;
   $('dBest').innerHTML = '<p class="hint">Caricamento…</p>';
   $('dFuel').hidden = true;
+  // niente resti dell'uscita aperta prima (riquadri, grafico, momenti chiave, mappa, "Chiedi a Claude")
+  $('dKpis').innerHTML = ''; $('dKeys').innerHTML = ''; $('dMapCard').hidden = true;
+  $('askClaude').hidden = true; $('askHint').textContent = '';
+  charts.dPowerChart?.destroy(); charts.dZoneChart?.destroy();
   let s = a.streams;
   // v2 = stream con coordinate GPS: quelli salvati prima vanno riscaricati una volta
   if (a.source === 'intervals' && (!s || s.v !== 2)) {
     try {
       s = await fetchStreams(settings, a.id);
       await putAct({ ...a, streams: s }); // salvato: la prossima volta si apre subito, anche offline
-    } catch (e) { $('dBest').innerHTML = `<p class="hint">Impossibile scaricare i dati: ${esc(e.message)}</p>`; return; }
+    } catch (e) { if (seq === detailSeq) $('dBest').innerHTML = `<p class="hint">Impossibile scaricare i dati: ${esc(e.message)}</p>`; return; }
+    if (seq !== detailSeq) return;
   }
   if (!s || !s.time?.length) { $('dBest').innerHTML = '<p class="hint">Nessun dato secondo per secondo per questa attività.</p>'; return; }
 
   const power = resample(s.time, s.power || []);
   const hasPower = power.some(x => x > 0);
-  const np = hasPower ? Math.round(normalizedPower(power)) : a.np;
+  const np = hasPower ? Math.round(normalizedPower(resample(s.time, s.power || [], true))) : a.np;
   const hrs = (s.hr || []).filter(Boolean);
   const cads = (s.cad || []).filter(Boolean);
   // Tempo totale vs in movimento → pause; secondi con cadenza 0 (registrazione attiva) → senza pedalare

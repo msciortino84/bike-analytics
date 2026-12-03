@@ -1,8 +1,9 @@
 // Service worker: rende l'app disponibile offline. Cambia VERSION a ogni rilascio.
-const VERSION = 'v118';
+const VERSION = 'v119';
 const FILES = ['./', 'index.html', 'guida.html', 'styles.css', 'manifest.json', 'icon.svg', 'icon-180.png', 'icon-192.png', 'icon-512.png',
   'js/app.js', 'js/fit.js', 'js/metrics.js', 'js/intervals.js', 'js/advice.js', 'js/calendar.js', 'js/fuel.js', 'js/coach.js', 'js/readiness.js', 'js/analysis.js', 'js/plan.js',
-  'https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js'];
+  'https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js',
+  'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js', 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css'];
 
 // cache 'reload': all'installazione si scaricano i file nuovi, mai le copie vecchie del browser
 // (altrimenti si potevano mescolare il codice nuovo e lo stile vecchio)
@@ -15,12 +16,14 @@ self.addEventListener('activate', e => {
 });
 // Rete prima (così vedi sempre la versione nuova), cache se offline. Le chiamate API non passano dalla cache.
 self.addEventListener('fetch', e => {
-  if (e.request.method !== 'GET' || e.request.url.includes('intervals.icu') || e.request.url.includes('workers.dev')) return;
+  // Solo i file dell'app e le librerie: niente dati personali (API, proxy) né mappe, che riempirebbero la memoria
+  const url = new URL(e.request.url);
+  const mine = url.origin === self.location.origin || url.hostname === 'cdnjs.cloudflare.com' || url.hostname === 'unpkg.com' || url.hostname === 'cdn.jsdelivr.net';
+  if (e.request.method !== 'GET' || !mine) return;
   e.respondWith(
     // no-cache: chiede sempre a GitHub se il file è cambiato, invece di usare la copia del browser (che dura 10 minuti).
     fetch(e.request, { cache: 'no-cache' }).then(r => {
-      const copy = r.clone();
-      caches.open(VERSION).then(c => c.put(e.request, copy));
+      if (r.ok) { const copy = r.clone(); caches.open(VERSION).then(c => c.put(e.request, copy)); } // un errore non sostituisce la copia buona
       return r;
     }).catch(() => caches.match(e.request))
   );

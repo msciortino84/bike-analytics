@@ -1,5 +1,5 @@
 // Indice di PRONTEZZA (0–100): quanto sei pronto oggi ad allenarti bene.
-// Cinque pilastri confrontati con la TUA media personale; i pilastri senza dati non contano
+// Sei pilastri confrontati con la TUA media personale; i pilastri senza dati non contano
 // e il loro peso si ridistribuisce. Alcuni segnali molto negativi "tagliano" il punteggio.
 
 const D = 864e5;
@@ -61,14 +61,15 @@ export function computeReadiness({ pmc, wellness, activities, day, feel }) {
   const tsb = cur.ctl - cur.atl;
   const acwr = cur.ctl > 0 ? cur.atl / cur.ctl : 1;
   let fresh = lerp(tsb, [[-40, 5], [-30, 20], [-20, 40], [-10, 65], [0, 85], [10, 100], [25, 95], [40, 75]]);
-  if (acwr > 1.5) fresh -= 20; else if (acwr > 1.3) fresh -= 8;
+  const young = idx < 41; // meno di 6 settimane di storico: fitness ancora da "riempire", ACWR e crescita non affidabili
+  if (!young) { if (acwr > 1.5) fresh -= 20; else if (acwr > 1.3) fresh -= 8; }
   // Indoor: a parità di TSS il cuore lavora di più (caldo, nessuna pausa)
-  const indoorHard = acts.filter(a => a.indoor && a.date >= t - 2 * D && (a.tss || 0) >= 60).length;
+  const indoorHard = acts.filter(a => a.indoor && a.date >= t - D && (a.tss || 0) >= 60).length; // ieri e oggi = 48 ore
   if (indoorHard) fresh -= 4 * indoorHard;
   res.fresh = clamp(fresh);
   notes.fresh = `Forma ${Math.round(tsb)} · ACWR ${acwr.toFixed(2)}${indoorHard ? ` · ${indoorHard} indoor intens${indoorHard > 1 ? 'i' : 'o'} in 48 h` : ''}`;
   if (tsb < -35) caps.push({ cap: 40, why: `forma molto negativa (${Math.round(tsb)})` });
-  if (acwr > 1.8) caps.push({ cap: 45, why: `carico recente quasi doppio della fitness (ACWR ${acwr.toFixed(2)})` });
+  if (!young && acwr > 1.8) caps.push({ cap: 45, why: `carico recente quasi doppio della fitness (ACWR ${acwr.toFixed(2)})` });
 
   // ---------- ❤️ Recupero fisiologico: HRV e FC a riposo rispetto alla tua media ----------
   const last = well.filter(w => w.date >= t - D);
@@ -119,15 +120,15 @@ export function computeReadiness({ pmc, wellness, activities, day, feel }) {
   const loads = n => pmc.slice(Math.max(0, idx - n + 1), idx + 1).map(d => d.load || 0);
   let load = 100; const loadNotes = [];
   const ramp = pmc[idx].ctl - pmc[Math.max(0, idx - 7)].ctl;
-  if (ramp > 8) { load -= 35; loadNotes.push(`fitness +${ramp.toFixed(1)} in 7 gg`); } else if (ramp > 5) { load -= 15; loadNotes.push(`fitness +${ramp.toFixed(1)} in 7 gg`); }
+  if (young) { /* storico breve: la crescita della fitness non è significativa */ } else if (ramp > 8) { load -= 35; loadNotes.push(`fitness +${ramp.toFixed(1)} in 7 gg`); } else if (ramp > 5) { load -= 15; loadNotes.push(`fitness +${ramp.toFixed(1)} in 7 gg`); }
   const l7 = loads(7), m7 = avg(l7), s7 = sd(l7);
-  const mono = s7 ? m7 / s7 : 0;
+  const mono = s7 ? m7 / s7 : m7 > 0 ? 3 : 0; // carichi tutti uguali = monotonia massima
   if (mono > 2) { load -= 20; loadNotes.push(`monotonia ${mono.toFixed(1)}`); } else if (mono > 1.5) load -= 8;
   let streak = 0;
   for (let i = idx; i >= 0 && (pmc[i].load || 0) > 0; i--) streak++;
   if (streak >= 6) { load -= 20; loadNotes.push(`${streak} giorni senza riposo`); } else if (streak >= 4) load -= 5;
   const wk = l7.reduce((s, x) => s + x, 0);
-  const prev4 = [1, 2, 3, 4].map(k => loads(7 * (k + 1)).slice(0, 7).reduce((s, x) => s + x, 0));
+  const prev4 = [1, 2, 3, 4].filter(k => idx - 7 * (k + 1) + 1 >= 0).map(k => loads(7 * (k + 1)).slice(0, 7).reduce((s, x) => s + x, 0));
   const a4 = avg(prev4);
   if (a4 && wk > a4 * 1.5) { load -= 15; loadNotes.push(`settimana +${Math.round((wk / a4 - 1) * 100)}%`); }
   res.load = clamp(load);

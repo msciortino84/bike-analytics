@@ -195,7 +195,7 @@
     <h2>💡 Consigli</h2>
     <p class="lead">Divisi in quattro gruppi richiudibili. I <b>pallini colorati</b> riassumono a colpo d'occhio: 🟢 bene · 🔵 informazione · 🟠 attenzione · 🔴 da correggere.</p>
     <div class="grid-mini">
-      <div class="mini"><b>📈 Carico</b><span class="kw">ACWR</span> (fatica/fitness: ideale 0,8–1,3, sopra 1,5 rischio), settimana rispetto alle 4 precedenti, <b>monotonia</b>, crescita della fitness (ideale 5–7 a settimana).</div>
+      <div class="mini"><b>📈 Carico</b><span class="kw">ACWR</span> (fatica/fitness: ideale 0,8–1,3, sopra 1,5 rischio), settimana rispetto alle 4 precedenti, <b>monotonia</b>, crescita della fitness (fino a +5 a settimana sostenibile, oltre +8 troppo). Con meno di 6 settimane di storico ACWR e crescita non vengono valutati.</div>
       <div class="mini"><b>🛌 Recupero</b>Forma, giorni di fila senza riposo, segnali di <b>HRV</b>, <b>sonno</b> e <b>FC a riposo</b>.</div>
       <div class="mini"><b>🎯 Tipo di lavoro</b>Sedute intense della settimana (1–2 bastano), presenza di un <b>lungo</b>, distribuzione <b>facile / medio / intenso</b>.</div>
       <div class="mini"><b>🔮 Previsione</b>Come evolveranno fitness e forma <b>con i workout pianificati</b> su intervals, il giorno più fresco, la forma prevista il <b>giorno della gara</b>.</div>
@@ -323,7 +323,7 @@
       <tr><td><b>Base</b></td><td>più di 8 settimane all'obiettivo</td><td>tanto fondo, una seduta di qualità moderata, 2 corpo libero</td></tr>
       <tr><td><b>Costruzione</b></td><td>da 8 a 3 settimane</td><td>due sedute di qualità, 1 corpo libero</td></tr>
       <tr><td><b>Specifica</b></td><td>ultime 3 settimane</td><td>lavori vicini all'impegno dell'evento</td></tr>
-      <tr><td><b>Scarico</b></td><td>ultimi 7 (o 4) giorni</td><td>volume al 60%, brevi richiami di intensità, niente corpo libero</td></tr>
+      <tr><td><b>Scarico</b></td><td>ultima settimana (7 giorni di scarico se l'obiettivo era ad almeno 3 settimane, altrimenti 4) e il giorno dell'obiettivo</td><td>volume al 60%, brevi richiami di intensità, niente corpo libero</td></tr>
       <tr><td><b>Crescita graduale</b></td><td>nessun obiettivo</td><td>si mantiene la fitness e la si fa salire piano (circa +8% di carico)</td></tr>
     </table>
     <p class="tip"><b>Ciclo 3+1.</b> Se l'obiettivo è a più di 5 settimane, ogni quarta settimana è di <b>recupero</b>: volume al 70% e una sola seduta di qualità. Le tre settimane di carico sono un po' più piene per compensare.</p>
@@ -334,9 +334,10 @@
       <li><b>Giorni</b>: quelli in cui esci di solito; se non bastano, anche quelli "a volte". Se ancora manca carico ne aggiunge <b>fino a due</b> tra i giorni di riposo, lasciandone sempre almeno uno vero.</li>
       <li><b>Lunga</b> nel tuo giorno della lunga (se quel giorno non puoi, va sul giorno libero con più tempo). Cresce al massimo di un'ora rispetto alla tua solita.</li>
       <li><b>Qualità</b> secondo fase e tipo di evento, mai attaccate tra loro né alla lunga o a un allenamento intenso già in calendario. Con <b>Readiness sotto 60</b> oggi niente lavori intensi; se la <b>forma prevista</b> quel giorno è sotto −30, il lavoro diventa fondo.</li>
+      <li><b>Allenamenti già in calendario</b> contano: una lunga o un lavoro intenso già pianificato (anche caricato dal piano) non viene raddoppiato, e un corpo libero già in calendario conta tra quelli della settimana.</li>
       <li><b>Corpo libero</b> nei giorni di riposo, alternato alla bici: mai il giorno prima di qualità o lunga, mai due di fila, mai nella settimana dell'obiettivo né il giorno dopo.</li>
       <li><b>Durate</b>: partono dai tuoi tempi abituali di quel giorno e si allungano o accorciano (al massimo ±30%) per avvicinarsi al carico della settimana.</li>
-      <li><b>Settimana dell'obiettivo</b>: niente lunga, il giorno prima <b>attivazione</b> (45′ facili con 3×1′ forti), il giorno dopo <b>recupero</b>.</li>
+      <li><b>Settimana dell'obiettivo</b>: niente lunga, il giorno prima <b>attivazione</b> (45′ facili con 3×1′ forti), il giorno dopo <b>recupero</b>; nei 3 giorni dopo niente qualità né lunga.</li>
     </ol>
     <p>Se con i tuoi tempi non arrivi al carico, una nota lo dice. Se un'altra strada (<i>Come ci arrivo</i>) darebbe davvero più carico con gli stessi giorni, compare un pulsante per passarci con un tocco.</p>
 
@@ -477,7 +478,7 @@
     <table class="tbl">
       <tr><td><b>FTP</b></td><td>Potenza che riesci a mantenere per circa un'ora: il riferimento per tutte le zone.</td></tr>
       <tr><td><b>NP</b></td><td>Potenza normalizzata: tiene conto dei cambi di ritmo, più "faticosa" della media semplice.</td></tr>
-      <tr><td><b>IF</b></td><td>Intensità = NP / FTP. 0,75 fondo · 0,85 medio · oltre 0,95 molto intenso.</td></tr>
+      <tr><td><b>IF</b></td><td>Intensità = NP / FTP. Sotto 0,75 fondo · 0,75–0,85 medio · da 0,85 seduta intensa · oltre 0,95 molto intenso.</td></tr>
       <tr><td><b>TSS</b></td><td>Carico di un'uscita: combina durata e intensità. Un'ora a FTP = 100.</td></tr>
       <tr><td><b>VI</b></td><td>Variabilità = NP / potenza media. Vicino a 1 = andatura regolare.</td></tr>
       <tr><td><b>CTL / ATL / TSB</b></td><td>Fitness (42 giorni) · Fatica (7 giorni) · Forma = Fitness − Fatica.</td></tr>

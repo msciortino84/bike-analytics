@@ -2,6 +2,7 @@
 export const CURVE_DURATIONS = [5, 15, 30, 60, 120, 300, 600, 1200, 1800, 3600];
 
 // Ricampiona i record a 1 secondo (riempie i buchi brevi con l'ultimo valore).
+// Le pause (buchi oltre 5 s, es. auto-pausa al bar) si saltano: non abbassano NP e potenza media.
 function perSecond(records, key) {
   const pts = records.filter(r => r.t != null);
   if (pts.length < 2) return [];
@@ -11,8 +12,8 @@ function perSecond(records, key) {
   const tEnd = pts[pts.length - 1].t;
   for (let t = t0; t <= tEnd; t += 1000) {
     while (j + 1 < pts.length && pts[j + 1].t <= t) j++;
-    const gap = t - pts[j].t;
-    out.push(gap > 5000 ? 0 : pts[j][key] ?? 0);
+    if (t - pts[j].t > 5000) continue;
+    out.push(pts[j][key] ?? 0);
   }
   return out;
 }
