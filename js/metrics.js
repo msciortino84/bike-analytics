@@ -127,3 +127,27 @@ export function pmc(activities, days = 180) {
 
 export function startOfDay(t) { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); }
 export function dayKey(t) { const d = new Date(t); return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`; }
+
+// ---------- Disaccoppiamento: valutabile solo su uscite regolari ----------
+// VI = NP / potenza media ≤ 1,08 (pochi saliscendi e rilanci) e, se c'è la cadenza,
+// meno del 10% del tempo pedalato a pedali fermi. Altrimenti la deriva del battito non è affidabile.
+export const DEC_VI = 1.08, DEC_COAST = 10;
+export function coastPct(s) {
+  if (!s?.cad?.length || !s.time?.length) return null;
+  let coast = 0, pedal = 0;
+  for (let i = 1; i < s.time.length; i++) {
+    const dt = s.time[i] - s.time[i - 1];
+    if (dt > 5) continue;
+    if (s.cad[i]) pedal += dt; else coast += dt;
+  }
+  return pedal + coast ? coast / (pedal + coast) * 100 : null;
+}
+export function decEval(a) {
+  if (a.decoupling == null) return null;
+  const vi = a.np && a.avgPower ? a.np / a.avgPower : null;
+  const cp = coastPct(a.streams);
+  const why = [];
+  if (vi != null && vi > DEC_VI) why.push(`VI ${vi.toFixed(2).replace('.', ',')}`);
+  if (cp != null && cp >= DEC_COAST) why.push(`${Math.round(cp)}% a pedali fermi`);
+  return { ok: !why.length, why: why.join(' · '), vi, coast: cp };
+}

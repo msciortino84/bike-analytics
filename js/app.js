@@ -1,5 +1,5 @@
 import { parseFit } from './fit.js';
-import { analyzeRecords, pmc, CURVE_DURATIONS, POWER_ZONES, startOfDay, bestEfforts, normalizedPower, powerZones } from './metrics.js';
+import { analyzeRecords, pmc, CURVE_DURATIONS, POWER_ZONES, startOfDay, bestEfforts, normalizedPower, powerZones, decEval } from './metrics.js';
 import { fetchAthlete, fetchActivities, fetchActivitiesRange, fetchEvents, fetchPowerCurve, fetchWellness, fetchStreams, createWorkout, putWellness, deleteEvent } from './intervals.js';
 import { wellnessStatus, suggestWorkout } from './advice.js';
 import { structuredAdvice } from './coach.js';
@@ -1730,7 +1730,7 @@ async function openDetail(a) {
     ['Potenza media', a.avgPower ? `${a.avgPower} W` : '–', 'power'], ['NP', np ? `${np} W` : '–', 'power'],
     ['Potenza max', maxP ? `${maxP} W` : '–', 'power'], ...(vi ? [['Variabilità (VI)', vi, 'power']] : []),
     ['FC media / max', a.avgHr ? `${a.avgHr} / ${maxHr}` : '–', 'hr'],
-    ...(a.decoupling != null ? [['Disaccoppiamento', `${a.decoupling.toFixed(1)}%`, 'hr', `${Math.abs(a.decoupling) < 5 ? '✓ < 5%' : '⚠ > 5%'}${a.ef ? ` · EF ${a.ef.toFixed(2)}` : ''}`]] : []),
+    ...(a.decoupling != null ? [['Disaccoppiamento', `${a.decoupling.toFixed(1)}%`, 'hr', `${(e => !e.ok ? `non valutabile: ${e.why}` : Math.abs(a.decoupling) < 5 ? '✓ < 5%' : '⚠ > 5%')(decEval({ ...a, streams: s, np: np || a.np }))}${a.ef ? ` · EF ${a.ef.toFixed(2)}` : ''}`]] : []),
     ['Cadenza media', cads.length ? Math.round(cads.reduce((x, y) => x + y, 0) / cads.length) + ' rpm' : '–', 'cad', tipCad],
   ];
   $('dKpis').innerHTML = kpiList.map(kpi).join('');

@@ -2,6 +2,7 @@
 // Sei pilastri confrontati con la TUA media personale; i pilastri senza dati non contano
 // e il loro peso si ridistribuisce. Alcuni segnali molto negativi "tagliano" il punteggio.
 
+import { decEval } from './metrics.js';
 const D = 864e5;
 const clamp = (x, a = 0, b = 100) => Math.max(a, Math.min(b, x));
 const avg = a => (a.length ? a.reduce((s, x) => s + x, 0) / a.length : null);
@@ -166,7 +167,7 @@ export function computeReadiness({ pmc, wellness, activities, day, feel, goal })
     if (recent.length >= 4 && (ind > 0.9 || ind < 0.1)) q -= 10;
     qn.push(`${Math.round(ind * 100)}% indoor`);
     // Disaccoppiamento delle uscite di fondo (costanti, oltre 1 ora): sotto il 5% = buona resistenza
-    const steady = recent.filter(a => a.decoupling != null && (a.movingTime || 0) >= 3600 && (a.ifactor ?? 1) < 0.8);
+    const steady = recent.filter(a => a.decoupling != null && (a.movingTime || 0) >= 3600 && (a.ifactor ?? 1) < 0.8 && decEval(a)?.ok);
     const dec = avg(steady.map(a => Math.abs(a.decoupling)));
     if (dec != null) { if (dec > 8) q -= 20; else if (dec > 5) q -= 10; qn.push(`disaccoppiamento ${dec.toFixed(1)}%`); }
     const hard = acts.filter(a => a.date >= t - 7 * D && (a.ifactor ?? 0) >= 0.85).length;

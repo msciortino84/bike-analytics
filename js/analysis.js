@@ -1,3 +1,4 @@
+import { decEval, DEC_VI, DEC_COAST } from './metrics.js';
 import { GOAL_TYPES, GOAL_STYLES, goalTarget, goalProjection, safeWeekly, SAFE_RAMP } from './plan.js';
 // Analisi avanzate (scheda "Analisi"; ogni scheda si può portare in Dashboard dalle Impostazioni).
 // CP e W′, efficienza aerobica, durabilità, pianificatore obiettivo (mostrato nella pagina Piano), anno a quadretti, record.
@@ -106,7 +107,9 @@ function efCard(ctx) {
   // Confronto: seconda metà del periodo contro la prima
   const mid = R.from + (R.to + D - R.from) / 2;
   const e2 = avg(rides.filter(a => a.date >= mid).map(a => a.ef)), e1 = avg(rides.filter(a => a.date < mid).map(a => a.ef));
-  const decs = rides.filter(a => a.decoupling != null).map(a => Math.abs(a.decoupling));
+  const ev = new Map(rides.map(a => [a, decEval(a)]));
+  const decs = rides.filter(a => ev.get(a)?.ok).map(a => Math.abs(a.decoupling));
+  const nNo = rides.filter(a => ev.get(a) && !ev.get(a).ok).length;
   const dAvg = avg(decs), dOk = decs.filter(x => x < 5).length;
   const half = Math.round((R.to + D - R.from) / D / 2);
   const [hn, hu, fem] = half >= 60 ? [Math.round(half / 30), 'mesi', false] : half >= 14 ? [Math.round(half / 7), 'settimane', true] : [half, 'giorni', false];
@@ -117,19 +120,19 @@ function efCard(ctx) {
     note = `<div class="ana-note ${ch >= 1 ? 'good' : ch <= -2 ? 'warn' : ''}">${ch >= 1 ? '↑' : ch <= -2 ? '↓' : '→'} ${ult} ${hl} ${ch >= 0 ? '+' : ''}${ch.toFixed(1)}% rispetto ${rif} ${hl} prima: ${ch >= 1 ? 'a parità di battito produci più watt, la base aerobica migliora' : ch <= -2 ? 'efficienza in calo: fatica, caldo o poco fondo' : 'efficienza stabile'}.</div>`;
   } else note = '<div class="hint">Per il confronto servono uscite di fondo in tutte e due le metà del periodo.</div>';
   $('efInfo').innerHTML = `<div class="ana-nums"><div><b>${avg(rides.map(a => a.ef)).toFixed(2)}</b><span>EF medio · periodo</span></div>
-    <div><b>${dAvg != null ? dAvg.toFixed(1) + '%' : '–'}</b><span>Disaccoppiamento${decs.length ? ` · ${dOk}/${decs.length} sotto 5%` : ''}</span></div>
+    <div><b>${dAvg != null ? dAvg.toFixed(1) + '%' : '–'}</b><span>Disaccoppiamento${decs.length ? ` · ${dOk}/${decs.length} valutabili sotto 5%` : nNo ? ' · nessuna uscita valutabile' : ''}</span></div>
     <div><b>${rides.length}</b><span>Uscite di fondo${kind} · periodo</span></div></div>${note}
-    <div class="hint">Punti: singole uscite, verdi se il disaccoppiamento è sotto il 5%, arancio se sopra${mode === 'all' ? "; ■ indoor, ● all'aperto" : ''}. Linea: media delle ultime 6. Sui rulli il caldo alza il disaccoppiamento: confronta Indoor e Outdoor.</div>`;
+    <div class="hint">Punti: singole uscite, verdi se il disaccoppiamento è sotto il 5%, arancio se sopra, grigi se non valutabile (VI oltre ${String(DEC_VI).replace('.', ',')} o almeno ${DEC_COAST}% del tempo a pedali fermi: troppi saliscendi o soste)${mode === 'all' ? "; ■ indoor, ● all'aperto" : ''}. Linea: media delle ultime 6. Sui rulli il caldo alza il disaccoppiamento: confronta Indoor e Outdoor.</div>`;
   ctx.chart('efChart', {
     type: 'line',
     data: { labels: rides.map(a => dShort(a.date)), datasets: [
       { label: 'EF uscita', data: rides.map(a => +a.ef.toFixed(2)), showLine: false, pointRadius: 3.5,
         pointStyle: rides.map(a => (mode === 'all' && a.indoor ? 'rect' : 'circle')),
-        pointBackgroundColor: rides.map(a => a.decoupling == null ? '#8889' : Math.abs(a.decoupling) < 5 ? '#1f9d55bb' : '#d98a00bb'), borderColor: 'transparent' },
+        pointBackgroundColor: rides.map(a => !ev.get(a)?.ok ? '#8889' : Math.abs(a.decoupling) < 5 ? '#1f9d55bb' : '#d98a00bb'), borderColor: 'transparent' },
       { label: 'Media 6 uscite', data: roll.map(v => +v.toFixed(2)), borderColor: '#2f6fde', pointRadius: 0, tension: .3, borderWidth: 2 },
     ] },
     options: { interaction: { mode: 'index', intersect: false }, plugins: { legend: { display: false },
-      tooltip: { callbacks: { afterLabel: t => t.datasetIndex === 0 ? `${rides[t.dataIndex].name}${rides[t.dataIndex].indoor ? ' · indoor' : ''}${rides[t.dataIndex].decoupling != null ? ` · disacc. ${rides[t.dataIndex].decoupling.toFixed(1)}%` : ''}` : '' } } },
+      tooltip: { callbacks: { afterLabel: t => t.datasetIndex === 0 ? `${rides[t.dataIndex].name}${rides[t.dataIndex].indoor ? ' · indoor' : ''}${(e => !e ? '' : e.ok ? ` · disacc. ${rides[t.dataIndex].decoupling.toFixed(1)}%` : ` · disacc. non valutabile (${e.why})`)(ev.get(rides[t.dataIndex]))}` : '' } } },
       scales: { x: { ticks: { maxTicksLimit: 6 } } } },
   });
 }
