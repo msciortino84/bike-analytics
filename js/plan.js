@@ -421,6 +421,11 @@ function fixedKind(e, name, IF, hrs) {
   const byName = Object.entries(KIND_NAME).find(([, v]) => name.startsWith(v + ' ·'))?.[0];
   if (byName) return byName;
   if (/WeightTraining|Workout/i.test(e.type || '')) return 'strength';
+  // specifici riconosciuti dal nome (es. "Soglia 3x10", "Salita simulata 2x20", "SS 3x15", "VO2 5x4")
+  if (/vo2|\bz5\b|30\s*\/\s*15|40\s*\/\s*20|anaerob/i.test(name)) return 'vo2';
+  if (/soglia|threshold|\bftp\b|\bz4\b|over\s*-?\s*\/?\s*under|salita simulata|cronoscalata/i.test(name)) return 'threshold';
+  if (/sweet\s*-?\s*spot|\bss\b|metabolic/i.test(name)) return 'sweetspot';
+  if (/\btempo\b|\bz3\b|forza|torque|medio/i.test(name)) return 'tempo';
   if (/RACE/.test(e.category || '')) return 'hard';
   if (hrs >= 2.5) return 'long';
   if (IF >= HARD_IF || (e.load || 0) >= 90) return 'hard';
@@ -874,7 +879,7 @@ export function renderPlan(el, plan, { svg = () => '', ftp = null, onEdit = null
     </div>
     ${pct > 115 ? `<div class="ana-note bad">Settimana del ${pct - 100}% sopra il carico giusto per il periodo: rischio di sovraccarico. Riduci qualche giorno con <b>Troppo</b>.</div>` : ''}
     ${onWeek ? `<div class="cal-head pl-nav"><button data-wk="-1" aria-label="Settimana precedente">‹</button><b>${new Date(plan.wkStart).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' })} – ${new Date(addDays(plan.wkStart, 6)).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' })}</b><button data-wk="1" aria-label="Settimana successiva">›</button>${offset ? '<button data-wk="0">Oggi</button>' : ''}</div>` : ''}
-    <div class="hint">${offset < 0 ? 'Settimana passata: quello che hai fatto.' : offset > 0 ? `Tra ${offset} ${offset === 1 ? 'settimana' : 'settimane'}: proposta che parte dalla forma prevista se segui il piano fino ad allora.` : 'Settimana in corso: il totale TSS comprende anche i giorni già passati.'}</div>
+    <div class="hint">${offset < 0 ? 'Settimana passata: quello che hai fatto.' : offset > 0 ? 'Settimana futura · proposta provvisoria: si aggiorna con quello che farai davvero nelle settimane prima.' : 'Settimana in corso: il totale TSS comprende anche i giorni già passati.'}</div>
     <div class="pl-list">${rows}</div>
     <div class="hint">Fitness ${Math.round(plan.ctl0)} → ${Math.round(plan.ctlEnd)} · forma a fine settimana ${plan.tsbEnd >= 0 ? '+' : ''}${Math.round(plan.tsbEnd)}</div>
     ${plan.notes.map(n => `<div class="ana-note ${n.level}">${n.text}</div>`).join('')}
