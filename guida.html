@@ -55,7 +55,7 @@
   <nav class="toc">
     <a href="#inizio">🚀 Per iniziare</a><a href="#readiness">✦ Readiness</a><a href="#dashboard">📊 Dashboard</a>
     <a href="#forma">📈 Fitness · Fatica · Forma</a><a href="#consigli">💡 Consigli</a><a href="#anno">🎯 Quest'anno</a>
-    <a href="#dischi">🟣 Livelli di potenza e cuore</a><a href="#grafici">📉 Altri grafici</a><a href="#analisi">🔬 Analisi</a><a href="#attivita">🚴 Attività</a>
+    <a href="#dischi">🟣 Livelli di potenza e cuore</a><a href="#grafici">📉 Altri grafici</a><a href="#analisi">🔬 Analisi</a><a href="#piano">🗓️ Piano</a><a href="#attivita">🚴 Attività</a>
     <a href="#dettaglio">🔍 Dettaglio uscita</a><a href="#integrazione">🍌 Integrazione</a><a href="#calendario">📅 Calendario</a>
     <a href="#impostazioni">⚙️ Impostazioni</a><a href="#glossario">📖 Glossario</a>
   </nav>
@@ -69,7 +69,7 @@
       <li><b>Sincronizzazione</b>: il pulsante con le <span class="sym">⟳</span> frecce rotonde in alto aggiorna i dati. All'apertura l'app <b>si aggiorna da sola</b> se l'ultimo aggiornamento ha più di 10 minuti.</li>
       <li><b>Tema</b>: l'interruttore <span class="sym">☀</span>/<span class="sym">☾</span> accanto alla sincronizzazione passa da chiaro a scuro. Per seguire il telefono: Impostazioni → Aspetto → <b>Automatico</b>.</li>
       <li><b>Su iPhone</b>: apri l'indirizzo in Safari → <b>Condividi → Aggiungi a Home</b>. Si apre a tutto schermo come un'app e funziona anche offline con gli ultimi dati.</li>
-      <li><b>Menu</b>: <span class="kw">Dashboard</span> · <span class="kw">Analisi</span> · <span class="kw">Calendario</span> · <span class="kw">Attività</span> · <span class="kw">Impostazioni</span>.</li>
+      <li><b>Menu</b>: <span class="kw">Dashboard</span> · <span class="kw">Analisi</span> · <span class="kw">Piano</span> · <span class="kw">Calendario</span> · <span class="kw">Attività</span> · <span class="kw">Impostazioni</span>.</li>
       <li><b>Schede richiudibili</b>: ogni scheda ha in alto a destra <span class="sym">−</span> per chiuderla e <span class="sym">+</span> per riaprirla. Kairos <b>ricorda</b> quali hai chiuso.</li>
       <li><b>Schede su misura</b>: decidi tu quali schede stanno in Dashboard e quali in Analisi, e in che ordine (vedi <a href="#impostazioni">Impostazioni</a>).</li>
       <li><b>Fumetti</b>: sui grafici basta <b>far scorrere il dito</b> (o il mouse): il fumetto segue la posizione. I riquadri con <span class="sym">ⓘ</span> mostrano dettagli in più toccandoli.</li>
@@ -274,13 +274,96 @@
         </ul></div>
       <div class="mini"><b>🫀 Efficienza aerobica</b>L'<b>EF</b> (NP ÷ FC media) di ogni uscita di fondo del periodo: punti verdi se il <b>disaccoppiamento</b> è sotto il 5%, linea = media delle ultime 6. Confronta la seconda metà del periodo con la prima: se sale, a parità di battito produci più watt.</div>
       <div class="mini"><b>💪 Durabilità</b>Il tuo miglior <b>5 minuti</b> da fresco e dopo <b>1.000, 2.000 e 3.000 kJ</b> di lavoro (≈ kcal spese), nelle uscite di almeno 2 ore. Sopra il 95% ottima, sotto l'88% la potenza cala molto con la fatica. Accanto a ogni riga, in quante uscite hai superato quella soglia; con meno di 3 la riga è sbiadita. È il 5′ che hai <i>fatto</i>, non quello che <i>potevi</i>: per misurarla, ogni tanto un 5′ a tutta nell'ultima ora di un'uscita lunga. <i>Analizza altre uscite lunghe</i> scarica quelle che mancano.</div>
-      <div class="mini"><b>🎯 Pianificatore obiettivo</b>Scegli evento, data e <b>fitness voluta</b>: ti dice quanto <b>TSS a settimana</b> fare, rispetto alla tua media e a quanto hai in calendario, con la curva prevista e lo scarico finale. Avvisa se la rampa è troppo ripida.</div>
       <div class="mini"><b>⛰️ Quanto hai scalato</b>Il dislivello dell'anno confrontato con vette famose (Vesuvio, Etna, Monte Bianco… Everest) e poi con traguardi in cielo, fino all'inizio dello spazio. La sagoma si riempie verso il prossimo traguardo; sotto, il confronto con l'anno scorso alla stessa data.</div>
       <div class="mini"><b>🗺️ In viaggio</b>I km dell'anno come un viaggio in <b>linea d'aria</b> da una città di partenza verso una meta, sulla mappa: dove saresti arrivato e quali mete sono già alla tua portata. Su strada le distanze sarebbero circa un quarto in più.</div>
       <div class="mini"><b>🗓️ Anno a quadretti</b>Un quadretto per giorno, più scuro quanto più carico. Le frecce cambiano anno; tocca un giorno per aprire l'uscita.</div>
       <div class="mini"><b>🏆 Bacheca dei record</b>Record attuali (distanza, tempo, dislivello, TSS, NP, velocità), record di potenza a 1′, 5′, 20′ e 60′, e quando li hai battuti. Tocca un record per aprire l'uscita.</div>
     </div>
     <p class="tip"><b>Scegli tu cosa vedere in Dashboard.</b> In <b>Impostazioni → Schede: Dashboard e Analisi</b> trascini ogni scheda dalla maniglia <span class="sym">≡</span> da una colonna all'altra e nell'ordine che vuoi; la freccia la sposta con un tocco. La <b>Readiness</b> resta sempre in cima alla Dashboard.</p>
+  </section>
+
+  <!-- ===================== PIANO ===================== -->
+  <section class="g" id="piano">
+    <h2>🗓️ Piano</h2>
+    <p class="lead">I prossimi 7 giorni di allenamento, costruiti sulle <b>tue abitudini</b> e legati al tuo <b>obiettivo</b>. Si ricalcola ogni giorno e ogni volta che cambi qualcosa, tenendo le tue modifiche.</p>
+    <p>La pagina ha tre schede: <span class="kw">📅 Prossimi 7 giorni</span>, <span class="kw">🎯 Obiettivo</span> e <span class="kw">📊 Le tue abitudini</span>.</p>
+
+    <h3>📊 Le tue abitudini</h3>
+    <ul>
+      <li>Ricavate da sole dalle uscite delle <b>ultime 12 settimane</b>: per ogni giorno della settimana quanto spesso esci (<b>di solito</b>, <b>a volte</b>, <b>raramente</b>), durata e TSS tipici, se è il giorno della <b>lunga</b>, se usi i rulli o fai spesso lavori intensi.</li>
+      <li>Il piano mette gli allenamenti nei giorni in cui esci di solito, con quei tempi. Non devi dire niente: cambi abitudini, cambia il piano.</li>
+      <li>Con meno di 3 settimane di dati parte da valori prudenti (martedì, giovedì e domenica lunga) che si aggiornano man mano.</li>
+    </ul>
+
+    <h3>🎯 Obiettivo</h3>
+    <ul>
+      <li><b>Evento, data e fitness voluta</b>: Kairos calcola quanti <b>TSS a settimana</b> servono per arrivarci, li confronta con la tua media e con quanto hai in calendario, e mostra la curva della fitness prevista con lo <b>scarico finale</b> (7 giorni se mancano almeno 3 settimane, 4 se ne mancano almeno 10 giorni). Avvisa se la rampa è troppo ripida.</li>
+      <li><b>Tipo di evento</b>: sceglie i lavori di qualità.</li>
+      <li><b>Come ci arrivo</b>: la strada per costruire la fitness.</li>
+    </ul>
+    <table class="tbl">
+      <tr><th>Tipo di evento</th><th>Lavori di qualità</th></tr>
+      <tr><td>Generico</td><td>tempo e sweet spot in base, soglia e VO2max in costruzione</td></tr>
+      <tr><td>Granfondo / lunga distanza</td><td>tempo, sweet spot e soglia; la lunga si allunga in costruzione e nella fase specifica</td></tr>
+      <tr><td>Gara breve e intensa</td><td>VO2max e soglia (in base sweet spot e tempo)</td></tr>
+      <tr><td>Salita / cronometro</td><td>soprattutto soglia, poi sweet spot e VO2max</td></tr>
+    </table>
+    <table class="tbl">
+      <tr><th>Come ci arrivo</th><th>Cosa cambia</th></tr>
+      <tr><td>Equilibrato</td><td>la proposta standard della fase</td></tr>
+      <tr><td>Più fondo (ho tempo)</td><td>una seduta di qualità in meno, fondo e lunga più lunghi</td></tr>
+      <tr><td>Più intensità (poco tempo)</td><td>una seduta di qualità in più (se c'è posto senza attaccarle), uscite più corte. Fa risparmiare tempo, non aumenta il carico</td></tr>
+    </table>
+
+    <h3>Le fasi</h3>
+    <table class="tbl">
+      <tr><th>Fase</th><th>Quando</th><th>Cosa prevede</th></tr>
+      <tr><td><b>Base</b></td><td>più di 8 settimane all'obiettivo</td><td>tanto fondo, una seduta di qualità moderata, 2 corpo libero</td></tr>
+      <tr><td><b>Costruzione</b></td><td>da 8 a 3 settimane</td><td>due sedute di qualità, 1 corpo libero</td></tr>
+      <tr><td><b>Specifica</b></td><td>ultime 3 settimane</td><td>lavori vicini all'impegno dell'evento</td></tr>
+      <tr><td><b>Scarico</b></td><td>ultimi 7 (o 4) giorni</td><td>volume al 60%, brevi richiami di intensità, niente corpo libero</td></tr>
+      <tr><td><b>Crescita graduale</b></td><td>nessun obiettivo</td><td>si mantiene la fitness e la si fa salire piano (circa +8% di carico)</td></tr>
+    </table>
+    <p class="tip"><b>Ciclo 3+1.</b> Se l'obiettivo è a più di 5 settimane, ogni quarta settimana è di <b>recupero</b>: volume al 70% e una sola seduta di qualità. Le tre settimane di carico sono un po' più piene per compensare.</p>
+
+    <h3>📅 Prossimi 7 giorni: come nasce la proposta</h3>
+    <ol style="padding-left:20px">
+      <li><b>Carico della settimana</b> (in alto a destra, <i>fatto / richiesto</i>): dall'obiettivo, ma mai più di <b>+8 di fitness a settimana</b>. Il numero è <span class="kw g1">verde</span> dal 90% in su, <span class="kw o">arancio</span> sotto il 90%, <span class="kw r">rosso</span> oltre il 115% (con un avviso di sovraccarico).</li>
+      <li><b>Giorni</b>: quelli in cui esci di solito; se non bastano, anche quelli "a volte". Se ancora manca carico ne aggiunge <b>fino a due</b> tra i giorni di riposo, lasciandone sempre almeno uno vero.</li>
+      <li><b>Lunga</b> nel tuo giorno della lunga (se quel giorno non puoi, va sul giorno libero con più tempo). Cresce al massimo di un'ora rispetto alla tua solita.</li>
+      <li><b>Qualità</b> secondo fase e tipo di evento, mai attaccate tra loro né alla lunga o a un allenamento intenso già in calendario. Con <b>Readiness sotto 60</b> oggi niente lavori intensi; se la <b>forma prevista</b> quel giorno è sotto −30, il lavoro diventa fondo.</li>
+      <li><b>Corpo libero</b> nei giorni di riposo, alternato alla bici: mai il giorno prima di qualità o lunga, mai due di fila, mai nella settimana dell'obiettivo né il giorno dopo.</li>
+      <li><b>Durate</b>: partono dai tuoi tempi abituali di quel giorno e si allungano o accorciano (al massimo ±30%) per avvicinarsi al carico della settimana.</li>
+      <li><b>Settimana dell'obiettivo</b>: niente lunga, il giorno prima <b>attivazione</b> (45′ facili con 3×1′ forti), il giorno dopo <b>recupero</b>.</li>
+    </ol>
+    <p>Se con i tuoi tempi non arrivi al carico, una nota lo dice. Se un'altra strada (<i>Come ci arrivo</i>) darebbe davvero più carico con gli stessi giorni, compare un pulsante per passarci con un tocco.</p>
+
+    <h3>Le righe</h3>
+    <ul>
+      <li><span class="kw">✓</span> uscita già fatta · <span class="kw">📌</span> allenamento già in calendario · <span class="kw">🏁</span> l'obiettivo.</li>
+      <li>Le proposte hanno un'etichetta colorata:
+        <span class="chip" style="background:#2f6fde">Fondo</span> <span class="chip" style="background:#1d4fa8">Lunga</span> <span class="chip" style="background:#8891a0">Recupero</span>
+        <span class="chip" style="background:#1f9d55">Tempo / Sweet spot</span> <span class="chip" style="background:#d98a00">Soglia</span> <span class="chip" style="background:#e0662b">VO2max</span>
+        <span class="chip" style="background:#7b3fbf">Attivazione</span> <span class="chip" style="background:#2f8f83">Corpo libero</span>,
+        con i watt calcolati dalla tua FTP, lo schema (come nel calendario), durata e TSS. Il corpo libero mostra al posto dello schema il circuito di esercizi (20, 30 o 45′, senza attrezzi).</li>
+    </ul>
+
+    <h3>Cambiare la proposta</h3>
+    <div class="grid-mini">
+      <div class="mini"><b>OK</b>Il cerchio a destra conferma il giorno: diventa verde e quel giorno resta così, anche quando il resto si ricalcola. Ritoccalo per togliere la conferma.</div>
+      <div class="mini"><b>− Troppo</b>Scegli come alleggerire: potenza −5%, una serie in meno, serie più corte, fondo al posto della qualità, 15 o 30′ in meno, recupero, <strong>corpo libero al posto della bici</strong>, riposo. Ogni voce mostra l'anteprima.</div>
+      <div class="mini"><b>+ Poco</b>Potenza +5%, una serie in più, serie più lunghe, 15 o 30′ in più, un lavoro sweet spot nel fondo. Solo entro <strong>limiti realistici</strong> (es. VO2max al massimo 8 serie da 2–6′, 30′ totali): oltre, la voce non compare e ti dice perché.</div>
+      <div class="mini"><b>✕ Non posso</b>Il giorno si libera e la settimana si <strong>ridistribuisce</strong> (es. la lunga si sposta su un altro giorno). <span class="sym">↺</span> torna alla proposta.</div>
+      <div class="mini"><b>+ Aggiungi</b>Nei giorni di riposo: fondo, recupero o corpo libero.</div>
+      <div class="mini"><b>Elimina</b>Tocca un allenamento <strong>📌 già in calendario</strong>: il contorno si evidenzia e compare <span style="color:#c0392b;font-weight:700">🗑 Elimina</span>. Lo toglie da intervals e la settimana si ricalcola.</div>
+    </div>
+    <p>Le modifiche restano sul dispositivo e quelle dei giorni passati si cancellano da sole.</p>
+
+    <h3>Carica su intervals</h3>
+    <ul>
+      <li>Il pulsante <span class="kw">Carica su intervals (N)</span> invia al calendario di intervals.icu gli allenamenti proposti, come workout strutturati (da lì vanno su Garmin, Zwift, MyWhoosh…). Il corpo libero va come allenamento di forza, con la descrizione del circuito.</li>
+      <li>I giorni inviati diventano <span class="kw">📌 già in calendario</span>: per cambiarli, eliminali e il piano ti ripropone quel giorno.</li>
+    </ul>
   </section>
 
   <!-- ===================== ATTIVITÀ ===================== -->
@@ -355,6 +438,7 @@
       <ul>
         <li>Vista mensile: le uscite fatte <span class="kw">✓</span>, i workout pianificati con il <b>mini schema</b> (larghezza = durata, altezza = intensità, colore = zona), le gare 🏁.</li>
         <li>Toccando un workout vedi lo schema grande, la descrizione e l'<b>integrazione</b>. Su telefono si apre <b>sul posto</b>.</li>
+        <li><b>Eliminare</b>: in fondo alla scheda del workout c'è <span class="sym" style="color:#c0392b">🗑 Elimina dal calendario</span>. Dopo la conferma lo toglie anche da intervals.icu (e da Garmin, se collegato lì).</li>
         <li><b>Totali della settimana</b>: fatto e previsto, con un'etichetta di <b>passo</b>: <span class="chip" style="background:#1f9d55">▲ al passo</span> almeno 90% · <span class="chip" style="background:#d98a00">un po' sotto</span> 70–90% · <span class="chip" style="background:#d64545">▼ sotto</span> meno del 70%. Per la settimana in corso il confronto è con il previsto <b>fino a oggi</b>.</li>
         <li>Sul telefono (vista verticale) puoi scegliere l'ordine, dal più vecchio o dal più recente, in Impostazioni. Sullo schermo largo il calendario è sempre in ordine cronologico, dal giorno 1 in alto.</li>
       </ul>
@@ -364,7 +448,7 @@
   <section class="g" id="impostazioni">
     <h2>⚙️ Impostazioni</h2>
     <ul>
-      <li><b>intervals.icu</b>: ID atleta, chiave API ed eventuale proxy.</li>
+      <li><b>intervals.icu</b>: ID atleta, chiave API ed eventuale proxy. Alla <b>prima sincronizzazione</b> Kairos scarica tutto il tuo storico, un anno alla volta (la barra in alto mostra a che anno è arrivato); poi solo le novità. <span class="kw">Riscarica tutto lo storico</span> lo rifà da capo.</li>
       <li><b>Aspetto</b>: tema Automatico / Chiaro / Scuro e ordine del calendario.</li>
       <li><b>Soglie</b>: FTP, FC di soglia e peso. Si aggiornano da intervals a ogni sincronizzazione.</li>
       <li><b>Schede: Dashboard e Analisi</b>: due colonne. Trascina una scheda dalla maniglia <span class="sym">≡</span> per spostarla da una colonna all'altra e metterla nell'ordine che vuoi; la freccia la manda nell'altra colonna con un tocco. Le mezze schede si affiancano a due a due; una rimasta sola si allarga a tutta riga.</li>
