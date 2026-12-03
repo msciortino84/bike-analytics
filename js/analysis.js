@@ -1,5 +1,5 @@
 import { decEval, DEC_VI, DEC_COAST } from './metrics.js';
-import { GOAL_TYPES, GOAL_STYLES, goalTarget, goalProjection, safeWeekly, SAFE_RAMP } from './plan.js';
+import { GOAL_TYPES, GOAL_STYLES, goalTarget, goalProjection, safeWeekly, SAFE_RAMP, CYCLE, CYCLE_AVG } from './plan.js';
 // Analisi avanzate (scheda "Analisi"; ogni scheda si può portare in Dashboard dalle Impostazioni).
 // CP e W′, efficienza aerobica, durabilità, pianificatore obiettivo (mostrato nella pagina Piano), anno a quadretti, record.
 const D = 864e5;
@@ -392,7 +392,9 @@ export function goalCard(ctx) {
   const save = () => {
     const sel = [...$('goalDays').querySelectorAll('.gd.on')].map(b => +b.dataset.i);
     const ng = { name: $('goalName').value.trim(), date: $('goalDate').value, ctl: +$('goalCtl').value, type: $('goalType').value, style: $('goalStyle').value,
-      days: sel.length ? sel : null, strength: $('goalStr').checked };
+      days: sel.length ? sel : null, strength: $('goalStr').checked,
+      // inizio del ciclo 3+1: resta lo stesso finché non cambi data dell'evento
+      start: saved && g.start && g.date === $('goalDate').value ? g.start : iso(Date.now() - ((new Date().getDay() + 6) % 7) * D) };
     try { localStorage.setItem('goal', JSON.stringify(ng)); } catch { /* ok */ }
     goalCard(ctx);
     ctx.onChange?.();
@@ -417,7 +419,7 @@ export function goalCard(ctx) {
   else if (ramp <= 0.5 && g.ctl <= C0 + 1) msg = `<div class="ana-note good">Sei già all'obiettivo o sopra: si mantiene, e si arriva più freschi.</div>`;
   else if (ramp > SAFE_RAMP) msg = `<div class="ana-note warn">Servirebbe una rampa di +${ramp.toFixed(1)} di fitness a settimana: troppo ripida, rischio di sovraccarico. Il Piano si ferma a +${SAFE_RAMP} a settimana: così arrivi a circa <b>${Math.round(reach)}</b>.</div>`;
   else msg = `<div class="ana-note ${ramp > 5 ? '' : 'good'}">Rampa di +${ramp.toFixed(1)} a settimana: ${ramp > 5 ? 'impegnativa ma fattibile' : 'sostenibile'}.</div>`;
-  const cycle = days > 35 ? ` Con il ciclo 3+1: circa <b>${Math.round(weekly * 4 / 3.7)}</b> nelle settimane di carico e <b>${Math.round(weekly * 0.7 * 4 / 3.7)}</b> in quella di recupero.` : '';
+  const cycle = days > 35 ? ` Con il ciclo 3+1: settimane di carico crescenti, circa <b>${CYCLE.slice(0, 3).map(f => Math.round(weekly * f / CYCLE_AVG)).join(' → ')}</b>, poi <b>${Math.round(weekly * CYCLE[3] / CYCLE_AVG)}</b> nella settimana di scarico.` : '';
   out.innerHTML = `${saved ? '' : '<p class="ana-note">Obiettivo non ancora salvato: cambia un campo per salvarlo e il Piano lo userà.</p>'}<div class="ana-nums">
       <div><b>${Math.round(weekly)}</b><span>TSS a settimana da fare</span></div>
       <div><b>${Math.round(loads4)}</b><span>Media ultime 4 settimane</span></div>

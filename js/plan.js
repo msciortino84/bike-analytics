@@ -100,6 +100,7 @@ export function renderHabits(el, h) {
 // =====================================================================================
 const A42 = Math.exp(-1 / 42), A7 = Math.exp(-1 / 7);
 export const DL = 0.55; // settimana di scarico del ciclo 3+1: 55% del carico
+export const CYCLE = [0.9, 1, 1.1, DL], CYCLE_AVG = CYCLE.reduce((a, b) => a + b, 0) / 4; // 3 settimane crescenti + scarico
 const round5 = x => Math.round(x / 5) * 5;
 const m = min => min * 60;
 
@@ -405,12 +406,20 @@ export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = 
   const notes = [];
   // Ciclo 3+1: verso un obiettivo lontano, ogni quarta settimana (contando all'indietro dallo scarico) è di recupero
   // settimane intere da lunedì a domenica: la settimana prima dello scarico è di recupero, poi una ogni 4
-  const deload = d => { if (!(g && g.days > 35 && d.date < g.taperFrom)) return false; const w = Math.round(daysBetween(mondayOf(g.taperFrom), mondayOf(d.date)) / 7); return w > 0 && w % 4 === 0; };
+  // il ciclo parte dalla settimana in cui hai fissato l'obiettivo (goal.start): carico 1, 2, 3 crescenti, poi scarico
+  const gStart = goal?.start ? mondayOf(new Date(goal.start + 'T12:00:00').getTime()) : null;
+  const cyclePos = d => {
+    if (!(g && g.days > 35 && d.date < g.taperFrom)) return null;
+    if (gStart != null) { const w = Math.round(daysBetween(mondayOf(d.date), gStart) / 7); return ((w % 4) + 4) % 4; }
+    const w = Math.round(daysBetween(mondayOf(g.taperFrom), mondayOf(d.date)) / 7); return w <= 0 ? null : (4 - (w % 4)) % 4 === 0 ? 3 : 3 - (w % 4); // senza data di inizio: all'indietro dallo scarico finale
+  };
+  const deload = d => cyclePos(d) === 3;
   // La settimana del piano: quella in corso (lunedì–domenica); di domenica si guarda già la prossima
   const wkStart = weekStart ?? (new Date(today).getDay() === 0 ? addDays(today, 1) : mondayOf(today));
   const userDays = Array.isArray(goal?.days) && goal.days.length ? goal.days : null; // giorni scelti nell'obiettivo (0 = lunedì)
   const wantStrength = goal?.strength !== false;
 
+  let cycFac = null; // fattore del ciclo 3+1 per questa settimana (null = niente ciclo)
   // Carico della settimana: dall'obiettivo, entro limiti di sicurezza (rampa fitness max +8 a settimana)
   const safeMax = safeWeekly(C0);
   let target;
@@ -418,8 +427,10 @@ export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = 
     target = g.L * 7;
     // con il ciclo 3+1 le tre settimane di carico compensano quella di recupero (al 70%)
     if (g.days > 35 && g.phase !== 'taper') {
-      const nDel = [0, 1, 2, 3, 4, 5, 6].filter(i => deload({ date: addDays(wkStart, i) })).length;
-      target *= (nDel * DL * 4 / (3 + DL) + (7 - nDel) * 4 / (3 + DL)) / 7; // in media sul ciclo = carico dell'obiettivo
+      // settimane di carico crescenti (90%, 100%, 110%) e scarico: in media sul ciclo = carico dell'obiettivo
+      const fac = [0, 1, 2, 3, 4, 5, 6].map(i => cyclePos({ date: addDays(wkStart, i) })).map(p => (p == null ? 1 : CYCLE[p]) / CYCLE_AVG);
+      cycFac = fac.reduce((a, b) => a + b, 0) / 7;
+      target *= cycFac;
     }
     if (target > safeMax) { notes.push({ level: 'warn', text: `L'obiettivo chiederebbe ${Math.round(target)} TSS a settimana: troppo. Il piano si ferma a ${Math.round(safeMax)} (rampa sostenibile).` }); target = safeMax; }
     if (target < C0 * 7 * 0.95 && g.phase !== 'taper') target = C0 * 7 * 0.95; // già sopra l'obiettivo: si mantiene
@@ -595,10 +606,20 @@ export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = 
   // La scala si calcola sulla proposta senza modifiche: ridurre un giorno non fa crescere gli altri
   use.forEach(d => build(d, 1, false));
   const sumFree = () => plan.filter(d => d.state === 'free').reduce((s, d) => s + (d.tss || 0), 0);
-  const want = Math.max(0, target - locked);
   // i giri all'aperto non si scalano: i giorni indoor si dimensionano su quello che resta
   const outTss = use.filter(d => d.outFixed).reduce((s, d) => s + (d.tss || 0), 0);
   const scal = use.filter(d => !d.outFixed && !d.recall && d.kind !== 'recovery').reduce((s, d) => s + (d.tss || 0), 0);
+  // Ciclo 3+1 con i tuoi giorni: se l'obiettivo chiede più di quanto riesci a fare, la terza settimana va al massimo
+  // possibile e le prime due crescono fino lì (90% → 100% → 110%), invece di essere tutte uguali
+  let wantGoal = null;
+  // scarico: anche rispetto a quello che fai davvero (55–60% delle ultime 4 settimane)
+  if (inDeload && h.weeklyTss4) target = Math.max(120, Math.min(target, 0.6 * h.weeklyTss4));
+  if (cycFac != null && !inDeload) {
+    const sMax = locked + (sumFree() - scal) + scal * 1.3;
+    const level = Math.min(target / cycFac, sMax * CYCLE_AVG / CYCLE[2]);
+    if (level * cycFac < target * 0.97) { wantGoal = target; target = Math.max(120, level * cycFac); }
+  }
+  const want = Math.max(0, target - locked);
   const f = scal > 0 ? Math.max(0.7, Math.min(1.3, (want - outTss - (sumFree() - outTss - scal)) / scal)) : 1;
   if (outTss) notes.push({ level: '', text: `Giri all’aperto del weekend stimati dalle tue uscite: circa <b>${Math.round(outTss)} TSS</b>. I giorni indoor sono dimensionati sul resto.` });
   use.forEach(d => build(d, f));
@@ -651,6 +672,7 @@ export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = 
   const end = plan[plan.length - 1];
   const WDN = ['lunedì', 'martedì', 'mercoledì', 'giovedì', 'venerdì', 'sabato', 'domenica'];
   if (added.length) notes.push({ level: '', text: `Con i tuoi giorni abituali non arrivavi al carico dell’obiettivo: ho aggiunto un’uscita di fondo ${LIST(added.map(d => WDN[d.wd]))}. Se non puoi, tocca <b>Non posso</b>.` });
+  if (wantGoal) notes.push({ level: 'warn', text: `Per l’obiettivo servirebbero circa ${Math.round(wantGoal)} TSS in questa settimana: con i tuoi giorni il massimo è intorno a ${Math.round(target / cycFac * CYCLE[2] / CYCLE_AVG)}, e il ciclo 3+1 cresce fino lì. Per avvicinarti aggiungi un giorno nell’obiettivo o abbassa la fitness voluta.` });
   if (total < target * 0.9 && !(g && g.days <= 7) && !inDeload) {
     // un'altra strada darebbe più carico con gli stessi giorni? si prova e, se conviene, si propone
     let alt = null;
@@ -670,7 +692,7 @@ export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = 
     const atGoal = proj.length >= 2 ? proj[proj.length - 2] : proj.length ? end.ctl : (eve?.ctl ?? end.ctl);
     notes.push({ level: Math.round(atGoal) >= g.ctl - 1 ? 'good' : '', text: `Tenendo questo ritmo arrivi ${g.name ? `a ${esc(g.name)} ` : ''}con fitness circa <b>${Math.round(atGoal)}</b> (obiettivo ${g.ctl}).` });
   }
-  return { days: plan, wkStart, deload: inDeload, ready: ready ? { score: ready.score, layoff: !!ready.layoff } : null, target: Math.round(target), total: Math.round(total), phase: phaseKey, phaseInfo: { name: inDeload ? `${P.name} · recupero` : P.name, text: inDeload ? 'settimana di recupero del ciclo 3+1' : phaseText(P, plan) }, goal: g, ctl0: C0, ctlEnd: end.ctl, tsbEnd: end.tsb, notes };
+  return { days: plan, wkStart, deload: inDeload, ready: ready ? { score: ready.score, layoff: !!ready.layoff } : null, target: Math.round(target), total: Math.round(total), phase: phaseKey, phaseInfo: { name: inDeload ? `${P.name} · scarico` : cyclePos({ date: wkStart }) != null ? `${P.name} · settimana ${cyclePos({ date: wkStart }) + 1} di 3` : P.name, text: inDeload ? 'settimana di scarico del ciclo 3+1' : phaseText(P, plan) }, goal: g, ctl0: C0, ctlEnd: end.ctl, tsbEnd: end.tsb, notes };
 }
 export const dayKey = t => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));

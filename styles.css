@@ -230,7 +230,8 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 100%; }
 .cal-inline .cal-detail { margin: 2px 0 6px; padding: 10px; border: 1px solid var(--accent); box-shadow: none; }
 .cal-inline .cal-detail h2 { display: none; }
 .cal-inline .cal-detail .name { font-size: 15px; }
-.cal-ev.sel { border-color: var(--accent); }
+.cal-ev.sel { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.cal-rm { margin-top: 5px; padding: 3px 8px; font-size: 11px; }
 
 /* Migliori sforzi colorati per zona */
 .best div.zoned { border-top: 3px solid var(--z); background: color-mix(in srgb, var(--z) 9%, var(--bg)); }

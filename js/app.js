@@ -1178,6 +1178,8 @@ async function render() {
     const off = planWeek;
     let goal = null;
     try { goal = JSON.parse(localStorage.getItem('goal')); } catch { /* nessun obiettivo */ }
+    // obiettivo salvato prima del ciclo 3+1 in avanti: il ciclo parte da questa settimana
+    if (goal && !goal.start) { goal.start = dayKey(addDays(sod(Date.now()), -((new Date().getDay() + 6) % 7))); try { localStorage.setItem('goal', JSON.stringify(goal)); } catch { /* ok */ } }
     const edits = planEdits();
     // un allenamento caricato e poi cancellato direttamente su intervals torna una proposta modificabile
     // (solo se dopo il caricamento c'è stata una sincronizzazione riuscita, che l'avrebbe riportato)
@@ -1439,20 +1441,28 @@ function drawCalendar(acts, events) {
     else calWeeks.from = addWeeks(calWeeks.from, -1);
     drawCalendar(acts, events);
   });
-  $('calView').querySelectorAll('[data-ev]').forEach(b => b.onclick = () => {
-    const ev = events.find(e => String(e.id) === b.dataset.ev);
-    const opts = { onDelete: settings.apiKey ? removeEvent : null };
-    if (!matchMedia('(max-width: 700px)').matches) return renderEventDetail($('calDetail'), ev, settings, opts);
-    // Telefono: il dettaglio si apre sul posto, sotto l'allenamento toccato; ritoccando si chiude
-    const open = b.nextElementSibling?.classList.contains('cal-inline');
+  $('calView').querySelectorAll('[data-ev]').forEach(b => b.onclick = e => {
+    if (e.target.closest('.cal-rm')) return;
+    const ev = events.find(x => String(x.id) === b.dataset.ev);
+    // Tocco sull'allenamento: si evidenzia e compare "Elimina" (come nel Piano); ritoccando si chiude
+    const wasSel = b.classList.contains('sel');
     $('calView').querySelectorAll('.cal-inline').forEach(x => x.remove());
-    $('calView').querySelectorAll('.cal-ev.sel').forEach(x => x.classList.remove('sel'));
-    if (open) return;
+    $('calView').querySelectorAll('.cal-ev.sel').forEach(x => { x.classList.remove('sel'); x.querySelector('.cal-rm')?.remove(); });
+    if (wasSel) { if ($('calDetail')) $('calDetail').innerHTML = ''; return; }
+    b.classList.add('sel');
+    if (settings.apiKey && ev) {
+      const rm = document.createElement('button');
+      rm.className = 'pl-rm cal-rm'; rm.title = 'Elimina dal calendario'; rm.setAttribute('aria-label', 'Elimina dal calendario');
+      rm.innerHTML = '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg>Elimina';
+      rm.onclick = async x => { x.stopPropagation(); rm.disabled = true; if (!(await removeEvent(ev))) rm.disabled = false; };
+      b.appendChild(rm);
+    }
+    if (!matchMedia('(max-width: 700px)').matches) return renderEventDetail($('calDetail'), ev, settings);
+    // Telefono: il dettaglio si apre sul posto, sotto l'allenamento toccato
     const box = document.createElement('div');
     box.className = 'cal-inline';
     b.after(box);
-    b.classList.add('sel');
-    renderEventDetail(box, ev, settings, opts);
+    renderEventDetail(box, ev, settings);
   });
   $('calView').querySelectorAll('[data-open]').forEach(b => b.onclick = () => openDetail(acts.find(a => a.id === b.dataset.open)));
 }
