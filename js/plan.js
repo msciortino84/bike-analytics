@@ -889,15 +889,21 @@ export function renderPlan(el, plan, { svg = () => '', ftp = null, onEdit = null
   const urgent = pct > 115 ? `<div class="ana-note bad">Settimana del ${pct - 100}% sopra il carico giusto: rischio di sovraccarico. Tocca un giorno e riducilo con <b>Troppo</b>.</div>` : '';
   const notes = plan.notes.filter(n => n.text);
   const hasWarn = notes.some(n => n.level === 'warn');
-  const dates = `${new Date(plan.wkStart).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' })} – ${new Date(addDays(plan.wkStart, 6)).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' })}`;
+  // date corte su una riga: "17–23 mag" o "28 dic – 3 gen"
+  const d0 = new Date(plan.wkStart), d1 = new Date(addDays(plan.wkStart, 6)), mo = d => d.toLocaleDateString('it-IT', { month: 'short' }).replace('.', '');
+  const dates = d0.getMonth() === d1.getMonth() ? `${d0.getDate()}–${d1.getDate()} ${mo(d1)}` : `${d0.getDate()} ${mo(d0)} – ${d1.getDate()} ${mo(d1)}`;
   const wkTag = offset < 0 ? '<span class="pl-wtag">passata</span>' : offset > 0 ? '<span class="pl-wtag">provvisoria</span>' : '';
+  // totale TSS e "?" sulla riga del titolo della scheda: la riga in grassetto ha tutto lo spazio
+  const totHtml = `<span class="pl-tot ${pct > 115 ? 'high' : pct >= 90 || plan.deload ? 'ok' : 'low'}"><b>${plan.total}${hasWarn ? '<i class="pl-dot" title="C’è una nota sulla settimana"></i>' : ''}</b><span>/ ${plan.target} TSS</span></span><a class="pl-help" href="guida.html#piano" target="_blank" rel="noopener" title="Come funziona il Piano" aria-label="Come funziona il Piano">?</a>`;
+  const tot = el.parentElement?.querySelector('#planTot');
+  if (tot) tot.innerHTML = totHtml;
+  const nw = t => `<span class="nw">${t}</span>`;
   el.innerHTML = `<div class="pl-head">
-      <div><b>${P.name}${plan.themeName && !plan.deload ? ` · ${plan.themeName}` : ''}</b><span>Fitness ${Math.round(plan.ctl0)} → ${Math.round(plan.ctlEnd)} · forma ${plan.tsbEnd >= 0 ? '+' : ''}${Math.round(plan.tsbEnd)}${plan.goal ? ` · ${plan.goal.days} giorni all'obiettivo` : ''}</span></div>
-      <div class="pl-tot ${pct > 115 ? 'high' : pct >= 90 || plan.deload ? 'ok' : 'low'}"><b>${plan.total}${hasWarn ? '<i class="pl-dot" title="C’è una nota sulla settimana"></i>' : ''}</b><span>/ ${plan.target} TSS</span></div>
-      <a class="pl-help" href="guida.html#piano" target="_blank" rel="noopener" title="Come funziona il Piano" aria-label="Come funziona il Piano">?</a>
+      <div><b>${P.name}${plan.themeName && !plan.deload ? ` · ${plan.themeName}` : ''}</b><span>${nw(`Fitness ${Math.round(plan.ctl0)} → ${Math.round(plan.ctlEnd)}`)} · ${nw(`forma ${plan.tsbEnd >= 0 ? '+' : ''}${Math.round(plan.tsbEnd)}`)}${plan.goal ? ` · ${nw(`${plan.goal.days} gg all'obiettivo`)}` : ''}</span></div>
+      ${tot ? '' : totHtml}
     </div>
     ${urgent}
-    ${onWeek ? `<div class="cal-head pl-nav"><button data-wk="-1" aria-label="Settimana precedente">‹</button><b>${dates}${wkTag}</b><button data-wk="1" aria-label="Settimana successiva">›</button>${offset ? '<button data-wk="0">Oggi</button>' : ''}</div>` : ''}
+    ${onWeek ? `<div class="pl-nav"><button data-wk="-1" aria-label="Settimana precedente">‹</button><div class="pl-nav-mid"><b>${dates}</b>${wkTag}</div><button data-wk="1" aria-label="Settimana successiva">›</button><button data-wk="0" class="pl-today"${offset ? '' : ' disabled'}>Oggi</button></div>` : ''}
     <div class="pl-list">${rows}</div>
     ${notes.length ? `<div class="pl-notes${el._notes ? ' open' : ''}"><button class="pl-notes-btn" data-notes>ⓘ ${notes.length === 1 ? '1 nota' : `${notes.length} note`} sulla settimana${hasWarn ? ' <i class="pl-dot"></i>' : ''} <span>${el._notes ? '▴' : '▾'}</span></button>${el._notes ? `<div class="pl-notes-body"><p class="hint">${esc(P.text)}</p>${notes.map(n => `<div class="ana-note ${n.level}">${n.text}</div>`).join('')}</div>` : ''}</div>` : ''}
     ${onUpload && toSend.length ? `<button class="primary pl-send" data-send>Carica su intervals (${toSend.length})</button>` : ''}`;
