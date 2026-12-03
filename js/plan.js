@@ -255,15 +255,18 @@ export function makeWorkout(kind, secs, ftp, opts = {}) {
 }
 
 // Corpo libero al posto della bici: circuito a casa, senza attrezzi (20, 30 o 45′)
-const CIRCUIT = ['Squat', 'Affondi alternati', 'Push-up (anche sulle ginocchia)', 'Plank', 'Ponte glutei', 'Plank laterale (metà per lato)', 'Superman', 'Mountain climber'];
+// [esercizio, ripetizioni per serie] (i tempi sono a serie)
+const CIRCUIT = [['Squat', '12'], ['Affondi alternati', '10 per gamba'], ['Push-up (anche sulle ginocchia)', '10'], ['Plank', '40″'],
+  ['Ponte glutei', '15'], ['Plank laterale', '30″ per lato'], ['Superman', '12'], ['Mountain climber', '30″']];
 function strengthWorkout(secs) {
   const mins = [20, 30, 45].reduce((a, b) => (Math.abs(b - secs / 60) < Math.abs(a - secs / 60) ? b : a));
-  const rounds = { 20: 2, 30: 3, 45: 4 }[mins], ex = CIRCUIT.slice(0, mins === 45 ? 8 : 6);
+  const sets = { 20: 2, 30: 3, 45: 3 }[mins], rec = mins === 45 ? '1′' : '45″';
+  const ex = CIRCUIT.slice(0, mins === 45 ? 8 : 6).map(([n, r]) => ({ name: n, reps: `${sets}×${r}` }));
   // le righe con "•" restano testo per intervals (non diventano passi da ciclismo)
-  const desc = ['Corpo libero, senza attrezzi', '', '• 5′ riscaldamento: mobilità di anche e spalle, saltelli leggeri', '',
-    `Circuito ${rounds} giri · 40″ lavoro / 20″ pausa · 1′ tra un giro e l'altro`, ...ex.map(e => `• ${e}`), '', '• Allungamento finale 3–5′'];
-  return { kind: 'strength', params: {}, name: KIND_NAME.strength, short: `${mins}′ circuito: ${ex.slice(0, 4).map(e => e.split(' (')[0].toLowerCase()).join(', ')}…`,
-    blocks: [], description: desc.join('\n'), secs: m(mins), tss: Math.round(mins * 0.7), IF: 0.6, exercises: ex, rounds };
+  const desc = ['Corpo libero, senza attrezzi', '', 'Riscaldamento 5′: mobilità di anche e spalle, saltelli leggeri', '',
+    ...ex.map(e => `• ${e.name}: ${e.reps}`), '', `Recupero ${rec} tra le serie, 30″ per cambiare esercizio`, '', 'Allungamento finale 3–5′'];
+  return { kind: 'strength', params: {}, name: KIND_NAME.strength, short: `${mins}′ · ${ex.length} esercizi, ${sets} serie`,
+    blocks: [], description: desc.join('\n'), secs: m(mins), tss: Math.round(mins * 0.7), IF: 0.6, exercises: ex, sets, rec };
 }
 
 // Che tipo di allenamento è un evento già in calendario: dal nome dato dal piano ("Soglia · …"), dal tipo
@@ -291,7 +294,12 @@ export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = 
   const P = phasePlan(phaseKey, g);
   const notes = [];
   // Ciclo 3+1: verso un obiettivo lontano, ogni quarta settimana (contando all'indietro dallo scarico) è di recupero
-  const deload = d => !!(g && g.days > 35 && d.date < g.taperFrom && Math.ceil(daysBetween(g.taperFrom, d.date) / 7) % 4 === 0);
+  // settimane intere da lunedì a domenica: la settimana prima dello scarico è di recupero, poi una ogni 4
+  const deload = d => { if (!(g && g.days > 35 && d.date < g.taperFrom)) return false; const w = Math.round(daysBetween(mondayOf(g.taperFrom), mondayOf(d.date)) / 7); return w > 0 && w % 4 === 0; };
+  // La settimana del piano: quella in corso (lunedì–domenica); di domenica si guarda già la prossima
+  const wkStart = new Date(today).getDay() === 0 ? addDays(today, 1) : mondayOf(today);
+  const userDays = Array.isArray(goal?.days) && goal.days.length ? goal.days : null; // giorni scelti nell'obiettivo (0 = lunedì)
+  const wantStrength = goal?.strength !== false;
 
   // Carico della settimana: dall'obiettivo, entro limiti di sicurezza (rampa fitness max +8 a settimana)
   const safeMax = safeWeekly(C0);
@@ -300,7 +308,7 @@ export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = 
     target = g.L * 7;
     // con il ciclo 3+1 le tre settimane di carico compensano quella di recupero (al 70%)
     if (g.days > 35 && g.phase !== 'taper') {
-      const nDel = [0, 1, 2, 3, 4, 5, 6].filter(i => deload({ date: addDays(today, i) })).length;
+      const nDel = [0, 1, 2, 3, 4, 5, 6].filter(i => deload({ date: addDays(wkStart, i) })).length;
       target *= (nDel * 0.7 * 4 / 3.7 + (7 - nDel) * 4 / 3.7) / 7; // in media sul ciclo = carico dell'obiettivo
     }
     if (target > safeMax) { notes.push({ level: 'warn', text: `L'obiettivo chiederebbe ${Math.round(target)} TSS a settimana: troppo. Il piano si ferma a ${Math.round(safeMax)} (rampa sostenibile).` }); target = safeMax; }
@@ -313,11 +321,12 @@ export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = 
   // I 7 giorni: fatto oggi, allenamenti già in calendario (fissi), giorni liberi
   const plan = [];
   for (let i = 0; i < 7; i++) {
-    const date = addDays(today, i), wd = (new Date(date).getDay() + 6) % 7;
+    const date = addDays(wkStart, i), wd = (new Date(date).getDay() + 6) % 7;
     const done = acts.filter(a => sod(a.date) === date);
     const fixed = events.filter(e => sod(e.date) === date && (e.category === 'WORKOUT' || /RACE/.test(e.category || '')));
     const day = { date, wd, habit: h.days[wd] };
     if (done.length) Object.assign(day, { state: 'done', name: done.map(a => a.name).join(' + '), tss: done.reduce((s, a) => s + (a.tss || 0), 0), secs: done.reduce((s, a) => s + (a.movingTime || 0), 0), hard: done.some(a => (a.ifactor ?? 0) >= HARD_IF) });
+    else if (date < today) Object.assign(day, { state: 'past', name: 'Nessuna uscita', tss: 0, secs: 0 });
     else if (fixed.length) {
       const e = fixed[0], hrs = (e.duration || 0) / 3600, IF = e.load && hrs ? Math.sqrt(e.load / hrs / 100) : 0;
       const name = String(e.name || '').replace(/^\d{4}-\d{2}-\d{2}\s*-?\s*/, '');
@@ -338,8 +347,11 @@ export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = 
   const free = plan.filter(d => d.state === 'free');
   let use = free.filter(d => d.habit.kind === 'usual');
   const habitTss = list => list.reduce((s, d) => s + Math.max(d.habit.tss, 40), 0);
-  if (habitTss(use) < 0.85 * (target - locked)) use = free.filter(d => d.habit.kind !== 'rare');
-  if (!use.length && target - locked > 0) use = free.slice(0, 3);
+  if (userDays) use = free.filter(d => userDays.includes(d.wd)); // giorni scelti da te: solo quelli
+  else {
+    if (habitTss(use) < 0.85 * (target - locked)) use = free.filter(d => d.habit.kind !== 'rare');
+    if (!use.length && target - locked > 0) use = free.slice(0, 3);
+  }
   // Modifiche dell'utente: "non posso" toglie il giorno (il piano si ridistribuisce), "esco" lo aggiunge, un tipo scelto resta
   use = use.filter(d => !d.edit?.skip && d.edit?.kind !== 'rest');
   for (const d of free) if (!d.edit?.skip && (d.edit?.add || (d.edit?.kind && d.edit.kind !== 'rest')) && !use.includes(d)) use.push(d);
@@ -365,7 +377,8 @@ export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = 
   const raceWeek = d => (g && d.date < g.date && daysBetween(g.date, d.date) <= 6) || afterGoal(d); // settimana dell'obiettivo: niente lunga
   const longDay = hasLong && (use.find(d => d.habit.long && !d.kind && !inTaper(d) && !raceWeek(d))
     || use.filter(d => !d.kind && !inTaper(d) && !raceWeek(d) && d.habit.secs >= m(75)).sort((a, b) => b.habit.secs - a.habit.secs)[0]);
-  if (longDay) longDay.kind = 'long';
+  const longDay2 = longDay || (userDays && hasLong && use.filter(d => !d.kind && !inTaper(d) && !raceWeek(d) && d.wd >= 5).pop());
+  if (longDay2) longDay2.kind = 'long';
   const hardDates = () => plan.filter(d => d.hard || isQuality(d.kind) || d.kind === 'long' || d.fk === 'long' || d.state === 'goal').map(d => d.date).concat(yHard ? [addDays(today, -1)] : []);
   const near = d => hardDates().some(t => t !== d.date && Math.abs(daysBetween(t, d.date)) <= 1);
   // Qualità già decise (in calendario o scelte da te) contano nel numero della settimana
@@ -388,7 +401,7 @@ export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = 
   // mai attaccati tra loro, lontano dall'obiettivo; resta sempre almeno un giorno di riposo vero
   const restDays = free.filter(d => !d.kind && !d.edit);
   const strengthDone = plan.filter(d => (d.state === 'free' && d.edit?.kind === 'strength') || (d.state === 'fixed' && d.fk === 'strength')).length;
-  let nS = Math.min(P.strength - (inDeload ? 1 : 0) - strengthDone, restDays.length - 1);
+  let nS = !wantStrength ? 0 : Math.min(P.strength - (inDeload ? 1 : 0) - strengthDone, restDays.length - 1);
   const isKey = d => d && (isQuality(d.kind) || d.kind === 'long' || d.kind === 'openers' || d.hard || d.state === 'goal');
   const strCand = restDays.filter(d => !(gDate != null && daysBetween(d.date, gDate) <= 1 && daysBetween(gDate, d.date) <= 7) && !(d.date === today && ready && ready.score < 40))
     .map(d => { const i = plan.indexOf(d); return { d, score: (isKey(plan[i + 1]) ? 10 : 0) + (isKey(plan[i - 1]) ? -2 : 0) + (plan[i - 1]?.kind === 'strength' || plan[i + 1]?.kind === 'strength' ? 5 : 0) }; })
@@ -400,8 +413,8 @@ export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = 
     d.kind = 'strength'; d.why = 'forza e stabilità, alternata alla bici'; use.push(d); nS--;
   }
   use.sort((a, b) => a.date - b.date);
-  if (lowToday) {
-    const d = plan[0];
+  if (lowToday && plan.some(x => x.date === today)) {
+    const d = plan.find(x => x.date === today);
     if (d.state === 'free' && !d.edit?.kind && d.kind === 'strength' && ready.score < 25) { d.kind = 'rest'; d.why = `Readiness ${ready.score}: oggi riposo`; }
     else if (d.state === 'free' && !d.edit?.kind && d.kind && d.kind !== 'rest' && d.kind !== 'strength') { d.kind = ready.score < 25 ? 'rest' : ready.score < 40 ? 'recovery' : d.kind === 'openers' ? d.kind : 'endurance'; d.lowCap = true; d.why = ready.layoff && ready.score >= 60 ? `rientro dopo ${ready.layoff.days} giorni di fermo: prima fondo` : `Readiness ${ready.score}: oggi leggero`; }
   }
@@ -436,7 +449,7 @@ export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = 
   // Se le tue abitudini non bastano per l'obiettivo: si aggiunge un giorno (al massimo due) tra quelli di riposo,
   // prima quelli in cui a volte esci; resta sempre almeno un giorno di riposo vero
   const added = [];
-  if (!(g && g.days <= 7) && !(gDate != null && daysBetween(today, gDate) >= 0 && daysBetween(today, gDate) <= 3)) {
+  if (!userDays && !(g && g.days <= 7) && !(gDate != null && daysBetween(today, gDate) >= 0 && daysBetween(today, gDate) <= 3)) {
     const pure = () => free.filter(d => (!d.kind || d.kind === 'rest') && !d.edit);
     const cands = pure().filter(d => !nearGoal(d) && !(g && d.date > g.date && d.date - g.date <= D) && !(d.date === today && lowToday))
       .sort((a, b) => (isKey(plan[plan.indexOf(a) + 1]) ? 1 : 0) - (isKey(plan[plan.indexOf(b) + 1]) ? 1 : 0) || b.habit.freq - a.habit.freq || b.habit.secs - a.habit.secs);
@@ -449,7 +462,7 @@ export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = 
 
   // Forma prevista giorno per giorno; qualità con troppa fatica addosso → fondo
   // si riparte da ieri, così oggi conta una volta sola (fatto o previsto)
-  const y = [...pmc].reverse().find(x => x.date < today) || { ctl: C0, atl: A0 };
+  const y = [...pmc].reverse().find(x => x.date < wkStart) || { ctl: C0, atl: A0 };
   const simulate = () => {
     let c = y.ctl || 0, a = y.atl || 0;
     for (const d of plan) {
@@ -479,7 +492,7 @@ export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = 
     }
     notes.push({ level: 'warn', text: `Con i tuoi tempi arrivi a ${Math.round(total)} TSS su ${Math.round(target)}.${alt
       ? ` Con la strada <b>${GOAL_STYLES[alt.style]}</b> arriveresti a circa ${Math.round(alt.t)}. <button class="pl-style" data-style="${alt.style}">Passa a ${GOAL_STYLES[alt.style].split(' (')[0]}</button>`
-      : ' Per restare nel piano allunga qualche uscita o abbassa la fitness voluta.'}` });
+      : userDays ? ' Per restare nel piano aggiungi un giorno nell’obiettivo, allunga qualche uscita o abbassa la fitness voluta.' : ' Per restare nel piano allunga qualche uscita o abbassa la fitness voluta.'}` });
   }
   if (g) {
     const eve = plan.find(d => d.date === addDays(g.date, -1)); // obiettivo dentro la settimana: fitness della vigilia
@@ -488,7 +501,7 @@ export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = 
     const atGoal = proj.length >= 2 ? proj[proj.length - 2] : proj.length ? end.ctl : (eve?.ctl ?? end.ctl);
     notes.push({ level: Math.round(atGoal) >= g.ctl - 1 ? 'good' : '', text: `Tenendo questo ritmo arrivi ${g.name ? `a ${esc(g.name)} ` : ''}con fitness circa <b>${Math.round(atGoal)}</b> (obiettivo ${g.ctl}).` });
   }
-  return { days: plan, target: Math.round(target), total: Math.round(total), phase: phaseKey, phaseInfo: { name: inDeload ? `${P.name} · recupero` : P.name, text: inDeload ? 'settimana di recupero del ciclo 3+1' : phaseText(P, plan) }, goal: g, ctl0: C0, ctlEnd: end.ctl, tsbEnd: end.tsb, notes };
+  return { days: plan, wkStart, target: Math.round(target), total: Math.round(total), phase: phaseKey, phaseInfo: { name: inDeload ? `${P.name} · recupero` : P.name, text: inDeload ? 'settimana di recupero del ciclo 3+1' : phaseText(P, plan) }, goal: g, ctl0: C0, ctlEnd: end.ctl, tsbEnd: end.tsb, notes };
 }
 export const dayKey = t => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -564,7 +577,8 @@ export function renderPlan(el, plan, { svg = () => '', ftp = null, onEdit = null
   const rows = plan.days.map(d => {
     const key = dayKey(d.date), ed = d.edit;
     let body, acts = '', okBtn = '';
-    if (d.state === 'done') body = `<div class="pl-n">✓ ${esc(d.name)}</div><div class="pl-s">fatto · ${fmtDur(d.secs)} · ${Math.round(d.tss)} TSS</div>`;
+    if (d.state === 'past') body = `<div class="pl-n muted">Nessuna uscita</div>`;
+    else if (d.state === 'done') body = `<div class="pl-n">✓ ${esc(d.name)}</div><div class="pl-s">fatto · ${fmtDur(d.secs)} · ${Math.round(d.tss)} TSS</div>`;
     else if (d.state === 'fixed') {
       body = `<div class="pl-n">📌 ${esc(d.name)}</div><div class="pl-s">già in calendario${d.secs ? ` · ${fmtDur(d.secs)}` : ''}${d.tss ? ` · ${d.tss} TSS` : ''}</div>`;
       // eliminandolo il giorno si libera e la settimana si ricalcola
@@ -577,7 +591,7 @@ export function renderPlan(el, plan, { svg = () => '', ftp = null, onEdit = null
       if (onEdit) acts = ed ? `<button data-undo="${key}">↺ annulla</button>` : `<button data-dir="add" data-k="${key}">+ Aggiungi</button>`;
     } else {
       body = `<div class="pl-n"><span class="pl-k k-${d.kind}">${KIND_NAME[d.kind]}</span> ${esc(d.short)}${ed?.sent ? ' <span class="pl-sent">inviato</span>' : ''}</div>
-        ${d.kind === 'strength' ? `<div class="pl-ex">${d.rounds} giri: ${d.exercises.map(esc).join(' · ')}</div>` : svg(d.blocks)}<div class="pl-s">${fmtDur(d.secs)} · ${d.tss} TSS${d.why ? ` · <em>${esc(d.why)}</em>` : ''}${ed?.mod && !ed.sent ? ' · <em>modificato</em>' : ''}</div>`;
+        ${d.kind === 'strength' ? `<ul class="pl-ex">${d.exercises.map(e => `<li>${esc(e.name)} <b>${esc(e.reps)}</b></li>`).join('')}<li class="pl-rec">Recupero ${d.rec} tra le serie</li></ul>` : svg(d.blocks)}<div class="pl-s">${fmtDur(d.secs)} · ${d.tss} TSS${d.why ? ` · <em>${esc(d.why)}</em>` : ''}${ed?.mod && !ed.sent ? ' · <em>modificato</em>' : ''}</div>`;
       if (onEdit && !ed?.sent) {
         acts = `<button data-dir="less" data-k="${key}">− Troppo</button><button data-dir="more" data-k="${key}">+ Poco</button><button data-skip="${key}">✕ Non posso</button>${ed?.mod ? `<button data-undo="${key}" title="Torna alla proposta" aria-label="Torna alla proposta">↺</button>` : ''}`;
         okBtn = `<button class="pl-okbtn${ed?.ok ? ' on' : ''}" data-ok="${key}" aria-pressed="${!!ed?.ok}" title="${ed?.ok ? 'Confermato: tocca per togliere' : 'Va bene così'}">${ed?.ok ? '✓ OK' : 'OK'}</button>`;
@@ -592,7 +606,7 @@ export function renderPlan(el, plan, { svg = () => '', ftp = null, onEdit = null
     }
     // pulsanti e opzioni sotto, a tutta larghezza della riga (anche sui telefoni piccoli stanno in una riga)
     const selectable = d.state === 'fixed' && onDeleteEvent && d.event?.id != null;
-    return `<div class="pl-day ${d.state} ${d.kind || ''}${ed?.ok ? ' ok' : ''}${selectable ? ' selectable' : ''}${selectable && el._sel === key ? ' sel' : ''}"${selectable ? ` data-day="${key}"` : ''}><div class="pl-d">${dayLbl(d)}</div><div class="pl-b">${body}</div>${okBtn ? `<div class="pl-okc">${okBtn}</div>` : ''}${acts ? `<div class="pl-acts">${acts}</div>` : ''}${panel}</div>`;
+    return `<div class="pl-day ${d.state}${d.date < today ? ' past-day' : ''} ${d.kind || ''}${ed?.ok ? ' ok' : ''}${selectable ? ' selectable' : ''}${selectable && el._sel === key ? ' sel' : ''}"${selectable ? ` data-day="${key}"` : ''}><div class="pl-d">${dayLbl(d)}</div><div class="pl-b">${body}</div>${okBtn ? `<div class="pl-okc">${okBtn}</div>` : ''}${acts ? `<div class="pl-acts">${acts}</div>` : ''}${panel}</div>`;
   }).join('');
   const pct = plan.target ? Math.round(plan.total / plan.target * 100) : 0;
   const toSend = plan.days.filter(d => d.state === 'free' && d.kind && d.kind !== 'rest' && !d.edit?.sent);
@@ -601,8 +615,9 @@ export function renderPlan(el, plan, { svg = () => '', ftp = null, onEdit = null
       <div class="pl-tot ${pct > 115 ? 'high' : pct >= 90 ? 'ok' : 'low'}"><b>${plan.total}</b><span>/ ${plan.target} TSS</span></div>
     </div>
     ${pct > 115 ? `<div class="ana-note bad">Settimana del ${pct - 100}% sopra il carico giusto per il periodo: rischio di sovraccarico. Riduci qualche giorno con <b>Troppo</b>.</div>` : ''}
+    <div class="hint">Settimana ${new Date(plan.wkStart).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' })} – ${new Date(addDays(plan.wkStart, 6)).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' })}: il totale TSS comprende anche i giorni già passati.</div>
     <div class="pl-list">${rows}</div>
-    <div class="hint">Fitness ${Math.round(plan.ctl0)} → ${Math.round(plan.ctlEnd)} · forma a fine periodo ${plan.tsbEnd >= 0 ? '+' : ''}${Math.round(plan.tsbEnd)}</div>
+    <div class="hint">Fitness ${Math.round(plan.ctl0)} → ${Math.round(plan.ctlEnd)} · forma a fine settimana ${plan.tsbEnd >= 0 ? '+' : ''}${Math.round(plan.tsbEnd)}</div>
     ${plan.notes.map(n => `<div class="ana-note ${n.level}">${n.text}</div>`).join('')}
     ${onUpload && toSend.length ? `<button class="primary pl-send" data-send>Carica su intervals (${toSend.length})</button>` : ''}
     <p class="hint">Proposta da obiettivo, abitudini, forma e Readiness; si aggiorna ogni giorno tenendo le tue modifiche. Con <b>Troppo</b> e <b>Poco</b> scegli come cambiarla, con <b>Non posso</b> il giorno si libera e la settimana si ridistribuisce. Tocca un allenamento già in calendario 📌 per eliminarlo.</p>`;

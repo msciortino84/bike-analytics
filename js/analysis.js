@@ -377,7 +377,12 @@ export function goalCard(ctx) {
   const def = { date: iso(Date.now() + 70 * D), ctl: Math.round(C0 + 10), name: '' };
   const saved = !!g;
   g = { ...def, ...g };
-  $('goalBody').innerHTML = `<div class="goal-form">
+  // giorni in cui allenarsi: se non scelti, quelli abituali (dalle tue uscite)
+  const habDays = (ctx.habits?.days || []).filter(d => d.kind === 'usual').map(d => d.i);
+  const selDays = Array.isArray(g.days) && g.days.length ? g.days : habDays;
+  $('goalBody').innerHTML = `<div class="goal-days" id="goalDays"><span class="gd-lbl">Giorni in cui ti alleni${Array.isArray(g.days) && g.days.length ? '' : ' (dalle tue abitudini: tocca per cambiarli)'}</span>${['L', 'M', 'M', 'G', 'V', 'S', 'D'].map((l, i) => `<button type="button" class="gd${selDays.includes(i) ? ' on' : ''}" data-i="${i}" aria-pressed="${selDays.includes(i)}" aria-label="${['Lunedì', 'Martedì', 'Mercoledì', 'Giovedì', 'Venerdì', 'Sabato', 'Domenica'][i]}">${l}</button>`).join('')}</div>
+    <label class="goal-str"><input type="checkbox" id="goalStr"${g.strength !== false ? ' checked' : ''}> Corpo libero nei giorni di riposo</label>
+    <div class="goal-form">
       <label>Evento <input id="goalName" placeholder="es. Granfondo" value="${(g.name || '').replace(/"/g, '&quot;')}"></label>
       <label>Data <input type="date" id="goalDate" value="${g.date}"></label>
       <label>Fitness voluta <input type="number" id="goalCtl" min="10" max="150" value="${g.ctl}"></label>
@@ -385,12 +390,15 @@ export function goalCard(ctx) {
       <label class="goal-wide">Come ci arrivo <select id="goalStyle">${Object.entries(GOAL_STYLES).map(([k, v]) => `<option value="${k}"${(g.style || 'balanced') === k ? ' selected' : ''}>${v}</option>`).join('')}</select></label>
     </div><div id="goalOut"></div>`;
   const save = () => {
-    const ng = { name: $('goalName').value.trim(), date: $('goalDate').value, ctl: +$('goalCtl').value, type: $('goalType').value, style: $('goalStyle').value };
+    const sel = [...$('goalDays').querySelectorAll('.gd.on')].map(b => +b.dataset.i);
+    const ng = { name: $('goalName').value.trim(), date: $('goalDate').value, ctl: +$('goalCtl').value, type: $('goalType').value, style: $('goalStyle').value,
+      days: sel.length ? sel : null, strength: $('goalStr').checked };
     try { localStorage.setItem('goal', JSON.stringify(ng)); } catch { /* ok */ }
     goalCard(ctx);
     ctx.onChange?.();
   };
-  ['goalName', 'goalDate', 'goalCtl', 'goalType', 'goalStyle'].forEach(id => $(id).addEventListener('change', save));
+  ['goalName', 'goalDate', 'goalCtl', 'goalType', 'goalStyle', 'goalStr'].forEach(id => $(id).addEventListener('change', save));
+  $('goalDays').onclick = e => { const b = e.target.closest('.gd'); if (!b) return; b.classList.toggle('on'); save(); };
 
   const a = Math.exp(-1 / 42), today = sod(Date.now());
   const out = $('goalOut');

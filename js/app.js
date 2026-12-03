@@ -1196,14 +1196,14 @@ async function render() {
         // un pulsante del piano cambia l'obiettivo (es. "Passa a Più intensità"): si aggiornano scheda obiettivo e piano
         onGoal: change => {
           try { localStorage.setItem('goal', JSON.stringify({ ...(goal || {}), ...change })); } catch { /* ok */ }
-          try { goalCard({ p, events, chart, onChange: drawPlan }); } catch (e) { console.error('goalCard', e); }
+          try { goalCard({ p, events, chart, habits: hab, onChange: drawPlan }); } catch (e) { console.error('goalCard', e); }
           drawPlan();
         },
       });
     } catch (e) { console.error('plan', e); }
   };
   // cambiando l'obiettivo il piano si ricalcola subito
-  try { goalCard({ p, events, chart, onChange: drawPlan }); } catch (e) { console.error('goalCard', e); }
+  try { goalCard({ p, events, chart, habits: hab, onChange: drawPlan }); } catch (e) { console.error('goalCard', e); }
   try { renderHabits($('habitsBody'), hab); } catch (e) { console.error('habits', e); }
   drawPlan();
   // Calendario
