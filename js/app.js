@@ -1171,7 +1171,9 @@ async function uploadPlan(days, redraw) {
   let ok = 0;
   try {
     for (const d of days) {
-      await createWorkout(settings, { date: d.date, name: `${d.name} · ${d.short}`, description: d.description });
+      await createWorkout(settings, d.kind === 'strength'
+        ? { date: d.date, name: `${d.name} · ${Math.round(d.secs / 60)}′`, description: d.description, type: 'WeightTraining', secs: d.secs, load: d.tss }
+        : { date: d.date, name: `${d.name} · ${d.short}`, description: d.description });
       const k = dayKey(d.date);
       all[k] = { ...(all[k] || {}), kind: d.kind, secs: d.secs, ...d.params, sent: true };
       ok++;

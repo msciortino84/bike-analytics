@@ -103,10 +103,10 @@ export async function putWellness(settings, date, rec) {
   return call(settings, `/wellness/${date}`, { method: 'PUT', body: rec });
 }
 
-export async function createWorkout(settings, { date, name, description }) {
+export async function createWorkout(settings, { date, name, description, type = 'Ride', secs, load }) {
   const d = new Date(date);
   const local = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}T00:00:00`;
-  return call(settings, '/events', { method: 'POST', body: { category: 'WORKOUT', type: 'Ride', start_date_local: local, name, description } });
+  return call(settings, '/events', { method: 'POST', body: { category: 'WORKOUT', type, start_date_local: local, name, description, ...(secs ? { moving_time: secs } : {}), ...(load ? { icu_training_load: load } : {}) } });
 }
 
 export async function fetchPowerCurve(settings, curve = '90d') {

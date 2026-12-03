@@ -138,7 +138,7 @@ export const LIMITS = {
   sweetspot: { work: [8, 30], sets: [1, 5], total: 75, pct: [84, 95] },
   threshold: { work: [5, 20], sets: [1, 5], total: 60, pct: [91, 105] },
   vo2: { work: [2, 6], sets: [3, 8], total: 30, pct: [105, 125] },
-  endurance: { mins: [30, 240] }, long: { mins: [90, 360] }, recovery: { mins: [30, 75] },
+  endurance: { mins: [30, 240] }, long: { mins: [90, 360] }, recovery: { mins: [30, 75] }, strength: { mins: [20, 45] },
 };
 // Un allenamento è sostenibile? (limiti del lavoro + TSS del giorno non oltre ~3,5 volte la fitness, minimo 150)
 export function withinLimits(edit, wo, ctl = 0) {
@@ -155,7 +155,7 @@ export function withinLimits(edit, wo, ctl = 0) {
   } else if ((edit.secs ?? wo.secs) / 60 > L.mins[1]) return `al massimo ${fmtDur(L.mins[1] * 60)}`;
   return null;
 }
-export const KIND_NAME = { rest: 'Riposo', recovery: 'Recupero', endurance: 'Fondo', long: 'Lunga', openers: 'Attivazione', tempo: 'Tempo', sweetspot: 'Sweet spot', threshold: 'Soglia', vo2: 'VO2max' };
+export const KIND_NAME = { rest: 'Riposo', recovery: 'Recupero', endurance: 'Fondo', long: 'Lunga', openers: 'Attivazione', strength: 'Corpo libero', tempo: 'Tempo', sweetspot: 'Sweet spot', threshold: 'Soglia', vo2: 'VO2max' };
 export const isQuality = k => ['tempo', 'sweetspot', 'threshold', 'vo2'].includes(k);
 
 // secs = durata voluta; opts.sets / opts.pct per le modifiche (passo 3)
@@ -165,6 +165,7 @@ export function makeWorkout(kind, secs, ftp, opts = {}) {
   const add = (min, from, to = from) => B.push({ secs: m(min), from, to });
   let short = '', params = {};
   if (kind === 'rest') return { kind, name: 'Riposo', short: 'riposo o 20–30′ di camminata', blocks: [], description: '', secs: 0, tss: 0 };
+  if (kind === 'strength') return strengthWorkout(secs);
   if (kind === 'recovery') {
     const t = Math.min(60, Math.max(30, Math.round(secs / 60 / 5) * 5));
     add(t, opts.pct || 52); desc.push(`- ${t}m ${opts.pct || 52}% 90rpm`);
@@ -201,6 +202,18 @@ export function makeWorkout(kind, secs, ftp, opts = {}) {
   const np4 = B.reduce((x, b) => x + b.secs * ((b.from + b.to) / 200) ** 4, 0) / (T || 1);
   const IF = np4 ** 0.25;
   return { kind, params, name: KIND_NAME[kind], short, blocks: B, description: desc.join('\n'), secs: T, tss: Math.round(T / 3600 * IF * IF * 100), IF: +IF.toFixed(2) };
+}
+
+// Corpo libero al posto della bici: circuito a casa, senza attrezzi (20, 30 o 45′)
+const CIRCUIT = ['Squat', 'Affondi alternati', 'Push-up (anche sulle ginocchia)', 'Plank', 'Ponte glutei', 'Plank laterale (metà per lato)', 'Superman', 'Mountain climber'];
+function strengthWorkout(secs) {
+  const mins = [20, 30, 45].reduce((a, b) => (Math.abs(b - secs / 60) < Math.abs(a - secs / 60) ? b : a));
+  const rounds = { 20: 2, 30: 3, 45: 4 }[mins], ex = CIRCUIT.slice(0, mins === 45 ? 8 : 6);
+  // le righe con "•" restano testo per intervals (non diventano passi da ciclismo)
+  const desc = ['Corpo libero, senza attrezzi', '', '• 5′ riscaldamento: mobilità di anche e spalle, saltelli leggeri', '',
+    `Circuito ${rounds} giri · 40″ lavoro / 20″ pausa · 1′ tra un giro e l'altro`, ...ex.map(e => `• ${e}`), '', '• Allungamento finale 3–5′'];
+  return { kind: 'strength', params: {}, name: KIND_NAME.strength, short: `${mins}′ circuito: ${ex.slice(0, 4).map(e => e.split(' (')[0].toLowerCase()).join(', ')}…`,
+    blocks: [], description: desc.join('\n'), secs: m(mins), tss: Math.round(mins * 0.7), IF: 0.6, exercises: ex, rounds };
 }
 
 // ---------- Il piano ----------
@@ -365,6 +378,14 @@ export function adjustOptions(d, dir, ftp, ctl = 0) {
     const secs = Math.max(m(45), d.habit?.secs || m(60));
     opt('Fondo', { add: true, kind: 'endurance', secs });
     opt('Recupero', { add: true, kind: 'recovery', secs: m(45) });
+    opt('Corpo libero', { add: true, kind: 'strength', secs: m(30) });
+    return out;
+  }
+  const noBike = () => opt('Corpo libero al posto della bici', { kind: 'strength', secs: m(30) });
+  if (k === 'strength') {
+    const min = Math.round(d.secs / 60);
+    if (dir === 'less') { if (min > 20) opt(min > 30 ? '30′' : '20′', { kind: k, secs: m(min > 30 ? 30 : 20) }); opt('Riposo', { kind: 'rest' }); }
+    else { if (min < 45) opt(min < 30 ? '30′' : '45′', { kind: k, secs: m(min < 30 ? 30 : 45) }); opt('In bici: fondo', { kind: 'endurance', secs: Math.max(m(45), d.habit?.secs || m(60)) }); }
     return out;
   }
   if (isQuality(k)) {
@@ -374,6 +395,7 @@ export function adjustOptions(d, dir, ftp, ctl = 0) {
       if (p.sets > 1) opt(`${p.sets - 1} serie`, { ...base, sets: p.sets - 1, secs: Math.max(m(45), d.secs - m(p.work + p.rec)) });
       if (p.work - step >= 2) opt(`Serie da ${p.work - step}′`, { ...base, work: p.work - step, secs: Math.max(m(45), d.secs - m(step * p.sets)) });
       opt('Fondo al posto della qualità', { kind: 'endurance', secs: d.secs });
+      noBike();
     } else {
       opt(`Potenza +5% (${W(Math.round(p.pct * 1.05))})`, { ...base, pct: Math.round(p.pct * 1.05) });
       opt(`${p.sets + 1} serie`, { ...base, sets: p.sets + 1, secs: d.secs + m(p.work + p.rec) });
@@ -385,13 +407,14 @@ export function adjustOptions(d, dir, ftp, ctl = 0) {
       if (min - 15 >= 30) opt('15′ in meno', { kind: k, secs: d.secs - m(15) });
       if (min - 30 >= 30) opt('30′ in meno', { kind: k, secs: d.secs - m(30) });
       if (k !== 'recovery') opt('Recupero al posto del fondo', { kind: 'recovery', secs: m(45) });
+      noBike();
       opt('Riposo', { kind: 'rest' });
     } else {
       opt('15′ in più', { kind: k === 'recovery' ? 'endurance' : k, secs: d.secs + m(15) });
       opt('30′ in più', { kind: k === 'recovery' ? 'endurance' : k, secs: d.secs + m(30) });
       if (k === 'endurance') opt('Con un lavoro sweet spot', { kind: 'sweetspot', secs: Math.max(d.secs, m(60)) });
     }
-  } else if (k === 'openers' && dir === 'less') opt('Riposo', { kind: 'rest' });
+  } else if (k === 'openers' && dir === 'less') { noBike(); opt('Riposo', { kind: 'rest' }); }
   return out;
 }
 
@@ -410,10 +433,10 @@ export function renderPlan(el, plan, { svg = () => '', ftp = null, onEdit = null
     else if (d.state === 'goal') body = `<div class="pl-n">🏁 ${esc(d.name)}</div><div class="pl-s">obiettivo</div>`;
     else if (d.kind === 'rest') {
       body = `<div class="pl-n muted">Riposo${ed?.skip ? ' · non puoi' : ''}</div>`;
-      if (onEdit) acts = ed ? `<button data-undo="${key}">↺ annulla</button>` : `<button data-dir="add" data-k="${key}">+ Esco</button>`;
+      if (onEdit) acts = ed ? `<button data-undo="${key}">↺ annulla</button>` : `<button data-dir="add" data-k="${key}">+ Aggiungi</button>`;
     } else {
       body = `<div class="pl-n"><span class="pl-k k-${d.kind}">${KIND_NAME[d.kind]}</span> ${esc(d.short)}${ed?.sent ? ' <span class="pl-sent">inviato</span>' : ''}</div>
-        ${svg(d.blocks)}<div class="pl-s">${fmtDur(d.secs)} · ${d.tss} TSS${d.why ? ` · <em>${esc(d.why)}</em>` : ''}${ed?.mod && !ed.sent ? ' · <em>modificato</em>' : ''}</div>`;
+        ${d.kind === 'strength' ? `<div class="pl-ex">${d.rounds} giri: ${d.exercises.map(esc).join(' · ')}</div>` : svg(d.blocks)}<div class="pl-s">${fmtDur(d.secs)} · ${d.tss} TSS${d.why ? ` · <em>${esc(d.why)}</em>` : ''}${ed?.mod && !ed.sent ? ' · <em>modificato</em>' : ''}</div>`;
       if (onEdit && !ed?.sent) {
         acts = `<button data-dir="less" data-k="${key}">− Troppo</button><button data-dir="more" data-k="${key}">+ Poco</button><button data-skip="${key}">✕ Non posso</button>${ed?.mod ? `<button data-undo="${key}" title="Torna alla proposta" aria-label="Torna alla proposta">↺</button>` : ''}`;
         okBtn = `<button class="pl-okbtn${ed?.ok ? ' on' : ''}" data-ok="${key}" aria-pressed="${!!ed?.ok}" title="${ed?.ok ? 'Confermato: tocca per togliere' : 'Va bene così'}">${ed?.ok ? '✓ OK' : 'OK'}</button>`;
