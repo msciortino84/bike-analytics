@@ -208,11 +208,25 @@ export function withinLimits(edit, wo, ctl = 0) {
 export const KIND_NAME = { rest: 'Riposo', recovery: 'Recupero', endurance: 'Fondo', long: 'Lunga', openers: 'Attivazione', strength: 'Corpo libero', tempo: 'Tempo', sweetspot: 'Sweet spot', threshold: 'Soglia', vo2: 'VO2max' };
 export const isQuality = k => ['tempo', 'sweetspot', 'threshold', 'vo2'].includes(k);
 
+const dur = s => { const mm = Math.floor(s / 60), ss = s % 60; return mm && ss ? `${mm}m${ss}s` : mm ? `${mm}m` : `${ss}s`; };
+const step = b => `- ${dur(b.secs)} ${b.from !== b.to ? `ramp ${b.from}-${b.to}%` : `${b.from}%`}${b.rpm ? ` ${b.rpm}` : ''}`;
+const same = (a, b) => a && b && a.secs === b.secs && a.from === b.from && a.to === b.to && a.rpm === b.rpm;
+function stepsText(B) {
+  const out = [];
+  for (let i = 0; i < B.length;) {
+    let k = 1;
+    while (same(B[i], B[i + 2 * k]) && same(B[i + 1], B[i + 2 * k + 1])) k++;
+    if (k >= 2) { out.push('', `${k}x`, step(B[i]), step(B[i + 1]), ''); i += 2 * k; }
+    else { out.push(step(B[i])); i++; }
+  }
+  return out.join('\n').replace(/\n{3,}/g, '\n\n').trim().split('\n');
+}
+
 // secs = durata voluta; opts.sets / opts.pct per le modifiche (passo 3)
 export function makeWorkout(kind, secs, ftp, opts = {}) {
   const W = p => (ftp ? `${round5(p * ftp / 100)} W` : `${p}% FTP`);
   const B = [], desc = [];
-  const add = (min, from, to = from) => B.push({ secs: m(min), from, to });
+  const add = (min, from, to = from, rpm) => B.push({ secs: Math.round(m(min)), from, to, ...(rpm ? { rpm } : {}) });
   let short = '', params = {};
   if (kind === 'rest') return { kind, name: 'Riposo', short: 'riposo o 20–30′ di camminata', blocks: [], description: '', secs: 0, tss: 0 };
   if (kind === 'strength') return strengthWorkout(secs);
@@ -223,9 +237,38 @@ export function makeWorkout(kind, secs, ftp, opts = {}) {
   } else if (kind === 'endurance' || kind === 'long') {
     const pct = opts.pct || (kind === 'long' ? 70 : 68);
     const t = Math.max(40, Math.min(LIMITS[kind].mins[1], Math.round(secs / 60 / 5) * 5));
-    add(10, 50, 65); add(t - 15, pct); add(5, 50);
-    desc.push('Riscaldamento', '- 10m ramp 50-65%', '', 'Fondo', `- ${t - 15}m ${pct}%`, '', 'Defaticamento', '- 5m 50%');
-    short = `${fmtDur(m(t))} Z2 a ${W(pct)}`; params = { pct };
+    const main = t - 15;
+    // varianti a rotazione: costante, allunghi, agilità, forza (torque); la lunga anche con finale in tempo
+    const vs = kind === 'long' ? (t >= 150 ? ['steady', 'tempoEnd'] : ['steady']) : main >= 40 ? ['steady', 'sprints', 'cadence', 'torque'] : ['steady'];
+    const v = vs[(opts.v || 0) % vs.length];
+    add(10, 50, 65); desc.push('Riscaldamento', '- 10m ramp 50-65% 90rpm', '');
+    if (v === 'sprints') { // 6 allunghi da 10″ ogni 5′ nella parte centrale
+      const pre = Math.max(5, Math.round((main - 30) / 2 / 5) * 5), post = main - 30 - pre;
+      add(pre, pct); desc.push('Fondo', `- ${pre}m ${pct}%`, '', 'Allunghi 6x', '- 10s 150% 100-110rpm', '- 4m50s 65%', '');
+      for (let i = 0; i < 6; i++) { B.push({ secs: 10, from: 150, to: 150, rpm: '100-110rpm' }); B.push({ secs: 290, from: 65, to: 65 }); }
+      if (post > 0) { add(post, pct); desc.push(`- ${post}m ${pct}%`, ''); }
+      short = `${fmtDur(m(t))} Z2 con 6 allunghi da 10″`;
+    } else if (v === 'cadence') { // agilità: blocchi a cadenza alta
+      const pre = Math.max(5, main - 32);
+      add(pre, pct); desc.push('Fondo', `- ${pre}m ${pct}%`, '', 'Agilità 4x', `- 5m ${pct}% 105-110rpm`, `- 3m ${pct}% 85rpm`, '');
+      for (let i = 0; i < 4; i++) { add(5, pct, pct, '105-110rpm'); add(3, pct, pct, '85rpm'); }
+      short = `${fmtDur(m(t))} Z2 con 4×5′ agili (105–110 rpm)`;
+    } else if (v === 'torque') { // forza: 8 spinte massimali da 10″ a cadenza bassa, recupero facile
+      const pre = Math.max(5, main - 16);
+      add(pre, pct); desc.push('Fondo', `- ${pre}m ${pct}%`, '', 'Forza massimale 8x', '- 10s 160% 40-60rpm', '- 1m50s 55% 90rpm', '');
+      for (let i = 0; i < 8; i++) { B.push({ secs: 10, from: 160, to: 160, rpm: '40-60rpm' }); B.push({ secs: 110, from: 55, to: 55 }); }
+      short = `${fmtDur(m(t))} Z2 con 8 spinte di forza da 10″ (40–60 rpm)`;
+    } else if (v === 'tempoEnd') { // lunga con finale in tempo: 2×15′ nell'ultima parte
+      const pre = main - 40;
+      add(pre, pct); desc.push('Fondo', `- ${pre}m ${pct}%`, '', 'Finale in tempo 2x', '- 15m 82%', '- 5m 60%', '');
+      for (let i = 0; i < 2; i++) { add(15, 82); add(5, 60); }
+      short = `${fmtDur(m(t))} Z2 con finale 2×15′ a ${W(82)}`;
+    } else {
+      add(main, pct); desc.push('Fondo', `- ${main}m ${pct}%`, '');
+      short = `${fmtDur(m(t))} Z2 a ${W(pct)}`;
+    }
+    add(5, 50); desc.push('Defaticamento', '- 5m 50%');
+    params = { pct, v: opts.v || 0 };
   } else if (kind === 'openers') {
     add(20, 60); for (let i = 0; i < 3; i++) { add(1, 110); add(3, 55); } add(13, 55);
     desc.push('- 20m 60%', '', '3x', '- 1m 110%', '- 3m 55%', '', '- 13m 55%');
@@ -238,16 +281,61 @@ export function makeWorkout(kind, secs, ftp, opts = {}) {
     const work = cl(opts.work || s.work, L.work);
     let n = cl(opts.sets || Math.max(s.min, Math.min(s.max, Math.floor((room + s.rec) / (s.work + s.rec)))), L.sets);
     n = Math.max(L.sets[0], Math.min(n, Math.floor(L.total / work)));
-    add(15, 50, 75);
-    for (let i = 0; i < n; i++) { add(work, pct); add(s.rec, 55); } // come il blocco "Serie Nx" del testo per intervals
-    const used = 25 + n * (work + s.rec), fill = Math.max(0, Math.round((total / 60 - used) / 5) * 5);
-    if (fill) add(fill, 65);
+    // varianti a rotazione (stesse serie, durata e potenza media: cambia come si spinge)
+    const VAR = { tempo: ['steady', 'torque', 'surges'], sweetspot: ['steady', 'torque', 'pyramid', 'surges'], threshold: ['steady', 'overunder', 'pyramid'], vo2: ['steady', '3015', 'pyramid'] };
+    const v = VAR[kind][(opts.v || 0) % VAR[kind].length];
+    // riscaldamento con 2 allunghi
+    add(9, 50, 75); for (let i = 0; i < 2; i++) { add(0.5, 105, 105, '100-110rpm'); add(2.5, 60); }
+    desc.push('Riscaldamento', '- 9m ramp 50-75% 90rpm', '', 'Allunghi 2x', '- 30s 105% 100-110rpm', '- 2m30s 60%', '');
+    let used = 25, label = '';
+    const P = x => Math.round(x);
+    if (v === '3015') { // VO2max a micro-intervalli: serie di 30″ forte / 15″ facile
+      const series = cl(Math.round(n / 2), [2, 3]), reps = Math.round(work * 2 * 60 / 45), on = Math.min(130, pct + 5);
+      for (let i = 0; i < series; i++) {
+        for (let r = 0; r < reps; r++) { B.push({ secs: 30, from: on, to: on, rpm: '95-105rpm' }); B.push({ secs: 15, from: 50, to: 50 }); }
+        add(3, 55);
+        desc.push(`Serie ${i + 1}: ${reps}x`, `- 30s ${on}% 95-105rpm`, '- 15s 50%', '', '- 3m 55%', '');
+      }
+      used += series * (reps * 0.75 + 3);
+      short = `${series} serie di ${reps}×30″/15″ a ${W(on)}`; label = '30/15';
+    } else if (v === 'pyramid') { // durate a piramide, stesso tempo totale in zona
+      const mid = (n - 1) / 2, step = kind === 'vo2' ? 1 : work >= 10 ? 4 : 2;
+      let lens = Array.from({ length: n }, (_, i) => Math.max(kind === 'vo2' ? 2 : 4, work + step * (Math.round(mid - Math.abs(i - mid)) - Math.round(mid / 2))));
+      for (const [i, len] of lens.entries()) { add(len, pct); add(s.rec, 55); desc.push(`Serie ${i + 1}`, `- ${len}m ${pct}%`, `- ${s.rec}m 55%`, ''); }
+      used += lens.reduce((x, y) => x + y, 0) + n * s.rec;
+      short = `piramide ${lens.join('-')}′ ${ZONE(pct)} a ${W(pct)}`; label = 'piramide';
+    } else {
+      desc.push(`Serie ${n}x`);
+      for (let i = 0; i < n; i++) {
+        if (v === 'overunder') { // blocchi da 3′: 2′ sotto soglia, 1′ sopra
+          const k3 = Math.max(1, Math.round(work / 3)), lo = P(pct - 6), hi = P(pct + 10);
+          for (let j = 0; j < k3; j++) { add(2, lo); add(1, hi); }
+          if (i === 0) desc.splice(desc.length - 1, 1, `Serie ${n}x (ogni serie ${k3}x 2m+1m)`, `- 2m ${lo}%`, `- 1m ${hi}%`);
+        } else if (v === 'surges') { // rilanci da 15″ ogni 4′ dentro la serie
+          const k4 = Math.max(1, Math.floor(work / 4));
+          for (let j = 0; j < k4; j++) { add(3.75, pct); B.push({ secs: 15, from: 130, to: 130 }); }
+          if (work - k4 * 4 > 0) add(work - k4 * 4, pct);
+          if (i === 0) desc.push(`- ${work}m ${pct}% con un rilancio di 15s a 130% ogni 4m`);
+        } else {
+          add(work, pct, pct, v === 'torque' ? '50-60rpm' : undefined);
+        }
+        add(s.rec, 55);
+        if (i === 0) desc.push(`- ${s.rec}m 55% 90rpm`, '');
+      }
+      used += n * (work + s.rec);
+      if (v === 'overunder') { short = `over/under ${n}×${Math.max(1, Math.round(work / 3)) * 3}′ (2′ a ${W(P(pct - 6))} / 1′ a ${W(P(pct + 10))})`; label = 'over/under'; }
+      else if (v === 'surges') { short = `${n}×${work}′ ${ZONE(pct)} a ${W(pct)} con rilanci`; label = 'rilanci'; }
+      else if (v === 'torque') { short = `${n}×${work}′ ${ZONE(pct)} a ${W(pct)} di forza (50–60 rpm)`; label = 'forza'; }
+      else short = `${n}×${work}′ ${ZONE(pct)} a ${W(pct)}`;
+    }
+    const fill = Math.max(0, Math.round((total / 60 - used) / 5) * 5);
+    if (fill) { add(fill, 65); desc.push(`- ${fill}m 65%`, ''); }
     add(10, 50);
-    desc.push('Riscaldamento', '- 15m ramp 50-75%', '', `Serie ${n}x`, `- ${work}m ${pct}%`, `- ${s.rec}m 55%`, '');
-    if (fill) desc.push(`- ${fill}m 65%`, '');
     desc.push('Defaticamento', '- 10m 50%');
-    short = `${n}×${work}′ ${ZONE(pct)} a ${W(pct)}`; params = { sets: n, work, pct, rec: s.rec };
+    params = { sets: n, work, pct, rec: s.rec, v: opts.v || 0, label };
   }
+  // testo per intervals generato dai blocchi: le coppie che si ripetono diventano "Nx"
+  if (B.length) { desc.length = 0; desc.push(...stepsText(B)); }
   const T = B.reduce((x, b) => x + b.secs, 0);
   const np4 = B.reduce((x, b) => x + b.secs * ((b.from + b.to) / 200) ** 4, 0) / (T || 1);
   const IF = np4 ** 0.25;
@@ -422,6 +510,8 @@ export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = 
 
   // Durate: si parte dalle abitudini di ogni giorno e si scala per avvicinarsi al carico della settimana (±30%)
   // Un giorno con durata/serie/potenza scelte dall'utente resta com'è (niente scala)
+  // variante dell'allenamento: cambia di giorno in giorno e di settimana in settimana (non sempre la stessa)
+  const vOf = d => Math.round(d.date / (7 * D)) + d.wd;
   const sized = d => d.edit && ['secs', 'sets', 'work', 'pct'].some(k => d.edit[k] != null);
   const build = (d, f = 1, withEdits = true) => {
     if (!d.kind || d.kind === 'rest') return Object.assign(d, makeWorkout('rest', 0, ftp));
@@ -434,11 +524,16 @@ export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = 
     let secs = d.kind === 'openers' ? m(45) : Math.min(m(300), Math.round(base * scale / m(5)) * m(5));
     if (d.kind === 'long') secs = Math.min(secs, Math.round((Math.max(habitSecs, m(90)) + m(60)) / m(5)) * m(5)); // la lunga cresce al massimo di un'ora rispetto al solito
     if (d.lowCap) secs = Math.min(secs, m(60)); // Readiness bassa: fondo breve
-    if (withEdits && sized(d)) { secs = d.edit.secs ?? secs; return Object.assign(d, makeWorkout(d.kind, secs, ftp, d.edit)); }
-    let wo = makeWorkout(d.kind, secs, ftp);
+    if (withEdits && sized(d)) { secs = d.edit.secs ?? secs; return Object.assign(d, makeWorkout(d.kind, secs, ftp, { v: vOf(d), ...d.edit })); }
+    let wo = makeWorkout(d.kind, secs, ftp, { v: vOf(d) });
+    // Readiness non piena (sotto 70): oggi il lavoro di qualità ha una serie in meno
+    if (d.date === today && ready && ready.score < 70 && isQuality(d.kind) && wo.params.sets > 1) {
+      wo = makeWorkout(d.kind, secs, ftp, { v: vOf(d), sets: wo.params.sets - 1 });
+      d.why = `Readiness ${ready.score}: una serie in meno`;
+    }
     // mai oltre il TSS massimo di un giorno (lo stesso limite di "+ Poco")
     const cap = Math.max(150, 3.5 * C0) * (d.kind === 'long' ? 1.3 : 1);
-    if (wo.tss > cap) wo = makeWorkout(d.kind, Math.round(secs * cap / wo.tss / m(5)) * m(5), ftp);
+    if (wo.tss > cap) wo = makeWorkout(d.kind, Math.round(secs * cap / wo.tss / m(5)) * m(5), ftp, { v: vOf(d) });
     return Object.assign(d, wo);
   };
   // La scala si calcola sulla proposta senza modifiche: ridurre un giorno non fa crescere gli altri
@@ -513,6 +608,7 @@ export function adjustOptions(d, dir, ftp, ctl = 0) {
   const W = p => (ftp ? `${round5(p * ftp / 100)} W` : `${p}%`);
   const out = [];
   const opt = (label, edit) => {
+    if (d.params?.v != null && edit.v == null) edit = { ...edit, v: d.params.v }; // la variante resta
     const wo = makeWorkout(edit.kind, edit.secs ?? d.secs, ftp, edit);
     // aumentare oltre i limiti sostenibili non è possibile: l'opzione non compare
     const limit = edit.kind === 'rest' ? null : withinLimits(edit, wo, ctl);
