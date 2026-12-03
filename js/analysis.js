@@ -104,31 +104,39 @@ function efCard(ctx) {
     return;
   }
   const roll = rides.map((_, i) => avg(rides.slice(Math.max(0, i - 5), i + 1).map(a => a.ef)));
-  // Confronto: seconda metà del periodo contro la prima
-  const mid = R.from + (R.to + D - R.from) / 2;
-  const e2 = avg(rides.filter(a => a.date >= mid).map(a => a.ef)), e1 = avg(rides.filter(a => a.date < mid).map(a => a.ef));
+  // Tendenza: retta dei minimi quadrati sull'EF delle uscite (non serve avere dati in tutte e due le metà)
+  const x0 = rides[0].date, xs = rides.map(a => (a.date - x0) / D), ys = rides.map(a => a.ef);
+  const mx = avg(xs), my = avg(ys), sxx = xs.reduce((t, x) => t + (x - mx) ** 2, 0);
+  const slope = sxx ? xs.reduce((t, x, i) => t + (x - mx) * (ys[i] - my), 0) / sxx : 0;
+  const span = xs[xs.length - 1], fit = xs.map(x => my + slope * (x - mx));
+  const ch = span >= 14 && rides.length >= 5 ? slope * span / my * 100 : null;
+  const wk = Math.max(1, Math.round(span / 7));
   const ev = new Map(rides.map(a => [a, decEval(a)]));
   const decs = rides.filter(a => ev.get(a)?.ok).map(a => Math.abs(a.decoupling));
   const nNo = rides.filter(a => ev.get(a) && !ev.get(a).ok).length;
   const dAvg = avg(decs), dOk = decs.filter(x => x < 5).length;
-  const half = Math.round((R.to + D - R.from) / D / 2);
-  const [hn, hu, fem] = half >= 60 ? [Math.round(half / 30), 'mesi', false] : half >= 14 ? [Math.round(half / 7), 'settimane', true] : [half, 'giorni', false];
-  const hl = `${hn} ${hu}`, ult = fem ? 'Ultime' : 'Ultimi', rif = fem ? 'alle' : 'ai';
-  let note = '';
-  if (e1 && e2) {
-    const ch = (e2 / e1 - 1) * 100;
-    note = `<div class="ana-note ${ch >= 1 ? 'good' : ch <= -2 ? 'warn' : ''}">${ch >= 1 ? '↑' : ch <= -2 ? '↓' : '→'} ${ult} ${hl} ${ch >= 0 ? '+' : ''}${ch.toFixed(1)}% rispetto ${rif} ${hl} prima: ${ch >= 1 ? 'a parità di battito produci più watt, la base aerobica migliora' : ch <= -2 ? 'efficienza in calo: fatica, caldo o poco fondo' : 'efficienza stabile'}.</div>`;
-  } else note = '<div class="hint">Per il confronto servono uscite di fondo in tutte e due le metà del periodo.</div>';
-  $('efInfo').innerHTML = `<div class="ana-nums"><div><b>${avg(rides.map(a => a.ef)).toFixed(2)}</b><span>EF medio · periodo</span></div>
+  // Verdetto in due righe: motore (EF) e resistenza (disaccoppiamento)
+  const eng = ch == null ? ['', '→', 'Motore: servono almeno 5 uscite su 2 settimane per vedere la tendenza.']
+    : ch >= 2 ? ['good', '↑', `Motore in crescita: +${ch.toFixed(0)}% di watt a parità di battito in ${wk} settimane.`]
+    : ch <= -2 ? ['warn', '↓', `Motore in calo: ${ch.toFixed(0)}% in ${wk} settimane (fatica, caldo o poco fondo).`]
+    : ['', '→', `Motore stabile nelle ultime ${wk} settimane (${ch >= 0 ? '+' : ''}${ch.toFixed(1)}%).`];
+  const r = decs.length >= 3 ? dOk / decs.length : null;
+  const res = r == null ? ['', '·', 'Resistenza: servono almeno 3 uscite regolari (VI ≤ 1,08, poche soste) per giudicarla.']
+    : r >= 0.7 ? ['good', '✓', `Resistenza buona: il battito resta stabile in ${dOk} uscite regolari su ${decs.length}.`]
+    : r >= 0.4 ? ['', '~', `Resistenza discreta: battito stabile in ${dOk} uscite regolari su ${decs.length}. Allunga il fondo.`]
+    : ['warn', '!', `Resistenza da costruire: il battito sale nel finale in ${decs.length - dOk} uscite regolari su ${decs.length}.`];
+  const note = [eng, res].map(([c, i, t]) => `<div class="ana-note ${c}"><b>${i}</b> ${t}</div>`).join('');
+  $('efInfo').innerHTML = `${note}<div class="ana-nums"><div><b>${avg(rides.map(a => a.ef)).toFixed(2)}</b><span>EF medio · periodo</span></div>
     <div><b>${dAvg != null ? dAvg.toFixed(1) + '%' : '–'}</b><span>Disaccoppiamento${decs.length ? ` · ${dOk}/${decs.length} valutabili sotto 5%` : nNo ? ' · nessuna uscita valutabile' : ''}</span></div>
-    <div><b>${rides.length}</b><span>Uscite di fondo${kind} · periodo</span></div></div>${note}
-    <div class="hint">Punti: singole uscite, verdi se il disaccoppiamento è sotto il 5%, arancio se sopra, grigi se non valutabile (VI oltre ${String(DEC_VI).replace('.', ',')} o almeno ${DEC_COAST}% del tempo a pedali fermi: troppi saliscendi o soste)${mode === 'all' ? "; ■ indoor, ● all'aperto" : ''}. Linea: media delle ultime 6. Sui rulli il caldo alza il disaccoppiamento: confronta Indoor e Outdoor.</div>`;
+    <div><b>${rides.length}</b><span>Uscite di fondo${kind} · periodo</span></div></div>
+    <div class="hint">Punti: singole uscite, verdi se il disaccoppiamento è sotto il 5%, arancio se sopra, grigi se non valutabile (VI oltre ${String(DEC_VI).replace('.', ',')} o almeno ${DEC_COAST}% del tempo a pedali fermi: troppi saliscendi o soste)${mode === 'all' ? "; ■ indoor, ● all'aperto" : ''}. Linea blu: media delle ultime 6; tratteggio: tendenza (sale = stai migliorando). Sui rulli il caldo alza il disaccoppiamento: confronta Indoor e Outdoor.</div>`;
   ctx.chart('efChart', {
     type: 'line',
     data: { labels: rides.map(a => dShort(a.date)), datasets: [
       { label: 'EF uscita', data: rides.map(a => +a.ef.toFixed(2)), showLine: false, pointRadius: 3.5,
         pointStyle: rides.map(a => (mode === 'all' && a.indoor ? 'rect' : 'circle')),
         pointBackgroundColor: rides.map(a => !ev.get(a)?.ok ? '#8889' : Math.abs(a.decoupling) < 5 ? '#1f9d55bb' : '#d98a00bb'), borderColor: 'transparent' },
+      { label: 'Tendenza', data: fit.map(v => +v.toFixed(3)), borderColor: ch == null ? '#8888' : ch >= 2 ? '#1f9d55' : ch <= -2 ? '#d98a00' : '#888', borderDash: [6, 4], pointRadius: 0, borderWidth: 2 },
       { label: 'Media 6 uscite', data: roll.map(v => +v.toFixed(2)), borderColor: '#2f6fde', pointRadius: 0, tension: .3, borderWidth: 2 },
     ] },
     options: { interaction: { mode: 'index', intersect: false }, plugins: { legend: { display: false },
