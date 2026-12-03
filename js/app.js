@@ -1,6 +1,6 @@
 import { parseFit } from './fit.js';
 import { analyzeRecords, pmc, CURVE_DURATIONS, POWER_ZONES, startOfDay, bestEfforts, normalizedPower, powerZones } from './metrics.js';
-import { fetchAthlete, fetchActivities, fetchEvents, fetchPowerCurve, fetchWellness, fetchStreams, createWorkout, putWellness, deleteEvent } from './intervals.js';
+import { fetchAthlete, fetchActivities, fetchActivitiesRange, fetchEvents, fetchPowerCurve, fetchWellness, fetchStreams, createWorkout, putWellness, deleteEvent } from './intervals.js';
 import { wellnessStatus, suggestWorkout } from './advice.js';
 import { structuredAdvice } from './coach.js';
 import { computeReadiness, readinessHistory, PILLARS, FEEL } from './readiness.js';
@@ -239,6 +239,7 @@ $('clearBtn').onclick = async () => {
 
 // ---------- Sincronizzazione intervals.icu ----------
 let syncing = false;
+const SYNC_DAYS = 1100; // la sincronizzazione normale scarica gli ultimi ~3 anni
 $('syncBtn').onclick = () => sync();
 async function sync({ auto = false } = {}) {
   if (syncing) return;
@@ -256,14 +257,14 @@ async function sync({ auto = false } = {}) {
     settings = { ...settings, ftp: ath.ftp || settings.ftp, lthr: ath.lthr || settings.lthr, weight: ath.weight || settings.weight,
       hrZoneNames: ath.hrZoneNames || settings.hrZoneNames, hrZones: ath.hrZones || settings.hrZones };
     saveSettings(settings); fillSettings();
-    const [acts, events, curve] = await Promise.all([fetchActivities(settings, 1100), fetchEvents(settings), fetchPowerCurve(settings)]);
+    const [acts, events, curve] = await Promise.all([fetchActivities(settings, SYNC_DAYS), fetchEvents(settings), fetchPowerCurve(settings)]);
     // Mantiene gli stream già scaricati per il dettaglio, così non vanno riscaricati.
     const prev = new Map((await getAll()).map(a => [a.id, a]));
     for (const a of acts) await putAct(prev.get(a.id)?.streams ? { ...a, streams: prev.get(a.id).streams } : a);
     // Uscite cancellate su intervals: si tolgono anche da qui (solo quelle venute da intervals, nel periodo scaricato;
     // i file caricati a mano restano). Se intervals risponde con zero uscite non si cancella nulla, per prudenza.
     if (acts.length) {
-      const got = new Set(acts.map(a => a.id)), from = Date.now() - 1100 * 864e5;
+      const got = new Set(acts.map(a => a.id)), from = Date.now() - SYNC_DAYS * 864e5;
       for (const a of prev.values()) if (a.source === 'intervals' && a.date >= from && !got.has(a.id)) await delAct(a.id);
     }
     await kvSet('events', events);
@@ -273,6 +274,7 @@ async function sync({ auto = false } = {}) {
     await kvSet('lastSync', Date.now());
     status(`Aggiornato alle ${new Date().toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })} · ${acts.length} uscite, ${events.length} eventi.`);
     render();
+    if (await backfillHistory()) render();
   } catch (e) {
     status(e instanceof TypeError
       ? (auto ? 'Offline: mostro i dati salvati.' : 'Connessione bloccata dal browser (CORS) o rete assente. Serve il proxy: vedi README.')
@@ -283,6 +285,37 @@ async function sync({ auto = false } = {}) {
     $('syncBtn').classList.remove('spin');
   }
 }
+
+// Storico completo: la prima volta (per ogni atleta) si scaricano anche le uscite più vecchie dei 3 anni
+// della sincronizzazione normale, un anno alla volta all'indietro, finché si trovano 3 anni vuoti di fila.
+// Se si interrompe (rete, app chiusa) riprende dal punto raggiunto alla sincronizzazione successiva.
+async function backfillHistory() {
+  const who = settings.athleteId || '0';
+  let h = (await kvGet('history')) || {};
+  if (h.athlete !== who) h = { athlete: who, to: Date.now() - SYNC_DAYS * 864e5, empty: 0, n: 0 };
+  if (h.done) return false;
+  const stop = new Date(1995, 0, 1).getTime();
+  const withStreams = new Map((await getAll()).filter(a => a.streams).map(a => [a.id, a.streams]));
+  while (h.empty < 3 && h.to > stop) {
+    const from = h.to - 365 * 864e5;
+    status(`Scarico lo storico completo: ${new Date(from).getFullYear()}–${new Date(h.to).getFullYear()} · ${h.n} uscite finora…`);
+    const list = await fetchActivitiesRange(settings, from, h.to);
+    for (const a of list) await putAct(withStreams.get(a.id) ? { ...a, streams: withStreams.get(a.id) } : a);
+    // un anno con altri sport ma senza bici non conta come vuoto
+    h = { ...h, to: from, n: h.n + list.length, empty: list.length || Object.keys(list.dayLoads).length ? 0 : h.empty + 1 };
+    await kvSet('history', h);
+  }
+  h.done = true;
+  await kvSet('history', h);
+  status(h.n ? `Storico completo scaricato: ${h.n} uscite più vecchie di 3 anni.` : 'Storico completo: nessuna uscita più vecchia di 3 anni.');
+  return true;
+}
+$('reloadHistory').onclick = async () => {
+  if (!settings.apiKey) return status('Inserisci prima la chiave API.');
+  if (!confirm('Riscaricare tutto lo storico da intervals.icu? Può volerci qualche minuto.')) return;
+  await kvSet('history', null);
+  sync();
+};
 
 // Sincronizzazione automatica: all'apertura e quando l'app torna in primo piano (es. iPhone),
 // se l'ultimo aggiornamento ha più di 10 minuti.

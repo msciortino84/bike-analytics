@@ -27,7 +27,11 @@ export async function fetchAthlete(settings) {
 }
 
 export async function fetchActivities(settings, days = 365) {
-  const list = await call(settings, `/activities?oldest=${iso(Date.now() - days * 864e5)}&newest=${iso(Date.now() + 864e5)}`);
+  return fetchActivitiesRange(settings, Date.now() - days * 864e5, Date.now() + 864e5);
+}
+// Uscite tra due date (per lo storico completo si scarica un anno alla volta)
+export async function fetchActivitiesRange(settings, from, to) {
+  const list = await call(settings, `/activities?oldest=${iso(from)}&newest=${iso(to)}`);
   // Carico giornaliero di TUTTI gli sport (corsa, palestra…), per Fitness/Fatica come intervals
   const dayLoads = {};
   for (const a of list) if (a.icu_training_load) {
