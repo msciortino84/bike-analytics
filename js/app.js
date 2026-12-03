@@ -1059,21 +1059,43 @@ async function render() {
       <span class="adv-dots">${g.items.map(t => `<i class="${t.level}"></i>`).join('')}</span></summary>
       <ul class="advice">${g.items.map(t => `<li class="${t.level}">${t.text}</li>`).join('')}</ul></details>`).join('');
 
-  // PMC
+  // PMC: niente fumetto. I valori scorrono nei tre riquadri sopra il grafico seguendo il dito,
+  // la data e il TSS del giorno nell'angolo; senza tocco si vede l'ultimo giorno
+  const pmcLbl = pR.map(d => new Date(d.date).toLocaleDateString('it-IT', { day: 'numeric', month: 'short', ...(R.to - R.from > 300 * 864e5 ? { year: '2-digit' } : {}) }));
+  const PMC_S = [['Fitness', 'ctl', '#2f6fde'], ['Fatica', 'atl', '#c2185b'], ['Forma', 'tsb', '#d98a00']];
+  $('pmcLeg').innerHTML = PMC_S.map(([l, , c]) => `<div class="pmc-box" style="--c:${c}"><span>${l}</span><b>–</b></div>`).join('');
+  let pmcIdx = -1;
+  const pmcShow = i => {
+    if (i === pmcIdx || !pR.length) return;
+    pmcIdx = i; const d = pR[i] || {};
+    $('pmcLeg').querySelectorAll('.pmc-box b').forEach((el, k) => { const v = d[PMC_S[k][1]]; el.textContent = v == null ? '–' : (k === 2 && v > 0 ? '+' : '') + Math.round(v); });
+    $('pmcDay').innerHTML = `${i === pR.length - 1 ? 'oggi' : pmcLbl[i]} · <b>${Math.round(d.load || 0)}</b> TSS`;
+  };
+  const pmcLast = () => pmcShow(pR.length - 1);
+  pmcIdx = -1; pmcLast();
+  // linea verticale sul giorno toccato
+  const pmcLine = { id: 'pmcLine', afterDatasetsDraw(c) {
+    const act = c.getActiveElements(); if (!act.length) return;
+    const x = act[0].element.x, { top, bottom } = c.chartArea, ctx = c.ctx;
+    ctx.save(); ctx.strokeStyle = css('--muted'); ctx.globalAlpha = .5; ctx.lineWidth = 1; ctx.setLineDash([3, 3]);
+    ctx.beginPath(); ctx.moveTo(x, top); ctx.lineTo(x, bottom); ctx.stroke(); ctx.restore();
+  } };
   chart('pmcChart', {
     type: 'line',
     data: {
-      labels: pR.map(d => new Date(d.date).toLocaleDateString('it-IT', { day: 'numeric', month: 'short', ...(R.to - R.from > 300 * 864e5 ? { year: '2-digit' } : {}) })),
-      datasets: [
-        { label: 'Fitness', data: pR.map(d => d.ctl), borderColor: '#2f6fde', backgroundColor: '#2f6fde22', fill: true, pointRadius: 0, tension: .3 },
-        { label: 'Fatica', data: pR.map(d => d.atl), borderColor: '#c2185b', pointRadius: 0, tension: .3, borderWidth: 1.5 },
-        { label: 'Forma', data: pR.map(d => d.tsb), borderColor: '#d98a00', pointRadius: 0, tension: .3, borderWidth: 1.5 },
-      ],
+      labels: pmcLbl,
+      datasets: PMC_S.map(([label, k, c], j) => ({ label, data: pR.map(d => d[k]), borderColor: c, pointRadius: 0, pointHoverRadius: 4, pointHoverBackgroundColor: c, tension: .3,
+        ...(j ? { borderWidth: 1.5 } : { backgroundColor: '#2f6fde22', fill: true }) })),
     },
-    options: { interaction: { mode: 'index', intersect: false }, scales: { x: { ticks: { maxTicksLimit: 8 } } },
-      // Il TSS del giorno resta solo nel fumetto
-      plugins: { tooltip: { callbacks: { label: t => `${t.dataset.label}: ${t.parsed.y.toFixed(1)}`, footer: t => `TSS del giorno: ${Math.round(pR[t[0].dataIndex]?.load || 0)}` } } } },
+    plugins: [pmcLine],
+    options: { layout: { padding: { top: 16 } }, scales: { x: { ticks: { maxTicksLimit: 8 } } },
+      onHover: (e, els) => { if (els.length) pmcShow(els[0].index); },
+      plugins: { legend: { display: false }, tooltip: { enabled: false } } },
   });
+  // dito o mouse fuori dal grafico: torna all'ultimo giorno
+  const pmcCv = $('pmcChart');
+  const pmcOut = () => { const c = charts.pmcChart; if (c) { c.setActiveElements([]); c.update('none'); } pmcLast(); };
+  pmcCv.onmouseleave = pmcOut; pmcCv.ontouchend = pmcOut; pmcCv.ontouchcancel = pmcOut;
 
   // Settimanale: tutte le settimane del periodo
   const weeks = [];

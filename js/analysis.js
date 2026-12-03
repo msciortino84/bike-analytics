@@ -383,14 +383,16 @@ export function goalCard(ctx) {
   // rulli o fuori: come l'hai scelto, altrimenti come esci di solito quel giorno
   const habMode = i => { const hd = ctx.habits?.days?.[i]; return hd?.rides > 0 ? (hd.indoor >= 0.5 ? 'in' : 'out') : (i >= 5 ? 'out' : 'in'); };
   const modeOf = i => g.mode?.[i] || habMode(i);
+  // ore in più verso l'obiettivo (spunta + quante): salvate come ore finali
+  const plus0 = g.hoursEnd > 0 ? Math.max(0, Math.round(g.hoursEnd - (g.hours || Math.round((ctx.habits?.weeklySecs || 0) / 1800) / 2 || 4))) : 0;
   const DN = ['Lunedì', 'Martedì', 'Mercoledì', 'Giovedì', 'Venerdì', 'Sabato', 'Domenica'];
   const gdBtn = (l, i) => { const on = selDays.includes(i), md = modeOf(i);
     return `<button type="button" class="gd${on ? ' on ' + md : ''}" data-i="${i}" data-m="${on ? md : ''}" aria-label="${DN[i]}: ${on ? (md === 'in' ? 'rulli' : 'fuori') : 'riposo'}">${l}${on ? `<i>${md === 'in' ? '🏠' : '🌳'}</i>` : ''}</button>`; };
   $('goalBody').innerHTML = `<div class="goal-days" id="goalDays"><span class="gd-lbl">Giorni in cui ti alleni${Array.isArray(g.days) && g.days.length ? '' : ' (dalle tue abitudini)'} · tocca: 🏠 rulli → 🌳 fuori → riposo</span>${['L', 'M', 'M', 'G', 'V', 'S', 'D'].map(gdBtn).join('')}</div>
-    <div class="goal-hours"><label for="goalHours">Ore a settimana adesso</label><b id="goalHoursLbl"></b>
+    <div class="goal-hours"><label for="goalHours">Ore a settimana</label><b id="goalHoursLbl"></b>
       <input type="range" id="goalHours" min="0" max="20" step="0.5" value="${g.hours || 0}"><small id="goalHoursInfo"></small></div>
-    <div class="goal-hours"><label for="goalHoursEnd">Ore negli ultimi 3 mesi</label><b id="goalHoursEndLbl"></b>
-      <input type="range" id="goalHoursEnd" min="0" max="20" step="0.5" value="${g.hoursEnd || 0}"><small id="goalHoursEndInfo"></small></div>
+    <label class="goal-str"><input type="checkbox" id="goalMore"${plus0 ? ' checked' : ''}> Più ore negli ultimi 3 mesi</label>
+    <div class="goal-plus" id="goalPlus"${plus0 ? '' : ' hidden'}>${[1, 2, 3, 4, 5, 6].map(n => `<button type="button" class="gp${n === (plus0 || 2) ? ' on' : ''}" data-n="${n}">+${n} h</button>`).join('')}<small id="goalHoursEndInfo"></small></div>
     <label class="goal-str"><input type="checkbox" id="goalStr"${g.strength !== false ? ' checked' : ''}> Corpo libero nei giorni di riposo</label>
     <div class="goal-form">
       <label>Evento <input id="goalName" placeholder="es. Granfondo" value="${(g.name || '').replace(/"/g, '&quot;')}"></label>
@@ -408,9 +410,11 @@ export function goalCard(ctx) {
     const btns = [...$('goalDays').querySelectorAll('.gd')];
     const sel = btns.filter(b => b.dataset.m).map(b => +b.dataset.i);
     const mode = Object.fromEntries(btns.filter(b => b.dataset.m).map(b => [b.dataset.i, b.dataset.m]));
-    const hours = +$('goalHours').value || null, hoursEnd = +$('goalHoursEnd').value || null;
+    const hours = +$('goalHours').value || null;
+    const plus = $('goalMore').checked ? +($('goalPlus').querySelector('.gp.on')?.dataset.n || 2) : 0;
+    const hoursEnd = plus ? hoursOf(hours) + plus : null;
     // cambiate le ore: la fitness voluta si ricalcola su quello che le ore permettono (resta modificabile)
-    if (['goalHours', 'goalHoursEnd'].includes(e?.target?.id) || e === 'suggest') {
+    if (['goalHours', 'goalMore', 'goalPlus'].includes(e?.target?.id) || e === 'suggest') {
       const ck = goalCheck({ ...g, date: $('goalDate').value, ctl: +$('goalCtl').value, hours, hoursEnd }, C0, { tph, fallback: fb });
       if (ck && ck.suggest > 0) $('goalCtl').value = Math.round(ck.suggest);
     }
@@ -422,21 +426,22 @@ export function goalCard(ctx) {
     goalCard(ctx);
     ctx.onChange?.();
   };
-  ['goalName', 'goalDate', 'goalCtl', 'goalType', 'goalStyle', 'goalStr', 'goalHours', 'goalHoursEnd'].forEach(id => $(id).addEventListener('change', save));
+  ['goalName', 'goalDate', 'goalCtl', 'goalType', 'goalStyle', 'goalStr', 'goalHours', 'goalMore'].forEach(id => $(id).addEventListener('change', save));
   // slider a mezz'ore: 0 = automatico (dalle tue abitudini). Accanto: carico e fitness che quelle ore reggono
   const fH = v => String(v).replace('.', ',');
   const hm = v => `${Math.floor(v)}h${v % 1 ? '30' : '00'}`;
   const dShortG = t => new Date(t).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' });
-  const hLbl = () => { const v = +$('goalHours').value, v1 = +$('goalHoursEnd').value;
+  const hLbl = () => { const v = +$('goalHours').value, plus = $('goalMore').checked ? +($('goalPlus').querySelector('.gp.on')?.dataset.n || 2) : 0, v1 = plus ? hoursOf(v) + plus : 0;
     const hl = hoursLoad(hoursOf(v), tph);
     $('goalHoursLbl').textContent = v ? hm(v) : `automatico${habH ? ` (di solito ~${fH(habH)} h)` : ''}`;
     $('goalHoursInfo').textContent = `≈ ${Math.round(hl.cap)} TSS nella settimana più carica (${tph} TSS l'ora, dalle tue uscite) · fitness a regime ~${Math.round(hl.avg / 7)}`;
-    $('goalHoursEndLbl').textContent = v1 ? hm(v1) : 'come adesso';
     const gd = new Date($('goalDate').value + 'T00:00:00').getTime();
     $('goalHoursEndInfo').textContent = v1 && v1 !== hoursOf(v) && gd > 0
       ? `Da ${hm(hoursOf(v))} salgono gradualmente dal ${dShortG(gd - HOURS_RAMP * D)} fino a ${hm(v1)} dal ${dShortG(gd - HOURS_FULL * D)}, poi restano così fino all'obiettivo.`
-      : 'Se nei mesi finali avrai più tempo (es. da 8 a 12 h), il piano e il verdetto ne tengono conto.'; };
-  $('goalHours').addEventListener('input', hLbl); $('goalHoursEnd').addEventListener('input', hLbl); hLbl();
+      : ''; };
+  $('goalHours').addEventListener('input', hLbl); hLbl();
+  $('goalPlus').onclick = e => { const b = e.target.closest('.gp'); if (!b) return;
+    $('goalPlus').querySelectorAll('.gp').forEach(x => x.classList.toggle('on', x === b)); save({ target: { id: 'goalPlus' } }); };
   // tondini: rulli → fuori → riposo → rulli
   $('goalDays').onclick = e => { const b = e.target.closest('.gd'); if (!b) return;
     b.dataset.m = { '': 'in', in: 'out', out: '' }[b.dataset.m || '']; save(); };
