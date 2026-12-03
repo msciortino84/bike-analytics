@@ -518,7 +518,8 @@ export function renderPlan(el, plan, { svg = () => '', ftp = null, onEdit = null
     else if (d.state === 'fixed') {
       body = `<div class="pl-n">📌 ${esc(d.name)}</div><div class="pl-s">già in calendario${d.secs ? ` · ${fmtDur(d.secs)}` : ''}${d.tss ? ` · ${d.tss} TSS` : ''}</div>`;
       // eliminandolo il giorno si libera e la settimana si ricalcola
-      if (onDeleteEvent && d.event?.id != null) okBtn = `<button class="pl-rm" data-delev="${key}" title="Elimina dal calendario" aria-label="Elimina dal calendario"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg>Elimina</button>`;
+      // Elimina compare solo toccando la giornata (che si evidenzia)
+      if (onDeleteEvent && d.event?.id != null && el._sel === key) okBtn = `<button class="pl-rm" data-delev="${key}" title="Elimina dal calendario" aria-label="Elimina dal calendario"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg>Elimina</button>`;
     }
     else if (d.state === 'goal') body = `<div class="pl-n">🏁 ${esc(d.name)}</div><div class="pl-s">obiettivo</div>`;
     else if (d.kind === 'rest') {
@@ -540,7 +541,8 @@ export function renderPlan(el, plan, { svg = () => '', ftp = null, onEdit = null
       el._opts = list;
     }
     // pulsanti e opzioni sotto, a tutta larghezza della riga (anche sui telefoni piccoli stanno in una riga)
-    return `<div class="pl-day ${d.state} ${d.kind || ''}${ed?.ok ? ' ok' : ''}"><div class="pl-d">${dayLbl(d)}</div><div class="pl-b">${body}</div>${okBtn ? `<div class="pl-okc">${okBtn}</div>` : ''}${acts ? `<div class="pl-acts">${acts}</div>` : ''}${panel}</div>`;
+    const selectable = d.state === 'fixed' && onDeleteEvent && d.event?.id != null;
+    return `<div class="pl-day ${d.state} ${d.kind || ''}${ed?.ok ? ' ok' : ''}${selectable ? ' selectable' : ''}${selectable && el._sel === key ? ' sel' : ''}"${selectable ? ` data-day="${key}"` : ''}><div class="pl-d">${dayLbl(d)}</div><div class="pl-b">${body}</div>${okBtn ? `<div class="pl-okc">${okBtn}</div>` : ''}${acts ? `<div class="pl-acts">${acts}</div>` : ''}${panel}</div>`;
   }).join('');
   const pct = plan.target ? Math.round(plan.total / plan.target * 100) : 0;
   const toSend = plan.days.filter(d => d.state === 'free' && d.kind && d.kind !== 'rest' && !d.edit?.sent);
@@ -553,10 +555,15 @@ export function renderPlan(el, plan, { svg = () => '', ftp = null, onEdit = null
     <div class="hint">Fitness ${Math.round(plan.ctl0)} → ${Math.round(plan.ctlEnd)} · forma a fine periodo ${plan.tsbEnd >= 0 ? '+' : ''}${Math.round(plan.tsbEnd)}</div>
     ${plan.notes.map(n => `<div class="ana-note ${n.level}">${n.text}</div>`).join('')}
     ${onUpload && toSend.length ? `<button class="primary pl-send" data-send>Carica su intervals (${toSend.length})</button>` : ''}
-    <p class="hint">Proposta da obiettivo, abitudini, forma e Readiness; si aggiorna ogni giorno tenendo le tue modifiche. Con <b>Troppo</b> e <b>Poco</b> scegli come cambiarla, con <b>Non posso</b> il giorno si libera e la settimana si ridistribuisce.</p>`;
+    <p class="hint">Proposta da obiettivo, abitudini, forma e Readiness; si aggiorna ogni giorno tenendo le tue modifiche. Con <b>Troppo</b> e <b>Poco</b> scegli come cambiarla, con <b>Non posso</b> il giorno si libera e la settimana si ridistribuisce. Tocca un allenamento già in calendario 📌 per eliminarlo.</p>`;
   el.onclick = e => {
-    const b = e.target.closest('button'); if (!b) return;
     const redraw = () => onEdit?.(null, undefined);
+    const b = e.target.closest('button');
+    if (!b) { // tocco su una giornata già in calendario: la seleziona (o deseleziona)
+      const row = e.target.closest('.pl-day[data-day]');
+      if (row) { el._sel = el._sel === row.dataset.day ? null : row.dataset.day; redraw(); }
+      return;
+    }
     if (b.dataset.dir) { el._open = open.key === b.dataset.k && open.dir === b.dataset.dir ? {} : { key: b.dataset.k, dir: b.dataset.dir }; redraw(); }
     else if (b.dataset.opt != null) { const o = el._opts[+b.dataset.opt]; const k = open.key; el._open = {}; onEdit(k, { ...o.edit, mod: true }); }
     else if (b.dataset.close != null) { el._open = {}; redraw(); }
