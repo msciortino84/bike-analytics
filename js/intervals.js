@@ -15,7 +15,8 @@ async function callRaw(settings, path, { method = 'GET', body } = {}) {
   const res = await fetch(`${base}${path}`, { method, headers, body: body && JSON.stringify(body) });
   if (res.status === 401 || res.status === 403) throw new Error('Chiave API o ID atleta non validi');
   if (!res.ok) throw new Error(`intervals.icu: errore ${res.status}`);
-  return res.json();
+  const text = await res.text(); // DELETE può rispondere senza corpo
+  return text ? JSON.parse(text) : null;
 }
 
 export async function fetchAthlete(settings) {
@@ -107,6 +108,11 @@ export async function createWorkout(settings, { date, name, description, type = 
   const d = new Date(date);
   const local = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}T00:00:00`;
   return call(settings, '/events', { method: 'POST', body: { category: 'WORKOUT', type, start_date_local: local, name, description, ...(secs ? { moving_time: secs } : {}), ...(load ? { icu_training_load: load } : {}) } });
+}
+
+// Elimina un evento (allenamento, gara, nota) dal calendario intervals.icu
+export async function deleteEvent(settings, id) {
+  return call(settings, `/events/${encodeURIComponent(id)}`, { method: 'DELETE' });
 }
 
 export async function fetchPowerCurve(settings, curve = '90d') {

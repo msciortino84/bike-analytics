@@ -190,7 +190,7 @@ export function renderCalendar(el, { month, acts, events, reverse = false, weeks
   el.innerHTML = html;
 }
 
-export function renderEventDetail(el, e, athlete = {}) {
+export function renderEventDetail(el, e, athlete = {}, { onDelete = null } = {}) {
   const blocks = workoutBlocks(e);
   // Integrazione per l'allenamento previsto: intensità dal TSS pianificato (IF = √(TSS / ore / 100))
   const secs = e.duration || blocksDuration(blocks);
@@ -204,6 +204,9 @@ export function renderEventDetail(el, e, athlete = {}) {
     <div class="hint">${e.duration || blocks.length ? fmtDur(e.duration || blocksDuration(blocks)) : ''}${e.load ? ` · ${e.load} TSS previsti` : ''}</div>
     ${e.description ? `<pre>${esc(e.description)}</pre>` : ''}
     ${fuel ? `<details class="fuel-box" open><summary>🍌 Integrazione consigliata</summary>${fuelHtml(fuel, { planned: true })}</details>` : ''}
+    ${onDelete ? '<button class="cal-del" data-delev>🗑 Elimina dal calendario</button>' : ''}
   </div>`;
+  const del = el.querySelector('[data-delev]');
+  if (del) del.onclick = async () => { del.disabled = true; if (!(await onDelete(e))) del.disabled = false; };
   el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 }

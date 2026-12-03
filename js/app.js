@@ -1,6 +1,6 @@
 import { parseFit } from './fit.js';
 import { analyzeRecords, pmc, CURVE_DURATIONS, POWER_ZONES, startOfDay, bestEfforts, normalizedPower, powerZones } from './metrics.js';
-import { fetchAthlete, fetchActivities, fetchEvents, fetchPowerCurve, fetchWellness, fetchStreams, createWorkout, putWellness } from './intervals.js';
+import { fetchAthlete, fetchActivities, fetchEvents, fetchPowerCurve, fetchWellness, fetchStreams, createWorkout, putWellness, deleteEvent } from './intervals.js';
 import { wellnessStatus, suggestWorkout } from './advice.js';
 import { structuredAdvice } from './coach.js';
 import { computeReadiness, readinessHistory, PILLARS, FEEL } from './readiness.js';
@@ -1361,7 +1361,8 @@ function drawCalendar(acts, events) {
   });
   $('calView').querySelectorAll('[data-ev]').forEach(b => b.onclick = () => {
     const ev = events.find(e => String(e.id) === b.dataset.ev);
-    if (!matchMedia('(max-width: 700px)').matches) return renderEventDetail($('calDetail'), ev, settings);
+    const opts = { onDelete: settings.apiKey ? removeEvent : null };
+    if (!matchMedia('(max-width: 700px)').matches) return renderEventDetail($('calDetail'), ev, settings, opts);
     // Telefono: il dettaglio si apre sul posto, sotto l'allenamento toccato; ritoccando si chiude
     const open = b.nextElementSibling?.classList.contains('cal-inline');
     $('calView').querySelectorAll('.cal-inline').forEach(x => x.remove());
@@ -1371,9 +1372,23 @@ function drawCalendar(acts, events) {
     box.className = 'cal-inline';
     b.after(box);
     b.classList.add('sel');
-    renderEventDetail(box, ev, settings);
+    renderEventDetail(box, ev, settings, opts);
   });
   $('calView').querySelectorAll('[data-open]').forEach(b => b.onclick = () => openDetail(acts.find(a => a.id === b.dataset.open)));
+}
+// Elimina un evento: su intervals.icu e qui (calendario, piano). Un allenamento caricato dal Piano torna proposta modificabile.
+async function removeEvent(ev) {
+  if (!confirm(`Eliminare "${String(ev.name || '').replace(/^\d{4}-\d{2}-\d{2}\s*-?\s*/, '')}" del ${new Date(ev.date).toLocaleDateString('it-IT', { day: 'numeric', month: 'long' })}?\nViene tolto anche dal calendario di intervals.icu (e da Garmin, se collegato lì).`)) return false;
+  try {
+    await deleteEvent(settings, ev.id);
+  } catch (e) { status(`Non riesco a eliminarlo: ${e.message}`); return false; }
+  await kvSet('events', ((await kvGet('events')) || []).filter(x => String(x.id) !== String(ev.id)));
+  const all = planEdits(), k = dayKey(ev.date);
+  if (all[k]?.sent) { delete all[k]; savePlanEdits(all); }
+  if ($('calDetail')) $('calDetail').innerHTML = '';
+  status('Evento eliminato.');
+  render();
+  return true;
 }
 // ---------- Dettaglio uscita ----------
 // Il dettaglio ricorda da dove è stato aperto (attività, calendario o dashboard) e la posizione di scorrimento.
