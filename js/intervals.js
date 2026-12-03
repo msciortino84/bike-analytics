@@ -26,6 +26,10 @@ export async function fetchAthlete(settings) {
     hrZoneNames: ride.hr_zone_names || null, hrZones: ride.hr_zones || null };
 }
 
+export const SPORT = { gym: { icon: '🏋️', name: 'Palestra' }, run: { icon: '🏃', name: 'Corsa' }, walk: { icon: '🚶', name: 'Camminata' } };
+export const sportOf = t => (/WeightTraining|Workout|Crossfit|Yoga|Pilates|HighIntensityIntervalTraining|Elliptical|RockClimbing|StairStepper/i.test(t || '') ? 'gym'
+  : /Run/i.test(t || '') ? 'run' : /Walk|Hike/i.test(t || '') ? 'walk' : null);
+
 export async function fetchActivities(settings, days = 365) {
   return fetchActivitiesRange(settings, Date.now() - days * 864e5, Date.now() + 864e5);
 }
@@ -62,6 +66,12 @@ export async function fetchActivitiesRange(settings, from, to) {
       ef: a.icu_efficiency_factor ?? null,   // efficienza: NP / FC media
     }));
   rides.dayLoads = dayLoads;
+  // Altri sport (palestra, corsa, camminata): carico e durata, per Piano, Calendario e Storico
+  rides.others = list.filter(a => !/Ride/i.test(a.type || '') && sportOf(a.type)).map(a => ({
+    id: 'icu-' + a.id, source: 'intervals', sport: sportOf(a.type), type: a.type || '', name: a.name || SPORT[sportOf(a.type)].name,
+    date: new Date(a.start_date_local).getTime(), movingTime: a.moving_time || a.elapsed_time || 0, distance: a.distance || 0,
+    tss: a.icu_training_load ?? null, avgHr: a.average_heartrate ?? null,
+  }));
   return rides;
 }
 

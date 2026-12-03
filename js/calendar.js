@@ -172,6 +172,11 @@ export function renderCalendar(el, { month, acts, events, reverse = false, weeks
         }
       }
       for (const a of dayActs) {
+        if (a.sport) { // palestra, corsa, camminata: solo riepilogo
+          html += `<div class="cal-act other"><div class="cal-ev-t">${{ gym: '🏋️', run: '🏃', walk: '🚶' }[a.sport] || '✓'} ${esc(clean(a.name))}</div>
+            <div class="cal-ev-s">${fmtDur(a.movingTime)}${a.distance >= 500 ? ` · ${(a.distance / 1000).toFixed(1)} km` : ''}${a.tss ? ` · ${Math.round(a.tss)} TSS` : ''}</div></div>`;
+          continue;
+        }
         html += `<div class="cal-act" data-open="${esc(a.id)}">
           <div class="cal-ev-t">✓ ${esc(clean(a.name))}</div>
           <div class="cal-ev-s">${fmtDur(a.movingTime)} · ${(a.distance / 1000).toFixed(0)} km${a.tss ? ` · ${a.tss} TSS` : ''}</div></div>`;

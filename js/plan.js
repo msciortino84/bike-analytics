@@ -430,7 +430,7 @@ function fixedKind(e, name, IF, hrs) {
 // ---------- Il piano ----------
 // ctx: { habits, pmc, events, acts, goal, ready, ftp, now }
 // edits: modifiche dell'utente per giorno ({ 'AAAA-MM-GG': { skip, add, kind, secs, sets, work, pct, ok, sent } })
-export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = null, ready = null, ftp = null, now = Date.now(), edits = {}, noAlt = false, weekStart = null } = {}) {
+export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = null, ready = null, ftp = null, now = Date.now(), edits = {}, noAlt = false, weekStart = null, others = [] } = {}) {
   const args = arguments[0];
   const today = sod(now);
   // settimana scelta (scorrendo avanti/indietro): forma e fitness di partenza = quelle del giorno prima del lunedì
@@ -479,10 +479,11 @@ export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = 
   const plan = [];
   for (let i = 0; i < 7; i++) {
     const date = addDays(wkStart, i), wd = (new Date(date).getDay() + 6) % 7;
-    const done = acts.filter(a => sod(a.date) === date);
+    // fatto: uscite in bici e altri sport (palestra, corsa, camminata) dello stesso giorno
+    const done = acts.filter(a => sod(a.date) === date).concat(others.filter(a => sod(a.date) === date));
     const fixed = events.filter(e => sod(e.date) === date && (e.category === 'WORKOUT' || /RACE/.test(e.category || '')));
     const day = { date, wd, habit: h.days[wd] };
-    if (done.length) Object.assign(day, { state: 'done', name: done.map(a => a.name).join(' + '), tss: done.reduce((s, a) => s + (a.tss || 0), 0), secs: done.reduce((s, a) => s + (a.movingTime || 0), 0), hard: done.some(a => (a.ifactor ?? 0) >= HARD_IF) });
+    if (done.length) Object.assign(day, { state: 'done', gym: done.some(a => a.sport === 'gym'), name: done.map(a => `${a.sport ? { gym: '🏋️ ', run: '🏃 ', walk: '🚶 ' }[a.sport] : ''}${a.name}`).join(' + '), tss: done.reduce((s, a) => s + (a.tss || 0), 0), secs: done.reduce((s, a) => s + (a.movingTime || 0), 0), hard: done.some(a => (a.ifactor ?? 0) >= HARD_IF) });
     else if (date < today) Object.assign(day, { state: 'past', name: 'Nessuna uscita', tss: 0, secs: 0 });
     else if (fixed.length) {
       const e = fixed[0], hrs = (e.duration || 0) / 3600, IF = e.load && hrs ? Math.sqrt(e.load / hrs / 100) : 0;
@@ -600,7 +601,7 @@ export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = 
   // Corpo libero alternato alla bici: nei giorni di riposo, mai il giorno prima di qualità o lunga,
   // mai attaccati tra loro, lontano dall'obiettivo; resta sempre almeno un giorno di riposo vero
   const restDays = free.filter(d => !d.kind && !d.edit);
-  const strengthDone = plan.filter(d => (d.state === 'free' && d.edit?.kind === 'strength') || (d.state === 'fixed' && d.fk === 'strength')).length;
+  const strengthDone = plan.filter(d => (d.state === 'free' && d.edit?.kind === 'strength') || (d.state === 'fixed' && d.fk === 'strength') || (d.state === 'done' && d.gym)).length;
   let nS = !wantStrength ? 0 : Math.min(P.strength - (inDeload ? 1 : 0) - strengthDone, restDays.length - 1);
   const isKey = d => d && (isQuality(d.kind) || d.kind === 'long' || d.kind === 'openers' || d.hard || d.state === 'goal');
   const strCand = restDays.filter(d => !(gDate != null && daysBetween(d.date, gDate) <= 1 && daysBetween(gDate, d.date) <= 7) && !(d.date === today && ready && ready.score < 40))

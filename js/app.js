@@ -1,6 +1,6 @@
 import { parseFit } from './fit.js';
 import { analyzeRecords, pmc, CURVE_DURATIONS, POWER_ZONES, startOfDay, bestEfforts, normalizedPower, powerZones, decEval } from './metrics.js';
-import { fetchAthlete, fetchActivities, fetchActivitiesRange, fetchEvents, fetchPowerCurve, fetchWellness, fetchStreams, createWorkout, putWellness, deleteEvent } from './intervals.js';
+import { SPORT, fetchAthlete, fetchActivities, fetchActivitiesRange, fetchEvents, fetchPowerCurve, fetchWellness, fetchStreams, createWorkout, putWellness, deleteEvent } from './intervals.js';
 import { wellnessStatus, suggestWorkout } from './advice.js';
 import { structuredAdvice } from './coach.js';
 import { computeReadiness, readinessHistory, PILLARS, FEEL } from './readiness.js';
@@ -8,6 +8,7 @@ import { renderCalendar, renderEventDetail, mondayOf, addWeeks, workoutSvg } fro
 import { fuelPlan, fuelHtml } from './fuel.js';
 import { renderAnalysis, goalCard } from './analysis.js';
 import { habits, renderHabits, buildPlan, renderPlan, dayKey } from './plan.js';
+let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
 const sod = t => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); };
 const addDays = (t, n) => { const d = new Date(t); d.setHours(12); d.setDate(d.getDate() + n); return sod(d.getTime()); };
@@ -242,6 +243,7 @@ $('clearBtn').onclick = async () => {
   actsCache = null;
   await req(tx('activities', 'readwrite').clear());
   await kvSet('history', null); // così lo storico vecchio si riscarica davvero
+  await kvSet('others', null);
   render();
 };
 
@@ -277,6 +279,7 @@ async function sync({ auto = false } = {}) {
     }
     await kvSet('events', events);
     await kvSet('dayLoads', acts.dayLoads);
+    await kvSet('others', acts.others || []);
     if (curve && Object.keys(curve).length) await kvSet('curve', curve); // se intervals non risponde si tiene quella salvata
     const well = await fetchWellness(settings, SYNC_DAYS).catch(() => null);
     if (well) await kvSet('wellness', well);
@@ -942,6 +945,7 @@ async function render() {
   const wellness = (await kvGet('wellness')) || [];
   let p = pmc(acts, Infinity);
   const dayLoads = await kvGet('dayLoads');
+  const others = (await kvGet('others')) || []; calOthers = others; // palestra, corsa, camminata
   if (wellness.length) {
     // Come intervals: carico giornaliero di tutti gli sport, decadimento esponenziale 42/7 giorni,
     // partendo da un valore ufficiale di intervals di ~120 giorni fa (lo scarto iniziale si azzera nel tempo).
@@ -1157,9 +1161,19 @@ async function render() {
   if (acts.length) yearProgress(acts);
 
   // Storico
-  $('actList').innerHTML = acts.length ? activityCards(acts.slice(0, actsShown), acts, R)
+  let actKind = 'bike';
+  try { actKind = localStorage.getItem('actKind') || 'bike'; } catch { /* ok */ }
+  const kindBar = others.length ? `<div class="seg mini act-kind">${[['bike', '🚴 Bici'], ['other', `🏋️ Altri sport (${others.length})`]].map(([k, l]) => `<button data-ak="${k}" class="${actKind === k ? 'on' : ''}">${l}</button>`).join('')}</div>` : '';
+  if (actKind === 'other' && others.length) {
+    const list = [...others].sort((a, b) => b.date - a.date).slice(0, actsShown);
+    $('actList').innerHTML = kindBar + `<div class="act-grid">${list.map(a => { const d = new Date(a.date), sp = SPORT[a.sport] || { icon: '•' };
+      return `<div class="act-card other"><div class="ac-date"><b>${d.getDate()}</b><span>${d.toLocaleDateString('it-IT', { weekday: 'short', month: 'short' })}</span></div><div class="ac-body"><div class="ac-title">${sp.icon} ${esc(cleanName(a.name))}</div><div class="ac-metrics">
+        <div class="am c-time"><b>${fmtDur(a.movingTime)}</b><span>durata</span></div>${a.distance >= 500 ? `<div class="am c-time"><b>${(a.distance / 1000).toFixed(1)}</b><span>km</span></div>` : ''}${a.tss ? `<div class="am c-load"><b>${Math.round(a.tss)}</b><span>TSS</span></div>` : ''}${a.avgHr ? `<div class="am c-hr"><b>${Math.round(a.avgHr)} bpm</b><span>FC</span></div>` : ''}</div></div></div>`; }).join('')}</div>`
+      + (others.length > actsShown ? `<button class="act-more" id="actMore">Mostra altre</button>` : '');
+  } else $('actList').innerHTML = kindBar + (acts.length ? activityCards(acts.slice(0, actsShown), acts, R)
     + (acts.length > actsShown ? `<button class="act-more" id="actMore">Mostra altre ${Math.min(300, acts.length - actsShown)} uscite (${acts.length - actsShown} più vecchie)</button>` : '')
-    : '<p class="hint">Nessuna attività. Sincronizza da intervals.icu o carica un file.</p>';
+    : '<p class="hint">Nessuna attività. Sincronizza da intervals.icu o carica un file.</p>');
+  $('actList').querySelectorAll('[data-ak]').forEach(b => b.onclick = () => { try { localStorage.setItem('actKind', b.dataset.ak); } catch { /* ok */ } actsShown = 300; render(); });
   if ($('actMore')) $('actMore').onclick = () => { actsShown += 300; render(); };
   document.querySelectorAll('[data-del]').forEach(b => b.onclick = async e => {
     e.stopPropagation();
@@ -1191,7 +1205,7 @@ async function render() {
     if (changed) savePlanEdits(edits);
     try {
       // settimane successive: si parte dalla forma prevista seguendo il piano settimana dopo settimana
-      const base = { habits: hab, pmc: p, events, acts, goal, ftp: settings.ftp, edits };
+      const base = { habits: hab, pmc: p, events, acts, others, goal, ftp: settings.ftp, edits };
       let plan = buildPlan({ ...base, ready });
       if (off < 0) plan = buildPlan({ ...base, weekStart: addDays(plan.wkStart, 7 * off) });
       else for (let k = 1, ext = p; k <= off; k++) {
@@ -1429,7 +1443,7 @@ function drawCalendar(acts, events) {
   calData = { acts, events };
   const phone = PHONE_MQ.matches;
   if (phone) calWeeks ??= { from: mondayOf(Date.now()), to: mondayOf(Date.now()) };
-  renderCalendar($('calView'), { month: calMonth, acts, events, reverse: settings.calOrder === 'desc' && NARROW_MQ.matches, weeks: phone ? calWeeks : null });
+  renderCalendar($('calView'), { month: calMonth, acts: acts.concat(calOthers), events, reverse: settings.calOrder === 'desc' && NARROW_MQ.matches, weeks: phone ? calWeeks : null });
   $('calView').querySelectorAll('[data-cal]').forEach(b => b.onclick = () => {
     const step = +b.dataset.cal;
     if (step === 0) { calMonth = new Date(); calMonth.setDate(1); calWeeks = null; }
