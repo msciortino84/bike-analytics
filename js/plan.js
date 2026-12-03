@@ -210,7 +210,7 @@ export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = 
     if (done.length) Object.assign(day, { state: 'done', name: done.map(a => a.name).join(' + '), tss: done.reduce((s, a) => s + (a.tss || 0), 0), secs: done.reduce((s, a) => s + (a.movingTime || 0), 0), hard: done.some(a => (a.ifactor ?? 0) >= HARD_IF) });
     else if (fixed.length) {
       const e = fixed[0], hrs = (e.duration || 0) / 3600, IF = e.load && hrs ? Math.sqrt(e.load / hrs / 100) : 0;
-      Object.assign(day, { state: 'fixed', event: e, name: e.name, tss: e.load || 0, secs: e.duration || 0, hard: /RACE/.test(e.category || '') || IF >= 0.85 });
+      Object.assign(day, { state: 'fixed', event: e, name: String(e.name || '').replace(/^\d{4}-\d{2}-\d{2}\s*-?\s*/, ''), tss: e.load || 0, secs: e.duration || 0, hard: /RACE/.test(e.category || '') || IF >= 0.85 });
     } else if (g && date === g.date) Object.assign(day, { state: 'goal', name: g.name || 'Obiettivo', tss: 0, secs: 0, hard: true });
     else { day.state = 'free'; day.edit = edits[dayKey(date)] || null; }
     plan.push(day);
@@ -375,7 +375,7 @@ export function renderPlan(el, plan, { svg = () => '', ftp = null, onEdit = null
   const open = el._open || {}; // pannello di opzioni aperto: { key, dir }
   const rows = plan.days.map(d => {
     const key = dayKey(d.date), ed = d.edit;
-    let body, acts = '';
+    let body, acts = '', okBtn = '';
     if (d.state === 'done') body = `<div class="pl-n">✓ ${esc(d.name)}</div><div class="pl-s">fatto · ${fmtDur(d.secs)} · ${Math.round(d.tss)} TSS</div>`;
     else if (d.state === 'fixed') body = `<div class="pl-n">📌 ${esc(d.name)}</div><div class="pl-s">già in calendario${d.secs ? ` · ${fmtDur(d.secs)}` : ''}${d.tss ? ` · ${d.tss} TSS` : ''}</div>`;
     else if (d.state === 'goal') body = `<div class="pl-n">🏁 ${esc(d.name)}</div><div class="pl-s">obiettivo</div>`;
@@ -383,9 +383,12 @@ export function renderPlan(el, plan, { svg = () => '', ftp = null, onEdit = null
       body = `<div class="pl-n muted">Riposo${ed?.skip ? ' · non puoi' : ''}</div>`;
       if (onEdit) acts = ed ? `<button data-undo="${key}">↺ annulla</button>` : `<button data-dir="add" data-k="${key}">+ Esco</button>`;
     } else {
-      body = `<div class="pl-n"><span class="pl-k k-${d.kind}">${KIND_NAME[d.kind]}</span> ${esc(d.short)}${ed?.ok ? ' <span class="pl-ok">✓</span>' : ''}${ed?.sent ? ' <span class="pl-sent">inviato</span>' : ''}</div>
-        ${svg(d.blocks)}<div class="pl-s">${fmtDur(d.secs)} · ${d.tss} TSS${d.why ? ` · <em>${esc(d.why)}</em>` : ''}${ed && !ed.ok && !ed.sent ? ' · <em>modificato</em>' : ''}</div>`;
-      if (onEdit && !ed?.sent) acts = `<button data-dir="less" data-k="${key}">− Troppo</button>${ed?.ok ? '' : `<button data-ok="${key}">✓ Va bene</button>`}<button data-dir="more" data-k="${key}">+ Poco</button><button data-skip="${key}">✕ Non posso</button>${ed ? `<button data-undo="${key}" title="Torna alla proposta">↺</button>` : ''}`;
+      body = `<div class="pl-n"><span class="pl-k k-${d.kind}">${KIND_NAME[d.kind]}</span> ${esc(d.short)}${ed?.sent ? ' <span class="pl-sent">inviato</span>' : ''}</div>
+        ${svg(d.blocks)}<div class="pl-s">${fmtDur(d.secs)} · ${d.tss} TSS${d.why ? ` · <em>${esc(d.why)}</em>` : ''}${ed?.mod && !ed.sent ? ' · <em>modificato</em>' : ''}</div>`;
+      if (onEdit && !ed?.sent) {
+        acts = `<button data-dir="less" data-k="${key}">− Troppo</button><button data-dir="more" data-k="${key}">+ Poco</button><button data-skip="${key}">✕ Non posso</button>${ed?.mod ? `<button data-undo="${key}" title="Torna alla proposta" aria-label="Torna alla proposta">↺</button>` : ''}`;
+        okBtn = `<button class="pl-okbtn${ed?.ok ? ' on' : ''}" data-ok="${key}" aria-pressed="${!!ed?.ok}" title="${ed?.ok ? 'Confermato: tocca per togliere' : 'Va bene così'}">${ed?.ok ? '✓ OK' : 'OK'}</button>`;
+      }
     }
     let panel = '';
     if (open.key === key) {
@@ -393,7 +396,8 @@ export function renderPlan(el, plan, { svg = () => '', ftp = null, onEdit = null
       panel = `<div class="pl-opts">${list.length ? list.map((o, i) => `<button data-opt="${i}"><b>${o.label}</b><small>${esc(o.preview)}</small></button>`).join('') : '<small>Nessuna modifica possibile.</small>'}<button class="pl-cancel" data-close>Chiudi</button></div>`;
       el._opts = list;
     }
-    return `<div class="pl-day ${d.state} ${d.kind || ''}"><div class="pl-d">${dayLbl(d)}</div><div class="pl-b">${body}${acts ? `<div class="pl-acts">${acts}</div>` : ''}${panel}</div></div>`;
+    // pulsanti e opzioni sotto, a tutta larghezza della riga (anche sui telefoni piccoli stanno in una riga)
+    return `<div class="pl-day ${d.state} ${d.kind || ''}${ed?.ok ? ' ok' : ''}"><div class="pl-d">${dayLbl(d)}</div><div class="pl-b">${body}</div>${okBtn ? `<div class="pl-okc">${okBtn}</div>` : ''}${acts ? `<div class="pl-acts">${acts}</div>` : ''}${panel}</div>`;
   }).join('');
   const pct = plan.target ? Math.round(plan.total / plan.target * 100) : 0;
   const toSend = plan.days.filter(d => d.state === 'free' && d.kind && d.kind !== 'rest' && !d.edit?.sent);
@@ -410,9 +414,14 @@ export function renderPlan(el, plan, { svg = () => '', ftp = null, onEdit = null
     const b = e.target.closest('button'); if (!b) return;
     const redraw = () => onEdit?.(null, undefined);
     if (b.dataset.dir) { el._open = open.key === b.dataset.k && open.dir === b.dataset.dir ? {} : { key: b.dataset.k, dir: b.dataset.dir }; redraw(); }
-    else if (b.dataset.opt != null) { const o = el._opts[+b.dataset.opt]; const k = open.key; el._open = {}; onEdit(k, o.edit); }
+    else if (b.dataset.opt != null) { const o = el._opts[+b.dataset.opt]; const k = open.key; el._open = {}; onEdit(k, { ...o.edit, mod: true }); }
     else if (b.dataset.close != null) { el._open = {}; redraw(); }
-    else if (b.dataset.ok) { el._open = {}; onEdit(b.dataset.ok, { ...(plan.days.find(d => dayKey(d.date) === b.dataset.ok)?.edit || {}), ok: true, ...freeze(plan, b.dataset.ok) }); }
+    else if (b.dataset.ok) {
+      el._open = {};
+      const k = b.dataset.ok, cur = plan.days.find(d => dayKey(d.date) === k)?.edit || {};
+      if (cur.ok) { const { ok, ...rest } = cur; onEdit(k, rest.mod ? rest : null); } // togli la conferma (le modifiche restano)
+      else onEdit(k, { ...cur, ...freeze(plan, k), ok: true });
+    }
     else if (b.dataset.skip) { el._open = {}; onEdit(b.dataset.skip, { skip: true }); }
     else if (b.dataset.undo) { el._open = {}; onEdit(b.dataset.undo, null); }
     else if (b.dataset.send != null) onUpload(toSend);
