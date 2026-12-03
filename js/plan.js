@@ -284,10 +284,11 @@ function fixedKind(e, name, IF, hrs) {
 // ---------- Il piano ----------
 // ctx: { habits, pmc, events, acts, goal, ready, ftp, now }
 // edits: modifiche dell'utente per giorno ({ 'AAAA-MM-GG': { skip, add, kind, secs, sets, work, pct, ok, sent } })
-export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = null, ready = null, ftp = null, now = Date.now(), edits = {}, noAlt = false } = {}) {
+export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = null, ready = null, ftp = null, now = Date.now(), edits = {}, noAlt = false, weekStart = null } = {}) {
   const args = arguments[0];
   const today = sod(now);
-  const last = pmc[pmc.length - 1] || { ctl: 0, atl: 0 };
+  // settimana scelta (scorrendo avanti/indietro): forma e fitness di partenza = quelle del giorno prima del lunedì
+  const last = (weekStart != null && [...pmc].reverse().find(x => x.date < weekStart)) || pmc[pmc.length - 1] || { ctl: 0, atl: 0 };
   const C0 = last.ctl || 0, A0 = last.atl || 0;
   const g = goalTarget(goal, C0, now);
   const phaseKey = g ? g.phase : 'keep';
@@ -297,7 +298,7 @@ export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = 
   // settimane intere da lunedì a domenica: la settimana prima dello scarico è di recupero, poi una ogni 4
   const deload = d => { if (!(g && g.days > 35 && d.date < g.taperFrom)) return false; const w = Math.round(daysBetween(mondayOf(g.taperFrom), mondayOf(d.date)) / 7); return w > 0 && w % 4 === 0; };
   // La settimana del piano: quella in corso (lunedì–domenica); di domenica si guarda già la prossima
-  const wkStart = new Date(today).getDay() === 0 ? addDays(today, 1) : mondayOf(today);
+  const wkStart = weekStart ?? (new Date(today).getDay() === 0 ? addDays(today, 1) : mondayOf(today));
   const userDays = Array.isArray(goal?.days) && goal.days.length ? goal.days : null; // giorni scelti nell'obiettivo (0 = lunedì)
   const wantStrength = goal?.strength !== false;
 
@@ -569,7 +570,7 @@ export function adjustOptions(d, dir, ftp, ctl = 0) {
 
 // ---------- Scheda "Prossimi 7 giorni" ----------
 const WD = ['Lun', 'Mar', 'Mer', 'Gio', 'Ven', 'Sab', 'Dom'];
-export function renderPlan(el, plan, { svg = () => '', ftp = null, onEdit = null, onUpload = null, onGoal = null, onDeleteEvent = null } = {}) {
+export function renderPlan(el, plan, { svg = () => '', ftp = null, onEdit = null, onUpload = null, onGoal = null, onDeleteEvent = null, onWeek = null, offset = 0 } = {}) {
   const P = plan.phaseInfo || PHASES[plan.phase];
   const today = sod(Date.now());
   const dayLbl = d => d.date === today ? 'Oggi' : d.date === addDays(today, 1) ? 'Domani' : `${WD[d.wd]} ${new Date(d.date).getDate()}`;
@@ -615,7 +616,8 @@ export function renderPlan(el, plan, { svg = () => '', ftp = null, onEdit = null
       <div class="pl-tot ${pct > 115 ? 'high' : pct >= 90 ? 'ok' : 'low'}"><b>${plan.total}</b><span>/ ${plan.target} TSS</span></div>
     </div>
     ${pct > 115 ? `<div class="ana-note bad">Settimana del ${pct - 100}% sopra il carico giusto per il periodo: rischio di sovraccarico. Riduci qualche giorno con <b>Troppo</b>.</div>` : ''}
-    <div class="hint">Settimana ${new Date(plan.wkStart).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' })} – ${new Date(addDays(plan.wkStart, 6)).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' })}: il totale TSS comprende anche i giorni già passati.</div>
+    ${onWeek ? `<div class="cal-head pl-nav"><button data-wk="-1" aria-label="Settimana precedente">‹</button><b>${new Date(plan.wkStart).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' })} – ${new Date(addDays(plan.wkStart, 6)).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' })}</b><button data-wk="1" aria-label="Settimana successiva">›</button>${offset ? '<button data-wk="0">Oggi</button>' : ''}</div>` : ''}
+    <div class="hint">${offset < 0 ? 'Settimana passata: quello che hai fatto.' : offset > 0 ? `Tra ${offset} ${offset === 1 ? 'settimana' : 'settimane'}: proposta che parte dalla forma prevista se segui il piano fino ad allora.` : 'Settimana in corso: il totale TSS comprende anche i giorni già passati.'}</div>
     <div class="pl-list">${rows}</div>
     <div class="hint">Fitness ${Math.round(plan.ctl0)} → ${Math.round(plan.ctlEnd)} · forma a fine settimana ${plan.tsbEnd >= 0 ? '+' : ''}${Math.round(plan.tsbEnd)}</div>
     ${plan.notes.map(n => `<div class="ana-note ${n.level}">${n.text}</div>`).join('')}
@@ -640,6 +642,7 @@ export function renderPlan(el, plan, { svg = () => '', ftp = null, onEdit = null
     }
     else if (b.dataset.skip) { el._open = {}; onEdit(b.dataset.skip, { skip: true }); }
     else if (b.dataset.undo) { el._open = {}; onEdit(b.dataset.undo, null); }
+    else if (b.dataset.wk != null) { el._open = {}; el._sel = null; onWeek?.(+b.dataset.wk); }
     else if (b.dataset.send != null) onUpload(toSend);
     else if (b.dataset.style) onGoal?.({ style: b.dataset.style });
     else if (b.dataset.delev) { el._open = {}; const d = plan.days.find(x => dayKey(x.date) === b.dataset.delev); if (d?.event) onDeleteEvent(d.event); }

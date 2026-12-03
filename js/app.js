@@ -8,6 +8,9 @@ import { renderCalendar, renderEventDetail, mondayOf, addWeeks, workoutSvg } fro
 import { fuelPlan, fuelHtml } from './fuel.js';
 import { renderAnalysis, goalCard } from './analysis.js';
 import { habits, renderHabits, buildPlan, renderPlan, dayKey } from './plan.js';
+let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
+const sod = t => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); };
+const addDays = (t, n) => { const d = new Date(t); d.setHours(12); d.setDate(d.getDate() + n); return sod(d.getTime()); };
 
 // ---------- Archivio locale (IndexedDB) ----------
 const db = await new Promise((res, rej) => {
@@ -1172,6 +1175,7 @@ async function render() {
   // Piano: obiettivo e abitudini
   const hab = habits(acts);
   const drawPlan = () => {
+    const off = planWeek;
     let goal = null;
     try { goal = JSON.parse(localStorage.getItem('goal')); } catch { /* nessun obiettivo */ }
     const edits = planEdits();
@@ -1184,8 +1188,19 @@ async function render() {
     }
     if (changed) savePlanEdits(edits);
     try {
-      renderPlan($('planBody'), buildPlan({ habits: hab, pmc: p, events, acts, goal, ready, ftp: settings.ftp, edits }), {
-        svg: workoutSvg, ftp: settings.ftp,
+      // settimane successive: si parte dalla forma prevista seguendo il piano settimana dopo settimana
+      const base = { habits: hab, pmc: p, events, acts, goal, ftp: settings.ftp, edits };
+      let plan = buildPlan({ ...base, ready });
+      if (off < 0) plan = buildPlan({ ...base, weekStart: addDays(plan.wkStart, 7 * off) });
+      else for (let k = 1, ext = p; k <= off; k++) {
+        ext = ext.concat(plan.days.filter(d => d.date >= sod(Date.now())).map(d => ({ date: d.date, ctl: d.ctl, atl: d.ctl - d.tsb, load: d.tss || 0 })));
+        const ws = addDays(plan.wkStart, 7);
+        plan = buildPlan({ ...base, pmc: ext, now: ws, weekStart: ws });
+      }
+      if (off < 0) plan.notes = [];
+      renderPlan($('planBody'), plan, {
+        svg: workoutSvg, ftp: settings.ftp, offset: off,
+        onWeek: step => { planWeek = step ? Math.max(-52, Math.min(26, planWeek + step)) : 0; drawPlan(); },
         // key nullo = solo ridisegno (apertura/chiusura delle opzioni); edit nullo = torna alla proposta
         onEdit: (key, edit) => {
           if (key) { const all = planEdits(); if (edit) all[key] = edit; else delete all[key]; savePlanEdits(all); }
