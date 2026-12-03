@@ -518,7 +518,7 @@ export function renderPlan(el, plan, { svg = () => '', ftp = null, onEdit = null
     else if (d.state === 'fixed') {
       body = `<div class="pl-n">📌 ${esc(d.name)}</div><div class="pl-s">già in calendario${d.secs ? ` · ${fmtDur(d.secs)}` : ''}${d.tss ? ` · ${d.tss} TSS` : ''}</div>`;
       // eliminandolo il giorno si libera e la settimana si ricalcola
-      if (onDeleteEvent && d.event?.id != null) acts = `<button class="pl-del" data-delev="${key}">🗑 Elimina</button>`;
+      if (onDeleteEvent && d.event?.id != null) okBtn = `<button class="pl-delbtn" data-delev="${key}" title="Elimina dal calendario" aria-label="Elimina dal calendario">🗑</button>`;
     }
     else if (d.state === 'goal') body = `<div class="pl-n">🏁 ${esc(d.name)}</div><div class="pl-s">obiettivo</div>`;
     else if (d.kind === 'rest') {
