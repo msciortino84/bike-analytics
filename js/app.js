@@ -7,7 +7,7 @@ import { computeReadiness, readinessHistory, PILLARS, FEEL } from './readiness.j
 import { renderCalendar, renderEventDetail, mondayOf, addWeeks, workoutSvg } from './calendar.js';
 import { fuelPlan, fuelHtml } from './fuel.js';
 import { renderAnalysis, goalCard } from './analysis.js';
-import { habits, renderHabits, buildPlan, renderPlan } from './plan.js';
+import { habits, renderHabits, buildPlan, renderPlan, dayKey } from './plan.js';
 
 // ---------- Archivio locale (IndexedDB) ----------
 const db = await new Promise((res, rej) => {
@@ -1118,7 +1118,18 @@ async function render() {
   const drawPlan = () => {
     let goal = null;
     try { goal = JSON.parse(localStorage.getItem('goal')); } catch { /* nessun obiettivo */ }
-    try { renderPlan($('planBody'), buildPlan({ habits: hab, pmc: p, events, acts, goal, ready, ftp: settings.ftp }), { svg: workoutSvg }); } catch (e) { console.error('plan', e); }
+    const edits = planEdits();
+    try {
+      renderPlan($('planBody'), buildPlan({ habits: hab, pmc: p, events, acts, goal, ready, ftp: settings.ftp, edits }), {
+        svg: workoutSvg, ftp: settings.ftp,
+        // key nullo = solo ridisegno (apertura/chiusura delle opzioni); edit nullo = torna alla proposta
+        onEdit: (key, edit) => {
+          if (key) { const all = planEdits(); if (edit) all[key] = edit; else delete all[key]; savePlanEdits(all); }
+          drawPlan();
+        },
+        onUpload: settings.apiKey ? days => uploadPlan(days, drawPlan) : null,
+      });
+    } catch (e) { console.error('plan', e); }
   };
   // cambiando l'obiettivo il piano si ricalcola subito
   try { goalCard({ p, events, chart, onChange: drawPlan }); } catch (e) { console.error('goalCard', e); }
@@ -1142,6 +1153,36 @@ async function render() {
     loadStreams: async a => { const st = await fetchStreams(settings, a.id); await putAct({ ...a, streams: st }); return st; },
   });
   setupCollapsibles();
+}
+
+// ---------- Piano: modifiche dell'utente e invio a intervals ----------
+// Le modifiche per giorno restano sul dispositivo; quelle dei giorni passati si cancellano da sole.
+function planEdits() {
+  let all = {};
+  try { all = JSON.parse(localStorage.getItem('planEdits')) || {}; } catch { /* nessuna */ }
+  const today = dayKey(Date.now());
+  for (const k of Object.keys(all)) if (k < today) delete all[k];
+  return all;
+}
+function savePlanEdits(all) { try { localStorage.setItem('planEdits', JSON.stringify(all)); } catch { /* ok */ } }
+async function uploadPlan(days, redraw) {
+  if (!confirm(`Carico ${days.length} allenament${days.length === 1 ? 'o' : 'i'} nel calendario di intervals?`)) return;
+  const all = planEdits();
+  let ok = 0;
+  try {
+    for (const d of days) {
+      await createWorkout(settings, { date: d.date, name: `${d.name} · ${d.short}`, description: d.description });
+      const k = dayKey(d.date);
+      all[k] = { ...(all[k] || {}), kind: d.kind, secs: d.secs, ...d.params, sent: true };
+      ok++;
+    }
+    status(`${ok} allenamenti caricati su intervals.`);
+  } catch (e) {
+    status(`Caricati ${ok} su ${days.length}: ${e.message}`);
+  }
+  savePlanEdits(all);
+  redraw();
+  if (ok) sync(); // così tornano come allenamenti del calendario
 }
 
 // ---------- Schede spostabili tra Dashboard e Analisi ----------

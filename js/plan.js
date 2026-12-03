@@ -140,7 +140,7 @@ export function makeWorkout(kind, secs, ftp, opts = {}) {
   const W = p => (ftp ? `${round5(p * ftp / 100)} W` : `${p}% FTP`);
   const B = [], desc = [];
   const add = (min, from, to = from) => B.push({ secs: m(min), from, to });
-  let short = '';
+  let short = '', params = {};
   if (kind === 'rest') return { kind, name: 'Riposo', short: 'riposo o 20–30′ di camminata', blocks: [], description: '', secs: 0, tss: 0 };
   if (kind === 'recovery') {
     const t = Math.min(60, Math.max(30, Math.round(secs / 60 / 5) * 5));
@@ -151,7 +151,7 @@ export function makeWorkout(kind, secs, ftp, opts = {}) {
     const t = Math.max(40, Math.round(secs / 60 / 5) * 5);
     add(10, 50, 65); add(t - 15, pct); add(5, 50);
     desc.push('Riscaldamento', '- 10m ramp 50-65%', '', 'Fondo', `- ${t - 15}m ${pct}%`, '', 'Defaticamento', '- 5m 50%');
-    short = `${fmtDur(m(t))} Z2 a ${W(pct)}`;
+    short = `${fmtDur(m(t))} Z2 a ${W(pct)}`; params = { pct };
   } else if (kind === 'openers') {
     add(20, 60); for (let i = 0; i < 3; i++) { add(1, 110); add(3, 55); } add(13, 55);
     desc.push('- 20m 60%', '', '3x', '- 1m 110%', '- 3m 55%', '', '- 13m 55%');
@@ -169,17 +169,18 @@ export function makeWorkout(kind, secs, ftp, opts = {}) {
     desc.push('Riscaldamento', '- 15m ramp 50-75%', '', `Serie ${n}x`, `- ${work}m ${pct}%`, `- ${s.rec}m 55%`, '');
     if (fill) desc.push(`- ${fill}m 65%`, '');
     desc.push('Defaticamento', '- 10m 50%');
-    short = `${n}×${work}′ ${ZONE(pct)} a ${W(pct)}`;
+    short = `${n}×${work}′ ${ZONE(pct)} a ${W(pct)}`; params = { sets: n, work, pct, rec: s.rec };
   }
   const T = B.reduce((x, b) => x + b.secs, 0);
   const np4 = B.reduce((x, b) => x + b.secs * ((b.from + b.to) / 200) ** 4, 0) / (T || 1);
   const IF = np4 ** 0.25;
-  return { kind, name: KIND_NAME[kind], short, blocks: B, description: desc.join('\n'), secs: T, tss: Math.round(T / 3600 * IF * IF * 100), IF: +IF.toFixed(2) };
+  return { kind, params, name: KIND_NAME[kind], short, blocks: B, description: desc.join('\n'), secs: T, tss: Math.round(T / 3600 * IF * IF * 100), IF: +IF.toFixed(2) };
 }
 
 // ---------- Il piano ----------
 // ctx: { habits, pmc, events, acts, goal, ready, ftp, now }
-export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = null, ready = null, ftp = null, now = Date.now() }) {
+// edits: modifiche dell'utente per giorno ({ 'AAAA-MM-GG': { skip, add, kind, secs, sets, work, pct, ok, sent } })
+export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = null, ready = null, ftp = null, now = Date.now(), edits = {} }) {
   const today = sod(now);
   const last = pmc[pmc.length - 1] || { ctl: 0, atl: 0 };
   const C0 = last.ctl || 0, A0 = last.atl || 0;
@@ -211,7 +212,7 @@ export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = 
       const e = fixed[0], hrs = (e.duration || 0) / 3600, IF = e.load && hrs ? Math.sqrt(e.load / hrs / 100) : 0;
       Object.assign(day, { state: 'fixed', event: e, name: e.name, tss: e.load || 0, secs: e.duration || 0, hard: /RACE/.test(e.category || '') || IF >= 0.85 });
     } else if (g && date === g.date) Object.assign(day, { state: 'goal', name: g.name || 'Obiettivo', tss: 0, secs: 0, hard: true });
-    else day.state = 'free';
+    else { day.state = 'free'; day.edit = edits[dayKey(date)] || null; }
     plan.push(day);
   }
   const locked = plan.filter(d => d.state !== 'free').reduce((s, d) => s + (d.tss || 0), 0);
@@ -222,6 +223,11 @@ export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = 
   const habitTss = list => list.reduce((s, d) => s + Math.max(d.habit.tss, 40), 0);
   if (habitTss(use) < 0.85 * (target - locked)) use = free.filter(d => d.habit.kind !== 'rare');
   if (!use.length && target - locked > 0) use = free.slice(0, 3);
+  // Modifiche dell'utente: "non posso" toglie il giorno (il piano si ridistribuisce), "esco" lo aggiunge, un tipo scelto resta
+  use = use.filter(d => !d.edit?.skip && d.edit?.kind !== 'rest');
+  for (const d of free) if (!d.edit?.skip && (d.edit?.add || (d.edit?.kind && d.edit.kind !== 'rest')) && !use.includes(d)) use.push(d);
+  for (const d of use) if (d.edit?.kind) d.kind = d.edit.kind;
+  for (const d of free) if (d.edit?.skip) d.why = 'non disponibile';
 
   // Scarico: dentro il periodo finale si riduce il volume; negli ultimi 3 giorni prima dell'obiettivo niente lunga né qualità
   const inTaper = d => g && d.date < g.date && (g.taper ? d.date >= g.taperFrom : g.date - d.date <= 3 * D);
@@ -235,11 +241,16 @@ export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = 
   use.sort((a, b) => a.date - b.date);
   // Lunga, poi sedute di qualità (non attaccate tra loro né alla lunga), poi fondo
   const P = PHASES[phaseKey];
-  const longDay = use.find(d => d.habit.long && !d.kind && !inTaper(d));
+  // Lunga nel suo giorno; se quel giorno non puoi, va sul giorno libero con più tempo di solito
+  const hasLong = h.days.some(x => x.long) && !use.some(d => d.kind === 'long');
+  const longDay = hasLong && (use.find(d => d.habit.long && !d.kind && !inTaper(d))
+    || use.filter(d => !d.kind && !inTaper(d) && d.habit.secs >= m(75)).sort((a, b) => b.habit.secs - a.habit.secs)[0]);
   if (longDay) longDay.kind = 'long';
   const hardDates = () => plan.filter(d => d.hard || isQuality(d.kind) || d.kind === 'long' || d.state === 'goal').map(d => d.date);
   const near = d => hardDates().some(t => t !== d.date && Math.abs(t - d.date) <= 1.1 * D);
-  let nQ = P.n - plan.filter(d => d.state === 'fixed' && d.hard).length;
+  // Qualità già decise (in calendario o scelte da te) contano nel numero della settimana
+  let nQ = P.n - plan.filter(d => (d.state === 'fixed' && d.hard) || (d.state === 'free' && isQuality(d.kind))).length;
+  const chosen = new Set(use.filter(d => isQuality(d.kind)).map(d => d.kind));
   const cand = use.filter(d => !d.kind).sort((a, b) => b.habit.hardShare - a.habit.hardShare || b.habit.secs - a.habit.secs);
   // Readiness bassa: oggi niente qualità
   const lowToday = ready && ready.score < 60;
@@ -249,29 +260,34 @@ export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = 
     if (d.date === today && lowToday) continue;
     if (near(d)) continue;
     if (nearGoal(d)) continue;
-    d.kind = P.quality[qi++ % P.quality.length]; nQ--;
+    const left = P.quality.filter(k => !chosen.has(k));
+    d.kind = left.length ? left[qi++ % left.length] : P.quality[qi++ % P.quality.length]; chosen.add(d.kind); nQ--;
   }
   for (const d of use) if (!d.kind) d.kind = 'endurance';
   if (lowToday) {
     const d = plan[0];
-    if (d.state === 'free' && d.kind && d.kind !== 'rest') { d.kind = ready.score < 25 ? 'rest' : ready.score < 40 ? 'recovery' : d.kind === 'openers' ? d.kind : 'endurance'; d.why = `Readiness ${ready.score}: oggi leggero`; }
+    if (d.state === 'free' && !d.edit?.kind && d.kind && d.kind !== 'rest') { d.kind = ready.score < 25 ? 'rest' : ready.score < 40 ? 'recovery' : d.kind === 'openers' ? d.kind : 'endurance'; d.why = `Readiness ${ready.score}: oggi leggero`; }
   }
 
   // Durate: si parte dalle abitudini di ogni giorno e si scala per avvicinarsi al carico della settimana (±30%)
-  const build = (d, f = 1) => {
+  // Un giorno con durata/serie/potenza scelte dall'utente resta com'è (niente scala)
+  const sized = d => d.edit && ['secs', 'sets', 'work', 'pct'].some(k => d.edit[k] != null);
+  const build = (d, f = 1, withEdits = true) => {
     if (!d.kind || d.kind === 'rest') return Object.assign(d, makeWorkout('rest', 0, ftp));
-    const base = Math.max(m(45), d.habit.secs || m(60)) * (inTaper(d) ? 0.6 : 1);
-    const secs = d.kind === 'openers' ? m(45) : Math.min(m(300), Math.round(base * (isQuality(d.kind) ? Math.min(f, 1.15) : f) / m(5)) * m(5));
+    // la lunga spostata su un altro giorno tiene la durata della lunga abituale
+    const habitSecs = d.kind === 'long' ? Math.max(d.habit.secs, ...h.days.filter(x => x.long).map(x => x.secs)) : d.habit.secs;
+    const base = Math.max(m(45), habitSecs || m(60)) * (inTaper(d) ? 0.6 : 1);
+    const scale = ['openers', 'recovery'].includes(d.kind) ? 1 : isQuality(d.kind) ? Math.min(f, 1.15) : f;
+    let secs = d.kind === 'openers' ? m(45) : Math.min(m(300), Math.round(base * scale / m(5)) * m(5));
+    if (withEdits && sized(d)) { secs = d.edit.secs ?? secs; return Object.assign(d, makeWorkout(d.kind, secs, ftp, d.edit)); }
     return Object.assign(d, makeWorkout(d.kind, secs, ftp));
   };
-  use.forEach(d => build(d));
-  if (plan[0].state === 'free' && plan[0].kind) build(plan[0]);
+  // La scala si calcola sulla proposta senza modifiche: ridurre un giorno non fa crescere gli altri
+  use.forEach(d => build(d, 1, false));
   const sumFree = () => plan.filter(d => d.state === 'free').reduce((s, d) => s + (d.tss || 0), 0);
   const want = Math.max(0, target - locked);
-  if (sumFree() > 0) {
-    const f = Math.max(0.7, Math.min(1.3, want / sumFree()));
-    plan.filter(d => d.state === 'free' && d.kind && d.kind !== 'rest' && d.kind !== 'openers' && d.kind !== 'recovery').forEach(d => build(d, f));
-  }
+  const f = sumFree() > 0 ? Math.max(0.7, Math.min(1.3, want / sumFree())) : 1;
+  use.forEach(d => build(d, f));
   plan.filter(d => d.state === 'free' && !d.kind).forEach(d => Object.assign(d, makeWorkout('rest', 0, ftp)));
 
   // Forma prevista giorno per giorno; qualità con troppa fatica addosso → fondo
@@ -287,7 +303,7 @@ export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = 
     }
   };
   simulate();
-  for (const d of plan) if (d.state === 'free' && isQuality(d.kind) && d.formBefore < -30) {
+  for (const d of plan) if (d.state === 'free' && isQuality(d.kind) && !d.edit?.kind && !sized(d) && d.formBefore < -30) {
     d.why = `forma prevista ${Math.round(d.formBefore)}: troppa fatica per un lavoro intenso`;
     d.kind = 'endurance'; build(d); simulate();
   }
@@ -303,25 +319,84 @@ export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = 
   }
   return { days: plan, target: Math.round(target), total: Math.round(total), phase: phaseKey, goal: g, ctl0: C0, ctlEnd: end.ctl, tsbEnd: end.tsb, notes };
 }
+export const dayKey = t => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+// ---------- Modifiche proposte per un giorno: "troppo" o "poco" ----------
+// Ogni opzione è una modifica completa (tipo, durata, serie, potenza) con l'anteprima del risultato.
+export function adjustOptions(d, dir, ftp) {
+  const W = p => (ftp ? `${round5(p * ftp / 100)} W` : `${p}%`);
+  const out = [];
+  const opt = (label, edit) => {
+    const wo = makeWorkout(edit.kind, edit.secs ?? d.secs, ftp, edit);
+    out.push({ label, edit, preview: edit.kind === 'rest' ? 'riposo' : `${wo.short} · ${fmtDur(wo.secs)} · ${wo.tss} TSS` });
+  };
+  const k = d.kind, p = d.params || {};
+  if (dir === 'add') { // giorno di riposo: "esco"
+    const secs = Math.max(m(45), d.habit?.secs || m(60));
+    opt('Fondo', { add: true, kind: 'endurance', secs });
+    opt('Recupero', { add: true, kind: 'recovery', secs: m(45) });
+    return out;
+  }
+  if (isQuality(k)) {
+    const s = SETS[k], step = p.work >= 10 ? 3 : 1, base = { kind: k, sets: p.sets, work: p.work, pct: p.pct, secs: d.secs };
+    if (dir === 'less') {
+      opt(`Potenza −5% (${W(Math.round(p.pct * 0.95))})`, { ...base, pct: Math.round(p.pct * 0.95) });
+      if (p.sets > 1) opt(`${p.sets - 1} serie invece di ${p.sets}`, { ...base, sets: p.sets - 1, secs: Math.max(m(45), d.secs - m(p.work + p.rec)) });
+      if (p.work - step >= 2) opt(`Serie da ${p.work - step}′ invece di ${p.work}′`, { ...base, work: p.work - step, secs: Math.max(m(45), d.secs - m(step * p.sets)) });
+      opt('Fondo al posto della qualità', { kind: 'endurance', secs: d.secs });
+    } else {
+      opt(`Potenza +5% (${W(Math.round(p.pct * 1.05))})`, { ...base, pct: Math.round(p.pct * 1.05) });
+      if (p.sets < s.max + 1) opt(`${p.sets + 1} serie invece di ${p.sets}`, { ...base, sets: p.sets + 1, secs: d.secs + m(p.work + p.rec) });
+      opt(`Serie da ${p.work + step}′ invece di ${p.work}′`, { ...base, work: p.work + step, secs: d.secs + m(step * p.sets) });
+    }
+  } else if (k === 'endurance' || k === 'long' || k === 'recovery') {
+    const min = Math.round(d.secs / 60);
+    if (dir === 'less') {
+      if (min - 15 >= 30) opt('15′ in meno', { kind: k, secs: d.secs - m(15) });
+      if (min - 30 >= 30) opt('30′ in meno', { kind: k, secs: d.secs - m(30) });
+      if (k !== 'recovery') opt('Recupero al posto del fondo', { kind: 'recovery', secs: m(45) });
+      opt('Riposo', { kind: 'rest' });
+    } else {
+      opt('15′ in più', { kind: k === 'recovery' ? 'endurance' : k, secs: d.secs + m(15) });
+      opt('30′ in più', { kind: k === 'recovery' ? 'endurance' : k, secs: d.secs + m(30) });
+      if (k === 'endurance') opt('Con un lavoro sweet spot', { kind: 'sweetspot', secs: Math.max(d.secs, m(60)) });
+    }
+  } else if (k === 'openers' && dir === 'less') opt('Riposo', { kind: 'rest' });
+  return out;
+}
 
 // ---------- Scheda "Prossimi 7 giorni" ----------
 const WD = ['Lun', 'Mar', 'Mer', 'Gio', 'Ven', 'Sab', 'Dom'];
-export function renderPlan(el, plan, { svg = () => '' } = {}) {
+export function renderPlan(el, plan, { svg = () => '', ftp = null, onEdit = null, onUpload = null } = {}) {
   const P = PHASES[plan.phase];
   const today = sod(Date.now());
   const dayLbl = d => d.date === today ? 'Oggi' : d.date === addDays(today, 1) ? 'Domani' : `${WD[d.wd]} ${new Date(d.date).getDate()}`;
+  const open = el._open || {}; // pannello di opzioni aperto: { key, dir }
   const rows = plan.days.map(d => {
-    let body;
+    const key = dayKey(d.date), ed = d.edit;
+    let body, acts = '';
     if (d.state === 'done') body = `<div class="pl-n">✓ ${esc(d.name)}</div><div class="pl-s">fatto · ${fmtDur(d.secs)} · ${Math.round(d.tss)} TSS</div>`;
     else if (d.state === 'fixed') body = `<div class="pl-n">📌 ${esc(d.name)}</div><div class="pl-s">già in calendario${d.secs ? ` · ${fmtDur(d.secs)}` : ''}${d.tss ? ` · ${d.tss} TSS` : ''}</div>`;
     else if (d.state === 'goal') body = `<div class="pl-n">🏁 ${esc(d.name)}</div><div class="pl-s">obiettivo</div>`;
-    else if (d.kind === 'rest') body = `<div class="pl-n muted">Riposo</div>`;
-    else body = `<div class="pl-n"><span class="pl-k k-${d.kind}">${KIND_NAME[d.kind]}</span> ${esc(d.short)}</div>
-      ${svg(d.blocks)}<div class="pl-s">${fmtDur(d.secs)} · ${d.tss} TSS${d.why ? ` · <em>${esc(d.why)}</em>` : ''}</div>`;
-    return `<div class="pl-day ${d.state} ${d.kind || ''}"><div class="pl-d">${dayLbl(d)}</div><div class="pl-b">${body}</div></div>`;
+    else if (d.kind === 'rest') {
+      body = `<div class="pl-n muted">Riposo${ed?.skip ? ' · non puoi' : ''}</div>`;
+      if (onEdit) acts = ed ? `<button data-undo="${key}">↺ annulla</button>` : `<button data-dir="add" data-k="${key}">+ Esco</button>`;
+    } else {
+      body = `<div class="pl-n"><span class="pl-k k-${d.kind}">${KIND_NAME[d.kind]}</span> ${esc(d.short)}${ed?.ok ? ' <span class="pl-ok">✓</span>' : ''}${ed?.sent ? ' <span class="pl-sent">inviato</span>' : ''}</div>
+        ${svg(d.blocks)}<div class="pl-s">${fmtDur(d.secs)} · ${d.tss} TSS${d.why ? ` · <em>${esc(d.why)}</em>` : ''}${ed && !ed.ok && !ed.sent ? ' · <em>modificato</em>' : ''}</div>`;
+      if (onEdit && !ed?.sent) acts = `<button data-dir="less" data-k="${key}">− Troppo</button>${ed?.ok ? '' : `<button data-ok="${key}">✓ Va bene</button>`}<button data-dir="more" data-k="${key}">+ Poco</button><button data-skip="${key}">✕ Non posso</button>${ed ? `<button data-undo="${key}" title="Torna alla proposta">↺</button>` : ''}`;
+    }
+    let panel = '';
+    if (open.key === key) {
+      const list = adjustOptions(d, open.dir, ftp);
+      panel = `<div class="pl-opts">${list.length ? list.map((o, i) => `<button data-opt="${i}"><b>${o.label}</b><small>${esc(o.preview)}</small></button>`).join('') : '<small>Nessuna modifica possibile.</small>'}<button class="pl-cancel" data-close>Chiudi</button></div>`;
+      el._opts = list;
+    }
+    return `<div class="pl-day ${d.state} ${d.kind || ''}"><div class="pl-d">${dayLbl(d)}</div><div class="pl-b">${body}${acts ? `<div class="pl-acts">${acts}</div>` : ''}${panel}</div></div>`;
   }).join('');
   const pct = plan.target ? Math.round(plan.total / plan.target * 100) : 0;
+  const toSend = plan.days.filter(d => d.state === 'free' && d.kind && d.kind !== 'rest' && !d.edit?.sent);
   el.innerHTML = `<div class="pl-head">
       <div><b>Fase: ${P.name}</b><span>${P.text}${plan.goal ? ` · ${plan.goal.days} giorni all'obiettivo` : ''}</span></div>
       <div class="pl-tot ${pct >= 90 && pct <= 110 ? 'ok' : 'warn'}"><b>${plan.total}</b><span>/ ${plan.target} TSS</span></div>
@@ -329,5 +404,22 @@ export function renderPlan(el, plan, { svg = () => '' } = {}) {
     <div class="pl-list">${rows}</div>
     <div class="hint">Fitness ${Math.round(plan.ctl0)} → ${Math.round(plan.ctlEnd)} · forma a fine periodo ${plan.tsbEnd >= 0 ? '+' : ''}${Math.round(plan.tsbEnd)}</div>
     ${plan.notes.map(n => `<div class="ana-note ${n.level}">${n.text}</div>`).join('')}
-    <p class="hint">Proposta calcolata da obiettivo, abitudini, forma e Readiness. Si aggiorna da sola ogni giorno. Presto potrai modificarla (troppo / poco) e caricarla su intervals.</p>`;
+    ${onUpload && toSend.length ? `<button class="primary pl-send" data-send>Carica su intervals (${toSend.length})</button>` : ''}
+    <p class="hint">Proposta da obiettivo, abitudini, forma e Readiness; si aggiorna ogni giorno tenendo le tue modifiche. Con <b>Troppo</b> e <b>Poco</b> scegli come cambiarla, con <b>Non posso</b> il giorno si libera e la settimana si ridistribuisce.</p>`;
+  el.onclick = e => {
+    const b = e.target.closest('button'); if (!b) return;
+    const redraw = () => onEdit?.(null, undefined);
+    if (b.dataset.dir) { el._open = open.key === b.dataset.k && open.dir === b.dataset.dir ? {} : { key: b.dataset.k, dir: b.dataset.dir }; redraw(); }
+    else if (b.dataset.opt != null) { const o = el._opts[+b.dataset.opt]; const k = open.key; el._open = {}; onEdit(k, o.edit); }
+    else if (b.dataset.close != null) { el._open = {}; redraw(); }
+    else if (b.dataset.ok) { el._open = {}; onEdit(b.dataset.ok, { ...(plan.days.find(d => dayKey(d.date) === b.dataset.ok)?.edit || {}), ok: true, ...freeze(plan, b.dataset.ok) }); }
+    else if (b.dataset.skip) { el._open = {}; onEdit(b.dataset.skip, { skip: true }); }
+    else if (b.dataset.undo) { el._open = {}; onEdit(b.dataset.undo, null); }
+    else if (b.dataset.send != null) onUpload(toSend);
+  };
+}
+// "Va bene": il giorno resta com'è anche se domani il piano si ricalcola
+function freeze(plan, key) {
+  const d = plan.days.find(x => dayKey(x.date) === key);
+  return d ? { kind: d.kind, secs: d.secs, ...d.params } : {};
 }
