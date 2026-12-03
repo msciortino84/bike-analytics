@@ -1,5 +1,5 @@
 import { decEval, DEC_VI, DEC_COAST } from './metrics.js';
-import { GOAL_TYPES, GOAL_STYLES, goalProjection, goalCheck, hoursLoad, SAFE_RAMP, EASY_RAMP, CYCLE, CYCLE_AVG } from './plan.js';
+import { GOAL_TYPES, GOAL_STYLES, goalCheck, hoursLoad, HOURS_RAMP, HOURS_FULL, SAFE_RAMP, EASY_RAMP, CYCLE, CYCLE_AVG } from './plan.js';
 // Analisi avanzate (scheda "Analisi"; ogni scheda si può portare in Dashboard dalle Impostazioni).
 // CP e W′, efficienza aerobica, durabilità, pianificatore obiettivo (mostrato nella pagina Piano), anno a quadretti, record.
 const D = 864e5;
@@ -380,9 +380,17 @@ export function goalCard(ctx) {
   // giorni in cui allenarsi: se non scelti, quelli abituali (dalle tue uscite)
   const habDays = (ctx.habits?.days || []).filter(d => d.kind === 'usual').map(d => d.i);
   const selDays = Array.isArray(g.days) && g.days.length ? g.days : habDays;
-  $('goalBody').innerHTML = `<div class="goal-days" id="goalDays"><span class="gd-lbl">Giorni in cui ti alleni${Array.isArray(g.days) && g.days.length ? '' : ' (dalle tue abitudini: tocca per cambiarli)'}</span>${['L', 'M', 'M', 'G', 'V', 'S', 'D'].map((l, i) => `<button type="button" class="gd${selDays.includes(i) ? ' on' : ''}" data-i="${i}" aria-pressed="${selDays.includes(i)}" aria-label="${['Lunedì', 'Martedì', 'Mercoledì', 'Giovedì', 'Venerdì', 'Sabato', 'Domenica'][i]}">${l}</button>`).join('')}</div>
-    <div class="goal-hours"><label for="goalHours">Ore a settimana</label><b id="goalHoursLbl"></b>
+  // rulli o fuori: come l'hai scelto, altrimenti come esci di solito quel giorno
+  const habMode = i => { const hd = ctx.habits?.days?.[i]; return hd?.rides > 0 ? (hd.indoor >= 0.5 ? 'in' : 'out') : (i >= 5 ? 'out' : 'in'); };
+  const modeOf = i => g.mode?.[i] || habMode(i);
+  const DN = ['Lunedì', 'Martedì', 'Mercoledì', 'Giovedì', 'Venerdì', 'Sabato', 'Domenica'];
+  const gdBtn = (l, i) => { const on = selDays.includes(i), md = modeOf(i);
+    return `<button type="button" class="gd${on ? ' on ' + md : ''}" data-i="${i}" data-m="${on ? md : ''}" aria-label="${DN[i]}: ${on ? (md === 'in' ? 'rulli' : 'fuori') : 'riposo'}">${l}${on ? `<i>${md === 'in' ? '🏠' : '🌳'}</i>` : ''}</button>`; };
+  $('goalBody').innerHTML = `<div class="goal-days" id="goalDays"><span class="gd-lbl">Giorni in cui ti alleni${Array.isArray(g.days) && g.days.length ? '' : ' (dalle tue abitudini)'} · tocca: 🏠 rulli → 🌳 fuori → riposo</span>${['L', 'M', 'M', 'G', 'V', 'S', 'D'].map(gdBtn).join('')}</div>
+    <div class="goal-hours"><label for="goalHours">Ore a settimana adesso</label><b id="goalHoursLbl"></b>
       <input type="range" id="goalHours" min="0" max="20" step="0.5" value="${g.hours || 0}"><small id="goalHoursInfo"></small></div>
+    <div class="goal-hours"><label for="goalHoursEnd">Ore negli ultimi 3 mesi</label><b id="goalHoursEndLbl"></b>
+      <input type="range" id="goalHoursEnd" min="0" max="20" step="0.5" value="${g.hoursEnd || 0}"><small id="goalHoursEndInfo"></small></div>
     <label class="goal-str"><input type="checkbox" id="goalStr"${g.strength !== false ? ' checked' : ''}> Corpo libero nei giorni di riposo</label>
     <div class="goal-form">
       <label>Evento <input id="goalName" placeholder="es. Granfondo" value="${(g.name || '').replace(/"/g, '&quot;')}"></label>
@@ -394,44 +402,56 @@ export function goalCard(ctx) {
   // ore e TSS orario: da qui nasce la fitness raggiungibile
   const habH = Math.round((ctx.habits?.weeklySecs || 0) / 1800) / 2;
   const tph = ctx.habits?.tssPerHour || 45;
-  const hoursOf = v => v || habH || 4;
+  const fb = habH || 4; // ore "automatiche": quelle che fai di solito
+  const hoursOf = v => v || fb;
   const save = e => {
-    const sel = [...$('goalDays').querySelectorAll('.gd.on')].map(b => +b.dataset.i);
+    const btns = [...$('goalDays').querySelectorAll('.gd')];
+    const sel = btns.filter(b => b.dataset.m).map(b => +b.dataset.i);
+    const mode = Object.fromEntries(btns.filter(b => b.dataset.m).map(b => [b.dataset.i, b.dataset.m]));
+    const hours = +$('goalHours').value || null, hoursEnd = +$('goalHoursEnd').value || null;
     // cambiate le ore: la fitness voluta si ricalcola su quello che le ore permettono (resta modificabile)
-    if (e?.target?.id === 'goalHours' || e === 'suggest') {
-      const ck = goalCheck({ ...g, date: $('goalDate').value, ctl: +$('goalCtl').value }, C0, { hours: hoursOf(+$('goalHours').value), tph });
+    if (['goalHours', 'goalHoursEnd'].includes(e?.target?.id) || e === 'suggest') {
+      const ck = goalCheck({ ...g, date: $('goalDate').value, ctl: +$('goalCtl').value, hours, hoursEnd }, C0, { tph, fallback: fb });
       if (ck && ck.suggest > 0) $('goalCtl').value = Math.round(ck.suggest);
     }
     const ng = { name: $('goalName').value.trim(), date: $('goalDate').value, ctl: +$('goalCtl').value, type: $('goalType').value, style: $('goalStyle').value,
-      days: sel.length ? sel : null, strength: $('goalStr').checked, hours: +$('goalHours').value || null,
+      days: sel.length ? sel : null, mode, strength: $('goalStr').checked, hours, hoursEnd,
       // inizio del ciclo 3+1: resta lo stesso finché non cambi data dell'evento
       start: saved && g.start && g.date === $('goalDate').value ? g.start : iso(Date.now() - ((new Date().getDay() + 6) % 7) * D) };
     try { localStorage.setItem('goal', JSON.stringify(ng)); } catch { /* ok */ }
     goalCard(ctx);
     ctx.onChange?.();
   };
-  ['goalName', 'goalDate', 'goalCtl', 'goalType', 'goalStyle', 'goalStr', 'goalHours'].forEach(id => $(id).addEventListener('change', save));
+  ['goalName', 'goalDate', 'goalCtl', 'goalType', 'goalStyle', 'goalStr', 'goalHours', 'goalHoursEnd'].forEach(id => $(id).addEventListener('change', save));
   // slider a mezz'ore: 0 = automatico (dalle tue abitudini). Accanto: carico e fitness che quelle ore reggono
   const fH = v => String(v).replace('.', ',');
-  const hLbl = () => { const v = +$('goalHours').value, h = Math.floor(v), half = v % 1 ? '30' : '00';
+  const hm = v => `${Math.floor(v)}h${v % 1 ? '30' : '00'}`;
+  const dShortG = t => new Date(t).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' });
+  const hLbl = () => { const v = +$('goalHours').value, v1 = +$('goalHoursEnd').value;
     const hl = hoursLoad(hoursOf(v), tph);
-    $('goalHoursLbl').textContent = v ? `${h}h${half}` : `automatico${habH ? ` (di solito ~${fH(habH)} h)` : ''}`;
-    $('goalHoursInfo').textContent = `≈ ${Math.round(hl.cap)} TSS nella settimana più carica (${tph} TSS l'ora, dalle tue uscite) · fitness a regime ~${Math.round(hl.avg / 7)}`; };
-  $('goalHours').addEventListener('input', hLbl); hLbl();
-  $('goalDays').onclick = e => { const b = e.target.closest('.gd'); if (!b) return; b.classList.toggle('on'); save(); };
+    $('goalHoursLbl').textContent = v ? hm(v) : `automatico${habH ? ` (di solito ~${fH(habH)} h)` : ''}`;
+    $('goalHoursInfo').textContent = `≈ ${Math.round(hl.cap)} TSS nella settimana più carica (${tph} TSS l'ora, dalle tue uscite) · fitness a regime ~${Math.round(hl.avg / 7)}`;
+    $('goalHoursEndLbl').textContent = v1 ? hm(v1) : 'come adesso';
+    const gd = new Date($('goalDate').value + 'T00:00:00').getTime();
+    $('goalHoursEndInfo').textContent = v1 && v1 !== hoursOf(v) && gd > 0
+      ? `Da ${hm(hoursOf(v))} salgono gradualmente dal ${dShortG(gd - HOURS_RAMP * D)} fino a ${hm(v1)} dal ${dShortG(gd - HOURS_FULL * D)}, poi restano così fino all'obiettivo.`
+      : 'Se nei mesi finali avrai più tempo (es. da 8 a 12 h), il piano e il verdetto ne tengono conto.'; };
+  $('goalHours').addEventListener('input', hLbl); $('goalHoursEnd').addEventListener('input', hLbl); hLbl();
+  // tondini: rulli → fuori → riposo → rulli
+  $('goalDays').onclick = e => { const b = e.target.closest('.gd'); if (!b) return;
+    b.dataset.m = { '': 'in', in: 'out', out: '' }[b.dataset.m || '']; save(); };
 
   const today = sod(Date.now());
   const out = $('goalOut');
   // stesse formule del Piano (plan.js), così scheda e settimana proposta dicono gli stessi numeri
-  const hrs = hoursOf(g.hours);
-  const ck = goalCheck(g, C0, { hours: hrs, tph });
+  const ck = goalCheck(g, C0, { tph, fallback: fb });
   if (!ck || !(g.ctl > 0)) { out.innerHTML = '<p class="hint">Scegli una data da oggi in avanti e la fitness che vuoi avere.</p>'; return; }
-  const { days, taper, ramp, weekly, reach, suggest, verdict, reason, earliest, hoursNeeded } = ck;
+  const { days, taper, ramp, weekly, reach, suggest, verdict, reason, earliest, hoursNeeded, hours: hrs, hoursEnd: hrsEnd } = ck;
   const loads4 = ctx.p.slice(-28).reduce((s, d) => s + (d.load || 0), 0) / 4;
   const planned = ctx.events.filter(e => e.date >= today && e.date < today + 7 * D).reduce((s, e) => s + (e.load || 0), 0);
-  const projArr = goalProjection(ck, C0, weekly);
+  const projArr = ck.proj;
   const dLong = t => new Date(t).toLocaleDateString('it-IT', { day: 'numeric', month: 'long' });
-  const hTxt = `${g.hours ? '' : 'circa '}${fH(hrs)} h a settimana`;
+  const hTxt = Math.abs(hrsEnd - hrs) >= 0.25 ? `${fH(Math.round(hrs * 2) / 2)} h a settimana che salgono a ${fH(Math.round(hrsEnd * 2) / 2)}` : `${g.hours ? '' : 'circa '}${fH(Math.round(hrs * 2) / 2)} h a settimana`;
   const better = Math.round(suggest) !== g.ctl && Math.round(suggest) > C0 ? ` <button type="button" class="goal-use" id="goalUse">Usa ${Math.round(suggest)}</button>` : '';
   const when = earliest ? (earliest <= ck.date ? `In modo sostenibile potresti arrivarci già il <b>${dLong(earliest)}</b>.` : `In modo sostenibile ci arrivi il <b>${dLong(earliest)}</b>.`)
     : `Con ${hTxt} a ${g.ctl} non ci arrivi in modo sostenibile: servono più ore o una fitness più bassa.`;
@@ -441,15 +461,15 @@ export function goalCard(ctx) {
   else {
     const head = { ok: '🟢 <b>Sostenibile</b>', risk: '🟠 <b>Rischioso</b>', impossible: '🔴 <b>Impossibile</b>' }[verdict];
     const why = verdict === 'impossible' && reason === 'hours'
-      ? `con ${hTxt} (circa ${tph} TSS l'ora, dalle tue uscite) alla data arrivi al massimo a <b>${Math.round(reach)}</b>. Per ${g.ctl} servirebbero circa <b>${fH(hoursNeeded)} h</b> a settimana.`
-      : verdict === 'impossible' ? `servirebbe +${fH(ramp.toFixed(1))} di fitness a settimana, oltre il limite di +${SAFE_RAMP}: troppo poco tempo. Il Piano si ferma a +${SAFE_RAMP} e arrivi a circa <b>${Math.round(reach)}</b>.`
-      : verdict === 'risk' ? `+${fH(ramp.toFixed(1))} di fitness a settimana: si può, ma sopra +${EASY_RAMP} il rischio di sovraccarico sale.`
-      : `+${fH(ramp.toFixed(1))} di fitness a settimana, dentro le tue ore.`;
+      ? `con ${hTxt} (circa ${tph} TSS l'ora, dalle tue uscite) alla data arrivi al massimo a <b>${Math.round(reach)}</b>. ${hoursNeeded ? `Per ${g.ctl} servirebbero circa <b>${fH(hoursNeeded)} h</b> a settimana negli ultimi 3 mesi.` : `Per ${g.ctl} non bastano neanche 25 h: scegli una data più lontana.`}`
+      : verdict === 'impossible' ? `servirebbe salire oltre +${SAFE_RAMP} di fitness a settimana: troppo poco tempo. Il Piano si ferma a +${SAFE_RAMP} e arrivi a circa <b>${Math.round(reach)}</b>.`
+      : verdict === 'risk' ? `la fitness deve salire più di +${EASY_RAMP} a settimana in qualche periodo (all'inizio +${fH(ramp.toFixed(1))}): si può, ma il rischio di sovraccarico sale.`
+      : `rampa sotto +${EASY_RAMP} a settimana per tutto il periodo, dentro le tue ore.`;
     msg = `<div class="ana-note ${{ ok: 'good', risk: 'warn', impossible: 'bad' }[verdict]}">${head}: ${why}${better}<br>${when}</div>`;
   }
   const cycle = days > 35 ? ` Con il ciclo 3+1: settimane di carico crescenti, circa <b>${CYCLE.slice(0, 3).map(f => Math.round(weekly * f / CYCLE_AVG)).join(' → ')}</b>, poi <b>${Math.round(weekly * CYCLE[3] / CYCLE_AVG)}</b> nella settimana di scarico.` : '';
   out.innerHTML = `${saved ? '' : '<p class="ana-note">Obiettivo non ancora salvato: cambia un campo per salvarlo e il Piano lo userà.</p>'}<div class="ana-nums">
-      <div><b>${Math.round(weekly)}</b><span>TSS a settimana (media)</span></div>
+      <div><b>${Math.round(weekly)}</b><span>TSS a settimana adesso (media)</span></div>
       <div><b>${Math.round(loads4)}</b><span>Media ultime 4 settimane</span></div>
       <div><b>${Math.round(planned)}</b><span>In calendario prossimi 7 gg</span></div>
     </div>${msg}<div class="hint">Fitness oggi ${Math.round(C0)} → ${g.ctl} ${g.name ? `per ${g.name.replace(/</g, '&lt;')} ` : ''}${days ? `in ${days} giorni` : 'oggi'}${taper ? `, con ${taper} giorni di scarico finale` : ''}.${cycle}</div>`;
