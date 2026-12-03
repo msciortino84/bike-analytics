@@ -373,7 +373,7 @@ export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = 
   const chosen = new Set(use.filter(d => isQuality(d.kind)).map(d => d.kind));
   const cand = use.filter(d => !d.kind).sort((a, b) => b.habit.hardShare - a.habit.hardShare || b.habit.secs - a.habit.secs);
   // Readiness bassa: oggi niente qualità
-  const lowToday = ready && ready.score < 60;
+  const lowToday = ready && (ready.score < 60 || ready.layoff); // anche al rientro da un fermo: oggi niente qualità
   let qi = 0;
   for (const d of cand) {
     if (nQ <= 0) break;
@@ -403,7 +403,7 @@ export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = 
   if (lowToday) {
     const d = plan[0];
     if (d.state === 'free' && !d.edit?.kind && d.kind === 'strength' && ready.score < 25) { d.kind = 'rest'; d.why = `Readiness ${ready.score}: oggi riposo`; }
-    else if (d.state === 'free' && !d.edit?.kind && d.kind && d.kind !== 'rest' && d.kind !== 'strength') { d.kind = ready.score < 25 ? 'rest' : ready.score < 40 ? 'recovery' : d.kind === 'openers' ? d.kind : 'endurance'; d.lowCap = true; d.why = `Readiness ${ready.score}: oggi leggero`; }
+    else if (d.state === 'free' && !d.edit?.kind && d.kind && d.kind !== 'rest' && d.kind !== 'strength') { d.kind = ready.score < 25 ? 'rest' : ready.score < 40 ? 'recovery' : d.kind === 'openers' ? d.kind : 'endurance'; d.lowCap = true; d.why = ready.layoff && ready.score >= 60 ? `rientro dopo ${ready.layoff.days} giorni di fermo: prima fondo` : `Readiness ${ready.score}: oggi leggero`; }
   }
 
   // Durate: si parte dalle abitudini di ogni giorno e si scala per avvicinarsi al carico della settimana (±30%)

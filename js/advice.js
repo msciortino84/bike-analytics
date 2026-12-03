@@ -77,7 +77,11 @@ export function suggestWorkout(pmcData, activities, events, wstat, ready) {
   const nextNote = nextHard ? `${when(nextHard)} hai "${nm(nextHard)}"${nextHard.load ? ` (${nextHard.load} TSS)` : ''}` : null;
 
   // La Readiness ha la precedenza: sotto 40 recupero, sotto 60 solo fondo
-  if (ready && ready.score < 60 && !(daysToRace != null && daysToRace <= 1)) {
+  if (ready?.layoff && ready.score >= 60 && !(daysToRace != null && daysToRace <= 1)) { // rientro dopo un fermo: fondo
+    pick = 'endurance';
+    reasons.push(`rientro dopo ${ready.layoff.days} giorni senza allenamenti: prima un po' di fondo`);
+    return { key: pick, ...WORKOUTS[pick], reasons };
+  } else if (ready && ready.score < 60 && !(daysToRace != null && daysToRace <= 1)) {
     pick = ready.score < 25 ? 'rest' : ready.score < 40 || (nextHard && nextHard.dIn === 1) ? 'recovery' : 'endurance';
     reasons.push(`Readiness ${ready.score} (${ready.level.name.toLowerCase()})`);
     if (nextNote) reasons.push(`${nextNote}: arrivaci recuperato`);

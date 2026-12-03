@@ -43,7 +43,7 @@ export const levelOf = s => LEVELS.find(l => s >= l.min);
  * activities: uscite { date, tss, ifactor, movingTime, zones, indoor, decoupling }
  * day: inizio giornata da valutare (default oggi)
  */
-export function computeReadiness({ pmc, wellness, activities, day, feel }) {
+export function computeReadiness({ pmc, wellness, activities, day, feel, goal }) {
   const PL = activePillars(!!feel); // feel = { "AAAA-MM-GG": 1..5 } se la Sensazione è attiva
   const idx = day == null ? pmc.length - 1 : pmc.findIndex(d => d.date === day);
   if (idx < 7) return null;
@@ -69,6 +69,22 @@ export function computeReadiness({ pmc, wellness, activities, day, feel }) {
   res.fresh = clamp(fresh);
   notes.fresh = `Forma ${Math.round(tsb)} · ACWR ${acwr.toFixed(2)}${indoorHard ? ` · ${indoorHard} indoor intens${indoorHard > 1 ? 'i' : 'o'} in 48 h` : ''}`;
   if (tsb < -35) caps.push({ cap: 40, why: `forma molto negativa (${Math.round(tsb)})` });
+  // Fermo: riposato non vuol dire pronto. Dopo 5 giorni senza allenamenti la freschezza cala, dopo 7 niente "Pronto".
+  // Eccezione: lo scarico verso un obiettivo vicino (forma alta voluta).
+  let daysOff = 0;
+  for (let i = idx; i >= 0 && !(pmc[i].load > 0); i--) daysOff++;
+  if (daysOff === idx + 1) daysOff = 0; // nessun dato prima: non è un fermo
+  const goalDays = goal?.date ? Math.round((new Date(goal.date + 'T00:00:00').getTime() - t) / D) : null;
+  const tapering = goalDays != null && goalDays >= 0 && goalDays <= 10;
+  const ctlDrop = (pmc[Math.max(0, idx - 7)].ctl || 0) - (cur.ctl || 0);
+  const layoff = !tapering && daysOff >= 5 ? { days: daysOff, ctlDrop } : null;
+  if (layoff) {
+    fresh -= Math.min(40, (daysOff - 4) * 6);
+    if (!young && ctlDrop >= 4) fresh -= 10;
+    if (daysOff >= 7) caps.push({ cap: daysOff >= 14 ? 60 : 70, why: `${daysOff} giorni senza allenamenti` });
+  }
+  res.fresh = clamp(fresh);
+  if (layoff) notes.fresh += ` · fermo da ${daysOff} gg`;
   if (!young && acwr > 1.8) caps.push({ cap: 45, why: `carico recente quasi doppio della fitness (ACWR ${acwr.toFixed(2)})` });
 
   // ---------- ❤️ Recupero fisiologico: HRV e FC a riposo rispetto alla tua media ----------
@@ -184,12 +200,13 @@ export function computeReadiness({ pmc, wellness, activities, day, feel }) {
   const weakest = pillars.filter(p => p.score != null).sort((a, b) => a.score - b.score)[0];
   const lvl = levelOf(score);
   let sentence = `${lvl.name}: ${lvl.advice}.`;
-  if (cap < raw) sentence += ` Limitato da ${caps.find(c => c.cap === cap).why}.`;
+  if (layoff) sentence = `${lvl.name}: riposato ma fuori allenamento da ${layoff.days} giorni${layoff.ctlDrop >= 2 ? ` (fitness −${Math.round(layoff.ctlDrop)} in una settimana)` : ''}. Riparti con 1–2 uscite di fondo prima dei lavori intensi.`;
+  else if (cap < raw) sentence += ` Limitato da ${caps.find(c => c.cap === cap).why}.`;
   else if (weakest && weakest.score < 60) sentence += ` Punto debole: ${weakest.name.toLowerCase()} (${weakest.note}).`;
 
   // Contributo di ogni pilastro al punteggio (pesi ridistribuiti): la somma fa il punteggio prima dei limiti
   const contrib = Object.fromEntries(PL.map(p => [p.key, res[p.key] == null ? 0 : res[p.key] * p.weight / wsum]));
-  return { date: t, score, raw: Math.round(raw), level: lvl, pillars, caps, coverage: avail.length, sentence, contrib };
+  return { date: t, score, raw: Math.round(raw), level: lvl, pillars, caps, coverage: avail.length, sentence, contrib, layoff };
 }
 
 // Andamento degli ultimi `days` giorni

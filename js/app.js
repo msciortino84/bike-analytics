@@ -966,7 +966,8 @@ async function render() {
 
   // Allenamento del giorno
   // Indice di Prontezza (oggi) e andamento degli ultimi 30 giorni
-  const rArgs = { pmc: p, wellness, activities: acts, feel: FEEL_BETA ? feelMap(wellness) : undefined };
+  let goalNow = null; try { goalNow = JSON.parse(localStorage.getItem('goal')); } catch { /* nessuno */ }
+  const rArgs = { pmc: p, wellness, activities: acts, feel: FEEL_BETA ? feelMap(wellness) : undefined, goal: goalNow };
   const ready = acts.length ? computeReadiness(rArgs) : null;
   aiCtx = { p, ready, wellness, events, acts };
   drawReadiness(ready, ready ? readinessHistory(rArgs, 30) : []);
