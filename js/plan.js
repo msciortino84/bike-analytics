@@ -538,13 +538,19 @@ export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = 
   const raceWeek = d => (g && d.date < g.date && daysBetween(g.date, d.date) <= 6) || afterGoal(d); // settimana dell'obiettivo: niente lunga
   // Giri all'aperto del weekend: durata dalle tue uscite (tempo in movimento), il piano non li accorcia
   const isOut = d => d.wd >= 5 && d.habit.rides > 0 && d.habit.indoor < 0.5 && d.habit.secs >= m(120);
-  const outs = use.filter(d => !d.kind && isOut(d) && !inTaper(d) && !raceWeek(d));
+  // Sabato e domenica entrambi da pianificare: la domenica la lunga; il sabato uno specifico se il venerdì è di pausa
+  const satD = use.find(d => d.wd === 5 && !d.kind), sunD = use.find(d => d.wd === 6 && !d.kind);
+  const friD = plan.find(d => d.wd === 4);
+  const weekendPair = !!(satD && sunD && !inTaper(sunD) && !raceWeek(sunD));
+  const satQ = weekendPair && !inDeload && friD && friD.state === 'free' && !use.includes(friD) && !nearGoal(satD) && !(satD.date === today && ready && (ready.score < 60 || ready.layoff));
+  const outs = use.filter(d => !d.kind && isOut(d) && !inTaper(d) && !raceWeek(d) && !(satQ && d === satD));
   outs.forEach(d => { d.outFixed = true; });
   const longTaken = use.some(d => d.kind === 'long') || plan.some(d => d.state === 'fixed' && d.fk === 'long');
   let longDay = null;
   if (!longTaken) {
     const ok = d => !d.kind && !inTaper(d) && !raceWeek(d);
-    if (outs.length) longDay = [...outs].sort((a, b) => b.habit.secs - a.habit.secs)[0];
+    if (weekendPair) longDay = sunD;
+    else if (outs.length) longDay = [...outs].sort((a, b) => b.habit.secs - a.habit.secs)[0];
     // con 3 giorni tutti sui rulli niente lunga: 2 specifici e un recupero
     else if (h.days.some(x => x.long) && !(use.length <= 3 && use.every(d => d.habit.indoor >= 0.5)))
       longDay = use.find(d => d.habit.long && ok(d)) || use.filter(d => ok(d) && d.habit.secs >= m(75)).sort((a, b) => b.habit.secs - a.habit.secs)[0]
@@ -566,12 +572,12 @@ export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = 
     let sc = 0;
     for (const d of set) sc += (d.wd <= 4 ? 3 : 0) + d.habit.hardShare + (d.habit.indoor >= 0.5 ? 1 : 0) - (hd.some(t => Math.abs(daysBetween(t, d.date)) <= 1) ? 6 : 0);
     const ds = set.map(d => d.date).sort((x, y) => x - y);
-    for (let i = 1; i < ds.length; i++) { const gap = daysBetween(ds[i], ds[i - 1]); sc += gap <= 1 ? -8 : gap === 2 ? 2 : 1; }
+    for (let i = 1; i < ds.length; i++) { const gap = daysBetween(ds[i], ds[i - 1]); sc += gap <= 1 ? -8 : 2; }
     return sc;
   };
   const combos = (arr, k, from = 0, cur = [], out = []) => { if (cur.length === k) out.push(cur.slice()); else for (let i = from; i < arr.length; i++) { cur.push(arr[i]); combos(arr, k, i + 1, cur, out); cur.pop(); } return out; };
   const k = Math.max(0, Math.min(nQ, cand.length));
-  const best = k ? combos(cand, k).reduce((bst, set) => { const sc = scoreSet(set); return !bst || sc > bst.sc ? { set, sc } : bst; }, null).set : [];
+  const best = k ? combos(cand, k).filter(set => !satQ || !cand.includes(satD) || set.includes(satD)).reduce((bst, set) => { const sc = scoreSet(set); return !bst || sc > bst.sc ? { set, sc } : bst; }, null).set : [];
   // Tema del mesociclo (cambia a ogni ciclo 3+1) e progressione della settimana; in scarico solo richiami leggeri
   const pos = cyclePos({ date: wkStart });
   // indice del mesociclo dentro la fase (così ogni fase parte dal suo primo tema) e quante volte il tema è già tornato
@@ -646,6 +652,7 @@ export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = 
     let secs = d.kind === 'openers' ? m(45) : Math.min(m(300), Math.round(base * scale / m(5)) * m(5));
     if (d.kind === 'long') secs = Math.min(secs, Math.round((Math.max(habitSecs, m(90)) + m(60)) / m(5)) * m(5)); // la lunga cresce al massimo di un'ora rispetto al solito
     if (d.lowCap) secs = Math.min(secs, m(60)); // Readiness bassa: fondo breve
+    if (isQuality(d.kind)) secs = Math.min(secs, m(150)); // uno specifico (anche il sabato fuori) non oltre 2h30
     if (withEdits && sized(d)) { secs = d.edit.secs ?? secs; return Object.assign(d, makeWorkout(d.kind, secs, ftp, { v: vOf(d), ...(d.q || {}), ...d.edit })); }
     // lunga: in Specifica (e nella terza settimana di Costruzione) con il finale in tempo
     const lv = d.kind === 'long' ? ((phaseKey === 'specific' && P.type !== 'breve') || (phaseKey === 'build' && pos === 2) ? 1 : 0) : vOf(d);
