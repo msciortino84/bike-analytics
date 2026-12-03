@@ -371,13 +371,13 @@ export function adjustOptions(d, dir, ftp, ctl = 0) {
     const s = SETS[k], step = p.work >= 10 ? 3 : 1, base = { kind: k, sets: p.sets, work: p.work, pct: p.pct, secs: d.secs };
     if (dir === 'less') {
       opt(`Potenza −5% (${W(Math.round(p.pct * 0.95))})`, { ...base, pct: Math.round(p.pct * 0.95) });
-      if (p.sets > 1) opt(`${p.sets - 1} serie invece di ${p.sets}`, { ...base, sets: p.sets - 1, secs: Math.max(m(45), d.secs - m(p.work + p.rec)) });
-      if (p.work - step >= 2) opt(`Serie da ${p.work - step}′ invece di ${p.work}′`, { ...base, work: p.work - step, secs: Math.max(m(45), d.secs - m(step * p.sets)) });
+      if (p.sets > 1) opt(`${p.sets - 1} serie`, { ...base, sets: p.sets - 1, secs: Math.max(m(45), d.secs - m(p.work + p.rec)) });
+      if (p.work - step >= 2) opt(`Serie da ${p.work - step}′`, { ...base, work: p.work - step, secs: Math.max(m(45), d.secs - m(step * p.sets)) });
       opt('Fondo al posto della qualità', { kind: 'endurance', secs: d.secs });
     } else {
       opt(`Potenza +5% (${W(Math.round(p.pct * 1.05))})`, { ...base, pct: Math.round(p.pct * 1.05) });
-      opt(`${p.sets + 1} serie invece di ${p.sets}`, { ...base, sets: p.sets + 1, secs: d.secs + m(p.work + p.rec) });
-      opt(`Serie da ${p.work + step}′ invece di ${p.work}′`, { ...base, work: p.work + step, secs: d.secs + m(step * p.sets) });
+      opt(`${p.sets + 1} serie`, { ...base, sets: p.sets + 1, secs: d.secs + m(p.work + p.rec) });
+      opt(`Serie da ${p.work + step}′`, { ...base, work: p.work + step, secs: d.secs + m(step * p.sets) });
     }
   } else if (k === 'endurance' || k === 'long' || k === 'recovery') {
     const min = Math.round(d.secs / 60);
