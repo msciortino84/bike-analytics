@@ -69,6 +69,7 @@
       <li><b>Sincronizzazione</b>: il pulsante con le <span class="sym">⟳</span> frecce rotonde in alto aggiorna i dati. All'apertura l'app <b>si aggiorna da sola</b> se l'ultimo aggiornamento ha più di 10 minuti.</li>
       <li><b>Tema</b>: l'interruttore <span class="sym">☀</span>/<span class="sym">☾</span> accanto alla sincronizzazione passa da chiaro a scuro. Per seguire il telefono: Impostazioni → Aspetto → <b>Automatico</b>.</li>
       <li><b>Su iPhone</b>: apri l'indirizzo in Safari → <b>Condividi → Aggiungi a Home</b>. Si apre a tutto schermo come un'app e funziona anche offline con gli ultimi dati.</li>
+      <li><b>Nuove versioni</b>: l'app si aggiorna da sola. Se una novità non compare, chiudila del tutto (scorrila via dalle app aperte) e riaprila; a volte servono due aperture.</li>
       <li><b>Menu</b>: <span class="kw">Dashboard</span> · <span class="kw">Analisi</span> · <span class="kw">Piano</span> · <span class="kw">Calendario</span> · <span class="kw">Attività</span> · <span class="kw">Impostazioni</span>.</li>
       <li><b>Schede richiudibili</b>: ogni scheda ha in alto a destra <span class="sym">−</span> per chiuderla e <span class="sym">+</span> per riaprirla. Kairos <b>ricorda</b> quali hai chiuso.</li>
       <li><b>Schede su misura</b>: decidi tu quali schede stanno in Dashboard e quali in Analisi, e in che ordine (vedi <a href="#impostazioni">Impostazioni</a>).</li>
@@ -164,6 +165,7 @@
     <p>Una riga con <span class="chip" style="background:var(--accent)">OGGI</span>, il nome dell'allenamento e il <b>perché</b>. Con <span class="kw">Dettagli</span> vedi la descrizione e lo schema; con <b>Aggiungi al calendario</b> lo invii a intervals, che lo sincronizza sul tuo dispositivo come allenamento strutturato.</p>
     <ul>
       <li>Se <b>oggi</b> hai già un allenamento nel calendario di intervals, la scheda <b>non compare</b>: vale il tuo piano.</li>
+      <li>È il consiglio <b>di oggi</b>. Per i prossimi 7 giorni, legati al tuo obiettivo, c'è la pagina <a href="#piano">Piano</a>.</li>
       <li>La proposta tiene conto dei <b>workout pianificati nei 2 giorni successivi</b>: se domani o dopodomani c'è un lavoro duro (intenso, lungo oltre 3 ore o una gara), oggi propone <b>fondo o recupero</b> per arrivarci fresco.</li>
     </ul>
   </section>
@@ -376,6 +378,7 @@
       <li><b>Badge record 🏆</b>, calcolati sul periodo scelto in dashboard: <span class="sym">📏 km</span> uscita più lunga · <span class="sym">⛰️ D+</span> più dislivello · <span class="sym">⏱️ ore</span> più tempo in sella · <span class="sym">🔥 TSS</span> carico più alto · <span class="sym">⚡ NP</span> potenza normalizzata più alta. Toccali per leggere la spiegazione.</li>
       <li>La <b>barra colorata</b> in fondo alla scheda mostra il tempo in ogni zona di potenza.</li>
       <li>Puoi caricare anche file <b>.fit</b> o <b>.json</b> con il pulsante <span class="sym">⬆ Carica</span>.</li>
+      <li>La piccola <span class="sym">✕</span> accanto al nome toglie l'uscita <b>solo da Kairos</b> (non da intervals). Un'uscita che cancelli su intervals sparisce da sola alla sincronizzazione successiva; i file caricati a mano restano finché non li togli tu.</li>
     </ul>
   </section>
 
@@ -410,7 +413,11 @@
       <li>Ogni riquadro è colorato secondo la <b>zona di potenza</b> in cui cade lo sforzo:</li>
     </ul>
     <div class="zbar" style="height:22px"><i style="flex:1;background:#8891a0"></i><i style="flex:1;background:#2f6fde"></i><i style="flex:1;background:#1f9d55"></i><i style="flex:1;background:#d98a00"></i><i style="flex:1;background:#e0662b"></i><i style="flex:1;background:#d64545"></i><i style="flex:1;background:#7b3fbf"></i></div>
-    <p style="font-size:12.5px;color:var(--muted);display:flex;justify-content:space-between;margin:0"><span>Z1 Recupero</span><span>Z2 Endurance</span><span>Z3 Tempo</span><span>Z4 Soglia</span><span>Z5 VO2max</span><span>Z6 Anaerobico</span><span>Z7 Neuromusc.</span></p>
+    <p style="font-size:12.5px;color:var(--muted);display:flex;flex-wrap:wrap;gap:2px 10px;justify-content:space-between;margin:0"><span>Z1 Recupero</span><span>Z2 Endurance</span><span>Z3 Tempo</span><span>Z4 Soglia</span><span>Z5 VO2max</span><span>Z6 Anaerobico</span><span>Z7 Neuromusc.</span></p>
+      <h3>Tempo nelle zone</h3>
+    <ul>
+      <li>Minuti dell'uscita in ogni zona di potenza, da Z1 (in basso) a Z7 (in alto), con gli stessi colori dei migliori sforzi. Compare solo per le uscite con il misuratore di potenza.</li>
+    </ul>
   </section>
 
   <section class="g" id="integrazione">
@@ -440,6 +447,7 @@
         <li>Toccando un workout vedi lo schema grande, la descrizione e l'<b>integrazione</b>. Su telefono si apre <b>sul posto</b>.</li>
         <li><b>Eliminare</b>: in fondo alla scheda del workout c'è <span class="sym" style="color:#c0392b">🗑 Elimina dal calendario</span>. Dopo la conferma lo toglie anche da intervals.icu (e da Garmin, se collegato lì).</li>
         <li><b>Totali della settimana</b>: fatto e previsto, con un'etichetta di <b>passo</b>: <span class="chip" style="background:#1f9d55">▲ al passo</span> almeno 90% · <span class="chip" style="background:#d98a00">un po' sotto</span> 70–90% · <span class="chip" style="background:#d64545">▼ sotto</span> meno del 70%. Per la settimana in corso il confronto è con il previsto <b>fino a oggi</b>.</li>
+        <li><b>Sul telefono</b> il calendario mostra la settimana in corso: le barre sottili <span class="sym">▲</span> e <span class="sym">▼</span> con le date aggiungono una settimana prima o dopo, e <span class="sym">Oggi</span> torna alla sola settimana in corso. Sopra i giorni ci sono le iniziali (L M M G V S D).</li>
         <li>Sul telefono (vista verticale) puoi scegliere l'ordine, dal più vecchio o dal più recente, in Impostazioni. Sullo schermo largo il calendario è sempre in ordine cronologico, dal giorno 1 in alto.</li>
       </ul>
     </div>
@@ -482,6 +490,10 @@
       <tr><td><b>W′</b></td><td>La "riserva" di lavoro, in kJ, che puoi spendere sopra la CP (scatti, salite brevi) prima di dover rallentare.</td></tr>
       <tr><td><b>kJ</b></td><td>Lavoro meccanico fatto: circa le kcal spese. Un'ora a 200 W = 720 kJ.</td></tr>
       <tr><td><b>Durabilità</b></td><td>Quanta potenza conservi quando sei già stanco, per esempio il miglior 5′ dopo 2.000 kJ rispetto a quello da fresco.</td></tr>
+      <tr><td><b>Sweet spot</b></td><td>Lavoro all'84–95% della FTP, tra Z3 alta e Z4 bassa: molto allenante per la soglia con una fatica ancora gestibile.</td></tr>
+      <tr><td><b>Rampa</b></td><td>Di quanto sale la fitness (CTL) in una settimana. Fino a +5 è sostenibile, tra +5 e +8 impegnativa, oltre +8 troppo ripida (rischio di sovraccarico).</td></tr>
+      <tr><td><b>Scarico</b></td><td>Gli ultimi giorni prima dell'obiettivo: meno volume e brevi richiami di intensità, per arrivare freschi senza perdere fitness.</td></tr>
+      <tr><td><b>Attivazione</b></td><td>Uscita breve e facile il giorno prima della gara, con 3 scatti di 1′: "sveglia" le gambe senza stancarle.</td></tr>
       <tr><td><b>Zona grigia</b></td><td>Z3–Z4: troppo dura per recuperare, troppo facile per migliorare molto. Meglio tanto Z2 e poche sedute intense.</td></tr>
     </table>
   </section>
