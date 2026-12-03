@@ -835,8 +835,10 @@ export function renderPlan(el, plan, { svg = () => '', ftp = null, onEdit = null
   const today = sod(Date.now());
   const dayLbl = d => d.date === today ? 'Oggi' : d.date === addDays(today, 1) ? 'Domani' : `${WD[d.wd]} ${new Date(d.date).getDate()}`;
   const open = el._open || {}; // pannello di opzioni aperto: { key, dir }
+  // etichetta breve sempre visibile (il perché completo si legge toccando il giorno)
+  const tag = d => d.recall ? ' · <span class="pl-tag">richiamo</span>' : d.lowCap || /^Readiness/.test(d.why || '') ? ' · <span class="pl-tag warn">Readiness</span>' : /aggiunta/.test(d.why || '') ? ' · <span class="pl-tag">aggiunta</span>' : '';
   const rows = plan.days.map(d => {
-    const key = dayKey(d.date), ed = d.edit;
+    const key = dayKey(d.date), ed = d.edit, sel = el._sel === key;
     let body, acts = '', okBtn = '';
     if (d.state === 'past') body = `<div class="pl-n muted">Nessuna uscita</div>`;
     else if (d.state === 'done') body = `<div class="pl-n">✓ ${esc(d.name)}</div><div class="pl-s">fatto · ${fmtDur(d.secs)} · ${Math.round(d.tss)} TSS</div>`;
@@ -849,11 +851,11 @@ export function renderPlan(el, plan, { svg = () => '', ftp = null, onEdit = null
     else if (d.state === 'goal') body = `<div class="pl-n">🏁 ${esc(d.name)}</div><div class="pl-s">obiettivo</div>`;
     else if (d.kind === 'rest') {
       body = `<div class="pl-n muted">Riposo${ed?.skip ? ' · non puoi' : ''}</div>`;
-      if (onEdit) acts = ed ? `<button data-undo="${key}">↺ annulla</button>` : `<button data-dir="add" data-k="${key}">+ Aggiungi</button>`;
+      if (onEdit && sel) acts = ed ? `<button data-undo="${key}">↺ annulla</button>` : `<button data-dir="add" data-k="${key}">+ Aggiungi</button>`;
     } else {
       body = `<div class="pl-n"><span class="pl-k k-${d.kind}">${KIND_NAME[d.kind]}</span> ${esc(d.short)}${ed?.sent ? ' <span class="pl-sent">inviato</span>' : ''}</div>
-        ${d.kind === 'strength' ? `<ul class="pl-ex">${d.exercises.map(e => `<li>${esc(e.name)} <b>${esc(e.reps)}</b></li>`).join('')}<li class="pl-rec">Recupero ${d.rec} tra le serie</li></ul>` : svg(d.blocks)}<div class="pl-s">${fmtDur(d.secs)} · ${d.tss} TSS${d.why ? ` · <em>${esc(d.why)}</em>` : ''}${ed?.mod && !ed.sent ? ' · <em>modificato</em>' : ''}</div>`;
-      if (onEdit && !ed?.sent) {
+        ${d.kind === 'strength' ? `<ul class="pl-ex">${d.exercises.map(e => `<li>${esc(e.name)} <b>${esc(e.reps)}</b></li>`).join('')}<li class="pl-rec">Recupero ${d.rec} tra le serie</li></ul>` : svg(d.blocks)}<div class="pl-s">${fmtDur(d.secs)} · ${d.tss} TSS${tag(d)}${ed?.ok ? ' · <b class="pl-tag ok">✓ ok</b>' : ''}${ed?.mod && !ed.sent ? ' · <em>modificato</em>' : ''}</div>${sel && d.why ? `<div class="pl-why">${esc(d.why)}</div>` : ''}`;
+      if (onEdit && !ed?.sent && sel) {
         acts = `<button data-dir="less" data-k="${key}">− Troppo</button><button data-dir="more" data-k="${key}">+ Poco</button><button data-skip="${key}">✕ Non posso</button>${ed?.mod ? `<button data-undo="${key}" title="Torna alla proposta" aria-label="Torna alla proposta">↺</button>` : ''}`;
         okBtn = `<button class="pl-okbtn${ed?.ok ? ' on' : ''}" data-ok="${key}" aria-pressed="${!!ed?.ok}" title="${ed?.ok ? 'Confermato: tocca per togliere' : 'Va bene così'}">${ed?.ok ? '✓ OK' : 'OK'}</button>`;
       }
@@ -878,31 +880,36 @@ export function renderPlan(el, plan, { svg = () => '', ftp = null, onEdit = null
       el._opts = list;
     }
     // pulsanti e opzioni sotto, a tutta larghezza della riga (anche sui telefoni piccoli stanno in una riga)
-    const selectable = d.state === 'fixed' && onDeleteEvent && d.event?.id != null;
-    return `<div class="pl-day ${d.state}${d.date < today ? ' past-day' : ''} ${d.kind || ''}${ed?.ok ? ' ok' : ''}${selectable ? ' selectable' : ''}${selectable && el._sel === key ? ' sel' : ''}"${selectable ? ` data-day="${key}"` : ''}><div class="pl-d">${dayLbl(d)}</div><div class="pl-b">${body}</div>${okBtn ? `<div class="pl-okc">${okBtn}</div>` : ''}${acts ? `<div class="pl-acts">${acts}</div>` : ''}${warn}${panel}</div>`;
+    // tocco sulla giornata: si evidenzia e compaiono i comandi (come nel calendario)
+    const selectable = (d.state === 'fixed' && onDeleteEvent && d.event?.id != null) || (d.state === 'free' && onEdit && !(d.edit?.sent));
+    return `<div class="pl-day ${d.state}${d.date < today ? ' past-day' : ''} ${d.kind || ''}${ed?.ok ? ' ok' : ''}${selectable ? ' selectable' : ''}${selectable && sel ? ' sel' : ''}"${selectable ? ` data-day="${key}"` : ''}><div class="pl-d">${dayLbl(d)}</div><div class="pl-b">${body}</div>${okBtn ? `<div class="pl-okc">${okBtn}</div>` : ''}${acts ? `<div class="pl-acts">${acts}</div>` : ''}${warn}${panel}</div>`;
   }).join('');
   const pct = plan.target ? Math.round(plan.total / plan.target * 100) : 0;
   const toSend = plan.days.filter(d => d.state === 'free' && d.kind && d.kind !== 'rest' && !d.edit?.sent);
+  const urgent = pct > 115 ? `<div class="ana-note bad">Settimana del ${pct - 100}% sopra il carico giusto: rischio di sovraccarico. Tocca un giorno e riducilo con <b>Troppo</b>.</div>` : '';
+  const notes = plan.notes.filter(n => n.text);
+  const hasWarn = notes.some(n => n.level === 'warn');
+  const dates = `${new Date(plan.wkStart).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' })} – ${new Date(addDays(plan.wkStart, 6)).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' })}`;
+  const wkTag = offset < 0 ? '<span class="pl-wtag">passata</span>' : offset > 0 ? '<span class="pl-wtag">provvisoria</span>' : '';
   el.innerHTML = `<div class="pl-head">
-      <div><b>Fase: ${P.name}</b><span>${P.text}${plan.goal ? ` · ${plan.goal.days} giorni all'obiettivo` : ''}</span></div>
-      <div class="pl-tot ${pct > 115 ? 'high' : pct >= 90 || plan.deload ? 'ok' : 'low'}"><b>${plan.total}</b><span>/ ${plan.target} TSS</span></div>
+      <div><b>${P.name}${plan.themeName && !plan.deload ? ` · ${plan.themeName}` : ''}</b><span>Fitness ${Math.round(plan.ctl0)} → ${Math.round(plan.ctlEnd)} · forma ${plan.tsbEnd >= 0 ? '+' : ''}${Math.round(plan.tsbEnd)}${plan.goal ? ` · ${plan.goal.days} giorni all'obiettivo` : ''}</span></div>
+      <div class="pl-tot ${pct > 115 ? 'high' : pct >= 90 || plan.deload ? 'ok' : 'low'}"><b>${plan.total}${hasWarn ? '<i class="pl-dot" title="C’è una nota sulla settimana"></i>' : ''}</b><span>/ ${plan.target} TSS</span></div>
+      <a class="pl-help" href="guida.html#piano" target="_blank" rel="noopener" title="Come funziona il Piano" aria-label="Come funziona il Piano">?</a>
     </div>
-    ${pct > 115 ? `<div class="ana-note bad">Settimana del ${pct - 100}% sopra il carico giusto per il periodo: rischio di sovraccarico. Riduci qualche giorno con <b>Troppo</b>.</div>` : ''}
-    ${onWeek ? `<div class="cal-head pl-nav"><button data-wk="-1" aria-label="Settimana precedente">‹</button><b>${new Date(plan.wkStart).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' })} – ${new Date(addDays(plan.wkStart, 6)).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' })}</b><button data-wk="1" aria-label="Settimana successiva">›</button>${offset ? '<button data-wk="0">Oggi</button>' : ''}</div>` : ''}
-    <div class="hint">${offset < 0 ? 'Settimana passata: quello che hai fatto.' : offset > 0 ? 'Settimana futura · proposta provvisoria: si aggiorna con quello che farai davvero nelle settimane prima.' : 'Settimana in corso: il totale TSS comprende anche i giorni già passati.'}</div>
+    ${urgent}
+    ${onWeek ? `<div class="cal-head pl-nav"><button data-wk="-1" aria-label="Settimana precedente">‹</button><b>${dates}${wkTag}</b><button data-wk="1" aria-label="Settimana successiva">›</button>${offset ? '<button data-wk="0">Oggi</button>' : ''}</div>` : ''}
     <div class="pl-list">${rows}</div>
-    <div class="hint">Fitness ${Math.round(plan.ctl0)} → ${Math.round(plan.ctlEnd)} · forma a fine settimana ${plan.tsbEnd >= 0 ? '+' : ''}${Math.round(plan.tsbEnd)}</div>
-    ${plan.notes.map(n => `<div class="ana-note ${n.level}">${n.text}</div>`).join('')}
-    ${onUpload && toSend.length ? `<button class="primary pl-send" data-send>Carica su intervals (${toSend.length})</button>` : ''}
-    <p class="hint">Proposta da obiettivo, abitudini, forma e Readiness; si aggiorna ogni giorno tenendo le tue modifiche. Con <b>Troppo</b> e <b>Poco</b> scegli come cambiarla, con <b>Non posso</b> il giorno si libera e la settimana si ridistribuisce. Tocca un allenamento già in calendario 📌 per eliminarlo.</p>`;
+    ${notes.length ? `<div class="pl-notes${el._notes ? ' open' : ''}"><button class="pl-notes-btn" data-notes>ⓘ ${notes.length === 1 ? '1 nota' : `${notes.length} note`} sulla settimana${hasWarn ? ' <i class="pl-dot"></i>' : ''} <span>${el._notes ? '▴' : '▾'}</span></button>${el._notes ? `<div class="pl-notes-body"><p class="hint">${esc(P.text)}</p>${notes.map(n => `<div class="ana-note ${n.level}">${n.text}</div>`).join('')}</div>` : ''}</div>` : ''}
+    ${onUpload && toSend.length ? `<button class="primary pl-send" data-send>Carica su intervals (${toSend.length})</button>` : ''}`;
   el.onclick = e => {
     const redraw = () => onEdit?.(null, undefined);
     const b = e.target.closest('button');
-    if (!b) { // tocco su una giornata già in calendario: la seleziona (o deseleziona)
+    if (!b) { // tocco su una giornata: la seleziona (o deseleziona) e mostra i comandi
       const row = e.target.closest('.pl-day[data-day]');
-      if (row) { el._sel = el._sel === row.dataset.day ? null : row.dataset.day; redraw(); }
+      if (row) { el._sel = el._sel === row.dataset.day ? null : row.dataset.day; if (el._open?.key !== el._sel) el._open = {}; redraw(); }
       return;
     }
+    if (b.dataset.notes != null) { el._notes = !el._notes; redraw(); return; }
     if (b.dataset.dir) { el._open = open.key === b.dataset.k && open.dir === b.dataset.dir ? {} : { key: b.dataset.k, dir: b.dataset.dir }; redraw(); }
     else if (b.dataset.opt != null) { const o = el._opts[+b.dataset.opt]; const k = open.key; el._open = {}; onEdit(k, { ...o.edit, mod: true }); }
     else if (b.dataset.close != null) { el._open = {}; redraw(); }

@@ -672,5 +672,19 @@ h1.brand img { display: block; filter: drop-shadow(0 0 6px #ffd16655); }
 .pl-rm { margin: 0; display: inline-flex; align-items: center; gap: 4px; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; line-height: 1; white-space: nowrap; border: 1px solid #c0392b88; background: transparent; color: #c0392b; }
 .pl-rm:disabled { opacity: .4; }
 .pl-day.selectable { cursor: pointer; -webkit-tap-highlight-color: transparent; }
-.pl-day.selectable.sel { box-shadow: inset 0 0 0 1.5px #c0392b66; }
+.pl-day.selectable.sel { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 55%, transparent); }
 .act-more { display: block; margin: 12px auto 4px; }
+/* Piano più leggero: comandi al tocco, etichette brevi, note raccolte */
+.pl-head > div:first-child { flex: 1; min-width: 0; }
+.pl-help { flex: none; width: 24px; height: 24px; border-radius: 50%; border: 1px solid var(--line); display: inline-flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 700; color: var(--muted); text-decoration: none; }
+.pl-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #d98a00; margin-left: 4px; vertical-align: super; }
+.pl-tag { font-size: 11px; padding: 1px 6px; border-radius: 999px; background: color-mix(in srgb, var(--line) 70%, transparent); color: var(--muted); font-style: normal; font-weight: 600; }
+.pl-tag.warn { background: color-mix(in srgb, #d98a00 18%, transparent); color: #b06f00; }
+.pl-tag.ok { background: color-mix(in srgb, #1f9d55 15%, transparent); color: #1f9d55; }
+.pl-why { font-size: 12px; color: var(--muted); font-style: italic; margin-top: 2px; }
+.pl-wtag { font-size: 11px; font-weight: 600; margin-left: 8px; padding: 2px 7px; border-radius: 999px; background: color-mix(in srgb, var(--line) 70%, transparent); color: var(--muted); vertical-align: middle; text-transform: none; }
+.pl-notes { margin: 8px 0 4px; }
+.pl-notes-btn { margin: 0; width: 100%; text-align: left; font-size: 13px; padding: 7px 10px; border-radius: 8px; background: var(--bg); border: 1px solid var(--line); color: var(--text); display: flex; align-items: center; gap: 4px; }
+.pl-notes-btn span { margin-left: auto; color: var(--muted); }
+.pl-notes-body { margin-top: 6px; }
+.pl-notes-body .hint { margin: 0 0 6px; }
