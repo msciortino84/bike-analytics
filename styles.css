@@ -646,3 +646,7 @@ h1.brand img { display: block; filter: drop-shadow(0 0 6px #ffd16655); }
 .pl-day > .pl-opts { margin-top: 0; }
 .pl-day > .pl-acts button[data-dir="add"] { flex: 0 0 auto; padding: 5px 14px; }
 @media (max-width: 360px) { .pl-day > .pl-acts button { font-size: 11px; padding: 5px 3px; letter-spacing: -.01em; } .pl-day > .pl-acts { gap: 3px; } }
+.pl-tot.high b, .pl-tot.high span { color: #d64545; }
+.pl-tot.low b { color: #d98a00; }
+.pl-limit { color: var(--muted); padding: 2px 4px; }
+.ana-note.bad { background: color-mix(in srgb, #d64545 15%, transparent); }

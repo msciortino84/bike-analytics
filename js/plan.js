@@ -132,6 +132,29 @@ const SETS = { // durata serie, % FTP, recupero, serie min/max
   threshold: { name: 'Soglia', work: 10, pct: 98, rec: 5, min: 2, max: 4 },
   vo2: { name: 'VO2max', work: 4, pct: 115, rec: 4, min: 4, max: 6 },
 };
+// Limiti realistici di ogni lavoro: durata della singola serie, numero di serie, tempo totale in zona, % FTP
+export const LIMITS = {
+  tempo: { work: [10, 40], sets: [1, 4], total: 90, pct: [76, 90] },
+  sweetspot: { work: [8, 30], sets: [1, 5], total: 75, pct: [84, 95] },
+  threshold: { work: [5, 20], sets: [1, 5], total: 60, pct: [91, 105] },
+  vo2: { work: [2, 6], sets: [3, 8], total: 30, pct: [105, 125] },
+  endurance: { mins: [30, 240] }, long: { mins: [90, 360] }, recovery: { mins: [30, 75] },
+};
+// Un allenamento è sostenibile? (limiti del lavoro + TSS del giorno non oltre ~3,5 volte la fitness, minimo 150)
+export function withinLimits(edit, wo, ctl = 0) {
+  const L = LIMITS[edit.kind];
+  const dayCap = Math.max(150, 3.5 * ctl) * (edit.kind === 'long' ? 1.3 : 1);
+  if (wo.tss > dayCap) return `oltre ${Math.round(dayCap)} TSS in un giorno`;
+  if (!L) return null;
+  const p = { ...(wo.params || {}), ...['sets', 'work', 'pct'].reduce((o, k) => (edit[k] != null ? { ...o, [k]: edit[k] } : o), {}) }; // valori chiesti, non quelli già corretti
+  if (L.work) {
+    if (p.work < L.work[0] || p.work > L.work[1]) return `serie da ${L.work[0]}–${L.work[1]}′`;
+    if (p.sets < L.sets[0] || p.sets > L.sets[1]) return `al massimo ${L.sets[1]} serie`;
+    if (p.sets * p.work > L.total) return `al massimo ${L.total}′ totali in zona`;
+    if (p.pct < L.pct[0] || p.pct > L.pct[1]) return `potenza tra ${L.pct[0]} e ${L.pct[1]}% FTP`;
+  } else if ((edit.secs ?? wo.secs) / 60 > L.mins[1]) return `al massimo ${fmtDur(L.mins[1] * 60)}`;
+  return null;
+}
 export const KIND_NAME = { rest: 'Riposo', recovery: 'Recupero', endurance: 'Fondo', long: 'Lunga', openers: 'Attivazione', tempo: 'Tempo', sweetspot: 'Sweet spot', threshold: 'Soglia', vo2: 'VO2max' };
 export const isQuality = k => ['tempo', 'sweetspot', 'threshold', 'vo2'].includes(k);
 
@@ -148,7 +171,7 @@ export function makeWorkout(kind, secs, ftp, opts = {}) {
     short = `${t}′ Z1 sotto ${W(55)}`;
   } else if (kind === 'endurance' || kind === 'long') {
     const pct = opts.pct || (kind === 'long' ? 70 : 68);
-    const t = Math.max(40, Math.round(secs / 60 / 5) * 5);
+    const t = Math.max(40, Math.min(LIMITS[kind].mins[1], Math.round(secs / 60 / 5) * 5));
     add(10, 50, 65); add(t - 15, pct); add(5, 50);
     desc.push('Riscaldamento', '- 10m ramp 50-65%', '', 'Fondo', `- ${t - 15}m ${pct}%`, '', 'Defaticamento', '- 5m 50%');
     short = `${fmtDur(m(t))} Z2 a ${W(pct)}`; params = { pct };
@@ -157,10 +180,13 @@ export function makeWorkout(kind, secs, ftp, opts = {}) {
     desc.push('- 20m 60%', '', '3x', '- 1m 110%', '- 3m 55%', '', '- 13m 55%');
     short = `45′ facili con 3×1′ a ${W(110)}`;
   } else {
-    const s = SETS[kind], pct = opts.pct || s.pct, total = Math.max(m(45), secs);
+    const s = SETS[kind], pct = Math.max(LIMITS[kind].pct[0], Math.min(LIMITS[kind].pct[1], opts.pct || s.pct)), total = Math.max(m(45), Math.min(m(240), secs));
     const room = total / 60 - 25; // 15′ riscaldamento + 10′ defaticamento
-    const n = opts.sets || Math.max(s.min, Math.min(s.max, Math.floor((room + s.rec) / (s.work + s.rec))));
-    const work = opts.work || s.work;
+    // anche le modifiche salvate restano dentro i limiti realistici del lavoro
+    const L = LIMITS[kind], cl = (x, [a, b]) => Math.max(a, Math.min(b, x));
+    const work = cl(opts.work || s.work, L.work);
+    let n = cl(opts.sets || Math.max(s.min, Math.min(s.max, Math.floor((room + s.rec) / (s.work + s.rec)))), L.sets);
+    n = Math.max(L.sets[0], Math.min(n, Math.floor(L.total / work)));
     add(15, 50, 75);
     for (let i = 0; i < n; i++) { add(work, pct); if (i < n - 1) add(s.rec, 55); }
     const used = 25 + n * work + (n - 1) * s.rec, fill = Math.max(0, Math.round((total / 60 - used) / 5) * 5);
@@ -324,11 +350,14 @@ const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '
 
 // ---------- Modifiche proposte per un giorno: "troppo" o "poco" ----------
 // Ogni opzione è una modifica completa (tipo, durata, serie, potenza) con l'anteprima del risultato.
-export function adjustOptions(d, dir, ftp) {
+export function adjustOptions(d, dir, ftp, ctl = 0) {
   const W = p => (ftp ? `${round5(p * ftp / 100)} W` : `${p}%`);
   const out = [];
   const opt = (label, edit) => {
     const wo = makeWorkout(edit.kind, edit.secs ?? d.secs, ftp, edit);
+    // aumentare oltre i limiti sostenibili non è possibile: l'opzione non compare
+    const limit = edit.kind === 'rest' ? null : withinLimits(edit, wo, ctl);
+    if (limit && dir !== 'less') { out.blocked = (out.blocked || []).concat(`${label}: ${limit}`); return; }
     out.push({ label, edit, preview: edit.kind === 'rest' ? 'riposo' : `${wo.short} · ${fmtDur(wo.secs)} · ${wo.tss} TSS` });
   };
   const k = d.kind, p = d.params || {};
@@ -347,7 +376,7 @@ export function adjustOptions(d, dir, ftp) {
       opt('Fondo al posto della qualità', { kind: 'endurance', secs: d.secs });
     } else {
       opt(`Potenza +5% (${W(Math.round(p.pct * 1.05))})`, { ...base, pct: Math.round(p.pct * 1.05) });
-      if (p.sets < s.max + 1) opt(`${p.sets + 1} serie invece di ${p.sets}`, { ...base, sets: p.sets + 1, secs: d.secs + m(p.work + p.rec) });
+      opt(`${p.sets + 1} serie invece di ${p.sets}`, { ...base, sets: p.sets + 1, secs: d.secs + m(p.work + p.rec) });
       opt(`Serie da ${p.work + step}′ invece di ${p.work}′`, { ...base, work: p.work + step, secs: d.secs + m(step * p.sets) });
     }
   } else if (k === 'endurance' || k === 'long' || k === 'recovery') {
@@ -392,8 +421,9 @@ export function renderPlan(el, plan, { svg = () => '', ftp = null, onEdit = null
     }
     let panel = '';
     if (open.key === key) {
-      const list = adjustOptions(d, open.dir, ftp);
-      panel = `<div class="pl-opts">${list.length ? list.map((o, i) => `<button data-opt="${i}"><b>${o.label}</b><small>${esc(o.preview)}</small></button>`).join('') : '<small>Nessuna modifica possibile.</small>'}<button class="pl-cancel" data-close>Chiudi</button></div>`;
+      const list = adjustOptions(d, open.dir, ftp, plan.ctl0);
+      const why = list.blocked?.length ? `<small class="pl-limit">Già al limite sostenibile per questo lavoro${list.length ? ' su alcune voci' : ''} (${esc(list.blocked.map(x => x.split(': ')[1]).filter((x, i, a) => a.indexOf(x) === i).join(', '))}).</small>` : '';
+      panel = `<div class="pl-opts">${list.map((o, i) => `<button data-opt="${i}"><b>${o.label}</b><small>${esc(o.preview)}</small></button>`).join('')}${list.length || why ? why : '<small>Nessuna modifica possibile.</small>'}<button class="pl-cancel" data-close>Chiudi</button></div>`;
       el._opts = list;
     }
     // pulsanti e opzioni sotto, a tutta larghezza della riga (anche sui telefoni piccoli stanno in una riga)
@@ -403,8 +433,9 @@ export function renderPlan(el, plan, { svg = () => '', ftp = null, onEdit = null
   const toSend = plan.days.filter(d => d.state === 'free' && d.kind && d.kind !== 'rest' && !d.edit?.sent);
   el.innerHTML = `<div class="pl-head">
       <div><b>Fase: ${P.name}</b><span>${P.text}${plan.goal ? ` · ${plan.goal.days} giorni all'obiettivo` : ''}</span></div>
-      <div class="pl-tot ${pct >= 90 && pct <= 110 ? 'ok' : 'warn'}"><b>${plan.total}</b><span>/ ${plan.target} TSS</span></div>
+      <div class="pl-tot ${pct > 115 ? 'high' : pct >= 90 ? 'ok' : 'low'}"><b>${plan.total}</b><span>/ ${plan.target} TSS</span></div>
     </div>
+    ${pct > 115 ? `<div class="ana-note bad">Settimana del ${pct - 100}% sopra il carico giusto per il periodo: rischio di sovraccarico. Riduci qualche giorno con <b>Troppo</b>.</div>` : ''}
     <div class="pl-list">${rows}</div>
     <div class="hint">Fitness ${Math.round(plan.ctl0)} → ${Math.round(plan.ctlEnd)} · forma a fine periodo ${plan.tsbEnd >= 0 ? '+' : ''}${Math.round(plan.tsbEnd)}</div>
     ${plan.notes.map(n => `<div class="ana-note ${n.level}">${n.text}</div>`).join('')}
