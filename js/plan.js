@@ -129,8 +129,9 @@ const NUM = ['nessuna seduta', 'una seduta', 'due sedute', 'tre sedute'];
 // Descrizione della settimana con quello che il piano ha messo davvero
 function phaseText(P, plan) {
   const q = plan.filter(d => d.state === 'free' && isQuality(d.kind)), s = plan.filter(d => d.kind === 'strength').length;
-  const names = [...new Set(q.map(d => KIND_NAME[d.kind].toLowerCase()))];
-  return `${NUM[Math.min(3, q.length)]} di qualità${names.length ? ` (${LIST(names)})` : ''}${P.style === 'volume' ? ', più fondo' : P.style === 'intensity' ? ', uscite più corte' : ''}${P.longMul > 1 ? ', lunga più lunga' : ''}${s ? `, ${s === 1 ? 'un corpo libero' : `${s} corpo libero`}` : ''}`;
+  const fixedHard = plan.filter(d => d.state === 'fixed' && d.hard).length;
+  const names = [...new Set(q.map(d => KIND_NAME[d.kind].toLowerCase()))].concat(fixedHard ? [`${fixedHard === 1 ? 'una' : fixedHard} già in calendario`] : []);
+  return `${NUM[Math.min(3, q.length + fixedHard)]} di qualità${names.length ? ` (${LIST(names)})` : ''}${P.style === 'volume' ? ', più fondo' : P.style === 'intensity' ? ', uscite più corte' : ''}${P.longMul > 1 ? ', lunga più lunga' : ''}${s ? `, ${s === 1 ? 'un corpo libero' : `${s} corpo libero`}` : ''}`;
 }
 // Fase + scelte dell'obiettivo → lavori di qualità, quante sedute, peso della lunga, sedute a corpo libero
 export function phasePlan(phaseKey, goal = null) {
@@ -505,7 +506,7 @@ export function adjustOptions(d, dir, ftp, ctl = 0) {
 
 // ---------- Scheda "Prossimi 7 giorni" ----------
 const WD = ['Lun', 'Mar', 'Mer', 'Gio', 'Ven', 'Sab', 'Dom'];
-export function renderPlan(el, plan, { svg = () => '', ftp = null, onEdit = null, onUpload = null, onGoal = null } = {}) {
+export function renderPlan(el, plan, { svg = () => '', ftp = null, onEdit = null, onUpload = null, onGoal = null, onDeleteEvent = null } = {}) {
   const P = plan.phaseInfo || PHASES[plan.phase];
   const today = sod(Date.now());
   const dayLbl = d => d.date === today ? 'Oggi' : d.date === addDays(today, 1) ? 'Domani' : `${WD[d.wd]} ${new Date(d.date).getDate()}`;
@@ -514,7 +515,11 @@ export function renderPlan(el, plan, { svg = () => '', ftp = null, onEdit = null
     const key = dayKey(d.date), ed = d.edit;
     let body, acts = '', okBtn = '';
     if (d.state === 'done') body = `<div class="pl-n">✓ ${esc(d.name)}</div><div class="pl-s">fatto · ${fmtDur(d.secs)} · ${Math.round(d.tss)} TSS</div>`;
-    else if (d.state === 'fixed') body = `<div class="pl-n">📌 ${esc(d.name)}</div><div class="pl-s">già in calendario${d.secs ? ` · ${fmtDur(d.secs)}` : ''}${d.tss ? ` · ${d.tss} TSS` : ''}</div>`;
+    else if (d.state === 'fixed') {
+      body = `<div class="pl-n">📌 ${esc(d.name)}</div><div class="pl-s">già in calendario${d.secs ? ` · ${fmtDur(d.secs)}` : ''}${d.tss ? ` · ${d.tss} TSS` : ''}</div>`;
+      // eliminandolo il giorno si libera e la settimana si ricalcola
+      if (onDeleteEvent && d.event?.id != null) acts = `<button class="pl-del" data-delev="${key}">🗑 Elimina</button>`;
+    }
     else if (d.state === 'goal') body = `<div class="pl-n">🏁 ${esc(d.name)}</div><div class="pl-s">obiettivo</div>`;
     else if (d.kind === 'rest') {
       body = `<div class="pl-n muted">Riposo${ed?.skip ? ' · non puoi' : ''}</div>`;
@@ -565,6 +570,7 @@ export function renderPlan(el, plan, { svg = () => '', ftp = null, onEdit = null
     else if (b.dataset.undo) { el._open = {}; onEdit(b.dataset.undo, null); }
     else if (b.dataset.send != null) onUpload(toSend);
     else if (b.dataset.style) onGoal?.({ style: b.dataset.style });
+    else if (b.dataset.delev) { el._open = {}; const d = plan.days.find(x => dayKey(x.date) === b.dataset.delev); if (d?.event) onDeleteEvent(d.event); }
   };
 }
 // "Va bene": il giorno resta com'è anche se domani il piano si ricalcola

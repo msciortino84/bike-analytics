@@ -1161,6 +1161,7 @@ async function render() {
           drawPlan();
         },
         onUpload: settings.apiKey ? days => uploadPlan(days, drawPlan) : null,
+        onDeleteEvent: settings.apiKey ? removeEvent : null,
         // un pulsante del piano cambia l'obiettivo (es. "Passa a Più intensità"): si aggiornano scheda obiettivo e piano
         onGoal: change => {
           try { localStorage.setItem('goal', JSON.stringify({ ...(goal || {}), ...change })); } catch { /* ok */ }
