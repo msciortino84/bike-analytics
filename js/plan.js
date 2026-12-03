@@ -274,6 +274,10 @@ export function makeWorkout(kind, secs, ftp, opts = {}) {
     add(20, 60); for (let i = 0; i < 3; i++) { add(1, 110); add(3, 55); } add(13, 55);
     desc.push('- 20m 60%', '', '3x', '- 1m 110%', '- 3m 55%', '', '- 13m 55%');
     short = `45′ facili con 3×1′ a ${W(110)}`;
+  } else if (opts.recall) { // richiamo leggero (settimana di scarico): 50′ facili con 2×5′ a ritmo
+    const pct = kind === 'tempo' ? 83 : 88;
+    add(15, 50, 70); for (let i = 0; i < 2; i++) { add(5, pct); add(3, 55); } add(14, 65); add(5, 50);
+    short = `richiamo: 50′ facili con 2×5′ a ${W(pct)}`; params = { sets: 2, work: 5, pct, rec: 3, recall: true };
   } else {
     const s = SETS[kind], pct = Math.max(LIMITS[kind].pct[0], Math.min(LIMITS[kind].pct[1], opts.pct || s.pct)), total = Math.max(m(45), Math.min(m(240), secs));
     const room = total / 60 - 25; // 15′ riscaldamento + 10′ defaticamento
@@ -571,7 +575,7 @@ export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = 
       const t = Math.round(Math.min(deload(d) ? m(120) : m(360), d.habit.secs) / m(5)) * m(5);
       return Object.assign(d, makeWorkout(d.kind, t, ftp, { v: 0 }), { why: deload(d) ? 'scarico: giro più corto' : 'giro all’aperto: durata dalle tue uscite' });
     }
-    if (d.recall && !(withEdits && sized(d))) { const L = LIMITS[d.kind]; return Object.assign(d, makeWorkout(d.kind, m(60), ftp, { v: 0, sets: 2, work: L.work[0] })); }
+    if (d.recall && !(withEdits && sized(d))) return Object.assign(d, makeWorkout(d.kind, m(50), ftp, { recall: true }));
     const scale = ['openers', 'recovery'].includes(d.kind) ? 1 : isQuality(d.kind) ? Math.min(f, 1.15) : f;
     let secs = d.kind === 'openers' ? m(45) : Math.min(m(300), Math.round(base * scale / m(5)) * m(5));
     if (d.kind === 'long') secs = Math.min(secs, Math.round((Math.max(habitSecs, m(90)) + m(60)) / m(5)) * m(5)); // la lunga cresce al massimo di un'ora rispetto al solito
@@ -611,6 +615,19 @@ export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = 
     }
   }
   plan.filter(d => d.state === 'free' && !d.kind).forEach(d => Object.assign(d, makeWorkout('rest', 0, ftp)));
+  // Scarico: il totale non supera il tetto; prima si accorcia il giro del weekend (fino a 1h15), poi le altre uscite facili
+  if (inDeload) {
+    const tot = () => plan.reduce((s, d) => s + (d.tss || 0), 0);
+    const easy = plan.filter(d => d.state === 'free' && !sized(d) && ['long', 'endurance'].includes(d.kind)).sort((a, b) => (b.outFixed ? 1 : 0) - (a.outFixed ? 1 : 0) || b.secs - a.secs);
+    for (const d of easy) {
+      const over = tot() - target;
+      if (over <= 0) break;
+      const min = d.outFixed || d.kind === 'long' ? m(75) : m(45);
+      const secs = Math.max(min, Math.round(d.secs * Math.max(0, d.tss - over) / d.tss / m(5)) * m(5));
+      if (secs < d.secs) Object.assign(d, makeWorkout(d.kind, secs, ftp, { v: 0 }), { why: 'scarico: accorciato per restare leggero' });
+    }
+    if (locked > target) notes.push({ level: 'warn', text: `Per lo scarico servirebbero circa <b>${Math.round(target)} TSS</b>, ma gli allenamenti già fatti o in calendario ne fanno ${Math.round(locked)}: valuta di eliminarne uno (tocca 📌 e poi Elimina).` });
+  }
 
   // Forma prevista giorno per giorno; qualità con troppa fatica addosso → fondo
   // si riparte da ieri, così oggi conta una volta sola (fatto o previsto)
