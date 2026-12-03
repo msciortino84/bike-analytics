@@ -381,6 +381,8 @@ export function goalCard(ctx) {
   const habDays = (ctx.habits?.days || []).filter(d => d.kind === 'usual').map(d => d.i);
   const selDays = Array.isArray(g.days) && g.days.length ? g.days : habDays;
   $('goalBody').innerHTML = `<div class="goal-days" id="goalDays"><span class="gd-lbl">Giorni in cui ti alleni${Array.isArray(g.days) && g.days.length ? '' : ' (dalle tue abitudini: tocca per cambiarli)'}</span>${['L', 'M', 'M', 'G', 'V', 'S', 'D'].map((l, i) => `<button type="button" class="gd${selDays.includes(i) ? ' on' : ''}" data-i="${i}" aria-pressed="${selDays.includes(i)}" aria-label="${['Lunedì', 'Martedì', 'Mercoledì', 'Giovedì', 'Venerdì', 'Sabato', 'Domenica'][i]}">${l}</button>`).join('')}</div>
+    <div class="goal-hours"><label for="goalHours">Ore a settimana</label><b id="goalHoursLbl"></b>
+      <input type="range" id="goalHours" min="0" max="20" step="0.5" value="${g.hours || 0}"></div>
     <label class="goal-str"><input type="checkbox" id="goalStr"${g.strength !== false ? ' checked' : ''}> Corpo libero nei giorni di riposo</label>
     <div class="goal-form">
       <label>Evento <input id="goalName" placeholder="es. Granfondo" value="${(g.name || '').replace(/"/g, '&quot;')}"></label>
@@ -392,14 +394,19 @@ export function goalCard(ctx) {
   const save = () => {
     const sel = [...$('goalDays').querySelectorAll('.gd.on')].map(b => +b.dataset.i);
     const ng = { name: $('goalName').value.trim(), date: $('goalDate').value, ctl: +$('goalCtl').value, type: $('goalType').value, style: $('goalStyle').value,
-      days: sel.length ? sel : null, strength: $('goalStr').checked,
+      days: sel.length ? sel : null, strength: $('goalStr').checked, hours: +$('goalHours').value || null,
       // inizio del ciclo 3+1: resta lo stesso finché non cambi data dell'evento
       start: saved && g.start && g.date === $('goalDate').value ? g.start : iso(Date.now() - ((new Date().getDay() + 6) % 7) * D) };
     try { localStorage.setItem('goal', JSON.stringify(ng)); } catch { /* ok */ }
     goalCard(ctx);
     ctx.onChange?.();
   };
-  ['goalName', 'goalDate', 'goalCtl', 'goalType', 'goalStyle', 'goalStr'].forEach(id => $(id).addEventListener('change', save));
+  ['goalName', 'goalDate', 'goalCtl', 'goalType', 'goalStyle', 'goalStr', 'goalHours'].forEach(id => $(id).addEventListener('change', save));
+  // slider a mezz'ore: 0 = automatico (dalle tue abitudini)
+  const habH = Math.round((ctx.habits?.weeklySecs || 0) / 1800) / 2;
+  const hLbl = () => { const v = +$('goalHours').value, h = Math.floor(v), half = v % 1 ? '30' : '00';
+    $('goalHoursLbl').textContent = v ? `${h}h${half}` : `automatico${habH ? ` (di solito ~${String(habH).replace('.', ',')} h)` : ''}`; };
+  $('goalHours').addEventListener('input', hLbl); hLbl();
   $('goalDays').onclick = e => { const b = e.target.closest('.gd'); if (!b) return; b.classList.toggle('on'); save(); };
 
   const a = Math.exp(-1 / 42), today = sod(Date.now());

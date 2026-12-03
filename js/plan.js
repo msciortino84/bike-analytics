@@ -74,6 +74,7 @@ function defaultHabits(weeks) {
   return { enough: false, weeks, days, ridesPerWeek: 3, hardPerWeek: 1, weeklyTss: 200, weeklyTss4: 200, weeklySecs: 14400 };
 }
 
+const fmtH = s => { const h = Math.floor(s / 3600), mm = Math.round((s % 3600) / 60); return mm ? `${h}h${String(mm).padStart(2, '0')}` : `${h} ore`; };
 const fmtDur = s => { const h = Math.floor(s / 3600), m = Math.round((s % 3600) / 60); return h ? `${h}h${String(m).padStart(2, '0')}` : `${m}′`; };
 
 export function renderHabits(el, h) {
@@ -674,6 +675,7 @@ export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = 
   // La scala si calcola sulla proposta senza modifiche: ridurre un giorno non fa crescere gli altri
   use.forEach(d => build(d, 1, false));
   const sumFree = () => plan.filter(d => d.state === 'free').reduce((s, d) => s + (d.tss || 0), 0);
+  const hoursCap = goal?.hours > 0 ? goal.hours * 3600 : null; // ore a settimana scelte nell'obiettivo
   // i giri all'aperto non si scalano: i giorni indoor si dimensionano su quello che resta
   const outTss = use.filter(d => d.outFixed).reduce((s, d) => s + (d.tss || 0), 0);
   const scal = use.filter(d => !d.outFixed && !d.recall && d.kind !== 'recovery' && !(d.wd === 5 && satQ && isQuality(d.kind))).reduce((s, d) => s + (d.tss || 0), 0);
@@ -683,12 +685,12 @@ export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = 
   // scarico: anche rispetto a quello che fai davvero (55–60% delle ultime 4 settimane)
   if (inDeload && h.weeklyTss4) target = Math.max(120, Math.min(target, 0.6 * h.weeklyTss4));
   if (cycFac != null && !inDeload) {
-    const sMax = locked + (sumFree() - scal) + scal * 1.3;
+    const sMax = locked + (sumFree() - scal) + scal * (hoursCap ? 1.6 : 1.3);
     const level = Math.min(target / cycFac, sMax * CYCLE_AVG / CYCLE[2]);
     if (level * cycFac < target * 0.97) { wantGoal = target; target = Math.max(120, level * cycFac); }
   }
   const want = Math.max(0, target - locked);
-  const f = scal > 0 ? Math.max(0.7, Math.min(1.3, (want - outTss - (sumFree() - outTss - scal)) / scal)) : 1;
+  const f = scal > 0 ? Math.max(0.7, Math.min(hoursCap ? 1.6 : 1.3, (want - outTss - (sumFree() - outTss - scal)) / scal)) : 1;
   if (outTss) notes.push({ level: '', text: `Giri all’aperto del weekend stimati dalle tue uscite: circa <b>${Math.round(outTss)} TSS</b>. I giorni indoor sono dimensionati sul resto.` });
   use.forEach(d => build(d, f));
   // Se le tue abitudini non bastano per l'obiettivo: si aggiunge un giorno (al massimo due) tra quelli di riposo,
@@ -699,11 +701,29 @@ export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = 
     const cands = pure().filter(d => !nearGoal(d) && !(g && d.date > g.date && d.date - g.date <= D) && !(d.date === today && lowToday))
       .sort((a, b) => (isKey(plan[plan.indexOf(a) + 1]) ? 1 : 0) - (isKey(plan[plan.indexOf(b) + 1]) ? 1 : 0) || b.habit.freq - a.habit.freq || b.habit.secs - a.habit.secs);
     for (const d of cands) {
-      if (sumFree() >= 0.9 * want || added.length >= 2 || pure().length < 2) break;
+      if (sumFree() >= 0.9 * want || added.length >= 2 || pure().length < 2 || (hoursCap && plan.reduce((t, x) => t + (x.secs || 0), 0) + m(60) > hoursCap)) break;
       d.kind = 'endurance'; d.why = 'aggiunta per arrivare al carico dell’obiettivo'; use.push(d); build(d, f); added.push(d);
     }
   }
   plan.filter(d => d.state === 'free' && !d.kind).forEach(d => Object.assign(d, makeWorkout('rest', 0, ftp)));
+  // Ore a settimana: se si sfora, si accorcia prima il fondo, poi la lunga e i giri fuori, poi il recupero, poi la parte facile degli specifici
+  if (hoursCap) {
+    const wkSecs = () => plan.reduce((t, x) => t + (x.secs || 0), 0);
+    const order = ['endurance', 'long', 'recovery', 'tempo', 'sweetspot', 'threshold', 'vo2'];
+    const mins = { endurance: m(45), long: m(75), recovery: m(30) };
+    const list = plan.filter(d => d.state === 'free' && order.includes(d.kind) && !sized(d))
+      .sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind) || (a.outFixed ? 1 : 0) - (b.outFixed ? 1 : 0) || b.secs - a.secs);
+    for (const d of list) {
+      const over = wkSecs() - hoursCap;
+      if (over <= 0) break;
+      const tgt = Math.max(mins[d.kind] ?? m(45), Math.round((d.secs - over) / m(5)) * m(5));
+      if (tgt >= d.secs) continue;
+      const wo = makeWorkout(d.kind, tgt, ftp, isQuality(d.kind) ? { ...(d.q || {}), ...(d.recall ? { recall: true } : {}) } : { v: d.params?.v || 0 });
+      if (wo.secs < d.secs) Object.assign(d, wo, { why: `accorciato per stare nelle ${fmtH(hoursCap)} a settimana` });
+    }
+    if (wkSecs() > hoursCap + m(10)) notes.push({ level: 'warn', text: `Con ${fmtH(hoursCap)} a settimana non ci sta tutto: la settimana resta di ${fmtH(wkSecs())}. Togli un giorno nell’obiettivo o aumenta le ore.` });
+    else if (wkSecs() < hoursCap * 0.8 && plan.reduce((t, x) => t + (x.tss || 0), 0) < target * 0.9) notes.push({ level: '', text: `Usi ${fmtH(wkSecs())} delle ${fmtH(hoursCap)} disponibili: i giorni scelti limitano la durata. Aggiungi un giorno nell’obiettivo per sfruttarle.` });
+  }
   // Scarico: il totale non supera il tetto; prima si accorcia il giro del weekend (fino a 1h15), poi le altre uscite facili
   if (inDeload) {
     const tot = () => plan.reduce((s, d) => s + (d.tss || 0), 0);

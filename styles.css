@@ -700,3 +700,7 @@ h1.brand img { display: block; filter: drop-shadow(0 0 6px #ffd16655); }
 .pl-nav-mid { flex: 1; min-width: 0; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pl-nav-mid b { font-size: 16px; }
 .pl-nav .pl-today:disabled { opacity: .35; }
+.goal-hours { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 4px 8px; margin-bottom: 12px; font-size: 13px; }
+.goal-hours label { margin: 0; font-size: 13px; color: var(--muted); }
+.goal-hours b { font-size: 14px; }
+.goal-hours input[type=range] { grid-column: 1 / -1; width: 100%; margin: 0; accent-color: var(--accent); }
