@@ -675,6 +675,11 @@ export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = 
     return sc;
   };
   const combos = (arr, k, from = 0, cur = [], out = []) => { if (cur.length === k) out.push(cur.slice()); else for (let i = from; i < arr.length; i++) { cur.push(arr[i]); combos(arr, k, i + 1, cur, out); cur.pop(); } return out; };
+  // Settimane 2 e 3 del ciclo con lo specifico del sabato: un terzo specifico, breve e leggero (tempo o sweet spot,
+  // al massimo 1 ora) sul giorno feriale più vicino al weekend; in settimana 1 e nello scarico restano 2
+  const wkPos = cyclePos({ date: wkStart });
+  const extra3 = satQ && !inDeload && (wkPos === 1 || wkPos === 2) && P.n === 2 && nQ === 2 && !lowToday;
+  if (extra3) nQ = 3;
   const k = Math.max(0, Math.min(nQ, cand.length));
   const best = k ? combos(cand, k).filter(set => !satQ || !cand.includes(satD) || set.includes(satD)).reduce((bst, set) => { const sc = scoreSet(set); return !bst || sc > bst.sc ? { set, sc } : bst; }, null).set : [];
   // Tema del mesociclo (cambia a ogni ciclo 3+1) e progressione della settimana; in scarico solo richiami leggeri
@@ -692,7 +697,13 @@ export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = 
   const rounds = Math.floor(mi / ({ base: 3, build: 3, keep: 6 }[phaseKey] || 99));
   const sessions = themeKey ? [...THEMES[themeKey].s, ['tempo', 'steady']] : P.quality.map(k => [k, 'steady']);
   let si = Math.max(0, P.n - nQ); // le qualità già decise occupano i primi posti
-  for (const d of best.sort((a, b) => a.date - b.date)) {
+  const lightDay = extra3 && best.length === 3 ? best.filter(d => d.wd <= 4).sort((a, b) => b.date - a.date)[0] : null;
+  if (lightDay) {
+    const kind = wkPos === 1 ? 'tempo' : 'sweetspot';
+    Object.assign(lightDay, { kind, light: true, why: 'terzo specifico, breve: settimana di carico', q: { variant: 'steady', ...progression(kind, 'steady', 0, P.type) } });
+    chosen.add(kind);
+  }
+  for (const d of best.filter(x => x !== lightDay).sort((a, b) => a.date - b.date)) {
     if (inDeload) { d.kind = ['sweetspot', 'tempo'][si++ % 2]; d.recall = true; d.why = 'richiamo leggero (scarico)'; continue; }
     const [kind, variant] = sessions[si++ % sessions.length];
     d.kind = kind; chosen.add(kind);
@@ -702,13 +713,13 @@ export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = 
   // su una salita anche in gruppo (soglia lunga, sweet spot, Z3, forza). Quelli articolati vanno sui rulli.
   const roadOk = d => d.kind !== 'vo2' && ['steady', 'torque', 'forza'].includes(d.q?.variant || 'steady');
   for (const d of best) {
-    if (d.recall || !isQuality(d.kind) || indoor(d)) continue;
+    if (d.recall || d.light || !isQuality(d.kind) || indoor(d)) continue;
     if (!roadOk(d)) {
-      const sw = best.find(x => x !== d && !x.recall && indoor(x) && isQuality(x.kind) && roadOk(x));
+      const sw = best.find(x => x !== d && !x.recall && !x.light && indoor(x) && isQuality(x.kind) && roadOk(x));
       if (sw) { [d.kind, sw.kind] = [sw.kind, d.kind]; [d.q, sw.q] = [sw.q, d.q]; }
       else {
         // nessuno da scambiare: il lavoro più frazionato (VO2max) va sui rulli, su strada la versione a blocchi lunghi
-        const x = best.find(y => y !== d && !y.recall && indoor(y) && isQuality(y.kind) && y.kind !== 'vo2');
+        const x = best.find(y => y !== d && !y.recall && !y.light && indoor(y) && isQuality(y.kind) && y.kind !== 'vo2');
         if (x && d.kind === 'vo2') { [d.kind, x.kind] = [x.kind, d.kind]; [d.q, x.q] = [x.q, d.q]; } const kind = d.kind === 'vo2' ? 'threshold' : d.kind; d.kind = kind; d.q = { variant: 'steady', ...progression(kind, 'steady', posQ, P.type, rounds) }; }
     }
     // blocchi lunghi che crescono nelle 3 settimane del ciclo
@@ -771,7 +782,8 @@ export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = 
     if (d.kind === 'long') secs = Math.min(secs, Math.round((Math.max(habitSecs, m(90)) + m(60)) / m(5)) * m(5)); // la lunga cresce al massimo di un'ora rispetto al solito
     if (d.lowCap) secs = Math.min(secs, m(60)); // Readiness bassa: fondo breve
     // sui rulli un'ora basta; fino a 1h30 nelle settimane impegnative (terza di carico, fase Specifica) e per la lunga
-    if (indoor(d) && !(withEdits && sized(d))) secs = Math.min(secs, d.kind === 'recovery' ? m(45) : d.kind === 'long' || heavyWk ? m(90) : m(60));
+    if (indoor(d) && !(withEdits && sized(d))) secs = Math.min(secs, d.kind === 'recovery' ? m(45) : d.light ? m(60) : d.kind === 'long' || heavyWk ? m(90) : m(60));
+    else if (d.light && !(withEdits && sized(d))) secs = Math.min(secs, m(75));
     // sabato: il tuo giro lungo abituale con lo specifico dentro; negli altri giorni uno specifico non oltre 2h30
     const satLong = d.wd === 5 && satQ && isQuality(d.kind) && !indoor(d) && d.habit.secs >= m(120) && !(withEdits && sized(d));
     if (satLong) { secs = Math.round(Math.min(m(300), d.habit.secs) / m(5)) * m(5); d.why = `giro lungo abituale con lo specifico dentro${d.roadQ ? ': blocchi lunghi, cerca una salita' : ''}`; }
