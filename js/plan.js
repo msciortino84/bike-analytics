@@ -75,7 +75,29 @@ const z2Of = (list, tph) => {
 };
 // Quanto TSS reggono le ore: alle ore che fai di solito il tuo TSS orario reale; ogni ora in più è fondo
 // (vale il TSS orario del tuo fondo), ogni ora in meno toglie prima il fondo (la media sale, fino a un tetto)
-export const tssRate = h => ({ tph: h?.tssPerHour || 45, z2: Math.min(h?.z2PerHour || 45, h?.tssPerHour || 45), base: (h?.weeklySecs || 0) / 3600 });
+// con il riferimento dell'anno scorso le ore in più valgono il TSS orario che avevi in quei mesi (mai sopra quello di oggi)
+export const tssRate = (h, ly) => {
+  const tph = h?.tssPerHour || 45, z2 = Math.min(h?.z2PerHour || 45, tph);
+  return { tph, z2: Math.round(ly?.tph ? Math.max(z2, Math.min(tph, ly.tph)) : z2), base: (h?.weeklySecs || 0) / 3600 };
+};
+// L'anno scorso negli stessi 3 mesi prima della data dell'obiettivo: ore e TSS a settimana davvero fatti, TSS orario
+// e fitness raggiunta. Serve da confronto e per dare alle ore in più il valore che avevano davvero in quel periodo.
+export function lastYearRef(goal, acts, pmc) {
+  if (!goal?.date || !acts?.length || !pmc?.length) return null;
+  const gd = sod(new Date(goal.date + 'T00:00:00').getTime()), d1 = addDays(gd, -364), d0 = addDays(d1, -91);
+  const win = acts.filter(a => a.date >= d0 && a.date < addDays(d1, 1));
+  if (win.length < 12) return null;
+  const secsIn = (a, b) => win.filter(x => x.date >= a && x.date < b).reduce((t, x) => t + (x.movingTime || 0), 0);
+  const secs = secsIn(d0, addDays(d1, 1)), tss = win.reduce((t, x) => t + (x.tss || 0), 0);
+  const at = pmc.filter(x => x.date <= addDays(d1, 1) && x.date >= addDays(d1, -3)).pop();
+  const peak = Math.max(...pmc.filter(x => x.date >= d0 && x.date <= addDays(d1, 1)).map(x => x.ctl || 0));
+  if (!at?.ctl || secs < 20 * 3600) return null;
+  return {
+    date: d1, ctl: at.ctl, peak,
+    hours: secs / 3600 / 13, tss: tss / 13, tph: tss / secs * 3600,
+    h0: secsIn(d0, addDays(d0, 28)) / 3600 / 4, h1: secsIn(addDays(d1, -27), addDays(d1, 1)) / 3600 / 4,
+  };
+}
 export function weekTss(hours, rate) {
   if (typeof rate === 'number') return hours * rate;
   const { tph, z2, base } = rate;
@@ -151,8 +173,9 @@ export const safeWeekly = C0 => (C0 + SAFE_RAMP / (1 - A42 ** 7)) * 7;
 // Ore a settimana → carico medio che ci sta. Con il ciclo 3+1 la settimana più carica (110%) deve stare nelle ore,
 // quindi la media sul ciclo è più bassa del massimo.
 export function hoursLoad(hours, tph, cycle = true) {
+  // le ore sono la tua settimana tipo: nel ciclo 3+1 le settimane di carico fanno 90–100–110% e lo scarico il 55%
   const cap = weekTss(hours, tph);
-  return { cap, avg: cycle ? cap * CYCLE_AVG / CYCLE[2] : cap };
+  return { cap, avg: cycle ? cap * CYCLE_AVG : cap };
 }
 // Ore disponibili in un certo giorno: "adesso" fino a 3 mesi prima dell'obiettivo, poi salgono gradualmente
 // fino alle ore finali, raggiunte un mese prima (e tenute fino all'obiettivo)
@@ -581,7 +604,7 @@ export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = 
   let target;
   if (g) {
     // con le ore scelte (anche crescenti verso l'obiettivo) il carico segue le ore di questo periodo
-    target = (goal.hours > 0 && goalWeekly(goal, C0, { tph: tssRate(h), now })) || g.L * 7;
+    target = (goal.hours > 0 && goalWeekly(goal, C0, { tph: tssRate(h, lastYearRef(goal, acts, pmc)), now })) || g.L * 7;
     // con il ciclo 3+1 le tre settimane di carico compensano quella di recupero (al 70%)
     if (g.days > 35 && g.phase !== 'taper') {
       // settimane di carico crescenti (90%, 100%, 110%) e scarico: in media sul ciclo = carico dell'obiettivo
@@ -823,7 +846,9 @@ export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = 
   // La scala si calcola sulla proposta senza modifiche: ridurre un giorno non fa crescere gli altri
   use.forEach(d => build(d, 1, false));
   const sumFree = () => plan.filter(d => d.state === 'free').reduce((s, d) => s + (d.tss || 0), 0);
-  const hoursCap = goal?.hours > 0 ? Math.round(hoursAt(goal, wkStart) * 2) / 2 * 3600 : null; // ore a settimana di questo periodo (scelte nell'obiettivo)
+  // ore a settimana di questo periodo (scelte nell'obiettivo): sono la settimana tipo, la più carica del ciclo arriva al 110%
+  const hoursBase = goal?.hours > 0 ? Math.round(hoursAt(goal, wkStart) * 2) / 2 * 3600 : null;
+  const hoursCap = hoursBase && cycFac != null && pos != null && pos < 3 ? Math.round(hoursBase * Math.max(1, CYCLE[pos]) / 1800) * 1800 : hoursBase;
   // i giri all'aperto non si scalano: i giorni indoor si dimensionano su quello che resta
   const outTss = use.filter(d => d.outFixed).reduce((s, d) => s + (d.tss || 0), 0);
   const scal = use.filter(d => !d.outFixed && !d.recall && d.kind !== 'recovery' && !(d.wd === 5 && satQ && isQuality(d.kind))).reduce((s, d) => s + (d.tss || 0), 0);
@@ -833,7 +858,7 @@ export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = 
   // scarico: anche rispetto a quello che fai davvero (55–60% delle ultime 4 settimane)
   if (inDeload && h.weeklyTss4) target = Math.max(120, Math.min(target, 0.6 * h.weeklyTss4));
   // ore a settimana: il carico medio che ci sta col tuo TSS orario (la settimana più carica del ciclo sta nelle ore)
-  const hoursAvg = hoursCap && g ? hoursLoad(hoursCap / 3600, tssRate(h), cycFac != null).avg : Infinity;
+  const hoursAvg = hoursBase && g ? hoursLoad(hoursBase / 3600, tssRate(h, lastYearRef(goal, acts, pmc)), cycFac != null).avg : Infinity;
   let byHours = false;
   if (cycFac != null && !inDeload) {
     const sMax = locked + (sumFree() - scal) + scal * (hoursCap ? 1.6 : 1.3);
