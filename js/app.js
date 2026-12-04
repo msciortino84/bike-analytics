@@ -534,9 +534,9 @@ function resaHtml(r) {
   let goalCtl = null;
   try { goalCtl = JSON.parse(localStorage.getItem('goal'))?.ctl || null; } catch { /* nessun obiettivo */ }
   const full = Math.max(60, 3.5 * ctl);
-  const [f, what] = r.layoff ? [0.6, 'fondo per ripartire'] : r.score >= 75 ? [1, 'anche lavoro di qualità'] : r.score >= 60 ? [0.8, 'qualità leggera'] : r.score >= 40 ? [0.6, 'solo fondo'] : [0.35, 'recupero'];
+  const f = r.layoff ? 0.6 : r.score >= 75 ? 1 : r.score >= 60 ? 0.8 : r.score >= 40 ? 0.6 : 0.35; // il tipo di lavoro lo dice già la frase
   const tss = Math.round(full * f / 5) * 5;
-  return `<div class="ready-resa"><b>Giornata da circa ${tss} TSS</b> · ${what}<small>Fitness ${Math.round(ctl)}${goalCtl ? ` su ${goalCtl} voluta` : ''}${f < 1 ? ` · al massimo reggeresti circa ${Math.round(full / 5) * 5} TSS` : ''} · cresce con la fitness</small></div>`;
+  return `<div class="ready-resa"><b>Oggi ~${tss} TSS</b><small>fitness ${Math.round(ctl)}${goalCtl ? `/${goalCtl}` : ''}</small></div>`;
 }
 function drawReadiness(r, hist) {
   const card = $('readyCard');

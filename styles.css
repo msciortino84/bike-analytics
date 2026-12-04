@@ -742,4 +742,5 @@ h1.brand img { display: block; filter: drop-shadow(0 0 6px #ffd16655); }
 .wf-save:disabled { opacity: .6; }
 .ready-resa { margin: -4px 0 10px; padding: 7px 10px; border-radius: 9px; background: color-mix(in srgb, var(--accent) 10%, transparent); font-size: 13px; }
 .ready-resa b { color: var(--accent); }
-.ready-resa small { display: block; color: var(--muted); font-size: 11.5px; margin-top: 2px; }
+.ready-resa { display: flex; align-items: baseline; gap: 6px; }
+.ready-resa small { margin-left: auto; color: var(--muted); font-size: 11.5px; }
