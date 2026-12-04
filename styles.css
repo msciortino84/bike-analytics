@@ -771,3 +771,19 @@ button.pmc-box { font: inherit; color: inherit; cursor: pointer; text-align: lef
 .well-leg .pmc-box span { font-size: 11px; white-space: nowrap; }
 .well-leg .pmc-box b { font-size: 16px; }
 #wellBand.on { border-color: #1f9d55; color: #1f9d55; background: #1f9d551f; }
+/* Numeri del periodo: compatti, 4 per riga */
+#kpis { grid-template-columns: repeat(4, 1fr); gap: 6px; }
+#kpis .kpi { padding: 6px 8px; border-radius: 10px; }
+#kpis .kpi[class*="c-"] { border-left-width: 3px; }
+#kpis .kpi .v { font-size: 17px; line-height: 1.15; white-space: nowrap; }
+#kpis .kpi .l { font-size: 10.5px; line-height: 1.2; }
+@media (min-width: 700px) { #kpis { grid-template-columns: repeat(8, 1fr); } #kpis .kpi .v { font-size: 20px; } }
+/* Readiness: dettagli dei pilastri richiudibili */
+.ready-det { margin-top: 2px; }
+.ready-det > summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: var(--muted); padding: 4px 0; }
+.ready-det > summary::-webkit-details-marker { display: none; }
+.ready-det > summary::after { content: '▾'; margin-left: auto; transition: transform .2s; }
+.ready-det[open] > summary::after { transform: rotate(180deg); }
+.rd-dots { display: inline-flex; gap: 3px; }
+.rd-dots i { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+.ready-det[open] .rd-dots { display: none; }

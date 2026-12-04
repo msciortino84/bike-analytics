@@ -582,6 +582,9 @@ function resaBars(r) {
     right: bar('r', ctl, Math.round(top), '#2f6fde', Math.round(ctl), 'fitness'),
   };
 }
+// dettagli dei pilastri: chiusi all'inizio (si vedono anello, frase e curva), la scelta resta salvata;
+// si aprono da soli se stai inserendo sonno o HRV
+const readyDetOpen = () => { if (wellOpen) return true; try { return localStorage.getItem('readyDet') === '1'; } catch { return false; } };
 function drawReadiness(r, hist) {
   const card = $('readyCard');
   card.hidden = !r;
@@ -625,17 +628,20 @@ function drawReadiness(r, hist) {
       <div class="ready-side">
         <div class="ready-sentence">${esc(r.sentence)}</div>
         ${FEEL_BETA ? `<div class="feel-row"><span>Come ti senti oggi?</span><div class="feel-btns">${[1, 2, 3, 4, 5].map(l => `<button data-feel="${l}" class="${feelToday() === l ? 'on' : ''}" title="${l} · ${FEEL[l].t}" aria-label="${FEEL[l].t}">${FEEL[l].f}</button>`).join('')}</div></div>` : ''}
+        <details class="ready-det" id="readyDet"${readyDetOpen() ? ' open' : ''}><summary>Dettagli dei pilastri <span class="rd-dots">${r.pillars.filter(pl => pl.score != null).map(pl => `<i style="background:${pcol(pl.score)}" title="${esc(pl.name)} ${pl.score}"></i>`).join('')}</span></summary>
         <div class="ready-pillars">${r.pillars.map(pl => { const ed = ['sleep', 'body'].includes(pl.key); return `
           <div class="rp${pl.score == null ? ' na' : ''}${ed ? ' rp-edit' : ''}${ed && wellOpen === pl.key ? ' open' : ''}" ${ed ? `data-well="${pl.key}" role="button" tabindex="0" aria-expanded="${wellOpen === pl.key}"` : ''} title="${esc(pl.note)}">
             <span class="rp-i">${pl.icon}</span><span class="rp-n"><span><i class="rp-dot" style="background:${pl.color}"></i>${pl.name}${ed ? `<em class="rp-add">${pl.score == null ? '＋ inserisci' : '✎'}</em>` : ''}</span><small>${esc(pl.note)}</small></span>
             <span class="rp-bar"><i style="width:${pl.score ?? 0}%;background:${pcol(pl.score)}"></i></span><b style="color:${pcol(pl.score)}">${pl.score ?? '–'}</b>
           </div>${ed && wellOpen === pl.key ? wellForm(pl.key) : ''}`; }).join('')}</div>
-        <div class="ready-foot">Basato su ${r.coverage} pilastri su ${r.pillars.length}${r.coverage < r.pillars.length ? ' · i mancanti non contano' : ''}</div>
+        <div class="ready-foot">Basato su ${r.coverage} pilastri su ${r.pillars.length}${r.coverage < r.pillars.length ? ' · i mancanti non contano' : ''}</div></details>
         <div class="chart spark"><canvas id="readySpark"></canvas></div>
       </div>
     </div>`;
   animateReadiness(card, r.score, C);
   card.querySelectorAll('[data-feel]').forEach(b => b.onclick = () => setFeel(+b.dataset.feel));
+  const det = card.querySelector('#readyDet');
+  det.ontoggle = () => { try { localStorage.setItem('readyDet', det.open ? '1' : '0'); } catch { /* ok */ } };
   // Sonno e Recupero: tocca per inserire a mano ore di sonno, HRV e FC a riposo (vanno anche su intervals)
   card.querySelectorAll('[data-well]').forEach(el => {
     const toggle = () => { wellOpen = wellOpen === el.dataset.well ? null : el.dataset.well; drawReadiness(r, hist); };
@@ -1210,11 +1216,12 @@ async function render() {
   const wkg = settings.ftp && settings.weight ? (settings.ftp / settings.weight).toFixed(2) : null;
   const endLbl = R.to >= startOfDay(Date.now()) ? '' : ` al ${new Date(R.to).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' })}`;
   $('kpis').innerHTML = [
-    ['Fitness (CTL)' + endLbl, Math.round(end.ctl), 'fit'], ['Fatica (ATL)' + endLbl, Math.round(end.atl), 'fat'],
-    ['Forma (TSB)' + endLbl, Math.round(end.ctl - end.atl), 'form'], ['TSS periodo', sum(ra, 'tss').toFixed(0), 'load'],
-    ['Ore periodo', fmtDur(sum(ra, 'movingTime')), 'time'], ['Km periodo', (sum(ra, 'distance') / 1000).toFixed(0), 'time'],
-    ['Dislivello periodo', `${Math.round(sum(ra, 'ascent')).toLocaleString('it-IT')} m`, 'time'],
-    ['FTP' + (wkg ? ` · ${wkg} W/kg` : ''), settings.ftp ? `${settings.ftp} W` : '–', 'power'],
+    // etichette corte: i totali sono del periodo scelto sopra
+    ['Fitness' + endLbl, Math.round(end.ctl), 'fit'], ['Fatica' + endLbl, Math.round(end.atl), 'fat'],
+    ['Forma' + endLbl, Math.round(end.ctl - end.atl), 'form'], ['TSS', sum(ra, 'tss').toFixed(0), 'load'],
+    ['Ore', fmtDur(sum(ra, 'movingTime')), 'time'], ['Km', (sum(ra, 'distance') / 1000).toFixed(0), 'time'],
+    ['Dislivello', `${Math.round(sum(ra, 'ascent')).toLocaleString('it-IT')} m`, 'time'],
+    [wkg ? `FTP · ${wkg} W/kg` : 'FTP', settings.ftp ? `${settings.ftp} W` : '–', 'power'],
   ].map(kpi).join('');
   const weekStart = startOfDay(R.to) - ((new Date(R.to).getDay() + 6) % 7) * 864e5;
 
