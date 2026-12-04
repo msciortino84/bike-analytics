@@ -526,6 +526,18 @@ function wellFormWire(wf) {
     render();
   };
 }
+// Resa di oggi: la Readiness dice quanto sei pronto, la fitness quanto reggi. Insieme: che giornata puoi fare.
+// Capacità di un giorno pieno ≈ 3,5 × fitness (lo stesso limite del Piano), usata in base alla Readiness.
+function resaHtml(r) {
+  const ctl = aiCtx?.p?.[aiCtx.p.length - 1]?.ctl;
+  if (!(ctl > 0)) return '';
+  let goalCtl = null;
+  try { goalCtl = JSON.parse(localStorage.getItem('goal'))?.ctl || null; } catch { /* nessun obiettivo */ }
+  const full = Math.max(60, 3.5 * ctl);
+  const [f, what] = r.layoff ? [0.6, 'fondo per ripartire'] : r.score >= 75 ? [1, 'anche lavoro di qualità'] : r.score >= 60 ? [0.8, 'qualità leggera'] : r.score >= 40 ? [0.6, 'solo fondo'] : [0.35, 'recupero'];
+  const tss = Math.round(full * f / 5) * 5;
+  return `<div class="ready-resa"><b>Giornata da circa ${tss} TSS</b> · ${what}<small>Fitness ${Math.round(ctl)}${goalCtl ? ` su ${goalCtl} voluta` : ''}${f < 1 ? ` · al massimo reggeresti circa ${Math.round(full / 5) * 5} TSS` : ''} · cresce con la fitness</small></div>`;
+}
 function drawReadiness(r, hist) {
   const card = $('readyCard');
   card.hidden = !r;
@@ -566,7 +578,7 @@ function drawReadiness(r, hist) {
         </svg>
       </div>
       <div class="ready-side">
-        <div class="ready-sentence">${esc(r.sentence)}</div>
+        <div class="ready-sentence">${esc(r.sentence)}</div>${resaHtml(r)}
         ${FEEL_BETA ? `<div class="feel-row"><span>Come ti senti oggi?</span><div class="feel-btns">${[1, 2, 3, 4, 5].map(l => `<button data-feel="${l}" class="${feelToday() === l ? 'on' : ''}" title="${l} · ${FEEL[l].t}" aria-label="${FEEL[l].t}">${FEEL[l].f}</button>`).join('')}</div></div>` : ''}
         <div class="ready-pillars">${r.pillars.map(pl => { const ed = ['sleep', 'body'].includes(pl.key); return `
           <div class="rp${pl.score == null ? ' na' : ''}${ed ? ' rp-edit' : ''}${ed && wellOpen === pl.key ? ' open' : ''}" ${ed ? `data-well="${pl.key}" role="button" tabindex="0" aria-expanded="${wellOpen === pl.key}"` : ''} title="${esc(pl.note)}">
