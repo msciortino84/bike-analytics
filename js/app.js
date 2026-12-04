@@ -548,7 +548,7 @@ function resaBars(r) {
       <b style="color:${color}">${num}</b><small>${cap}</small></div>`;
   return {
     left: bar('l', tss, tssTop, heat(tss / tssTop), tss, 'TSS oggi', f < 1 ? Math.round(full) : null),
-    right: bar('r', ctl, goalCtl && goalCtl >= ctl * 1.25 ? `🎯 ${goalCtl}` : Math.round(top), '#2f6fde', Math.round(ctl), 'fitness', null, Math.round(top)),
+    right: bar('r', ctl, Math.round(top), '#2f6fde', Math.round(ctl), 'fitness'),
   };
 }
 function drawReadiness(r, hist) {
