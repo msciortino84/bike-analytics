@@ -203,17 +203,25 @@ const mean = a => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0);
 // Scarico finale allineato alle settimane (lunedì–domenica): con l'obiettivo da venerdì a domenica è la settimana
 // dell'obiettivo; da lunedì a giovedì comincia il lunedì della settimana prima (7–10 giorni)
 const taperFromOf = gd => { const gw = mondayOf(gd); return (new Date(gd).getDay() + 6) % 7 >= 4 ? gw : addDays(gw, -7); };
-// Settimane di carico di ogni blocco, contate all'indietro dallo scarico finale: l'ultimo blocco (3 settimane) porta
-// allo scarico finale, gli altri sono 3+1 (3 di carico e 1 di scarico); all'inizio, per far tornare i conti, un 4+1
-// oppure uno o due 2+1. Mai più di 3 settimane di carico di fila (4 solo nel primo blocco).
-function blockLens(N) {
+// Blocchi a mese: la settimana che contiene l'1 apre il mese (conta il mese della domenica). Mesi da 4 settimane
+// 3+1, da 5 settimane 4+1: lo scarico è sempre l'ultima settimana del mese. Un inizio a metà mese di 1–2 settimane si
+// unisce al mese dopo; l'ultimo mese porta allo scarico finale senza scarico (se resta 1 settimana si unisce al mese
+// prima). Mai più di 4 settimane di carico di fila.
+const splitRun = c => (c <= 5 ? [Math.max(1, c - 1)] : c === 6 ? [2, 2] : [3, ...splitRun(c - 4)]); // settimane → blocchi che finiscono con lo scarico
+const finalRun = c => (c <= 4 ? [c] : c === 5 ? [2, 2] : [...splitRun(c - 3), 3]); // ultimo tratto: finisce nello scarico finale
+function monthLens(gStart, N) {
   if (N <= 0) return [];
-  if (N <= 4) return [N];
-  if (N === 5) return [2, 2];
-  const R = N - 3, q = Math.floor(R / 4), r = R % 4;
-  return [...[[], [4], [2, 2], [2]][r], ...Array(q - (r === 1 || r === 2 ? 1 : 0)).fill(3), 3];
+  const sizes = [];
+  for (let i = 0, key = null; i < N; i++) {
+    const k = new Date(addDays(gStart, 7 * i + 6)).getMonth();
+    if (k === key) sizes[sizes.length - 1]++; else { sizes.push(1); key = k; }
+  }
+  if (sizes.length >= 2 && sizes[0] <= 2) sizes.splice(0, 2, sizes[0] + sizes[1]);
+  if (sizes.length >= 2 && sizes[sizes.length - 1] === 1) sizes.splice(-2, 2, sizes[sizes.length - 2] + 1);
+  const fin = sizes.pop();
+  return [...sizes.flatMap(splitRun), ...finalRun(fin)];
 }
-// La stagione: dalla settimana in cui hai fissato l'obiettivo, blocchi di carico e scarico, poi lo scarico finale e
+// La stagione: dalla settimana in cui hai fissato l'obiettivo, blocchi a mese di carico e scarico, poi lo scarico finale e
 // una settimana di transizione dopo l'obiettivo. Le fasi seguono i blocchi: l'ultimo è Specifica, prima la
 // Costruzione (circa il 40% dei blocchi, da 1 a 3), il resto Base.
 export function season(goal, now = Date.now()) {
@@ -222,7 +230,7 @@ export function season(goal, now = Date.now()) {
   const taperFrom = taperFromOf(gd), wk = mondayOf(now);
   const gStart = Math.min(goal.start ? mondayOf(new Date(goal.start + 'T12:00:00').getTime()) : wk, taperFrom);
   const N = Math.max(0, Math.round((taperFrom - gStart) / (7 * D)));
-  const lens = blockLens(N), last = lens.length - 1;
+  const lens = monthLens(gStart, N), last = lens.length - 1;
   const nBuild = last >= 1 ? Math.max(1, Math.min(3, Math.round(0.4 * last))) : 0;
   const weeks = [], mis = {};
   let ws = gStart;
@@ -237,6 +245,36 @@ export function season(goal, now = Date.now()) {
   return { gd, taperFrom, gStart, N, lens, weeks, at: t => byWs.get(mondayOf(t)) || null };
 }
 
+// ---------- Feste (giorni singoli) ----------
+const FESTE = [['01-01', 'Capodanno'], ['01-06', 'Epifania'], ['04-25', '25 aprile'], ['05-01', '1° maggio'], ['06-02', '2 giugno'],
+  ['08-15', 'Ferragosto'], ['11-01', 'Ognissanti'], ['12-08', 'Immacolata'], ['12-25', 'Natale'], ['12-26', 'Santo Stefano']];
+function easterOf(y) { // calendario gregoriano (algoritmo anonimo): [mese, giorno]
+  const a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3);
+  const h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m2 = Math.floor((a + 11 * h + 22 * l) / 451);
+  const mo = Math.floor((h + l - 7 * m2 + 114) / 31), da = ((h + l - 7 * m2 + 114) % 31) + 1;
+  return [mo, da];
+}
+export function holidaysOf(y) {
+  const [mo, da] = easterOf(y), at = (mm, dd) => sod(new Date(y, mm - 1, dd, 12).getTime());
+  return [...FESTE.map(([md, name]) => ({ date: at(+md.slice(0, 2), +md.slice(3)), name })),
+    { date: at(mo, da), name: 'Pasqua' }, { date: addDays(at(mo, da), 1), name: 'Pasquetta' }];
+}
+// Feste in cui di solito non esci: dagli anni passati in cui quel giorno della settimana ti allenavi (un'uscita lo
+// stesso giorno una settimana prima o dopo); con meno di 2 anni di dati Natale, Santo Stefano, Capodanno e Pasqua
+const SKIP_DEF = new Set(['Natale', 'Santo Stefano', 'Capodanno', 'Pasqua']);
+export function holidayHabits(acts) {
+  const today = sod(Date.now()), y0 = new Date(today).getFullYear();
+  const byDay = new Set((acts || []).filter(a => !a.planned).map(a => sod(a.date)));
+  const stat = {};
+  for (let y = y0 - 5; y <= y0; y++) for (const f of holidaysOf(y)) {
+    if (f.date >= today || !(byDay.has(addDays(f.date, -7)) || byDay.has(addDays(f.date, 7)))) continue;
+    const x = stat[f.name] ||= { n: 0, rode: 0 }; x.n++; if (byDay.has(f.date)) x.rode++;
+  }
+  const skipName = name => { const x = stat[name]; return x && x.n >= 2 ? x.rode / x.n < 0.5 : SKIP_DEF.has(name); };
+  const cache = new Map();
+  const yearOf = y => { if (!cache.has(y)) cache.set(y, new Map(holidaysOf(y).filter(f => skipName(f.name)).map(f => [f.date, f.name]))); return cache.get(y); };
+  return { stat, skip: t => yearOf(new Date(t).getFullYear()).get(sod(t)) || null };
+}
 // Obiettivo (fitness voluta a una data): giorni che mancano, scarico finale, fase di adesso
 export function goalTarget(goal, C0, now = Date.now()) {
   if (!goal?.date || !(goal.ctl > 0)) return null;
@@ -278,15 +316,25 @@ export const longCapOf = (type, habitLong = 0) => Math.min(m(360), Math.max(m(TY
 // Ore che i giorni possono contenere in una settimana tipo: rulli 1h15 di media (1h, 1h30 nelle settimane
 // impegnative), fuori in settimana fino a 2h30, nel weekend la lunga fino al suo tetto e l'altro giro fino a 3h;
 // senza giorni scelti il piano può aggiungere fino a 2 uscite da 1h
-export function daysHours(h, goal) {
-  if (!h?.days) return Infinity;
+function dayMins(h, goal) {
   const userDays = Array.isArray(goal?.days) && goal.days.length ? goal.days : null;
   const days = userDays || h.days.filter(d => d.kind === 'usual').map(d => d.i);
   const isIn = i => (goal?.mode?.[i] ?? (h.days[i].rides > 0 ? (h.days[i].indoor >= 0.5 ? 'in' : 'out') : (i >= 5 ? 'out' : 'in'))) === 'in';
   const longCap = longCapOf(goal?.type || '', Math.max(0, ...h.days.map(d => d.secs || 0))) / 60;
-  let mins = 0, longDone = false;
-  for (const i of [...days].sort((a, b) => b - a)) mins += isIn(i) ? 75 : i < 5 ? 150 : longDone ? 180 : (longDone = true, longCap);
-  return (mins + (userDays ? 0 : 120)) / 60;
+  const mins = Array(7).fill(0); let longDone = false;
+  for (const i of [...days].sort((a, b) => b - a)) mins[i] = isIn(i) ? 75 : i < 5 ? 150 : longDone ? 180 : (longDone = true, longCap);
+  return { mins, slack: userDays ? 0 : 120 };
+}
+export function daysHours(h, goal) {
+  if (!h?.days) return Infinity;
+  const { mins, slack } = dayMins(h, goal);
+  return (mins.reduce((a, b) => a + b, 0) + slack) / 60;
+}
+// Ore perse in una settimana per le feste in cui di solito non esci (quelle che cadono nei tuoi giorni)
+function lostHoursFn(h, goal, hol) {
+  if (!h?.days || !hol) return () => 0;
+  const { mins } = dayMins(h, goal);
+  return ws => { let x = 0; for (let i = 0; i < 7; i++) { const t = addDays(ws, i); if (hol.skip(t)) x += mins[(new Date(t).getDay() + 6) % 7]; } return x / 60; };
 }
 // Riferimento dell'obiettivo: come uscivi quando l'hai fissato (le 12 settimane prima), con il weekend verso la
 // stagione scorsa se eri in pausa. TSS orario, ore automatiche, giorni disponibili e lunga massima si calcolano su
@@ -295,8 +343,8 @@ export function daysHours(h, goal) {
 export function goalRef(h, acts, ly, goal) {
   let h0 = h;
   if (goal?.start && acts?.length) { const x = habits(acts, { now: new Date(goal.start + 'T12:00:00').getTime() }); if (x.enough) h0 = x; }
-  const ph = planHabits(h0, acts, ly);
-  return { h: h0, ph, rate: tssRate(h0, ly), hours: autoHours(h0, ly, true), capH: daysHours(ph, goal),
+  const ph = planHabits(h0, acts, ly), hol = holidayHabits(acts);
+  return { h: h0, ph, hol, lostH: lostHoursFn(ph, goal, hol), rate: tssRate(h0, ly), hours: autoHours(h0, ly, true), capH: daysHours(ph, goal),
     long: Math.max(0, ...ph.days.filter(d => d.rides > 0).map(d => d.secs || 0)) };
 }
 // Stato all'inizio di una settimana: fitness della domenica prima e carico (TSS) delle 4 settimane precedenti
@@ -330,7 +378,7 @@ function blockLevel(S, w, c, past, g) {
 // rampa (+R di fitness a settimana) né oltre il 115% della settimana più carica del mese prima, mai sotto il mantenimento.
 // reach = la fitness al picco, a fine costruzione (il giorno prima dello scarico finale).
 // st: { ws (primo lunedì), c (fitness prima), recent (4 settimane prima), actual (carichi già fatti: Map data → TSS), from (primo giorno da prevedere) }
-function simSeason(S, st, { rate, hoursOf, ramp = SAFE_RAMP, k = Infinity, maxH = Infinity }) {
+function simSeason(S, st, { rate, hoursOf, ramp = SAFE_RAMP, k = Infinity, maxH = Infinity, lostH = () => 0 }) {
   const out = [], weeks = [], from = st.from ?? st.ws;
   let c = st.c, hist = st.recent.slice(), block = [], prevBlock = [], reach = null, lvl = Infinity, lvlBlock = -1;
   for (let ws = st.ws; ws <= S.gd; ws = addDays(ws, 7)) {
@@ -344,7 +392,7 @@ function simSeason(S, st, { rate, hoursOf, ramp = SAFE_RAMP, k = Infinity, maxH 
       if (lvlBlock !== w.block) { lvlBlock = w.block; lvl = k === Infinity ? Infinity : blockLevel(S, w, c0, block, k); }
       const cap100 = weekTss(hoursOf(ws), rate);
       T = Math.max(Math.min(lvl, cap100), Math.min(0.95 * 7 * c0, cap100)) * w.factor;
-      T = Math.min(T, rampCap(c0, ramp), relCap(hist, c0), weekTss(maxH, rate));
+      T = Math.min(T, rampCap(c0, ramp), relCap(hist, c0), weekTss(Math.max(0, maxH - lostH(ws)), rate)); // feste: meno giorni
       block.push(T);
     } else if (w.type === 'deload') {
       T = DL * (block.length ? mean(block) : mean(hist.slice(-w.L)) || 7 * c0); prevBlock = block; block = [];
@@ -383,9 +431,9 @@ function planPath(S, st, opt, ctl) {
   return { ...simSeason(S, st, o), k: o.k, ramp: o.ramp };
 }
 // Carico di una settimana di carico del Piano (stessa simulazione della scheda Obiettivo)
-export function weekPlanTarget(goal, st, { rate, hoursOf, maxH = Infinity, now = Date.now() }) {
+export function weekPlanTarget(goal, st, { rate, hoursOf, maxH = Infinity, lostH, now = Date.now() }) {
   const S = season(goal, now);
-  const p = planPath(S, { ...st, from: st.ws }, { rate, hoursOf, maxH }, goal.ctl);
+  const p = planPath(S, { ...st, from: st.ws }, { rate, hoursOf, maxH, lostH }, goal.ctl);
   return { T: p.weeks[0]?.T ?? 0, k: p.k, reach: p.reach, ramp: p.ramp };
 }
 // Punto di partenza della simulazione per la scheda: la settimana del piano (di domenica la prossima), fitness prima
@@ -400,12 +448,12 @@ function simStart(pmc, now, C0) {
 // Fattibilità dell'obiettivo con le ore che hai (anche crescenti) e i tuoi giorni: 'ok' (rampa fino a +5 a settimana),
 // 'risk' (+5–8), 'impossible' (oltre +8, o le ore/i giorni non bastano). Più la data più vicina sostenibile,
 // la fitness proposta e la strada del Piano settimana per settimana (la stessa che usa il calendario).
-export function goalCheck(goal, C0, { tph, now = Date.now(), fallback = 0, pmc = null, capH = Infinity }) {
+export function goalCheck(goal, C0, { tph, now = Date.now(), fallback = 0, pmc = null, capH = Infinity, lostH }) {
   const gt = goalTarget(goal, C0, now);
   if (!gt) return null;
   const today = sod(now), S = season(goal, now), st = simStart(pmc, now, C0);
   const hoursOf = t => Math.min(hoursAt(goal, t, fallback), capH);
-  const base = { rate: tph, hoursOf, maxH: capH };
+  const base = { rate: tph, hoursOf, maxH: capH, lostH };
   const safe = simSeason(S, st, base), easy = simSeason(S, st, { ...base, ramp: EASY_RAMP });
   const prof = planPath(S, st, base, goal.ctl);
   const hours = hoursAt(goal, today, fallback), hoursEnd = hoursAt(goal, addDays(gt.date, -1), fallback);
@@ -780,7 +828,7 @@ export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = 
   else if (inDeload) target = DL * (mean(st.recent.slice(-wk.L)) || 7 * C0);
   else if (trans) target = 0.5 * 7 * st.c;
   else if (loadWk) {
-    const r = weekPlanTarget(goal, st, { rate, hoursOf: t => Math.min(hoursOf(t), capH), maxH: capH, now });
+    const r = weekPlanTarget(goal, st, { rate, hoursOf: t => Math.min(hoursOf(t), capH), maxH: capH, lostH: ref?.lostH, now });
     target = r.T; unreachable = r.k === Infinity;
   } else if (g) target = Math.min(7 * Math.max(C0, st.c), relCap(st.recent, st.c)); // settimana fuori dalla stagione (es. prima di fissare l'obiettivo)
   else target = Math.min(Math.max(C0 * 7, h.weeklyTss4) * 1.08, (C0 + 5 / (1 - A42 ** 7)) * 7, relCap(st.recent, st.c));
@@ -834,6 +882,14 @@ export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = 
   for (const d of free) if (!d.edit?.skip && (d.edit?.add || (d.edit?.kind && d.edit.kind !== 'rest')) && !use.includes(d)) use.push(d);
   for (const d of use) if (d.edit?.kind) d.kind = d.edit.kind;
   for (const d of free) if (d.edit?.skip) d.why = 'non disponibile';
+  // Feste in cui di solito non esci: niente allenamento (salvo che tu l'abbia aggiunto); il carico va sugli altri giorni
+  const hol = ref ? ref.hol : holidayHabits(acts);
+  for (const d of free) {
+    const f = hol.skip(d.date);
+    if (!f || d.edit?.add || (d.edit?.kind && d.edit.kind !== 'rest')) continue;
+    d.holiday = f; d.why = `${f}: di solito non esci`;
+    use = use.filter(x => x !== d);
+  }
 
   // Scarico finale: niente lunga né lavori lunghi; negli ultimi 3 giorni prima dell'obiettivo niente qualità
   const inTaper = d => g && d.date < g.date && (g.taper ? d.date >= g.taperFrom : daysBetween(g.date, d.date) <= 3);
@@ -1066,7 +1122,7 @@ export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = 
   // in cui a volte esci; resta sempre almeno un giorno di riposo vero; mai il giorno prima o dopo l'obiettivo
   const added = [];
   if (!userDays && !inDeload && !trans && !(gDate != null && daysBetween(gDate, today) >= 0 && daysBetween(gDate, today) <= 1)) {
-    const pure = () => free.filter(d => (!d.kind || d.kind === 'rest') && !d.edit);
+    const pure = () => free.filter(d => (!d.kind || d.kind === 'rest') && !d.edit && !d.holiday);
     const cands = pure().filter(d => !nearGoal(d) && !(gDate != null && Math.abs(daysBetween(d.date, gDate)) <= 1) && !(d.date === today && lowToday))
       .sort((a, b) => (isKey(plan[plan.indexOf(a) + 1]) ? 1 : 0) - (isKey(plan[plan.indexOf(b) + 1]) ? 1 : 0) || b.habit.freq - a.habit.freq || b.habit.secs - a.habit.secs);
     for (const d of cands) {
@@ -1150,7 +1206,7 @@ export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = 
     let atGoal = eve?.ctl ?? end.ctl;
     if (g.days > 7) {
       const st2 = { ws: addDays(wkStart, 7), c: end.ctl, recent: [...st.recent.slice(1), total] };
-      atGoal = Math.max(Math.min(g.ctl, weekPlanTarget(goal, st2, { rate, hoursOf: t => Math.min(hoursOf(t), capH), maxH: capH, now }).reach), loadWk || inDeload ? 0 : end.ctl);
+      atGoal = Math.max(Math.min(g.ctl, weekPlanTarget(goal, st2, { rate, hoursOf: t => Math.min(hoursOf(t), capH), maxH: capH, lostH: ref?.lostH, now }).reach), loadWk || inDeload ? 0 : end.ctl);
     }
     notes.push({ level: Math.round(atGoal) >= g.ctl - 1 ? 'good' : '', text: `Tenendo questo ritmo arrivi ${g.name ? `a ${esc(g.name)} ` : ''}con fitness circa <b>${Math.round(atGoal)}</b> al picco (obiettivo ${g.ctl}).` });
   }
@@ -1245,7 +1301,7 @@ export function renderPlan(el, plan, { svg = () => '', ftp = null, onEdit = null
     }
     else if (d.state === 'goal') body = `<div class="pl-n">🏁 ${esc(d.name)}</div><div class="pl-s">obiettivo</div>`;
     else if (d.kind === 'rest') {
-      body = `<div class="pl-n muted">Riposo${ed?.skip ? ' · non puoi' : ''}</div>`;
+      body = `<div class="pl-n muted">Riposo${ed?.skip ? ' · non puoi' : d.holiday ? ` · 🎉 ${esc(d.holiday)}` : ''}</div>`;
       if (onEdit && sel) acts = ed ? `<button data-undo="${key}">↺ annulla</button>` : `<button data-dir="add" data-k="${key}">+ Aggiungi</button>`;
     } else {
       body = `<div class="pl-n"><span class="pl-k k-${d.kind}">${KIND_NAME[d.kind]}</span> ${esc(d.short)}${ed?.sent ? ' <span class="pl-sent">inviato</span>' : ''}</div>

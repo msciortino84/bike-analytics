@@ -392,7 +392,7 @@ export function goalCard(ctx) {
   const ref = goalRef(ctx.habits, ctx.acts, ly, g);
   const tph = ref.rate, fb = ref.hours, capH = ref.capH;
   const hoursOf = v => v || fb;
-  const opts = { tph, fallback: fb, pmc: ctx.p, capH };
+  const opts = { tph, fallback: fb, pmc: ctx.p, capH, lostH: ref.lostH };
   // ore in più verso l'obiettivo (spunta + quante): salvate come ore finali
   const plus0 = g.hoursEnd > 0 ? Math.max(0, Math.round(g.hoursEnd - hoursOf(g.hours))) : 0;
   const DN = ['Lunedì', 'Martedì', 'Mercoledì', 'Giovedì', 'Venerdì', 'Sabato', 'Domenica'];
@@ -429,7 +429,7 @@ export function goalCard(ctx) {
     ng.hoursEnd = plus ? Math.round(((hours || r.hours) + plus) * 2) / 2 : null;
     // cambiate le ore: la fitness voluta si ricalcola su quello che le ore permettono (resta modificabile)
     if (['goalHours', 'goalMore', 'goalPlus'].includes(e?.target?.id) || e === 'suggest') {
-      const ck = goalCheck(ng, C0, { tph: r.rate, fallback: r.hours, pmc: ctx.p, capH: r.capH });
+      const ck = goalCheck(ng, C0, { tph: r.rate, fallback: r.hours, pmc: ctx.p, capH: r.capH, lostH: r.lostH });
       if (ck && ck.suggest > 0) ng.ctl = Math.round(ck.suggest);
     }
     try { localStorage.setItem('goal', JSON.stringify(ng)); } catch { /* ok */ }
