@@ -76,9 +76,14 @@ const z2Of = (list, tph) => {
 // Quanto TSS reggono le ore: alle ore che fai di solito il tuo TSS orario reale; ogni ora in più è fondo
 // (vale il TSS orario del tuo fondo), ogni ora in meno toglie prima il fondo (la media sale, fino a un tetto)
 // con il riferimento dell'anno scorso le ore in più valgono il TSS orario che avevi in quei mesi (mai sopra quello di oggi)
+// se le ultime 12 settimane sono di pausa (ore sotto il 60% di quelle dell'anno scorso nello stesso periodo),
+// il TSS orario e le ore di base vengono dalla stagione scorsa, non dall'inverno
 export const tssRate = (h, ly) => {
-  const tph = h?.tssPerHour || 45, z2 = Math.min(h?.z2PerHour || 45, tph);
-  return { tph, z2: Math.round(ly?.tph ? Math.max(z2, Math.min(tph, ly.tph)) : z2), base: (h?.weeklySecs || 0) / 3600 };
+  let tph = h?.tssPerHour || 45, base = (h?.weeklySecs || 0) / 3600;
+  const z2 = Math.min(h?.z2PerHour || 45, tph);
+  const season = !!(ly?.tph && ly.hours > 0 && base < ly.hours * 0.6);
+  if (season) { tph = Math.round(Math.max(30, Math.min(75, ly.tph))); base = ly.hours; }
+  return { tph, z2: Math.round(ly?.tph ? Math.max(z2, Math.min(tph, ly.tph)) : z2), base, season };
 };
 // L'anno scorso negli stessi 3 mesi prima della data dell'obiettivo: ore e TSS a settimana davvero fatti, TSS orario
 // e fitness raggiunta. Serve da confronto e per dare alle ore in più il valore che avevano davvero in quel periodo.
@@ -90,10 +95,12 @@ export function lastYearRef(goal, acts, pmc) {
   const secsIn = (a, b) => win.filter(x => x.date >= a && x.date < b).reduce((t, x) => t + (x.movingTime || 0), 0);
   const secs = secsIn(d0, addDays(d1, 1)), tss = win.reduce((t, x) => t + (x.tss || 0), 0);
   const at = pmc.filter(x => x.date <= addDays(d1, 1) && x.date >= addDays(d1, -3)).pop();
-  const peak = Math.max(...pmc.filter(x => x.date >= d0 && x.date <= addDays(d1, 1)).map(x => x.ctl || 0));
-  if (!at?.ctl || secs < 20 * 3600) return null;
+  const pk = pmc.filter(x => x.date >= d0 && x.date <= addDays(d1, 1)).reduce((m, x) => ((x.ctl || 0) > (m?.ctl || 0) ? x : m), null);
+  if (!at?.ctl || !pk || secs < 20 * 3600) return null;
+  // ore a settimana nelle 6 settimane prima del picco (anche prima della finestra): cosa ha portato lì
+  const pd = sod(pk.date), pre = acts.filter(x => x.date >= addDays(pd, -42) && x.date < addDays(pd, 1)).reduce((t, x) => t + (x.movingTime || 0), 0);
   return {
-    date: d1, ctl: at.ctl, peak,
+    date: d1, ctl: at.ctl, peak: pk.ctl, peakDate: pd, peakHours: pre / 3600 / 6,
     hours: secs / 3600 / 13, tss: tss / 13, tph: tss / secs * 3600,
     h0: secsIn(d0, addDays(d0, 28)) / 3600 / 4, h1: secsIn(addDays(d1, -27), addDays(d1, 1)) / 3600 / 4,
   };
@@ -161,7 +168,8 @@ export function goalTarget(goal, C0, now = Date.now()) {
   // Scarico: 7 giorni se c'è tempo (almeno 3 settimane), altrimenti 4; nell'ultima settimana si è sempre in scarico
   const taper = days >= 21 ? 7 : days >= 10 ? 4 : Math.min(days, 7), n = days - taper;
   // si punta un po' più in alto: nello scarico (carico al 60%) la fitness cala, e all'obiettivo deve tornare giusta
-  const Tp = goal.ctl / (0.6 + 0.4 * A42 ** taper);
+  // la fitness voluta è il picco, a fine costruzione (prima dello scarico): nello scarico cala di qualche punto
+  const Tp = goal.ctl;
   // in meno di una settimana di costruzione la fitness non si alza: si mantiene
   const L = n >= 7 ? (Tp - C0 * A42 ** n) / (1 - A42 ** n) : n > 0 ? C0 : C0 * 0.6;
   const phase = days <= 7 ? 'taper' : days > 56 ? 'base' : days > 21 ? 'build' : 'specific';
@@ -200,7 +208,8 @@ function simGoal(gt, C0, { hoursOf, tph, ramp = SAFE_RAMP, k = Infinity, now = D
     c += ((inT ? wl * 0.6 : wl) / 7 - c) * (1 - A42);
     out.push(c);
   }
-  return { reach: out.length ? out[out.length - 1] : C0, arr: out };
+  // reach = il picco (prima dello scarico), end = il giorno dell'obiettivo
+  return { reach: out.length ? Math.max(...out) : C0, end: out.length ? out[out.length - 1] : C0, arr: out };
 }
 // Il livello più basso che porta all'obiettivo (così non si carica più del necessario)
 function levelFor(gt, C0, opt, ctl) {
@@ -251,7 +260,7 @@ export function goalCheck(goal, C0, { tph, now = Date.now(), fallback = 0 }) {
     const g3 = { ...goal, hoursEnd: h1, hours: goal.hours > 0 ? goal.hours : fallback };
     if (ok(simGoal(gt, C0, { ...base, hoursOf: t => hoursAt(g3, t, fallback) }).reach)) { hoursNeeded = h1; break; }
   }
-  return { ...gt, ramp, weekly, reach: safe.reach, suggest: Math.floor(easy.reach), proj: prof.arr, verdict, reason, earliest, hoursNeeded, hours, hoursEnd, tph };
+  return { ...gt, ramp, weekly, reach: safe.reach, end: safe.end, suggest: Math.floor(easy.reach), proj: prof.arr, verdict, reason, earliest, hoursNeeded, hours, hoursEnd, tph };
 }
 // Fitness prevista giorno per giorno verso l'obiettivo: carico settimanale `weekly` (già entro i limiti) fino allo
 // scarico, poi il 60%. Usata sia dalla scheda Obiettivo sia dal piano, così i numeri coincidono.
@@ -955,8 +964,8 @@ export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = 
     const eve = plan.find(d => d.date === addDays(g.date, -1)); // obiettivo dentro la settimana: fitness della vigilia
     // dopo questa settimana: il carico dell'obiettivo, ma mai oltre la rampa sostenibile, e lo scarico finale
     const proj = g.days > 7 ? goalProjection(g, end.ctl, Math.min(g.L * 7, safeWeekly(end.ctl)), 6) : [];
-    const atGoal = proj.length >= 2 ? proj[proj.length - 2] : proj.length ? end.ctl : (eve?.ctl ?? end.ctl);
-    notes.push({ level: Math.round(atGoal) >= g.ctl - 1 ? 'good' : '', text: `Tenendo questo ritmo arrivi ${g.name ? `a ${esc(g.name)} ` : ''}con fitness circa <b>${Math.round(atGoal)}</b> (obiettivo ${g.ctl}).` });
+    const atGoal = proj.length ? Math.max(...proj) : (eve?.ctl ?? end.ctl); // il picco prima dello scarico
+    notes.push({ level: Math.round(atGoal) >= g.ctl - 1 ? 'good' : '', text: `Tenendo questo ritmo arrivi ${g.name ? `a ${esc(g.name)} ` : ''}con fitness circa <b>${Math.round(atGoal)}</b> al picco (obiettivo ${g.ctl}).` });
   }
   return { days: plan, wkStart, deload: inDeload, ready: ready ? { score: ready.score, layoff: !!ready.layoff } : null, target: Math.round(target), total: Math.round(total), phase: phaseKey, themeName: themeKey ? THEMES[themeKey].name : null, phaseInfo: { name: inDeload ? `${P.name} · scarico` : cyclePos({ date: wkStart }) != null ? `${P.name} · settimana ${cyclePos({ date: wkStart }) + 1} di 3` : P.name, text: inDeload ? 'settimana di scarico del ciclo 3+1' : `${themeKey ? `tema del mese: ${THEMES[themeKey].name} · ` : ''}${phaseText(P, plan)}` }, goal: g, ctl0: C0, ctlEnd: end.ctl, tsbEnd: end.tsb, notes };
 }

@@ -436,7 +436,7 @@ export function goalCard(ctx) {
   const hLbl = () => { const v = +$('goalHours').value, plus = $('goalMore').checked ? +($('goalPlus').querySelector('.gp.on')?.dataset.n || 2) : 0, v1 = plus ? hoursOf(v) + plus : 0;
     const hl = hoursLoad(hoursOf(v), tph);
     $('goalHoursLbl').textContent = v ? hm(v) : `automatico${habH ? ` (di solito ~${fH(habH)} h)` : ''}`;
-    $('goalHoursInfo').textContent = `≈ ${Math.round(hl.cap)} TSS a settimana (${Math.round(hl.cap / hoursOf(v))} TSS l'ora: ${tph.tph} alle tue ${fH(Math.round(tph.base * 2) / 2)} h, ogni ora in più ~${tph.z2}${ly ? ' come l\'anno scorso' : ''}) · fitness a regime ~${Math.round(hl.avg / 7)}`;
+    $('goalHoursInfo').textContent = `≈ ${Math.round(hl.cap)} TSS a settimana (${Math.round(hl.cap / hoursOf(v))} TSS l'ora: ${tph.tph} alle ${fH(Math.round(tph.base * 2) / 2)} h ${tph.season ? 'della stagione scorsa (ora sei in pausa)' : 'che fai di solito'}, ogni ora in più ~${tph.z2}${ly ? ' come l\'anno scorso' : ''}) · fitness a regime ~${Math.round(hl.avg / 7)}`;
     const gd = new Date($('goalDate').value + 'T00:00:00').getTime();
     $('goalHoursEndInfo').textContent = v1 && v1 !== hoursOf(v) && gd > 0
       ? `Da ${hm(hoursOf(v))} salgono gradualmente dal ${dShortG(gd - HOURS_RAMP * D)} fino a ${hm(v1)} dal ${dShortG(gd - HOURS_FULL * D)}, poi restano così fino all'obiettivo.`
@@ -468,18 +468,19 @@ export function goalCard(ctx) {
   else {
     const head = { ok: '🟢 <b>Sostenibile</b>', risk: '🟠 <b>Rischioso</b>', impossible: '🔴 <b>Impossibile</b>' }[verdict];
     const why = verdict === 'impossible' && reason === 'hours'
-      ? `con ${hTxt} (${tph.tph} TSS l'ora alle tue ore, ~${tph.z2} per ogni ora in più${ly ? ', come l\'anno scorso' : ' di fondo'}) alla data arrivi al massimo a <b>${Math.round(reach)}</b>. ${hoursNeeded ? `Per ${g.ctl} servirebbero circa <b>${fH(hoursNeeded)} h</b> a settimana negli ultimi 3 mesi.` : `Per ${g.ctl} non bastano neanche 25 h: scegli una data più lontana.`}`
+      ? `con ${hTxt} (${tph.tph} TSS l'ora alle ${tph.season ? 'ore della stagione scorsa' : 'tue ore'}, ~${tph.z2} per ogni ora in più${ly ? ', come l\'anno scorso' : ' di fondo'}) al picco arrivi al massimo a <b>${Math.round(reach)}</b>. ${hoursNeeded ? `Per ${g.ctl} servirebbero circa <b>${fH(hoursNeeded)} h</b> a settimana negli ultimi 3 mesi.` : `Per ${g.ctl} non bastano neanche 25 h: scegli una data più lontana.`}`
       : verdict === 'impossible' ? `servirebbe salire oltre +${SAFE_RAMP} di fitness a settimana: troppo poco tempo. Il Piano si ferma a +${SAFE_RAMP} e arrivi a circa <b>${Math.round(reach)}</b>.`
       : verdict === 'risk' ? `la fitness deve salire più di +${EASY_RAMP} a settimana in qualche periodo (all'inizio +${fH(ramp.toFixed(1))}): si può, ma il rischio di sovraccarico sale.`
       : `rampa sotto +${EASY_RAMP} a settimana per tutto il periodo, dentro le tue ore.`;
     msg = `<div class="ana-note ${{ ok: 'good', risk: 'warn', impossible: 'bad' }[verdict]}">${head}: ${why}${better}<br>${when}</div>`;
   }
+  const lyPk = ly && ly.peak > ly.ctl + 1 && Math.abs(ly.peakDate - ly.date) > 3 * D; // picco in un altro momento
   const cycle = days > 35 ? ` Con il ciclo 3+1: settimane di carico crescenti, circa <b>${CYCLE.slice(0, 3).map(f => Math.round(weekly * f / CYCLE_AVG)).join(' → ')}</b>, poi <b>${Math.round(weekly * CYCLE[3] / CYCLE_AVG)}</b> nella settimana di scarico.` : '';
   out.innerHTML = `${saved ? '' : '<p class="ana-note">Obiettivo non ancora salvato: cambia un campo per salvarlo e il Piano lo userà.</p>'}<div class="ana-nums">
       <div><b>${Math.round(weekly)}</b><span>TSS a settimana adesso (media)</span></div>
       <div><b>${Math.round(loads4)}</b><span>Media ultime 4 settimane</span></div>
       <div><b>${Math.round(planned)}</b><span>In calendario prossimi 7 gg</span></div>
-    </div>${msg}${ly ? `<div class="goal-ly">📅 <b>L'anno scorso</b> negli stessi 3 mesi: ${fH(Math.round(ly.h0 * 2) / 2)} → ${fH(Math.round(ly.h1 * 2) / 2)} h a settimana (media ${fH(Math.round(ly.hours * 2) / 2)} h, ${Math.round(ly.tss)} TSS), fitness <b>${Math.round(ly.ctl)}</b> al ${new Date(ly.date).toLocaleDateString('it-IT', { day: 'numeric', month: 'short', year: 'numeric' })}${ly.peak > ly.ctl + 1 ? ` (picco ${Math.round(ly.peak)})` : ''}. Con le ore scelte la stima di quest'anno è <b>${Math.round(reach)}</b>.</div>` : ''}<div class="hint">Fitness oggi ${Math.round(C0)} → ${g.ctl} ${g.name ? `per ${g.name.replace(/</g, '&lt;')} ` : ''}${days ? `in ${days} giorni` : 'oggi'}${taper ? `, con ${taper} giorni di scarico finale` : ''}.${cycle}</div>`;
+    </div>${msg}${ly ? `<div class="goal-ly">📅 <b>L'anno scorso</b> negli stessi 3 mesi: ${fH(Math.round(ly.h0 * 2) / 2)} → ${fH(Math.round(ly.h1 * 2) / 2)} h a settimana (media ${fH(Math.round(ly.hours * 2) / 2)} h, ${Math.round(ly.tss)} TSS), fitness <b>${Math.round(ly.ctl)}</b> al ${new Date(ly.date).toLocaleDateString('it-IT', { day: 'numeric', month: 'short', year: 'numeric' })}${lyPk ? `; picco <b>${Math.round(ly.peak)}</b> il ${new Date(ly.peakDate).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' })}` : ''}, con ${fH(Math.round(ly.peakHours * 2) / 2)} h a settimana nelle 6 settimane prima${lyPk ? ' del picco' : ''}. Con le ore scelte il picco di quest'anno è stimato a <b>${Math.round(reach)}</b>.</div>` : ''}<div class="hint">Fitness oggi ${Math.round(C0)} → ${g.ctl} ${g.name ? `per ${g.name.replace(/</g, '&lt;')} ` : ''}${days ? `in ${days} giorni` : 'oggi'}${taper ? `, con ${taper} giorni di scarico finale: la fitness voluta è il picco prima dello scarico, il giorno dell'obiettivo sarà circa ${Math.round(ck.end)} (più fresco)` : ''}.${cycle}</div>`;
   const use = $('goalUse');
   if (use) use.onclick = () => save('suggest');
   const labels = [], proj = [];
