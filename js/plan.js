@@ -64,7 +64,24 @@ export function habits(acts, { now = Date.now(), weeks = 12 } = {}) {
     weeklySecs: Math.round(out.reduce((s, d) => s + d.secs * d.freq, 0)),
     // il tuo TSS per ora di allenamento (tanto fondo ≈ 40, tanti lavori ≈ 55+)
     tssPerHour: tphOf(inWin),
+    // il TSS per ora del tuo fondo (uscite facili, IF sotto 0,75): quanto vale un'ora in più
+    z2PerHour: z2Of(inWin, tphOf(inWin)),
   };
+}
+const z2Of = (list, tph) => {
+  const easy = list.filter(a => (a.ifactor ?? 0) > 0 && a.ifactor < 0.75 && (a.movingTime || 0) >= 2700);
+  const secs = easy.reduce((s, a) => s + a.movingTime, 0), tss = easy.reduce((s, a) => s + (a.tss || 0), 0);
+  return Math.round(Math.min(tph, secs >= 3 * 3600 && tss > 0 ? Math.max(28, Math.min(55, tss / secs * 3600)) : 45));
+};
+// Quanto TSS reggono le ore: alle ore che fai di solito il tuo TSS orario reale; ogni ora in più è fondo
+// (vale il TSS orario del tuo fondo), ogni ora in meno toglie prima il fondo (la media sale, fino a un tetto)
+export const tssRate = h => ({ tph: h?.tssPerHour || 45, z2: Math.min(h?.z2PerHour || 45, h?.tssPerHour || 45), base: (h?.weeklySecs || 0) / 3600 });
+export function weekTss(hours, rate) {
+  if (typeof rate === 'number') return hours * rate;
+  const { tph, z2, base } = rate;
+  if (!(base > 0)) return hours * tph;
+  const v = tph * base + (hours - base) * z2;
+  return hours >= base ? v : Math.min(v, hours * Math.min(75, tph * 1.35));
 }
 const tphOf = list => {
   const secs = list.reduce((s, a) => s + (a.movingTime || 0), 0), tss = list.reduce((s, a) => s + (a.tss || 0), 0);
@@ -78,7 +95,7 @@ function defaultHabits(weeks) {
     i, name, freq: plan[i] ? 1 : 0, rides: 0, secs: plan[i] || 0, tss: plan[i] ? Math.round(plan[i] / 3600 * 50) : 0,
     indoor: 0, hardShare: 0, kind: plan[i] ? 'usual' : 'rare', long: i === 6,
   }));
-  return { enough: false, weeks, days, ridesPerWeek: 3, hardPerWeek: 1, weeklyTss: 200, weeklyTss4: 200, weeklySecs: 14400, tssPerHour: 45 };
+  return { enough: false, weeks, days, ridesPerWeek: 3, hardPerWeek: 1, weeklyTss: 200, weeklyTss4: 200, weeklySecs: 14400, tssPerHour: 45, z2PerHour: 45 };
 }
 
 const fmtH = s => { const h = Math.floor(s / 3600), mm = Math.round((s % 3600) / 60); return mm ? `${h}h${String(mm).padStart(2, '0')}` : `${h} ore`; };
@@ -134,7 +151,7 @@ export const safeWeekly = C0 => (C0 + SAFE_RAMP / (1 - A42 ** 7)) * 7;
 // Ore a settimana → carico medio che ci sta. Con il ciclo 3+1 la settimana più carica (110%) deve stare nelle ore,
 // quindi la media sul ciclo è più bassa del massimo.
 export function hoursLoad(hours, tph, cycle = true) {
-  const cap = hours * tph;
+  const cap = weekTss(hours, tph);
   return { cap, avg: cycle ? cap * CYCLE_AVG / CYCLE[2] : cap };
 }
 // Ore disponibili in un certo giorno: "adesso" fino a 3 mesi prima dell'obiettivo, poi salgono gradualmente
@@ -564,7 +581,7 @@ export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = 
   let target;
   if (g) {
     // con le ore scelte (anche crescenti verso l'obiettivo) il carico segue le ore di questo periodo
-    target = (goal.hours > 0 && goalWeekly(goal, C0, { tph: h.tssPerHour || 45, now })) || g.L * 7;
+    target = (goal.hours > 0 && goalWeekly(goal, C0, { tph: tssRate(h), now })) || g.L * 7;
     // con il ciclo 3+1 le tre settimane di carico compensano quella di recupero (al 70%)
     if (g.days > 35 && g.phase !== 'taper') {
       // settimane di carico crescenti (90%, 100%, 110%) e scarico: in media sul ciclo = carico dell'obiettivo
@@ -816,7 +833,7 @@ export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = 
   // scarico: anche rispetto a quello che fai davvero (55–60% delle ultime 4 settimane)
   if (inDeload && h.weeklyTss4) target = Math.max(120, Math.min(target, 0.6 * h.weeklyTss4));
   // ore a settimana: il carico medio che ci sta col tuo TSS orario (la settimana più carica del ciclo sta nelle ore)
-  const hoursAvg = hoursCap && g ? hoursLoad(hoursCap / 3600, h.tssPerHour || 45, cycFac != null).avg : Infinity;
+  const hoursAvg = hoursCap && g ? hoursLoad(hoursCap / 3600, tssRate(h), cycFac != null).avg : Infinity;
   let byHours = false;
   if (cycFac != null && !inDeload) {
     const sMax = locked + (sumFree() - scal) + scal * (hoursCap ? 1.6 : 1.3);

@@ -1,5 +1,5 @@
 import { decEval, DEC_VI, DEC_COAST } from './metrics.js';
-import { GOAL_TYPES, GOAL_STYLES, goalCheck, hoursLoad, HOURS_RAMP, HOURS_FULL, SAFE_RAMP, EASY_RAMP, CYCLE, CYCLE_AVG } from './plan.js';
+import { GOAL_TYPES, GOAL_STYLES, goalCheck, hoursLoad, tssRate, HOURS_RAMP, HOURS_FULL, SAFE_RAMP, EASY_RAMP, CYCLE, CYCLE_AVG } from './plan.js';
 // Analisi avanzate (scheda "Analisi"; ogni scheda si può portare in Dashboard dalle Impostazioni).
 // CP e W′, efficienza aerobica, durabilità, pianificatore obiettivo (mostrato nella pagina Piano), anno a quadretti, record.
 const D = 864e5;
@@ -403,7 +403,7 @@ export function goalCard(ctx) {
     </div><div id="goalOut"></div>`;
   // ore e TSS orario: da qui nasce la fitness raggiungibile
   const habH = Math.round((ctx.habits?.weeklySecs || 0) / 1800) / 2;
-  const tph = ctx.habits?.tssPerHour || 45;
+  const tph = tssRate(ctx.habits); // TSS orario reale alle tue ore, fondo per le ore in più
   const fb = habH || 4; // ore "automatiche": quelle che fai di solito
   const hoursOf = v => v || fb;
   const save = e => {
@@ -434,7 +434,7 @@ export function goalCard(ctx) {
   const hLbl = () => { const v = +$('goalHours').value, plus = $('goalMore').checked ? +($('goalPlus').querySelector('.gp.on')?.dataset.n || 2) : 0, v1 = plus ? hoursOf(v) + plus : 0;
     const hl = hoursLoad(hoursOf(v), tph);
     $('goalHoursLbl').textContent = v ? hm(v) : `automatico${habH ? ` (di solito ~${fH(habH)} h)` : ''}`;
-    $('goalHoursInfo').textContent = `≈ ${Math.round(hl.cap)} TSS nella settimana più carica (${tph} TSS l'ora, dalle tue uscite) · fitness a regime ~${Math.round(hl.avg / 7)}`;
+    $('goalHoursInfo').textContent = `≈ ${Math.round(hl.cap)} TSS nella settimana più carica (${Math.round(hl.cap / hoursOf(v))} TSS l'ora: ${tph.tph} alle tue ${fH(Math.round(tph.base * 2) / 2)} h, ogni ora in più di fondo ~${tph.z2}) · fitness a regime ~${Math.round(hl.avg / 7)}`;
     const gd = new Date($('goalDate').value + 'T00:00:00').getTime();
     $('goalHoursEndInfo').textContent = v1 && v1 !== hoursOf(v) && gd > 0
       ? `Da ${hm(hoursOf(v))} salgono gradualmente dal ${dShortG(gd - HOURS_RAMP * D)} fino a ${hm(v1)} dal ${dShortG(gd - HOURS_FULL * D)}, poi restano così fino all'obiettivo.`
@@ -466,7 +466,7 @@ export function goalCard(ctx) {
   else {
     const head = { ok: '🟢 <b>Sostenibile</b>', risk: '🟠 <b>Rischioso</b>', impossible: '🔴 <b>Impossibile</b>' }[verdict];
     const why = verdict === 'impossible' && reason === 'hours'
-      ? `con ${hTxt} (circa ${tph} TSS l'ora, dalle tue uscite) alla data arrivi al massimo a <b>${Math.round(reach)}</b>. ${hoursNeeded ? `Per ${g.ctl} servirebbero circa <b>${fH(hoursNeeded)} h</b> a settimana negli ultimi 3 mesi.` : `Per ${g.ctl} non bastano neanche 25 h: scegli una data più lontana.`}`
+      ? `con ${hTxt} (${tph.tph} TSS l'ora alle tue ore, ~${tph.z2} per ogni ora in più di fondo) alla data arrivi al massimo a <b>${Math.round(reach)}</b>. ${hoursNeeded ? `Per ${g.ctl} servirebbero circa <b>${fH(hoursNeeded)} h</b> a settimana negli ultimi 3 mesi.` : `Per ${g.ctl} non bastano neanche 25 h: scegli una data più lontana.`}`
       : verdict === 'impossible' ? `servirebbe salire oltre +${SAFE_RAMP} di fitness a settimana: troppo poco tempo. Il Piano si ferma a +${SAFE_RAMP} e arrivi a circa <b>${Math.round(reach)}</b>.`
       : verdict === 'risk' ? `la fitness deve salire più di +${EASY_RAMP} a settimana in qualche periodo (all'inizio +${fH(ramp.toFixed(1))}): si può, ma il rischio di sovraccarico sale.`
       : `rampa sotto +${EASY_RAMP} a settimana per tutto il periodo, dentro le tue ore.`;
