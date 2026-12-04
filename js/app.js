@@ -452,6 +452,8 @@ async function setFeel(level) {
 // Riempimento dell'anello all'apertura: numero e arco salgono veloci e rallentano fino al valore.
 // Se la scheda viene ridisegnata durante l'animazione (es. dopo la sync) l'animazione prosegue.
 let readyAnim = null;
+let wellCache = []; // benessere salvato (per precompilare l'inserimento a mano)
+let wellOpen = null; // pilastro con il pannello di inserimento aperto ('sleep' | 'body')
 function animateReadiness(card, target, C) {
   const DUR = 1800;
   const num = card.querySelector('.ready-num'), prog = card.querySelector('.ready-prog');
@@ -469,6 +471,60 @@ function animateReadiness(card, target, C) {
     if (p < 1) requestAnimationFrame(step); else readyAnim.done = true;
   };
   step();
+}
+// ---------- Inserimento a mano: sonno, HRV, FC a riposo → intervals ----------
+const wellOf = day => wellCache.find(w => dayIso(w.date) === day) || {};
+const QUAL = [[1, 'Ottima'], [2, 'Buona'], [3, 'Media'], [4, 'Scarsa']]; // qualità del sonno come su intervals
+function wellForm(kind, day = dayIso(Date.now())) {
+  const w = wellOf(day), today = dayIso(Date.now()), yest = dayIso(Date.now() - 864e5);
+  const dayBtns = `<div class="wf-days">${[[today, 'Oggi'], [yest, 'Ieri']].map(([d, l]) => `<button type="button" class="wf-day${d === day ? ' on' : ''}" data-day="${d}">${l}</button>`).join('')}<small>${kind === 'sleep' ? 'la notte che finisce quel giorno' : 'la misura del mattino'}</small></div>`;
+  let body;
+  if (kind === 'sleep') {
+    const mins = w.sleepSecs ? Math.round(w.sleepSecs / 900) * 15 : 0, h = mins ? Math.floor(mins / 60) : '', mm = mins ? mins % 60 : 0;
+    body = `<div class="wf-row"><label>Ore di sonno</label><span class="wf-sleep"><select id="wfH" aria-label="Ore"><option value="">–</option>${Array.from({ length: 13 }, (_, i) => i + 2).map(i => `<option${i === h ? ' selected' : ''}>${i}</option>`).join('')}</select> h
+        <select id="wfM" aria-label="Minuti">${[0, 15, 30, 45].map(x => `<option value="${x}"${x === mm ? ' selected' : ''}>${String(x).padStart(2, '0')}</option>`).join('')}</select> min</span></div>
+      <div class="wf-row"><label>Qualità <small>(facoltativa)</small></label><span class="wf-q">${QUAL.map(([v, l]) => `<button type="button" class="wf-qb${w.sleepQuality === v ? ' on' : ''}" data-q="${v}">${l}</button>`).join('')}</span></div>`;
+  } else {
+    body = `<div class="wf-row"><label for="wfHrv">HRV <small>ms</small></label><input id="wfHrv" type="text" inputmode="decimal" autocomplete="off" value="${w.hrv != null ? String(w.hrv).replace('.', ',') : ''}" placeholder="es. 65"></div>
+      <div class="wf-row"><label for="wfRhr">FC a riposo <small>bpm</small></label><input id="wfRhr" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" value="${w.restingHR ?? ''}" placeholder="es. 48"></div>`;
+  }
+  return `<div class="well-form" data-kind="${kind}" data-day="${day}">${dayBtns}${body}<div class="wf-act"><span class="wf-msg"></span><button type="button" class="wf-save">Salva</button></div></div>`;
+}
+function wellFormWire(wf) {
+  const kind = wf.dataset.kind, day = wf.dataset.day, msg = t => { wf.querySelector('.wf-msg').textContent = t; };
+  wf.onclick = e => e.stopPropagation();
+  wf.querySelectorAll('.wf-qb').forEach(b => b.onclick = () => { const on = !b.classList.contains('on'); wf.querySelectorAll('.wf-qb').forEach(x => x.classList.remove('on')); b.classList.toggle('on', on); });
+  // cambiando giorno il pannello si ridisegna con i valori di quel giorno
+  const reday = d => { const f = wellForm(kind, d); const tmp = document.createElement('div'); tmp.innerHTML = f; const nf = tmp.firstElementChild; wf.replaceWith(nf); wellFormWire(nf); };
+  wf.querySelectorAll('.wf-day').forEach(b => b.onclick = () => reday(b.dataset.day));
+  wf.querySelector('.wf-save').onclick = async () => {
+    const rec = {}, old = wellOf(day);
+    if (kind === 'sleep') {
+      const h = +wf.querySelector('#wfH').value, mm = +wf.querySelector('#wfM').value;
+      if (!h) return msg('Scegli le ore di sonno.');
+      rec.sleepSecs = (h * 60 + mm) * 60;
+      const q = wf.querySelector('.wf-qb.on'); if (q) rec.sleepQuality = +q.dataset.q;
+    } else {
+      const hrv = parseFloat(String(wf.querySelector('#wfHrv').value).replace(',', '.')), rhr = parseFloat(wf.querySelector('#wfRhr').value);
+      if (wf.querySelector('#wfHrv').value !== '') { if (!(hrv >= 10 && hrv <= 200)) return msg('HRV tra 10 e 200 ms.'); rec.hrv = Math.round(hrv * 10) / 10; }
+      if (wf.querySelector('#wfRhr').value !== '') { if (!(rhr >= 30 && rhr <= 90)) return msg('FC a riposo tra 30 e 90 bpm.'); rec.restingHR = Math.round(rhr); }
+      if (!Object.keys(rec).length) return msg('Inserisci HRV o FC a riposo.');
+    }
+    const changed = Object.keys(rec).filter(k => old[k] != null && old[k] !== rec[k]);
+    if (changed.length && !confirm('Su intervals c’è già un valore per questo giorno (forse dall’orologio): lo sostituisco?')) return;
+    if (!settings.apiKey) return msg('Accedi con intervals per salvare.');
+    msg('Salvo…'); wf.querySelector('.wf-save').disabled = true;
+    try { await putWellness(settings, day, rec); }
+    catch (e) { wf.querySelector('.wf-save').disabled = false; return msg(`Non salvato: ${e.message}`); }
+    // aggiorna subito i dati salvati: la Readiness si ricalcola senza aspettare la sincronizzazione
+    const all = (await kvGet('wellness')) || [], t = new Date(day + 'T00:00:00').getTime(), i = all.findIndex(w => dayIso(w.date) === day);
+    if (i >= 0) all[i] = { ...all[i], ...rec }; else all.push({ date: t, ...rec });
+    await kvSet('wellness', all);
+    wellOpen = null;
+    const what = kind === 'sleep' ? `sonno ${Math.floor(rec.sleepSecs / 3600)}h${String(rec.sleepSecs / 60 % 60).padStart(2, '0')}` : [rec.hrv && `HRV ${rec.hrv}`, rec.restingHR && `FC ${rec.restingHR}`].filter(Boolean).join(', ');
+    status(`${what} (${day === dayIso(Date.now()) ? 'oggi' : 'ieri'}) · salvato anche su intervals`);
+    render();
+  };
 }
 function drawReadiness(r, hist) {
   const card = $('readyCard');
@@ -512,17 +568,24 @@ function drawReadiness(r, hist) {
       <div class="ready-side">
         <div class="ready-sentence">${esc(r.sentence)}</div>
         ${FEEL_BETA ? `<div class="feel-row"><span>Come ti senti oggi?</span><div class="feel-btns">${[1, 2, 3, 4, 5].map(l => `<button data-feel="${l}" class="${feelToday() === l ? 'on' : ''}" title="${l} · ${FEEL[l].t}" aria-label="${FEEL[l].t}">${FEEL[l].f}</button>`).join('')}</div></div>` : ''}
-        <div class="ready-pillars">${r.pillars.map(pl => `
-          <div class="rp${pl.score == null ? ' na' : ''}" title="${esc(pl.note)}">
-            <span class="rp-i">${pl.icon}</span><span class="rp-n"><span><i class="rp-dot" style="background:${pl.color}"></i>${pl.name}</span><small>${esc(pl.note)}</small></span>
+        <div class="ready-pillars">${r.pillars.map(pl => { const ed = ['sleep', 'body'].includes(pl.key); return `
+          <div class="rp${pl.score == null ? ' na' : ''}${ed ? ' rp-edit' : ''}${ed && wellOpen === pl.key ? ' open' : ''}" ${ed ? `data-well="${pl.key}" role="button" tabindex="0" aria-expanded="${wellOpen === pl.key}"` : ''} title="${esc(pl.note)}">
+            <span class="rp-i">${pl.icon}</span><span class="rp-n"><span><i class="rp-dot" style="background:${pl.color}"></i>${pl.name}${ed ? `<em class="rp-add">${pl.score == null ? '＋ inserisci' : '✎'}</em>` : ''}</span><small>${esc(pl.note)}</small></span>
             <span class="rp-bar"><i style="width:${pl.score ?? 0}%;background:${pcol(pl.score)}"></i></span><b style="color:${pcol(pl.score)}">${pl.score ?? '–'}</b>
-          </div>`).join('')}</div>
+          </div>${ed && wellOpen === pl.key ? wellForm(pl.key) : ''}`; }).join('')}</div>
         <div class="ready-foot">Basato su ${r.coverage} pilastri su ${r.pillars.length}${r.coverage < r.pillars.length ? ' · i mancanti non contano' : ''}</div>
         <div class="chart spark"><canvas id="readySpark"></canvas></div>
       </div>
     </div>`;
   animateReadiness(card, r.score, C);
   card.querySelectorAll('[data-feel]').forEach(b => b.onclick = () => setFeel(+b.dataset.feel));
+  // Sonno e Recupero: tocca per inserire a mano ore di sonno, HRV e FC a riposo (vanno anche su intervals)
+  card.querySelectorAll('[data-well]').forEach(el => {
+    const toggle = () => { wellOpen = wellOpen === el.dataset.well ? null : el.dataset.well; drawReadiness(r, hist); };
+    el.onclick = toggle; el.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); } };
+  });
+  const wf = card.querySelector('.well-form');
+  if (wf) wellFormWire(wf);
   chart('readySpark', {
     type: 'line',
     data: { labels: hist.map(h => new Date(h.date).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' })), datasets: [
@@ -974,6 +1037,7 @@ async function render() {
   // Allenamento del giorno
   // Indice di Prontezza (oggi) e andamento degli ultimi 30 giorni
   let goalNow = null; try { goalNow = JSON.parse(localStorage.getItem('goal')); } catch { /* nessuno */ }
+  wellCache = wellness;
   const rArgs = { pmc: p, wellness, activities: acts, feel: FEEL_BETA ? feelMap(wellness) : undefined, goal: goalNow };
   const ready = acts.length ? computeReadiness(rArgs) : null;
   aiCtx = { p, ready, wellness, events, acts };

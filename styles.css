@@ -721,3 +721,22 @@ h1.brand img { display: block; filter: drop-shadow(0 0 6px #ffd16655); }
 .goal-plus .gp.on { background: #1f9d55; border-color: #1f9d55; color: #fff; }
 .goal-plus small { width: 100%; font-size: 11.5px; color: var(--muted); }
 .goal-plus .gp { flex: 1 1 0; min-width: 0; padding: 4px 0; text-align: center; }
+.rp-edit { cursor: pointer; border-radius: 8px; margin: 0 -4px; padding: 2px 4px; }
+.rp-edit.open, .rp-edit:hover { background: color-mix(in srgb, var(--line) 45%, transparent); }
+.rp-add { font-style: normal; font-weight: 600; font-size: 11px; color: var(--accent); margin-left: 6px; }
+.rp.na .rp-add { opacity: 1; }
+.well-form { margin: 4px 0 8px; padding: 10px; border: 1px solid var(--line); border-radius: 10px; display: grid; gap: 8px; font-size: 13px; }
+.wf-days { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.wf-days small { color: var(--muted); font-size: 11.5px; }
+.wf-day, .wf-qb { padding: 4px 12px; border-radius: 999px; border: 1.5px solid var(--line); background: transparent; color: inherit; font: inherit; font-size: 12.5px; font-weight: 600; }
+.wf-day.on, .wf-qb.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.wf-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+.wf-row label { font-weight: 600; } .wf-row label small { font-weight: 400; color: var(--muted); }
+.wf-row input { width: 96px; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: inherit; font: inherit; font-size: 16px; text-align: right; }
+.wf-sleep select { padding: 5px 6px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: inherit; font-size: 16px; }
+.wf-q { display: flex; gap: 4px; flex-wrap: wrap; }
+.wf-q .wf-qb { padding: 3px 9px; font-size: 12px; }
+.wf-act { display: flex; justify-content: flex-end; align-items: center; gap: 10px; }
+.wf-msg { font-size: 12px; color: var(--muted); }
+.wf-save { padding: 6px 18px; border-radius: 999px; border: 0; background: var(--accent); color: #fff; font: inherit; font-weight: 700; }
+.wf-save:disabled { opacity: .6; }

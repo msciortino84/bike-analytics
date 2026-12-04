@@ -98,7 +98,7 @@ export async function fetchWellness(settings, days = 180) {
     .map(w => ({
       date: new Date(w.id + 'T00:00:00').getTime(), ctl: w.ctl ?? null, atl: w.atl ?? null, ctlLoad: w.ctlLoad ?? null, atlLoad: w.atlLoad ?? null,
       hrv: w.hrv ?? null, restingHR: w.restingHR ?? null, weight: w.weight ?? null,
-      sleepSecs: w.sleepSecs ?? null, sleepScore: w.sleepScore ?? null, mood: w.mood ?? null,
+      sleepSecs: w.sleepSecs ?? null, sleepScore: w.sleepScore ?? null, sleepQuality: w.sleepQuality ?? null, mood: w.mood ?? null,
     }));
 }
 
