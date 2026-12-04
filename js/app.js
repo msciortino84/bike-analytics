@@ -541,13 +541,14 @@ function resaBars(r) {
   const HEAT = [[255, 214, 102], [245, 158, 11], [229, 83, 45], [179, 38, 30]];
   const heat = x => { const t = Math.max(0, Math.min(1, x)) * 3, i = Math.min(2, Math.floor(t)), u = t - i, a = HEAT[i], b2 = HEAT[i + 1];
     return `rgb(${a.map((v, k) => Math.round(v + (b2[k] - v) * u)).join(',')})`; };
-  const bar = (side, val, max, color, num, cap, mark) => `<div class="rb rb-${side}" title="${cap}: ${num}">
-      <small class="rb-max">${max}</small>
+  // lbl = etichetta in cima alla scala (es. "🎯 70"), max = valore della scala
+  const bar = (side, val, lbl, color, num, cap, mark, max = lbl) => `<div class="rb rb-${side}" title="${cap}: ${num}">
+      <small class="rb-max">${lbl}</small>
       <span class="rb-track">${mark != null ? `<i class="rb-mark" style="bottom:${Math.min(100, mark / max * 100)}%"></i>` : ''}<i class="rb-fill" style="height:${Math.min(100, val / max * 100)}%"></i></span>
       <b style="color:${color}">${num}</b><small>${cap}</small></div>`;
   return {
     left: bar('l', tss, tssTop, heat(tss / tssTop), tss, 'TSS oggi', f < 1 ? Math.round(full) : null),
-    right: bar('r', ctl, Math.round(top), '#2f6fde', Math.round(ctl), goalCtl ? `fitness/${goalCtl}` : 'fitness'),
+    right: bar('r', ctl, goalCtl && goalCtl >= ctl * 1.25 ? `🎯 ${goalCtl}` : Math.round(top), '#2f6fde', Math.round(ctl), 'fitness', null, Math.round(top)),
   };
 }
 function drawReadiness(r, hist) {
