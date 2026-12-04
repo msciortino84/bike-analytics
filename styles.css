@@ -740,7 +740,14 @@ h1.brand img { display: block; filter: drop-shadow(0 0 6px #ffd16655); }
 .wf-msg { font-size: 12px; color: var(--muted); }
 .wf-save { padding: 6px 18px; border-radius: 999px; border: 0; background: var(--accent); color: #fff; font: inherit; font-weight: 700; }
 .wf-save:disabled { opacity: .6; }
-.ready-resa { margin: -4px 0 10px; padding: 7px 10px; border-radius: 9px; background: color-mix(in srgb, var(--accent) 10%, transparent); font-size: 13px; }
-.ready-resa b { color: var(--accent); }
-.ready-resa { display: flex; align-items: baseline; gap: 6px; }
-.ready-resa small { margin-left: auto; color: var(--muted); font-size: 11.5px; }
+.ready-ring { display: flex; align-items: center; gap: 6px; }
+.rb { display: flex; flex-direction: column; align-items: center; gap: 3px; width: 42px; flex: none; }
+.rb small { font-size: 10px; color: var(--muted); line-height: 1.1; text-align: center; }
+.rb b { font-size: 15px; font-variant-numeric: tabular-nums; line-height: 1; margin-top: 2px; }
+.rb-track { position: relative; width: 10px; height: 150px; border-radius: 6px; background: var(--line); overflow: hidden; }
+.rb-fill { position: absolute; left: 0; right: 0; bottom: 0; border-radius: 6px; }
+.rb-mark { position: absolute; left: -2px; right: -2px; height: 2px; background: var(--muted); opacity: .8; z-index: 1; }
+@media (max-width: 400px) { .ready-ring svg { width: 210px; height: 210px; } .rb-track { height: 130px; } .rb { width: 38px; } }
+@media (min-width: 701px) { .ready-body { grid-template-columns: auto 1fr; } }
+.rb small { white-space: nowrap; }
+.rb { width: auto; min-width: 40px; }

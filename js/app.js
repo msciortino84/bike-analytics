@@ -526,17 +526,25 @@ function wellFormWire(wf) {
     render();
   };
 }
-// Resa di oggi: la Readiness dice quanto sei pronto, la fitness quanto reggi. Insieme: che giornata puoi fare.
-// Capacità di un giorno pieno ≈ 3,5 × fitness (lo stesso limite del Piano), usata in base alla Readiness.
-function resaHtml(r) {
+// Barre ai lati dell'anello. Sinistra: il TSS che puoi fare oggi (giornata piena ≈ 3,5 × fitness, usata in base
+// alla Readiness), su una scala che arriva alla giornata piena alla fitness voluta. Destra: la fitness raggiunta
+// sulla scala dell'obiettivo. Così due "Pronto" con fitness diverse si vedono diversi.
+function resaBars(r) {
   const ctl = aiCtx?.p?.[aiCtx.p.length - 1]?.ctl;
-  if (!(ctl > 0)) return '';
+  if (!(ctl > 0)) return null;
   let goalCtl = null;
   try { goalCtl = JSON.parse(localStorage.getItem('goal'))?.ctl || null; } catch { /* nessun obiettivo */ }
-  const full = Math.max(60, 3.5 * ctl);
-  const f = r.layoff ? 0.6 : r.score >= 75 ? 1 : r.score >= 60 ? 0.8 : r.score >= 40 ? 0.6 : 0.35; // il tipo di lavoro lo dice già la frase
-  const tss = Math.round(full * f / 5) * 5;
-  return `<div class="ready-resa"><b>Oggi ~${tss} TSS</b><small>fitness ${Math.round(ctl)}${goalCtl ? `/${goalCtl}` : ''}</small></div>`;
+  const top = Math.max(goalCtl || 0, ctl * 1.25);
+  const full = Math.max(60, 3.5 * ctl), f = r.layoff ? 0.6 : r.score >= 75 ? 1 : r.score >= 60 ? 0.8 : r.score >= 40 ? 0.6 : 0.35;
+  const tss = Math.round(full * f / 5) * 5, tssTop = Math.round(Math.max(60, 3.5 * top) / 5) * 5;
+  const bar = (side, val, max, color, num, cap, mark) => `<div class="rb rb-${side}" title="${cap}: ${num}">
+      <small class="rb-max">${max}</small>
+      <span class="rb-track">${mark != null ? `<i class="rb-mark" style="bottom:${Math.min(100, mark / max * 100)}%"></i>` : ''}<i class="rb-fill" style="height:${Math.min(100, val / max * 100)}%;background:${color}"></i></span>
+      <b style="color:${color}">${num}</b><small>${cap}</small></div>`;
+  return {
+    left: bar('l', tss, tssTop, r.level.color, tss, 'TSS oggi', f < 1 ? Math.round(full) : null),
+    right: bar('r', ctl, Math.round(top), '#2f6fde', Math.round(ctl), goalCtl ? `fitness/${goalCtl}` : 'fitness'),
+  };
 }
 function drawReadiness(r, hist) {
   const card = $('readyCard');
@@ -563,10 +571,11 @@ function drawReadiness(r, hist) {
     return el;
   }).join('');
   const prog = r.score / 100 * C;
+  const rb = resaBars(r);
   card.innerHTML = `
     <h2><span class="ready-mark">✦</span> Readiness</h2>
     <div class="ready-body">
-      <div class="ready-ring" style="--lc:${r.level.color}">
+      <div class="ready-ring" style="--lc:${r.level.color}">${rb ? rb.left : ''}
         <svg viewBox="0 0 230 230" aria-label="Readiness ${r.score} su 100">
           <defs>${tdefs}<filter id="rglow"><feGaussianBlur stdDeviation="3.5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>
           ${segs}
@@ -575,10 +584,10 @@ function drawReadiness(r, hist) {
             stroke-dasharray="${prog} ${C}" transform="rotate(-90 115 115)" filter="url(#rglow)" class="ready-prog"/>
           <text x="115" y="117" text-anchor="middle" class="ready-num">${r.score}</text>
           <text x="115" y="139" text-anchor="middle" class="ready-lvl" fill="${r.level.color}">${r.level.name.toUpperCase()}</text>
-        </svg>
+        </svg>${rb ? rb.right : ''}
       </div>
       <div class="ready-side">
-        <div class="ready-sentence">${esc(r.sentence)}</div>${resaHtml(r)}
+        <div class="ready-sentence">${esc(r.sentence)}</div>
         ${FEEL_BETA ? `<div class="feel-row"><span>Come ti senti oggi?</span><div class="feel-btns">${[1, 2, 3, 4, 5].map(l => `<button data-feel="${l}" class="${feelToday() === l ? 'on' : ''}" title="${l} · ${FEEL[l].t}" aria-label="${FEEL[l].t}">${FEEL[l].f}</button>`).join('')}</div></div>` : ''}
         <div class="ready-pillars">${r.pillars.map(pl => { const ed = ['sleep', 'body'].includes(pl.key); return `
           <div class="rp${pl.score == null ? ' na' : ''}${ed ? ' rp-edit' : ''}${ed && wellOpen === pl.key ? ' open' : ''}" ${ed ? `data-well="${pl.key}" role="button" tabindex="0" aria-expanded="${wellOpen === pl.key}"` : ''} title="${esc(pl.note)}">
