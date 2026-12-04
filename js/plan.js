@@ -9,6 +9,8 @@ const isoD = t => { const d = new Date(t); return `${d.getFullYear()}-${String(d
 const median = a => { if (!a.length) return null; const s = [...a].sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
 export const DAYS = ['Lunedì', 'Martedì', 'Mercoledì', 'Giovedì', 'Venerdì', 'Sabato', 'Domenica'];
 const HARD_IF = 0.85; // come nei consigli: IF da 0,85 in su = seduta intensa
+// un'uscita con dentro uno specifico (anche una lunga): seduta intensa, o almeno 15′ in Z4+ o 40′ in Z3
+const isQualRide = a => (a.ifactor ?? 0) >= HARD_IF || ((a.zones?.[3] || 0) + (a.zones?.[4] || 0) + (a.zones?.[5] || 0)) >= 900 || (a.zones?.[2] || 0) >= 2400;
 
 // Abitudini dalle uscite delle ultime `weeks` settimane complete (la settimana in corso è esclusa: è a metà).
 // Per ogni giorno della settimana (0 = lunedì): quanto spesso si esce, durata e TSS tipici di quel giorno,
@@ -24,22 +26,23 @@ export function habits(acts, { now = Date.now(), weeks = 12 } = {}) {
   // Uscite raggruppate per giorno di calendario (due uscite lo stesso giorno contano come una giornata)
   const byDay = new Map();
   for (const a of inWin) {
-    const k = sod(a.date), g = byDay.get(k) || { secs: 0, tss: 0, indoor: 0, hard: false, n: 0 };
+    const k = sod(a.date), g = byDay.get(k) || { secs: 0, tss: 0, indoor: 0, hard: false, qual: false, n: 0 };
     g.secs += a.movingTime || 0; g.tss += a.tss || 0; g.indoor += a.indoor ? 1 : 0; g.n++;
     g.hard ||= (a.ifactor ?? 0) >= HARD_IF;
+    g.qual ||= isQualRide(a);
     byDay.set(k, g);
   }
-  const days = DAYS.map((name, i) => ({ i, name, n: 0, secs: [], tss: [], indoor: 0, hard: 0 }));
+  const days = DAYS.map((name, i) => ({ i, name, n: 0, secs: [], tss: [], indoor: 0, hard: 0, qual: 0 }));
   for (const [k, g] of byDay) {
     const d = days[(new Date(k).getDay() + 6) % 7];
-    d.n++; d.secs.push(g.secs); d.tss.push(g.tss); d.indoor += g.indoor / g.n; d.hard += g.hard ? 1 : 0;
+    d.n++; d.secs.push(g.secs); d.tss.push(g.tss); d.indoor += g.indoor / g.n; d.hard += g.hard ? 1 : 0; d.qual += g.qual ? 1 : 0;
   }
   const out = days.map(d => {
     const freq = d.n / nWeeks;
     return {
       i: d.i, name: d.name, freq, rides: d.n,
       secs: d.n ? Math.round(median(d.secs)) : 0, tss: d.n ? Math.round(median(d.tss)) : 0,
-      indoor: d.n ? d.indoor / d.n : 0, hardShare: d.n ? d.hard / d.n : 0,
+      indoor: d.n ? d.indoor / d.n : 0, hardShare: d.n ? d.hard / d.n : 0, qualShare: d.n ? d.qual / d.n : 0,
       kind: freq >= 0.5 ? 'usual' : freq >= 0.25 ? 'sometimes' : 'rare',
     };
   });
@@ -586,6 +589,12 @@ export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = 
   const last = (weekStart != null && [...pmc].reverse().find(x => x.date < weekStart)) || pmc[pmc.length - 1] || { ctl: 0, atl: 0 };
   const C0 = last.ctl || 0, A0 = last.atl || 0;
   const g = goalTarget(goal, C0, now);
+  // in pausa (ore sotto il 60% dello stesso periodo dell'anno scorso): il weekend si costruisce su come esci in stagione,
+  // con le 12 settimane prima della stessa data dell'anno scorso (durate, lunga, specifico dentro); il tetto di TSS
+  // giornaliero (3,5 × fitness) le accorcia finché la fitness è bassa
+  const ly0 = goal?.date ? lastYearRef(goal, acts, pmc) : null;
+  const hs0 = ly0 && h.enough && (h.weeklySecs || 0) / 3600 < ly0.hours * 0.6 ? habits(acts, { now: addDays(ly0.date, 1) }) : null;
+  const hs = hs0?.enough ? hs0 : null;
   const phaseKey = g ? g.phase : 'keep';
   const P = phasePlan(phaseKey, g);
   const notes = [];
@@ -635,7 +644,7 @@ export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = 
     // fatto: uscite in bici e altri sport (palestra, corsa, camminata) dello stesso giorno
     const done = acts.filter(a => sod(a.date) === date).concat(others.filter(a => sod(a.date) === date));
     const fixed = events.filter(e => sod(e.date) === date && (e.category === 'WORKOUT' || /RACE/.test(e.category || '')));
-    const day = { date, wd, habit: h.days[wd] };
+    const day = { date, wd, habit: hs && wd >= 5 && hs.days[wd].rides > 0 ? hs.days[wd] : h.days[wd] };
     if (done.length) Object.assign(day, { state: 'done', gym: done.some(a => a.sport === 'gym'), name: done.map(a => `${a.sport ? { gym: '🏋️ ', run: '🏃 ', walk: '🚶 ' }[a.sport] : ''}${a.name}`).join(' + '), tss: done.reduce((s, a) => s + (a.tss || 0), 0), secs: done.reduce((s, a) => s + (a.movingTime || 0), 0), hard: done.some(a => (a.ifactor ?? 0) >= HARD_IF) });
     else if (date < today) Object.assign(day, { state: 'past', name: 'Nessuna uscita', tss: 0, secs: 0 });
     else if (fixed.length) {
@@ -690,14 +699,26 @@ export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = 
   const satD = use.find(d => d.wd === 5 && !d.kind), sunD = use.find(d => d.wd === 6 && !d.kind);
   const friD = plan.find(d => d.wd === 4);
   const weekendPair = !!(satD && sunD && !inTaper(sunD) && !raceWeek(sunD));
-  const satQ = weekendPair && !inDeload && friD && friD.state === 'free' && !use.includes(friD) && !nearGoal(satD) && !(satD.date === today && ready && (ready.score < 60 || ready.layoff));
-  const outs = use.filter(d => !d.kind && isOut(d) && !inTaper(d) && !raceWeek(d) && !(satQ && d === satD));
+  // la lunga è il giorno del weekend in cui esci più a lungo (senza dati: la domenica)
+  const wkData = weekendPair && (satD.habit.rides > 0 || sunD.habit.rides > 0);
+  const wkLong = weekendPair ? (wkData && satD.habit.secs > sunD.habit.secs * 1.15 ? satD : sunD) : null;
+  const wkOther = weekendPair ? (wkLong === satD ? sunD : satD) : null;
+  const qOk = d => !inDeload && !nearGoal(d) && !(d.date === today && ready && (ready.score < 60 || ready.layoff));
+  // lo specifico su strada del weekend: dentro la lunga se di solito lo fai lì; altrimenti il sabato (venerdì di pausa)
+  // prima della domenica lunga, o la domenica se di solito ci fai lavori
+  const QS = 0.4;
+  let qD = null;
+  if (weekendPair && qOk(wkLong) && wkLong.habit.qualShare >= QS && !indoor(wkLong) && wkLong.habit.secs >= m(120)) qD = wkLong;
+  else if (weekendPair && wkOther === satD && qOk(satD) && friD && friD.state === 'free' && !use.includes(friD)) qD = satD;
+  else if (weekendPair && wkOther === sunD && qOk(sunD) && sunD.habit.qualShare >= QS) qD = sunD;
+  const satQ = !!qD, qLong = satQ && qD === wkLong;
+  const outs = use.filter(d => !d.kind && isOut(d) && !inTaper(d) && !raceWeek(d) && !(satQ && d === qD));
   outs.forEach(d => { d.outFixed = true; });
   const longTaken = use.some(d => d.kind === 'long') || plan.some(d => d.state === 'fixed' && d.fk === 'long');
   let longDay = null;
   if (!longTaken) {
     const ok = d => !d.kind && !inTaper(d) && !raceWeek(d);
-    if (weekendPair) longDay = sunD;
+    if (weekendPair) longDay = qLong ? null : wkLong; // con lo specifico dentro, la lunga è quella giornata
     else if (outs.length) longDay = [...outs].sort((a, b) => b.habit.secs - a.habit.secs)[0];
     // con 3 giorni tutti sui rulli niente lunga: 2 specifici e un recupero
     else if (h.days.some(x => x.long) && !(use.length <= 3 && use.every(indoor)))
@@ -730,7 +751,7 @@ export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = 
   const extra3 = satQ && !inDeload && (wkPos === 1 || wkPos === 2) && P.n === 2 && nQ === 2 && !lowToday;
   if (extra3) nQ = 3;
   const k = Math.max(0, Math.min(nQ, cand.length));
-  const best = k ? combos(cand, k).filter(set => !satQ || !cand.includes(satD) || set.includes(satD)).reduce((bst, set) => { const sc = scoreSet(set); return !bst || sc > bst.sc ? { set, sc } : bst; }, null).set : [];
+  const best = k ? combos(cand, k).filter(set => !satQ || !cand.includes(qD) || set.includes(qD)).reduce((bst, set) => { const sc = scoreSet(set); return !bst || sc > bst.sc ? { set, sc } : bst; }, null).set : [];
   // Tema del mesociclo (cambia a ogni ciclo 3+1) e progressione della settimana; in scarico solo richiami leggeri
   const pos = cyclePos({ date: wkStart });
   // indice del mesociclo dentro la fase (così ogni fase parte dal suo primo tema) e quante volte il tema è già tornato
@@ -834,8 +855,8 @@ export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = 
     if (indoor(d) && !(withEdits && sized(d))) secs = Math.min(secs, d.kind === 'recovery' ? m(45) : d.light ? m(60) : d.kind === 'long' || heavyWk ? m(90) : m(60));
     else if (d.light && !(withEdits && sized(d))) secs = Math.min(secs, m(75));
     // sabato: il tuo giro lungo abituale con lo specifico dentro; negli altri giorni uno specifico non oltre 2h30
-    const satLong = d.wd === 5 && satQ && isQuality(d.kind) && !indoor(d) && d.habit.secs >= m(120) && !(withEdits && sized(d));
-    if (satLong) { secs = Math.round(Math.min(m(300), d.habit.secs) / m(5)) * m(5); d.why = `giro lungo abituale con lo specifico dentro${d.roadQ ? ': blocchi lunghi, cerca una salita' : ''}`; }
+    const satLong = satQ && d === qD && isQuality(d.kind) && !indoor(d) && d.habit.secs >= m(120) && !(withEdits && sized(d));
+    if (satLong) { secs = Math.round(Math.min(m(300), d.habit.secs) / m(5)) * m(5); d.why = `${qLong ? 'la tua lunga' : 'giro lungo abituale'} con lo specifico dentro${d.roadQ ? ': blocchi lunghi, cerca una salita' : ''}`; }
     else if (isQuality(d.kind)) secs = Math.min(secs, m(150));
     if (withEdits && sized(d)) { secs = d.edit.secs ?? secs; return Object.assign(d, makeWorkout(d.kind, secs, ftp, { v: vOf(d), ...(d.q || {}), ...d.edit })); }
     // lunga: in Specifica (e nella terza settimana di Costruzione) con il finale in tempo
@@ -860,7 +881,7 @@ export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = 
   const hoursCap = hoursBase && cycFac != null && pos != null && pos < 3 ? Math.round(hoursBase * Math.max(1, CYCLE[pos]) / 1800) * 1800 : hoursBase;
   // i giri all'aperto non si scalano: i giorni indoor si dimensionano su quello che resta
   const outTss = use.filter(d => d.outFixed).reduce((s, d) => s + (d.tss || 0), 0);
-  const scal = use.filter(d => !d.outFixed && !d.recall && d.kind !== 'recovery' && !(d.wd === 5 && satQ && isQuality(d.kind))).reduce((s, d) => s + (d.tss || 0), 0);
+  const scal = use.filter(d => !d.outFixed && !d.recall && d.kind !== 'recovery' && !(satQ && d === qD && isQuality(d.kind))).reduce((s, d) => s + (d.tss || 0), 0);
   // Ciclo 3+1 con i tuoi giorni: se l'obiettivo chiede più di quanto riesci a fare, la terza settimana va al massimo
   // possibile e le prime due crescono fino lì (90% → 100% → 110%), invece di essere tutte uguali
   let wantGoal = null;
@@ -909,6 +930,22 @@ export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = 
     }
     if (wkSecs() > hoursCap + m(10)) notes.push({ level: 'warn', text: `Con ${fmtH(hoursCap)} a settimana non ci sta tutto: la settimana resta di ${fmtH(wkSecs())}. Togli un giorno nell’obiettivo o aumenta le ore.` });
     else if (wkSecs() < hoursCap * 0.8 && plan.reduce((t, x) => t + (x.tss || 0), 0) < target * 0.9) notes.push({ level: '', text: `Usi ${fmtH(wkSecs())} delle ${fmtH(hoursCap)} disponibili: i giorni scelti limitano la durata. Aggiungi un giorno nell’obiettivo per sfruttarle.` });
+  }
+  // Weekend con le durate di stagione mentre sei in pausa: se la settimana supera il carico dovuto, si accorciano
+  // (prima il giro facile, poi quello con lo specifico) verso le durate che fai adesso, così si cresce un po' alla volta
+  if (hs && !inDeload) {
+    const tot = () => plan.reduce((s, d) => s + (d.tss || 0), 0);
+    const wk = plan.filter(d => d.state === 'free' && d.wd >= 5 && d.habit === hs.days[d.wd] && (d.outFixed || (satQ && d === qD && isQuality(d.kind))) && !sized(d))
+      .sort((a, b) => (isQuality(a.kind) ? 1 : 0) - (isQuality(b.kind) ? 1 : 0));
+    for (const d of wk) {
+      const over = tot() - target * 1.05;
+      if (over <= 0) break;
+      const min = Math.max(m(75), Math.min(d.secs, h.days[d.wd].secs || 0));
+      const secs = Math.max(min, Math.round(d.secs * Math.max(0, d.tss - over) / d.tss / m(5)) * m(5));
+      if (secs > d.secs - m(10)) continue;
+      const wo = makeWorkout(d.kind, secs, ftp, isQuality(d.kind) ? { ...(d.q || {}), fit: false } : { v: 0 });
+      Object.assign(d, wo, { why: `${d.why ? d.why + ' · ' : ''}verso le ${fmtH(d.habit.secs)} che fai in stagione, un po' alla volta` });
+    }
   }
   // Scarico: il totale non supera il tetto; prima si accorcia il giro del weekend (fino a 1h15), poi le altre uscite facili
   if (inDeload) {
