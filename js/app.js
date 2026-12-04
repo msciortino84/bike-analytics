@@ -9,7 +9,7 @@ import { fuelPlan, fuelHtml } from './fuel.js';
 import { renderAnalysis, goalCard } from './analysis.js';
 import { habits, renderHabits, buildPlan, renderPlan, dayKey } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v147';
+const APP_VERSION = 'v148';
 document.getElementById('appVer').textContent = `KAIROS ${APP_VERSION}`;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -1440,10 +1440,13 @@ async function render() {
       const base = { habits: hab, pmc: p, events, acts, others, goal, ftp: settings.ftp, edits };
       let plan = buildPlan({ ...base, ready });
       if (off < 0) plan = buildPlan({ ...base, weekStart: addDays(plan.wkStart, 7 * off) });
-      else for (let k = 1, ext = p; k <= off; k++) {
+      else for (let k = 1, ext = p, extActs = acts; k <= off; k++) {
         ext = ext.concat(plan.days.filter(d => d.date >= sod(Date.now())).map(d => ({ date: d.date, ctl: d.ctl, atl: d.ctl - d.tsb, load: d.tss || 0 })));
+        // le uscite proposte contano come fatte: la lunga e i giri all'aperto crescono settimana dopo settimana
+        extActs = extActs.concat(plan.days.filter(d => d.state === 'free' && d.date >= sod(Date.now()) && d.secs > 0 && !['rest', 'strength'].includes(d.kind))
+          .map(d => ({ date: d.date + 9 * 3600e3, movingTime: d.secs, tss: d.tss || 0, ifactor: d.IF || 0, name: d.name, planned: true })));
         const ws = addDays(plan.wkStart, 7);
-        plan = buildPlan({ ...base, pmc: ext, now: ws, weekStart: ws });
+        plan = buildPlan({ ...base, acts: extActs, pmc: ext, now: ws, weekStart: ws });
       }
       if (off < 0) plan.notes = [];
       renderPlan($('planBody'), plan, {
