@@ -537,12 +537,16 @@ function resaBars(r) {
   const top = Math.max(goalCtl || 0, ctl * 1.25);
   const full = Math.max(60, 3.5 * ctl), f = r.layoff ? 0.6 : r.score >= 75 ? 1 : r.score >= 60 ? 0.8 : r.score >= 40 ? 0.6 : 0.35;
   const tss = Math.round(full * f / 5) * 5, tssTop = Math.round(Math.max(60, 3.5 * top) / 5) * 5;
+  // scala di calore del TSS: chiaro con poco carico, sempre più intenso salendo (come il gradiente della barra)
+  const HEAT = [[255, 214, 102], [245, 158, 11], [229, 83, 45], [179, 38, 30]];
+  const heat = x => { const t = Math.max(0, Math.min(1, x)) * 3, i = Math.min(2, Math.floor(t)), u = t - i, a = HEAT[i], b2 = HEAT[i + 1];
+    return `rgb(${a.map((v, k) => Math.round(v + (b2[k] - v) * u)).join(',')})`; };
   const bar = (side, val, max, color, num, cap, mark) => `<div class="rb rb-${side}" title="${cap}: ${num}">
       <small class="rb-max">${max}</small>
-      <span class="rb-track">${mark != null ? `<i class="rb-mark" style="bottom:${Math.min(100, mark / max * 100)}%"></i>` : ''}<i class="rb-fill" style="height:${Math.min(100, val / max * 100)}%;background:${color}"></i></span>
+      <span class="rb-track">${mark != null ? `<i class="rb-mark" style="bottom:${Math.min(100, mark / max * 100)}%"></i>` : ''}<i class="rb-fill" style="height:${Math.min(100, val / max * 100)}%"></i></span>
       <b style="color:${color}">${num}</b><small>${cap}</small></div>`;
   return {
-    left: bar('l', tss, tssTop, r.level.color, tss, 'TSS oggi', f < 1 ? Math.round(full) : null),
+    left: bar('l', tss, tssTop, heat(tss / tssTop), tss, 'TSS oggi', f < 1 ? Math.round(full) : null),
     right: bar('r', ctl, Math.round(top), '#2f6fde', Math.round(ctl), goalCtl ? `fitness/${goalCtl}` : 'fitness'),
   };
 }
