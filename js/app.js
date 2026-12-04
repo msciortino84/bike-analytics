@@ -1154,12 +1154,19 @@ async function render() {
   const pmcLbl = pR.map(d => new Date(d.date).toLocaleDateString('it-IT', { day: 'numeric', month: 'short', ...(R.to - R.from > 300 * 864e5 ? { year: '2-digit' } : {}) }));
   const PMC_S = [['Fitness', 'ctl', '#2f6fde'], ['Fatica', 'atl', '#c2185b'], ['Forma', 'tsb', '#d98a00']];
   $('pmcLeg').innerHTML = PMC_S.map(([l, , c]) => `<div class="pmc-box" style="--c:${c}"><span>${l}</span><b>–</b></div>`).join('');
+  // TSS settimanale sfumato dietro le linee (lunedì–domenica, tutti gli sport): spento all'inizio, si accende col pulsante
+  const monOf = t => { const d = new Date(t); d.setHours(12); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return startOfDay(d.getTime()); };
+  const wkTot = new Map();
+  for (const d of p) { const k = monOf(d.date); wkTot.set(k, (wkTot.get(k) || 0) + (d.load || 0)); }
+  const wkOfIdx = pR.map(d => monOf(d.date));
+  let pmcWk = false;
+  try { pmcWk = localStorage.getItem('pmcWk') === '1'; } catch { /* ok */ }
   let pmcIdx = -1;
-  const pmcShow = i => {
-    if (i === pmcIdx || !pR.length) return;
+  const pmcShow = (i, force) => {
+    if ((i === pmcIdx && !force) || !pR.length) return;
     pmcIdx = i; const d = pR[i] || {};
     $('pmcLeg').querySelectorAll('.pmc-box b').forEach((el, k) => { const v = d[PMC_S[k][1]]; el.textContent = v == null ? '–' : (k === 2 && v > 0 ? '+' : '') + Math.round(v); });
-    $('pmcDay').innerHTML = `${i === pR.length - 1 ? 'oggi' : pmcLbl[i]} · <b>${Math.round(d.load || 0)}</b> TSS`;
+    $('pmcDay').innerHTML = `${i === pR.length - 1 ? 'oggi' : pmcLbl[i]} · <b>${Math.round(d.load || 0)}</b> TSS${pmcWk ? ` · settimana <b class="wk">${Math.round(wkTot.get(wkOfIdx[i]) || 0)}</b>` : ''}`;
   };
   const pmcLast = () => pmcShow(pR.length - 1);
   pmcIdx = -1; pmcLast();
@@ -1170,6 +1177,23 @@ async function render() {
     ctx.save(); ctx.strokeStyle = css('--muted'); ctx.globalAlpha = .5; ctx.lineWidth = 1; ctx.setLineDash([3, 3]);
     ctx.beginPath(); ctx.moveTo(x, top); ctx.lineTo(x, bottom); ctx.stroke(); ctx.restore();
   } };
+  const pmcWeeks = { id: 'pmcWeeks', beforeDatasetsDraw(c) {
+    if (!pmcWk || pR.length < 2) return;
+    const pts = c.getDatasetMeta(0).data, { top, bottom } = c.chartArea, ctx = c.ctx;
+    const step = (pts[pts.length - 1].x - pts[0].x) / (pts.length - 1), H = (bottom - top) * 0.85;
+    const groups = []; let g0 = 0;
+    for (let i = 1; i <= pR.length; i++) if (i === pR.length || wkOfIdx[i] !== wkOfIdx[g0]) { groups.push([g0, i - 1]); g0 = i; }
+    const max = Math.max(1, ...groups.map(([a]) => wkTot.get(wkOfIdx[a]) || 0));
+    ctx.save();
+    for (const [a, b] of groups) {
+      const tot = wkTot.get(wkOfIdx[a]) || 0; if (!tot) continue;
+      const x0 = Math.max(c.chartArea.left, pts[a].x - step / 2) + 1, x1 = Math.min(c.chartArea.right, pts[b].x + step / 2) - 1, h = tot / max * H;
+      const gr = ctx.createLinearGradient(0, bottom - h, 0, bottom);
+      gr.addColorStop(0, 'rgba(240,120,60,.42)'); gr.addColorStop(1, 'rgba(240,120,60,.04)');
+      ctx.fillStyle = gr; ctx.fillRect(x0, bottom - h, Math.max(1, x1 - x0), h);
+    }
+    ctx.restore();
+  } };
   chart('pmcChart', {
     type: 'line',
     data: {
@@ -1177,8 +1201,8 @@ async function render() {
       datasets: PMC_S.map(([label, k, c], j) => ({ label, data: pR.map(d => d[k]), borderColor: c, pointRadius: 0, pointHoverRadius: 4, pointHoverBackgroundColor: c, tension: .3,
         ...(j ? { borderWidth: 1.5 } : { backgroundColor: '#2f6fde22', fill: true }) })),
     },
-    plugins: [pmcLine],
-    options: { layout: { padding: { top: 16 } }, scales: { x: { ticks: { maxTicksLimit: 8 } } },
+    plugins: [pmcWeeks, pmcLine],
+    options: { layout: { padding: { top: 26 } }, scales: { x: { ticks: { maxTicksLimit: 8 } } },
       onHover: (e, els) => { if (els.length) pmcShow(els[0].index); },
       plugins: { legend: { display: false }, tooltip: { enabled: false } } },
   });
@@ -1186,6 +1210,14 @@ async function render() {
   const pmcCv = $('pmcChart');
   const pmcOut = () => { const c = charts.pmcChart; if (c) { c.setActiveElements([]); c.update('none'); } pmcLast(); };
   pmcCv.onmouseleave = pmcOut; pmcCv.ontouchend = pmcOut; pmcCv.ontouchcancel = pmcOut;
+  const wkBtn = $('pmcWk');
+  const wkSet = () => { wkBtn.classList.toggle('on', pmcWk); wkBtn.setAttribute('aria-pressed', pmcWk); };
+  wkSet();
+  wkBtn.onclick = () => {
+    pmcWk = !pmcWk; wkSet();
+    try { localStorage.setItem('pmcWk', pmcWk ? '1' : '0'); } catch { /* ok */ }
+    charts.pmcChart?.update('none'); pmcShow(pmcIdx, true);
+  };
 
   // Settimanale: tutte le settimane del periodo
   const weeks = [];
