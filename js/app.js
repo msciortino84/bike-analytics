@@ -472,6 +472,37 @@ function animateReadiness(card, target, C) {
   };
   step();
 }
+// ---------- Caselline-legenda dei grafici ----------
+// Ogni casellina accende/spegne le sue serie (almeno una resta visibile); la scelta resta salvata.
+// Restituisce la funzione che applica lo stato (da chiamare prima di creare il grafico).
+function wireBoxes(leg, chartId, cfg, groups, key) {
+  let hide = [];
+  try { hide = (JSON.parse(localStorage.getItem(key)) || []).filter(k => k < groups.length); } catch { /* ok */ }
+  if (hide.length >= groups.length) hide = [];
+  const apply = () => {
+    groups.forEach((g, k) => g.forEach(di => { const on = !hide.includes(k); cfg.data.datasets[di].hidden = !on; charts[chartId]?.setDatasetVisibility(di, on); }));
+    leg.querySelectorAll('[data-k]').forEach(b => { const off = hide.includes(+b.dataset.k); b.classList.toggle('off', off); b.setAttribute('aria-pressed', String(!off)); });
+    charts[chartId]?.update('none');
+  };
+  leg.onclick = e => {
+    const b = e.target.closest('[data-k]'); if (!b) return;
+    const k = +b.dataset.k;
+    if (hide.includes(k)) hide = hide.filter(x => x !== k);
+    else if (hide.length < groups.length - 1) hide.push(k);
+    else { b.classList.remove('shake'); void b.offsetWidth; b.classList.add('shake'); return; } // l'ultima resta accesa
+    try { localStorage.setItem(key, JSON.stringify(hide)); } catch { /* ok */ }
+    apply();
+  };
+  return apply;
+}
+// linea verticale tratteggiata sul giorno toccato
+const vLinePlugin = { id: 'vLine', afterDatasetsDraw(c) {
+  const act = c.getActiveElements(); if (!act.length) return;
+  const x = act[0].element.x, { top, bottom } = c.chartArea, ctx = c.ctx;
+  ctx.save(); ctx.strokeStyle = css('--muted'); ctx.globalAlpha = .5; ctx.lineWidth = 1; ctx.setLineDash([3, 3]);
+  ctx.beginPath(); ctx.moveTo(x, top); ctx.lineTo(x, bottom); ctx.stroke(); ctx.restore();
+} };
+
 // ---------- Inserimento a mano: sonno, HRV, FC a riposo → intervals ----------
 const wellOf = day => wellCache.find(w => dayIso(w.date) === day) || {};
 const QUAL = [[1, 'Ottima'], [2, 'Buona'], [3, 'Media'], [4, 'Scarsa']]; // qualità del sonno come su intervals
@@ -1112,22 +1143,67 @@ async function render() {
   // Wellness
   const wl = wellness.filter(w => inR(w.date)).sort((a, b) => a.date - b.date);
   $('wellCard').hidden = !wl.some(w => w.hrv || w.sleepSecs || w.restingHR);
-  if (!$('wellCard').hidden) chart('wellChart', {
-    type: 'line',
-    data: { labels: wl.map(w => new Date(w.date).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' })), datasets: [
-      // Notte per notte (punti leggeri), media mobile 7 gg (linea piena) e fascia normale ±0,5 dev. st.
-      { label: 'HRV notte', data: wl.map(w => w.hrv), borderColor: 'transparent', backgroundColor: '#1f9d5577', showLine: false, pointRadius: 2.5 },
-      { label: 'HRV media 7 gg', data: wl.map(w => { const v = wellness.filter(x => x.hrv > 0 && x.date > w.date - 7 * 864e5 && x.date <= w.date).map(x => Math.log(x.hrv)); return v.length >= 3 ? +Math.exp(v.reduce((a, b) => a + b, 0) / v.length).toFixed(1) : null; }), borderColor: '#1f9d55', spanGaps: true, pointRadius: 0, tension: .3, borderWidth: 2 },
-      ...(wstat.hrvBand ? [
-        { label: 'Fascia normale', data: wl.map(() => +wstat.hrvBand[1].toFixed(1)), borderColor: '#1f9d5533', borderDash: [4, 4], pointRadius: 0, borderWidth: 1, fill: '+1', backgroundColor: '#1f9d5514' },
-        { label: '', data: wl.map(() => +wstat.hrvBand[0].toFixed(1)), borderColor: '#1f9d5533', borderDash: [4, 4], pointRadius: 0, borderWidth: 1 },
+  if (!$('wellCard').hidden) {
+    // Come Fitness · Fatica · Forma: niente fumetto, i valori del giorno toccato nelle caselline (che accendono
+    // e spengono le serie), la data nell'angolo; la fascia normale si accende/spegne col pulsante (accesa all'inizio)
+    const wLbl = wl.map(w => new Date(w.date).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' }));
+    const hrv7 = wl.map(w => { const v = wellness.filter(x => x.hrv > 0 && x.date > w.date - 7 * 864e5 && x.date <= w.date).map(x => Math.log(x.hrv)); return v.length >= 3 ? +Math.exp(v.reduce((a, b) => a + b, 0) / v.length).toFixed(1) : null; });
+    const rhr = wl.map(w => (w.restingHR >= 30 && w.restingHR <= 90 ? w.restingHR : null));
+    const band = !!wstat.hrvBand;
+    const ds = [
+      { label: 'HRV notte', data: wl.map(w => w.hrv), borderColor: 'transparent', backgroundColor: '#1f9d5577', showLine: false, pointRadius: 2.5, pointHoverRadius: 4 },
+      { label: 'HRV media 7 gg', data: hrv7, borderColor: '#1f9d55', spanGaps: true, pointRadius: 0, pointHoverRadius: 4, pointHoverBackgroundColor: '#1f9d55', tension: .3, borderWidth: 2 },
+      ...(band ? [
+        { label: 'Fascia normale', data: wl.map(() => +wstat.hrvBand[1].toFixed(1)), borderColor: '#1f9d5533', borderDash: [4, 4], pointRadius: 0, pointHoverRadius: 0, borderWidth: 1, fill: '+1', backgroundColor: '#1f9d5514' },
+        { label: '', data: wl.map(() => +wstat.hrvBand[0].toFixed(1)), borderColor: '#1f9d5533', borderDash: [4, 4], pointRadius: 0, pointHoverRadius: 0, borderWidth: 1 },
       ] : []),
       { label: 'Sonno (h)', type: 'bar', data: wl.map(w => w.sleepSecs ? +(w.sleepSecs / 3600).toFixed(1) : null), backgroundColor: '#5b8ff055', yAxisID: 'y2' },
-      { label: 'FC riposo', data: wl.map(w => (w.restingHR >= 30 && w.restingHR <= 90 ? w.restingHR : null)), borderColor: '#d64545', spanGaps: true, pointRadius: 0, tension: .3, borderWidth: 1.5 },
-    ] },
-    options: { interaction: { mode: 'index', intersect: false }, scales: { x: { ticks: { maxTicksLimit: 8 } }, y2: { position: 'right', grid: { display: false }, min: 0, max: 12 } },
-      plugins: { legend: { labels: { filter: i => i.text } }, tooltip: { filter: i => i.dataset.label } } },
-  });
+      { label: 'FC riposo', data: rhr, borderColor: '#d64545', spanGaps: true, pointRadius: 0, pointHoverRadius: 4, pointHoverBackgroundColor: '#d64545', tension: .3, borderWidth: 1.5 },
+    ];
+    const iS = band ? 4 : 2, iF = iS + 1;
+    const hm = s2 => s2 ? `${Math.floor(s2 / 3600)}h${String(Math.round(s2 / 60) % 60).padStart(2, '0')}` : '–';
+    const WB = [
+      { l: 'HRV notte', c: '#1f9d55', ds: [0], v: i => wl[i].hrv ? Math.round(wl[i].hrv) : '–' },
+      { l: 'HRV 7 gg', c: '#1f9d55', ds: [1], v: i => hrv7[i] ? Math.round(hrv7[i]) : '–' },
+      { l: 'Sonno', c: '#5b8ff0', ds: [iS], v: i => hm(wl[i].sleepSecs) },
+      { l: 'FC riposo', c: '#d64545', ds: [iF], v: i => rhr[i] ?? '–' },
+    ];
+    $('wellLeg').innerHTML = WB.map((x, k) => `<button type="button" class="pmc-box" data-k="${k}" style="--c:${x.c}"><span>${x.l}</span><b>–</b></button>`).join('');
+    let wIdx = -1;
+    const wShow = i => {
+      if (i === wIdx || !wl.length) return; wIdx = i;
+      $('wellLeg').querySelectorAll('.pmc-box b').forEach((el, k) => { el.textContent = WB[k].v(i); });
+      $('wellDay').textContent = i === wl.length - 1 && dayIso(wl[i].date) === dayIso(Date.now()) ? 'oggi' : wLbl[i];
+    };
+    const wLast = () => wShow(wl.length - 1);
+    wLast();
+    const cfg = {
+      type: 'line',
+      data: { labels: wLbl, datasets: ds },
+      plugins: [vLinePlugin],
+      options: { layout: { padding: { top: 26 } }, scales: { x: { ticks: { maxTicksLimit: 8 } }, y2: { position: 'right', grid: { display: false }, min: 0, max: 12 } },
+        onHover: (e, els) => { if (els.length) wShow(els[0].index); },
+        plugins: { legend: { display: false }, tooltip: { enabled: false } } },
+    };
+    const applyW = wireBoxes($('wellLeg'), 'wellChart', cfg, WB.map(x => x.ds), 'wellHide');
+    // fascia normale: pulsante, accesa all'inizio
+    const bandBtn = $('wellBand');
+    bandBtn.hidden = !band;
+    let bandOn = true;
+    try { bandOn = localStorage.getItem('wellBand') !== '0'; } catch { /* ok */ }
+    const applyBand = () => {
+      bandBtn.classList.toggle('on', bandOn); bandBtn.setAttribute('aria-pressed', bandOn);
+      if (!band) return;
+      [2, 3].forEach(di => { ds[di].hidden = !bandOn; charts.wellChart?.setDatasetVisibility(di, bandOn); });
+      charts.wellChart?.update('none');
+    };
+    bandBtn.onclick = () => { bandOn = !bandOn; try { localStorage.setItem('wellBand', bandOn ? '1' : '0'); } catch { /* ok */ } applyBand(); };
+    applyW(); applyBand();
+    chart('wellChart', cfg);
+    const wCv = $('wellChart');
+    const wOut = () => { const c = charts.wellChart; if (c) { c.setActiveElements([]); c.update('none'); } wLast(); };
+    wCv.onmouseleave = wOut; wCv.ontouchend = wOut; wCv.ontouchcancel = wOut;
+  }
 
   // KPI: fitness/fatica/forma alla fine del periodo, totali del periodo
   const sum = (arr, k) => arr.reduce((s, a) => s + (a[k] || 0), 0);
@@ -1153,7 +1229,7 @@ async function render() {
   // la data e il TSS del giorno nell'angolo; senza tocco si vede l'ultimo giorno
   const pmcLbl = pR.map(d => new Date(d.date).toLocaleDateString('it-IT', { day: 'numeric', month: 'short', ...(R.to - R.from > 300 * 864e5 ? { year: '2-digit' } : {}) }));
   const PMC_S = [['Fitness', 'ctl', '#2f6fde'], ['Fatica', 'atl', '#c2185b'], ['Forma', 'tsb', '#d98a00']];
-  $('pmcLeg').innerHTML = PMC_S.map(([l, , c]) => `<div class="pmc-box" style="--c:${c}"><span>${l}</span><b>–</b></div>`).join('');
+  $('pmcLeg').innerHTML = PMC_S.map(([l, , c], k) => `<button type="button" class="pmc-box" data-k="${k}" style="--c:${c}"><span>${l}</span><b>–</b></button>`).join('');
   // TSS settimanale sfumato dietro le linee (lunedì–domenica, tutti gli sport): spento all'inizio, si accende col pulsante
   const monOf = t => { const d = new Date(t); d.setHours(12); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return startOfDay(d.getTime()); };
   const wkTot = new Map();
@@ -1194,7 +1270,7 @@ async function render() {
     }
     ctx.restore();
   } };
-  chart('pmcChart', {
+  const pmcCfg = {
     type: 'line',
     data: {
       labels: pmcLbl,
@@ -1205,7 +1281,9 @@ async function render() {
     options: { layout: { padding: { top: 26 } }, scales: { x: { ticks: { maxTicksLimit: 8 } } },
       onHover: (e, els) => { if (els.length) pmcShow(els[0].index); },
       plugins: { legend: { display: false }, tooltip: { enabled: false } } },
-  });
+  };
+  wireBoxes($('pmcLeg'), 'pmcChart', pmcCfg, PMC_S.map((_, k) => [k]), 'pmcHide')();
+  chart('pmcChart', pmcCfg);
   // dito o mouse fuori dal grafico: torna all'ultimo giorno
   const pmcCv = $('pmcChart');
   const pmcOut = () => { const c = charts.pmcChart; if (c) { c.setActiveElements([]); c.update('none'); } pmcLast(); };
