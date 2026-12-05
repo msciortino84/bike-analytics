@@ -9,7 +9,7 @@ import { fuelPlan, fuelHtml } from './fuel.js';
 import { renderAnalysis, goalCard } from './analysis.js';
 import { habits, renderHabits, buildPlan, renderPlan, dayKey } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v154';
+const APP_VERSION = 'v155';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -1711,7 +1711,10 @@ function drawCalendar(acts, events) {
     menu.className = 'cal-menu';
     if (ev && settings.apiKey) menu.append(btn('pl-rm cal-rm', '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg>Elimina', 'Elimina dal calendario',
       async x => { x.disabled = true; if (!(await removeEvent(ev))) x.disabled = false; }));
-    if (settings.apiKey && ev?.category === 'WORKOUT') menu.append(fitButton(() => eventFit(settings, ev.id), fitName(ev.date, ev.name), 'pl-fit cal-rm'));
+    // allenamento già fatto: due FIT, quello del workout e quello dell'uscita registrata
+    const doneAct = ev && b.dataset.act != null ? acts.find(a => String(a.id) === b.dataset.act) : null;
+    if (settings.apiKey && ev?.category === 'WORKOUT') menu.append(fitButton(() => eventFit(settings, ev.id), fitName(ev.date, ev.name), 'pl-fit cal-rm', doneAct ? '⬇ FIT workout' : '⬇ FIT'));
+    if (settings.apiKey && doneAct) menu.append(fitButton(() => activityFit(settings, doneAct.id), fitName(doneAct.date, doneAct.name), 'pl-fit cal-rm', '⬇ FIT uscita'));
     if (settings.apiKey && act?.id && !act.planned) menu.append(fitButton(() => activityFit(settings, act.id), fitName(act.date, act.name), 'pl-fit cal-rm'));
     menu.append(btn('pl-fit pl-det cal-rm', 'Dettagli', 'Mostra i dettagli', x => {
       if (act) return openDetail(act);
@@ -1730,9 +1733,9 @@ function drawCalendar(acts, events) {
 // ⬇ FIT: scarica il file e lo apre nel foglio di condivisione (iPhone: Salva in File, Garmin Connect…), altrimenti download.
 // Su iPhone la condivisione vuole un tocco "fresco": se scaricare ha richiesto troppo, il pulsante diventa "Salva FIT".
 const fitName = (date, name) => `${dayKey(date)} ${String(name || 'attivita').replace(/^\d{4}-\d{2}-\d{2}\s*-?\s*/, '').replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 60)}.fit`;
-function fitButton(load, name, cls) {
+function fitButton(load, name, cls, label = '⬇ FIT') {
   const bt = document.createElement('button');
-  bt.className = cls; bt.title = 'Scarica il file FIT'; bt.textContent = '⬇ FIT';
+  bt.className = cls; bt.title = 'Scarica il file FIT'; bt.textContent = label;
   // si scarica subito, appena compare il pulsante: al tocco il file è già pronto e iOS apre la condivisione
   // (se il tocco aspetta un download lungo, come per le uscite, iOS non la apre più)
   let file = null, err = null;
@@ -1750,7 +1753,7 @@ function fitButton(load, name, cls) {
     if (!file && !err) { bt.disabled = true; bt.textContent = '⬇ …'; await ready; bt.disabled = false; }
     if (err) { bt.textContent = '⚠ FIT'; status(`Non riesco a scaricare il FIT: ${err.message}`); alert(`Non riesco a scaricare il FIT: ${err.message}`); return; }
     const ok = await save();
-    bt.textContent = ok ? '⬇ FIT' : '⬇ Tocca di nuovo';
+    bt.textContent = ok ? label : '⬇ Tocca di nuovo';
   };
   return bt;
 }

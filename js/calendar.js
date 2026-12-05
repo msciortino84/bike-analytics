@@ -156,6 +156,8 @@ export function renderCalendar(el, { month, acts, events, reverse = false, weeks
       dayActs.forEach(a => { wTss += a.tss || 0; wTime += a.movingTime || 0; });
       html += `<div class="cal-day${out ? ' out' : ''}${d === today ? ' today' : ''}${d < today ? ' past' : ''}">
         <div class="cal-date"><span class="cal-dname">${DOW[i]}</span> ${date.getDate()}</div>`;
+      // allenamento fatto: l'uscita registrata dello stesso giorno (in ordine, una per allenamento)
+      const rides = dayActs.filter(a => !a.sport), wos = dayEvs.filter(e => e.category === 'WORKOUT');
       for (const e of dayEvs) {
         const isRace = /RACE/.test(e.category || '');
         if (e.category === 'WORKOUT' || isRace) {
@@ -163,8 +165,9 @@ export function renderCalendar(el, { month, acts, events, reverse = false, weeks
           const secs = e.duration || blocksDuration(blocks);
           pTss += e.load || 0; pTime += secs || 0;
           if (d <= today) { pTssNow += e.load || 0; pTimeNow += secs || 0; }
-          html += `<div class="cal-ev ${isRace ? 'race' : 'plan'}" data-ev="${esc(e.id)}">
-            <div class="cal-ev-t">${isRace ? '🏁 ' : ''}${esc(clean(e.name))}</div>
+          const done = e.category === 'WORKOUT' ? rides[wos.indexOf(e)] : null;
+          html += `<div class="cal-ev ${isRace ? 'race' : 'plan'}${done ? ' done' : ''}" data-ev="${esc(e.id)}"${done ? ` data-act="${esc(done.id)}"` : ''}>
+            <div class="cal-ev-t">${isRace ? '🏁 ' : ''}${esc(clean(e.name))}${done ? ' <span class="cal-ok" title="Fatto">✓</span>' : ''}</div>
             ${blocks.length ? workoutSvg(blocks) : ''}
             <div class="cal-ev-s">${secs ? fmtDur(secs) : ''}${e.load ? ` · ${e.load} TSS` : ''}</div></div>`;
         } else if (e.category === 'NOTE') {
