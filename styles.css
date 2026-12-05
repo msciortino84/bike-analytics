@@ -849,3 +849,27 @@ button.pmc-box { font: inherit; color: inherit; cursor: pointer; text-align: lef
 @media (prefers-reduced-motion: reduce) { #planBody .pl-list { animation: none !important; } }
 /* Calendario dal più recente: in fondo la settimana precedente arriva da sola */
 .cal-auto { margin: 6px 0 0; padding: 6px 10px; font-size: 12px; color: var(--muted); text-align: center; }
+/* Modifica del workout già in calendario */
+.wk-b { font-weight: 600; }
+.wk-ed { display: grid; gap: 6px; }
+.wk-h { font-weight: 700; font-size: 14px; }
+.wk-h small { font-weight: 400; color: var(--muted); margin-left: 6px; }
+.wk-opt { display: grid; grid-template-columns: minmax(0, 1fr) 42%; align-items: center; gap: 8px; text-align: left; font: inherit; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--text); cursor: pointer; }
+.wk-opt span { display: grid; min-width: 0; }
+.wk-opt b { font-size: 13px; font-weight: 600; }
+.wk-opt small { font-size: 11.5px; color: var(--muted); }
+.wk-opt .wo-svg { width: 100%; height: 26px; }
+.wk-opt:disabled { opacity: .5; }
+.wk-ta { width: 100%; box-sizing: border-box; font: 13px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; padding: 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--text); resize: vertical; }
+.wk-prev { display: grid; gap: 3px; }
+.wk-prev small, .wk-warn { font-size: 12px; color: var(--muted); }
+.wk-warn { color: var(--ok); }
+.wk-help summary { font-size: 12px; color: var(--accent); cursor: pointer; }
+.wk-help pre { font-size: 11.5px; margin: 6px 0 0; white-space: pre-wrap; color: var(--muted); }
+.wk-foot { display: flex; flex-wrap: wrap; gap: 6px; }
+.wk-foot button { font: inherit; font-size: 13px; padding: 5px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--card); color: var(--text); cursor: pointer; }
+.wk-foot .wk-save { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+.wk-foot .wk-close { margin-left: auto; }
+.wk-row { display: flex; gap: 6px; flex: 1 1 100%; width: 100%; }
+.wk-row .wk-b { flex: 1 1 0; margin: 0; }
+.wk-foot button { padding: 5px 10px; }

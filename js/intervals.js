@@ -81,7 +81,9 @@ export async function fetchActivitiesRange(settings, from, to) {
 
 export async function fetchEvents(settings, daysBack = 70, daysAhead = 70) {
   const list = await call(settings, `/events?oldest=${iso(Date.now() - daysBack * 864e5)}&newest=${iso(Date.now() + daysAhead * 864e5)}`);
-  return list.map(e => ({
+  return list.map(mapEvent);
+}
+const mapEvent = e => ({
     id: e.id,
     date: new Date(e.start_date_local).getTime(),
     name: e.name || e.category,
@@ -92,8 +94,7 @@ export async function fetchEvents(settings, daysBack = 70, daysAhead = 70) {
     description: e.description || '',
     // Struttura del workout già interpretata da intervals (passi, ripetute, % FTP)
     steps: e.workout_doc?.steps || null,
-  }));
-}
+});
 
 // Fitness/fatica giornaliere calcolate da intervals (tutti gli sport).
 export async function fetchWellness(settings, days = 180) {
@@ -126,6 +127,13 @@ export async function createWorkout(settings, { date, name, description, type = 
   const d = new Date(date);
   const local = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}T00:00:00`;
   return call(settings, '/events', { method: 'POST', body: { category: 'WORKOUT', type, start_date_local: local, name, description, ...(secs ? { moving_time: secs } : {}), ...(load ? { icu_training_load: load } : {}) } });
+}
+
+// Modifica i passi di un allenamento già in calendario (stesso evento: arriva aggiornato anche a MyWhoosh/Garmin).
+// Durata e carico li ricalcola intervals dai passi; risponde con l'evento aggiornato.
+export async function updateWorkout(settings, id, { description }) {
+  const e = await call(settings, `/events/${encodeURIComponent(id)}`, { method: 'PUT', body: { description } });
+  return e?.id != null ? mapEvent(e) : null;
 }
 
 // Elimina un evento (allenamento, gara, nota) dal calendario intervals.icu

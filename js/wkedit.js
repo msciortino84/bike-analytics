@@ -1,0 +1,120 @@
+// Modifica di un workout già in calendario: scelte "Troppo" / "Poco" ricavate dai passi del workout stesso
+// e modifica libera del testo nel formato di intervals.icu. Qui solo la logica sul testo (nessuna chiamata di rete).
+import { parseDescription } from './calendar.js';
+
+const DUR = /^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?$/;
+const PCT = /(ramp\s+)?(\d+(?:[.,]\d+)?)(?:-(\d+(?:[.,]\d+)?))?%/i;
+const num = v => +String(v).replace(',', '.');
+const durSecs = t => { const m = String(t).match(DUR); return m && m[0] ? (+m[1] || 0) * 3600 + (+m[2] || 0) * 60 + (+m[3] || 0) : 0; };
+export const durTxt = s => {
+  s = Math.max(5, Math.round(s));
+  const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60;
+  return `${h ? h + 'h' : ''}${m ? m + 'm' : ''}${x ? x + 's' : ''}` || '0m';
+};
+const pctTxt = v => String(Math.round(v * 10) / 10);
+const WORK = 76; // da Z3 in su è "lavoro"; sotto è fondo o recupero
+
+// Righe del testo: testo libero, intestazione di ripetute ("2x"), passo ("- 20m 79-85% 90rpm")
+function parse(text) {
+  const lines = String(text || '').split('\n').map(raw => {
+    const t = raw.trim();
+    if (!t) return { type: 'blank', raw };
+    const rep = t.match(/^(.*?)(\d+)\s*x\s*$/i);
+    if (rep && !t.startsWith('-')) return { type: 'rep', raw, head: rep[1], n: +rep[2] };
+    if (!t.startsWith('-')) return { type: 'text', raw };
+    let body = t.slice(1).trim(), inl = null;
+    const im = body.match(/^(\d+)x\s+(.*)$/i);
+    if (im) { inl = +im[1]; body = im[2]; }
+    const dm = body.match(/^(\S+)\s+(.*)$/), secs = dm ? durSecs(dm[1]) : 0, pm = dm && dm[2].match(PCT);
+    if (!secs || !pm) return { type: 'text', raw };
+    const from = num(pm[2]), to = num(pm[3] || pm[2]);
+    return { type: 'step', raw, inl, secs, from, to, ramp: !!pm[1], range: pm[3] != null,
+      before: dm[2].slice(0, pm.index), after: dm[2].slice(pm.index + pm[0].length) };
+  });
+  // a quale gruppo di ripetute appartiene ogni passo (fino alla riga vuota)
+  let g = null;
+  lines.forEach((l, i) => { if (l.type === 'rep') g = i; else if (l.type === 'blank') g = null; else if (l.type === 'step') l.group = g; });
+  return lines;
+}
+function stringify(lines) {
+  return lines.map(l => {
+    if (l.type === 'rep') return `${l.head}${l.n}x`;
+    if (l.type !== 'step') return l.raw;
+    const p = l.range || l.from !== l.to ? `${pctTxt(l.from)}-${pctTxt(l.to)}%` : `${pctTxt(l.from)}%`;
+    return `- ${l.inl ? l.inl + 'x ' : ''}${durTxt(l.secs)} ${l.before}${l.ramp ? 'ramp ' : ''}${p}${l.after}`;
+  }).join('\n');
+}
+const avgP = l => (l.from + l.to) / 2;
+const isWork = l => l.type === 'step' && avgP(l) >= WORK && !l.ramp;
+const isEndur = l => l.type === 'step' && !l.ramp && avgP(l) >= 56 && avgP(l) < WORK;
+const clone = lines => lines.map(l => ({ ...l }));
+const roundDur = s => s >= 300 ? Math.round(s / 60) * 60 : s >= 60 ? Math.round(s / 30) * 30 : Math.max(10, Math.round(s / 5) * 5);
+
+// Durata e TSS stimati dai blocchi (IF dalla media alla quarta potenza, come la potenza normalizzata)
+export function stats(text) {
+  const b = parseDescription(text || '');
+  const T = b.reduce((s, x) => s + x.secs, 0);
+  if (!T) return { secs: 0, tss: 0, blocks: b };
+  const p4 = b.reduce((s, x) => s + x.secs * ((x.from + x.to) / 200) ** 4, 0) / T;
+  const IF = p4 ** 0.25;
+  return { secs: T, tss: Math.round(T / 3600 * IF * IF * 100), IF, blocks: b };
+}
+
+// Scelte per "less" (troppo) o "more" (poco). maxTss: oltre, la scelta in più non compare (limite di sicurezza)
+export function workoutOptions(text, dir, { maxTss = Infinity } = {}) {
+  const base = parse(text), cur = stats(text);
+  if (!cur.secs) return { list: [], blocked: [] };
+  const out = [], blocked = [], seen = new Set([text.trim()]);
+  const add = (label, lines) => {
+    if (!lines) return;
+    const desc = stringify(lines), st = stats(desc);
+    if (!st.secs || seen.has(desc.trim())) return;
+    if (dir === 'more' && st.tss > cur.tss && st.tss > maxTss) { blocked.push(label); return; }
+    seen.add(desc.trim());
+    out.push({ label, desc, ...st });
+  };
+  const sign = dir === 'less' ? -1 : 1;
+  const workReps = base.filter(l => l.type === 'rep' && base.some(s => s.group === base.indexOf(l) && isWork(s)));
+  const inlWork = base.filter(l => isWork(l) && l.inl);
+  // 1) una ripetuta in meno / in più
+  if (workReps.length || inlWork.length) {
+    const L = clone(base);
+    let ok = false;
+    L.forEach(l => {
+      if (l.type === 'rep' && workReps.some(r => r.raw === l.raw)) { const n = l.n + sign; if (n >= 1) { l.n = n; ok = true; } }
+      if (isWork(l) && l.inl) { const n = l.inl + sign; if (n >= 1) { l.inl = n; ok = true; } }
+    });
+    if (ok) add(dir === 'less' ? 'Una ripetuta in meno' : 'Una ripetuta in più', L);
+  }
+  // 2) blocchi di lavoro più corti / più lunghi
+  if (base.some(isWork)) {
+    const L = clone(base);
+    L.forEach(l => { if (isWork(l)) l.secs = roundDur(l.secs * (dir === 'less' ? 0.75 : 1.25)); });
+    add(dir === 'less' ? 'Blocchi di lavoro più corti' : 'Blocchi di lavoro più lunghi', L);
+    // 3) intensità un po' più bassa / più alta
+    const L2 = clone(base);
+    L2.forEach(l => { if (isWork(l)) { l.from = Math.max(WORK, l.from + 3 * sign); l.to = Math.max(WORK, l.to + 3 * sign); } });
+    add(dir === 'less' ? 'Intensità un po’ più bassa (−3%)' : 'Intensità un po’ più alta (+3%)', L2);
+  }
+  // 4) troppo: tutto in fondo Z2, stessa durata (restano le note in cima)
+  if (dir === 'less' && base.some(isWork)) {
+    const notes = [];
+    for (const l of base) { if (l.type === 'text') notes.push(l.raw); else if (l.type !== 'blank') break; }
+    const mid = Math.max(600, cur.secs - 900);
+    add('Tutto in fondo Z2, stessa durata', parse(`${notes.length ? notes.join('\n') + '\n\n' : ''}Warmup\n- 10m ramp 50-65%\n\n- ${durTxt(mid)} 65-72%\n\nCooldown\n- 5m ramp 60-45%`));
+  }
+  // 5) 15′ di fondo in meno / in più
+  const en = base.filter(isEndur).sort((a, b) => b.secs - a.secs)[0];
+  if (en && (dir === 'more' || en.secs >= 1500)) {
+    const L = clone(base), t = L[base.indexOf(en)];
+    t.secs += 900 * sign;
+    add(dir === 'less' ? '15′ di fondo in meno' : '15′ di fondo in più', L);
+  } else if (dir === 'more') {
+    // nessun tratto di fondo: si aggiunge prima del defaticamento
+    const L = clone(base), cd = L.findIndex(l => l.type === 'text' && /cool\s*down|defatic/i.test(l.raw));
+    const step = parse('- 15m 65-72%')[0];
+    if (cd > 0) L.splice(cd, 0, step, { type: 'blank', raw: '' }); else L.push({ type: 'blank', raw: '' }, step);
+    add('15′ di fondo in più', L);
+  }
+  return { list: out, blocked };
+}

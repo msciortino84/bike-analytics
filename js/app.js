@@ -1,6 +1,7 @@
 import { parseFit } from './fit.js';
 import { analyzeRecords, pmc, CURVE_DURATIONS, POWER_ZONES, startOfDay, bestEfforts, normalizedPower, powerZones, decEval } from './metrics.js';
-import { SPORT, fetchAthlete, fetchActivities, fetchActivitiesRange, fetchEvents, fetchPowerCurve, fetchWellness, fetchStreams, createWorkout, putWellness, deleteEvent, eventFit, activityFit } from './intervals.js';
+import { SPORT, fetchAthlete, fetchActivities, fetchActivitiesRange, fetchEvents, fetchPowerCurve, fetchWellness, fetchStreams, createWorkout, putWellness, deleteEvent, eventFit, activityFit, updateWorkout } from './intervals.js';
+import { workoutOptions, stats as wkStats } from './wkedit.js';
 import { wellnessStatus, suggestWorkout } from './advice.js';
 import { structuredAdvice } from './coach.js';
 import { computeReadiness, readinessHistory, PILLARS, FEEL } from './readiness.js';
@@ -9,7 +10,7 @@ import { fuelPlan, fuelHtml } from './fuel.js';
 import { renderAnalysis, goalCard } from './analysis.js';
 import { habits, renderHabits, buildPlan, renderPlan, dayKey } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v176';
+const APP_VERSION = 'v177';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -1483,6 +1484,11 @@ async function render() {
             row.after(box); renderEventDetail(box, ev, settings);
           };
           slot.append(det);
+          if (d.state === 'fixed') wkButtons(slot, ev, () => {
+            if (row.nextElementSibling?.classList.contains('cal-inline')) row.nextElementSibling.remove();
+            det.classList.remove('on');
+            const box = document.createElement('div'); box.className = 'cal-inline'; row.after(box); return box;
+          });
         },
         // un pulsante del piano cambia l'obiettivo (es. "Passa a Più intensità"): si aggiornano scheda obiettivo e piano
         onGoal: change => {
@@ -1771,6 +1777,12 @@ function drawCalendar(acts, events) {
       b.after(box);
       renderEventDetail(box, ev, settings);
     }));
+    if (!doneAct) wkButtons(menu, ev, () => {
+      $('calView').querySelector('.cal-inline')?.remove();
+      menu.querySelector('.pl-det')?.classList.remove('on');
+      if (!matchMedia('(max-width: 700px)').matches) { const d = $('calDetail'); d.innerHTML = ''; const box = document.createElement('div'); d.append(box); return box; }
+      const box = document.createElement('div'); box.className = 'cal-inline'; b.after(box); return box;
+    });
     b.appendChild(menu);
   });
 }
@@ -1814,6 +1826,77 @@ async function removeEvent(ev) {
   status('Evento eliminato.');
   render();
   return true;
+}
+// ---------- Modifica di un workout già in calendario (− Troppo / + Poco / ✎ testo) ----------
+// Si aggiorna lo stesso evento su intervals.icu; l'originale resta salvato qui per tornare indietro (↺).
+const wkOrig = () => { try { return JSON.parse(localStorage.getItem('wkOrig')) || {}; } catch { return {}; } };
+const canEditWk = ev => !!settings.apiKey && ev?.category === 'WORKOUT' && ev.id != null && startOfDay(ev.date) >= startOfDay(Date.now());
+// pulsanti nel menu del giorno; openBox() restituisce il riquadro dove mostrare le scelte
+function wkButtons(menu, ev, openBox) {
+  if (!canEditWk(ev)) return;
+  const mk = (txt, title, mode) => {
+    const x = document.createElement('button');
+    x.className = 'pl-fit cal-rm wk-b'; x.textContent = txt; x.title = title; x.setAttribute('aria-label', title);
+    x.onclick = e => { e.stopPropagation(); const box = openBox(); if (box) wkPanel(box, ev, mode); };
+    return x;
+  };
+  const has = wkStats(ev.description).secs > 0, row = document.createElement('div');
+  row.className = 'wk-row'; // riga a parte: sul telefono non si mescola con ⬇ FIT e Dettagli
+  if (has) row.append(mk('− Troppo', 'Rendilo più leggero', 'less'), mk('+ Poco', 'Rendilo più impegnativo', 'more'));
+  row.append(mk('✎ Scrivi', 'Modifica il testo del workout', 'edit'));
+  menu.append(row);
+}
+function wkPanel(box, ev, mode) {
+  const esc = t => String(t ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const cur = wkStats(ev.description), orig = wkOrig()[ev.id];
+  const ctl = aiCtx?.p?.[aiCtx.p.length - 1]?.ctl;
+  const save = async (desc, btn) => {
+    if (!confirm(`Aggiorno "${String(ev.name || '').replace(/^\d{4}-\d{2}-\d{2}\s*-?\s*/, '')}" su intervals.icu?\nArriva aggiornato anche a MyWhoosh o all'orologio, se collegati.`)) return;
+    if (btn) btn.disabled = true;
+    let upd;
+    try { upd = await updateWorkout(settings, ev.id, { description: desc }); }
+    catch (e) { if (btn) btn.disabled = false; return status(`Non riesco a modificarlo: ${e.message}`); }
+    const o = wkOrig();
+    if (o[ev.id] == null) o[ev.id] = ev.description; // la prima versione, per ↺
+    if (o[ev.id] === desc) delete o[ev.id]; // tornato all'originale
+    try { localStorage.setItem('wkOrig', JSON.stringify(o)); } catch { /* ok */ }
+    const st = wkStats(desc), nev = upd || { ...ev, description: desc, steps: null, duration: st.secs, load: st.tss };
+    await kvSet('events', ((await kvGet('events')) || []).map(x => (String(x.id) === String(ev.id) ? { ...x, ...nev } : x)));
+    status(`Workout aggiornato: ${fmtDur(st.secs)} · circa ${st.tss} TSS.`);
+    render();
+  };
+  const foot = `<div class="wk-foot">${mode !== 'edit' ? '<button class="wk-edit">✎ Scrivi tu</button>' : ''}${orig != null ? '<button class="wk-undo" title="Torna al workout originale">↺ Originale</button>' : ''}<button class="wk-close">Chiudi</button></div>`;
+  if (mode === 'edit') {
+    box.innerHTML = `<div class="wk-ed"><div class="wk-h">✎ Modifica il workout <small>formato intervals.icu</small></div>
+      <textarea class="wk-ta" rows="10" spellcheck="false" autocapitalize="off" autocomplete="off">${esc(ev.description)}</textarea>
+      <div class="wk-prev"></div>
+      <details class="wk-help"><summary>Come si scrive</summary><pre>- 10m ramp 50-75%   riscaldamento in salita
+- 20m 88-94% 90rpm  passo: durata, % FTP, cadenza
+3x                  le righe sotto si ripetono 3 volte
+- 5m 105%
+- 3m 55%
+                    (riga vuota: fine delle ripetute)
+- 1h30m 65-72%      durate: 30s, 5m, 1h, 1m30s</pre></details>
+      <div class="wk-foot"><button class="wk-save">Salva su intervals</button>${orig != null ? '<button class="wk-undo">↺ Originale</button>' : ''}<button class="wk-close">Annulla</button></div></div>`;
+    const ta = box.querySelector('.wk-ta'), pv = box.querySelector('.wk-prev');
+    const upd = () => { const st = wkStats(ta.value); pv.innerHTML = st.secs ? `${workoutSvg(st.blocks)}<small>${fmtDur(st.secs)} · circa ${st.tss} TSS <span class="muted">(ora ${fmtDur(cur.secs)} · ${cur.tss})</span></small>` : '<small class="wk-warn">Non riconosco nessun passo: scrivi righe come "- 20m 88%".</small>'; };
+    ta.oninput = upd; upd();
+    box.querySelector('.wk-save').onclick = e => {
+      if (!wkStats(ta.value).secs && !confirm('Non riconosco nessun passo con durata e %: salvo lo stesso?')) return;
+      save(ta.value, e.currentTarget);
+    };
+  } else {
+    const { list, blocked } = workoutOptions(ev.description, mode, { maxTss: ctl ? Math.max(60, 3 * ctl) : Infinity });
+    box.innerHTML = `<div class="wk-ed"><div class="wk-h">${mode === 'less' ? '− Più leggero' : '+ Più impegnativo'} <small>ora ${fmtDur(cur.secs)} · ${cur.tss} TSS</small></div>
+      ${list.map((o, i) => `<button class="wk-opt" data-i="${i}"><span><b>${esc(o.label)}</b><small>${fmtDur(o.secs)} · ${o.tss} TSS</small></span>${workoutSvg(o.blocks)}</button>`).join('') || '<small>Nessuna modifica possibile per questo workout: usa ✎ Scrivi tu.</small>'}
+      ${blocked.length ? `<small class="wk-warn">Non proposte perché oltre il carico che regge la tua forma attuale (≈ ${Math.round(3 * ctl)} TSS in una seduta): ${esc(blocked.join(', ').toLowerCase())}.</small>` : ''}
+      ${foot}</div>`;
+    box.querySelectorAll('.wk-opt').forEach(b => b.onclick = e => { e.stopPropagation(); save(list[+b.dataset.i].desc, b); });
+    box.querySelector('.wk-edit').onclick = e => { e.stopPropagation(); wkPanel(box, ev, 'edit'); };
+  }
+  box.querySelector('.wk-undo')?.addEventListener('click', e => { e.stopPropagation(); save(orig, e.currentTarget); });
+  box.querySelectorAll('.wk-close').forEach(b => b.onclick = e => { e.stopPropagation(); box.remove(); });
+  box.onclick = e => e.stopPropagation();
 }
 // ---------- Dettaglio uscita ----------
 // Il dettaglio ricorda da dove è stato aperto (attività, calendario o dashboard) e la posizione di scorrimento.
