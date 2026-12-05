@@ -785,8 +785,8 @@ h1.brand .brand-ver { align-self: flex-start; margin: 2px 0 0 -5px; font-size: 1
 .rb-r .rb-fill { background: linear-gradient(to top, #2f6fde33, #2f6fde88); border-top: 3px solid #2f6fde; border-radius: 0 0 6px 6px; }
 .rb-r .rb-track { box-shadow: inset 0 0 0 1px #2f6fde33; }
 .pmc-wk { position: absolute; top: 0; left: 36px; z-index: 2; font: inherit; font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); background: var(--card); color: var(--muted); cursor: pointer; }
-.pmc-wk.on { border-color: rgb(240,120,60); color: rgb(220,100,40); background: rgba(240,120,60,.12); }
-.pmc-day b.wk { color: rgb(220,100,40); }
+.pmc-wk.on { border-color: rgb(136,145,160); color: rgb(85,95,110); background: rgba(136,145,160,.14); }
+.pmc-day b.wk { color: rgb(85,95,110); }
 button.pmc-box { font: inherit; color: inherit; cursor: pointer; text-align: left; }
 .pmc-box.off { opacity: .45; background: transparent; border-style: dashed; }
 .pmc-box.off b { color: var(--muted); }

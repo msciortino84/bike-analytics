@@ -9,7 +9,7 @@ import { fuelPlan, fuelHtml } from './fuel.js';
 import { renderAnalysis, goalCard } from './analysis.js';
 import { habits, renderHabits, buildPlan, renderPlan, dayKey } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v169';
+const APP_VERSION = 'v170';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -1275,7 +1275,7 @@ async function render() {
       const tot = wkTot.get(wkOfIdx[a]) || 0; if (!tot) continue;
       const x0 = Math.max(c.chartArea.left, pts[a].x - step / 2) + 1, x1 = Math.min(c.chartArea.right, pts[b].x + step / 2) - 1, h = tot / max * H;
       const gr = ctx.createLinearGradient(0, bottom - h, 0, bottom);
-      gr.addColorStop(0, 'rgba(240,120,60,.42)'); gr.addColorStop(1, 'rgba(240,120,60,.04)');
+      gr.addColorStop(0, 'rgba(136,145,160,.42)'); gr.addColorStop(1, 'rgba(136,145,160,.04)');
       ctx.fillStyle = gr; ctx.fillRect(x0, bottom - h, Math.max(1, x1 - x0), h);
     }
     ctx.restore();
