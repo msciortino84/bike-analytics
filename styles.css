@@ -233,6 +233,9 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 100%; }
 .cal-ev.sel, .cal-act.sel { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 .cal-ok { display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; margin-left: 4px; border-radius: 50%; background: var(--good); color: #fff; font-size: 10px; font-weight: 700; vertical-align: 1px; }
 .cal-done { color: var(--good); font-weight: 600; }
+.fit-grp { display: inline-flex; align-items: center; gap: 4px; padding: 0 0 0 10px; border: 1px solid var(--accent); border-radius: 999px; color: var(--accent); font-size: 11px; font-weight: 600; white-space: nowrap; }
+.fit-grp .pl-fit { border: 0; border-left: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); border-radius: 0; padding: 4px 9px; }
+.fit-grp .pl-fit:last-child { border-radius: 0 999px 999px 0; }
 .cal-menu { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .cal-menu .pl-fit, .cal-menu .pl-rm { margin: 0; }
 .pl-det.on { background: var(--accent); color: #fff; }

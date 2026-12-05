@@ -9,7 +9,7 @@ import { fuelPlan, fuelHtml } from './fuel.js';
 import { renderAnalysis, goalCard } from './analysis.js';
 import { habits, renderHabits, buildPlan, renderPlan, dayKey } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v156';
+const APP_VERSION = 'v157';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -1713,8 +1713,13 @@ function drawCalendar(acts, events) {
       async x => { x.disabled = true; if (!(await removeEvent(ev))) x.disabled = false; }));
     // allenamento già fatto: due FIT, quello del workout e quello dell'uscita registrata
     const doneAct = ev && b.dataset.act != null ? acts.find(a => String(a.id) === b.dataset.act) : null;
-    if (settings.apiKey && ev?.category === 'WORKOUT') menu.append(fitButton(() => eventFit(settings, ev.id), fitName(ev.date, ev.name), 'pl-fit cal-rm', doneAct ? '⬇ FIT workout' : '⬇ FIT'));
-    if (settings.apiKey && doneAct) menu.append(fitButton(() => activityFit(settings, doneAct.id), fitName(doneAct.date, doneAct.name), 'pl-fit cal-rm', '⬇ FIT uscita'));
+    if (settings.apiKey && ev?.category === 'WORKOUT' && doneAct) { // "⬇ FIT" una volta sola: workout · uscita
+      const grp = document.createElement('span');
+      grp.className = 'fit-grp'; grp.textContent = '⬇ FIT';
+      grp.append(fitButton(() => eventFit(settings, ev.id), fitName(ev.date, ev.name), 'pl-fit cal-rm', 'workout'),
+        fitButton(() => activityFit(settings, doneAct.id), fitName(doneAct.date, doneAct.name), 'pl-fit cal-rm', 'uscita'));
+      menu.append(grp);
+    } else if (settings.apiKey && ev?.category === 'WORKOUT') menu.append(fitButton(() => eventFit(settings, ev.id), fitName(ev.date, ev.name), 'pl-fit cal-rm'));
     if (settings.apiKey && act?.id && !act.planned) menu.append(fitButton(() => activityFit(settings, act.id), fitName(act.date, act.name), 'pl-fit cal-rm'));
     menu.append(btn('pl-fit pl-det cal-rm', 'Dettagli', 'Mostra i dettagli', x => {
       if (act) return openDetail(act);
