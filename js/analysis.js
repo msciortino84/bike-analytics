@@ -157,7 +157,10 @@ function efCard(ctx) {
     const same = rides.filter(r => startOfDayT(r.date) === day);
     $('efRides').innerHTML = `<div class="ef-rh"><b>${dShort(a.date)}</b> · ${same.length > 1 ? `${same.length} uscite` : 'uscita'}<button type="button" class="ef-x" title="Torna al periodo">✕</button></div>` + same.map(r => `<button type="button" class="ef-ride" data-i="${rides.indexOf(r)}">${cleanN(r.name)} ›</button>`).join('');
   };
-  $('efRides').onclick = e => {
+  // su iPhone il primo tocco dopo aver scorso il grafico può non diventare un click: si apre già al rilascio del dito
+  $('efRides').onpointerup = e => { if (e.pointerType !== 'mouse') { e.preventDefault(); efTap(e); } };
+  $('efRides').onclick = e => { if (!e.pointerType || e.pointerType === 'mouse') efTap(e); };
+  const efTap = e => {
     const b = e.target.closest('.ef-ride'); if (b) return ctx.openDetail?.(rides[+b.dataset.i]);
     if (e.target.closest('.ef-x')) efShow(null);
   };
