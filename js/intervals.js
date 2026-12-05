@@ -148,6 +148,7 @@ export async function fetchPowerCurve(settings, curve = '90d') {
 export const eventFit = async (settings, id) => (await fetchRaw(settings, `/athlete/${settings.athleteId || '0'}/events/${id}/download.fit`)).blob();
 // uscita: il FIT di intervals.icu; se non c'è, il file originale (spesso compresso in gzip: lo si scompatta)
 export async function activityFit(settings, id) {
+  id = String(id).replace(/^icu-/, ''); // dentro KAIROS le uscite hanno il prefisso icu-
   try { return await (await fetchRaw(settings, `/activity/${id}/fit-file`)).blob(); }
   catch (e) {
     let b;
