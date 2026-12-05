@@ -816,3 +816,10 @@ button.pmc-box { font: inherit; color: inherit; cursor: pointer; text-align: lef
 .rd-dots i { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
 .ready-det[open] .rd-dots { display: none; }
 .goal-ly { font-size: 12.5px; padding: 7px 10px; border-radius: 8px; margin: 6px 0; border: 1px dashed var(--line); }
+/* Dettaglio uscita: riquadri compatti, 2 per riga, valore ed etichetta sulla stessa riga */
+#dKpis { gap: 6px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (min-width: 700px) { #dKpis { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+#dKpis .kpi { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; padding: 6px 9px; border-radius: 10px; }
+#dKpis .kpi[class*="c-"] { border-left-width: 3px; }
+#dKpis .kpi .v { font-size: 15px; line-height: 1.2; white-space: nowrap; flex: 0 0 auto; }
+#dKpis .kpi .l { font-size: 10px; line-height: 1.15; text-align: right; flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }

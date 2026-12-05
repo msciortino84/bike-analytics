@@ -9,7 +9,7 @@ import { fuelPlan, fuelHtml } from './fuel.js';
 import { renderAnalysis, goalCard } from './analysis.js';
 import { habits, renderHabits, buildPlan, renderPlan, dayKey } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v160';
+const APP_VERSION = 'v161';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -2029,7 +2029,7 @@ async function openDetail(a) {
   if (!a) return;
   const seq = ++detailSeq; // se nel frattempo apri un'altra uscita, la risposta di questa viene ignorata
   showTab('detail');
-  $('dTitle').textContent = `${a.name} · ${fmtDate(a.date)}`;
+  $('dTitle').textContent = `${String(a.name ?? '').replace(/^(MyWhoosh\s*-\s*)?\d{4}-\d{2}-\d{2}\s*-?\s*/, (x, p) => (p ? 'MyWhoosh · ' : ''))} · ${fmtDate(a.date)}`;
   if (settings.apiKey && a.id && !a.planned) $('dTitle').append(' ', fitButton(() => activityFit(settings, a.id), fitName(a.date, a.name), 'pl-fit d-fit'));
   $('dBest').innerHTML = '<p class="hint">Caricamento…</p>';
   $('dFuel').hidden = true;
