@@ -53,11 +53,12 @@ export function parseDescription(text) {
     const inline = body.match(/^(\d+)x\s+(.*)$/i);
     const parts = inline ? inline[2] : body;
     const steps = [];
-    const re = /(\d+h)?(\d+m)?(\d+s)?\s+(?:ramp\s+)?(\d+)(?:-(\d+))?%/gi;
+    const re = /(\d+h)?(\d+m)?(\d+s)?\s+(?:ramp\s+)?(\d+(?:[.,]\d+)?)(?:-(\d+(?:[.,]\d+)?))?%/gi; // anche percentuali coi decimali (57.9%)
     let m;
     while ((m = re.exec(parts))) {
       const secs = dur((m[1] || '') + (m[2] || '') + (m[3] || ''));
-      if (secs) steps.push({ secs, from: +m[4], to: +(m[5] || m[4]) });
+      const num = v => +String(v).replace(',', '.');
+      if (secs) steps.push({ secs, from: num(m[4]), to: num(m[5] || m[4]) });
     }
     if (inline) for (let i = 0; i < +inline[1]; i++) block.push(...steps);
     else block.push(...steps);
