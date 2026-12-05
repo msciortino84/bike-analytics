@@ -10,7 +10,7 @@ import { fuelPlan, fuelHtml } from './fuel.js';
 import { renderAnalysis, goalCard } from './analysis.js';
 import { habits, renderHabits, buildPlan, renderPlan, dayKey } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v179';
+const APP_VERSION = 'v180';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -1421,6 +1421,29 @@ async function render() {
 
   // Piano: obiettivo e abitudini
   const hab = habits(acts);
+  // Settimane con giorni tolti nel Piano ("Non posso"): quanto carico manca al previsto (lunedì → TSS).
+  // La scheda Obiettivo lo usa nella linea della fitness; le settimane dopo possono recuperarlo.
+  const weekCuts = () => {
+    const cuts = new Map(), edits = planEdits();
+    let goal = null;
+    try { goal = JSON.parse(localStorage.getItem('goal')); } catch { /* nessun obiettivo */ }
+    const mons = new Set(Object.entries(edits).filter(([, e]) => e?.skip || e?.kind === 'rest').map(([k]) => mondayOf(new Date(k + 'T12:00:00').getTime())));
+    if (!goal || !mons.size) return cuts;
+    const last = Math.max(...mons);
+    const base = { habits: hab, pmc: p, events, acts, others, goal, ftp: settings.ftp, edits };
+    let plan = buildPlan({ ...base, ready });
+    for (let k = 0, ext = p, extActs = acts; k < 14 && plan.wkStart <= last; k++) {
+      if (mons.has(plan.wkStart) && plan.target > plan.total) cuts.set(plan.wkStart, plan.target - plan.total);
+      // la settimana dopo parte dalla forma prevista seguendo il piano (come le frecce del Piano)
+      ext = ext.concat(plan.days.filter(d => d.date >= sod(Date.now())).map(d => ({ date: d.date, ctl: d.ctl, atl: d.ctl - d.tsb, load: d.tss || 0 })));
+      extActs = extActs.concat(plan.days.filter(d => d.state === 'free' && d.date >= sod(Date.now()) && d.secs > 0 && !['rest', 'strength'].includes(d.kind))
+        .map(d => ({ date: d.date + 9 * 3600e3, movingTime: d.secs, tss: d.tss || 0, ifactor: d.IF || 0, name: d.name, planned: true })));
+      const ws = addDays(plan.wkStart, 7);
+      plan = buildPlan({ ...base, acts: extActs, pmc: ext, now: ws, weekStart: ws });
+    }
+    return cuts;
+  };
+  const drawGoal = () => { try { goalCard({ p, events, acts, chart, habits: hab, onChange: drawPlan, wkCut: weekCuts() }); } catch (e) { console.error('goalCard', e); } };
   const drawPlan = () => {
     const off = planWeek;
     let goal = null;
@@ -1455,7 +1478,9 @@ async function render() {
         onWeek: step => { planWeek = step ? Math.max(-52, Math.min(26, planWeek + step)) : 0; drawPlan(); },
         // key nullo = solo ridisegno (apertura/chiusura delle opzioni); edit nullo = torna alla proposta
         onEdit: (key, edit) => {
-          if (key) { const all = planEdits(); if (edit) all[key] = edit; else delete all[key]; savePlanEdits(all); }
+          let skipChg = false;
+          if (key) { const all = planEdits(); skipChg = !!all[key]?.skip !== !!edit?.skip; if (edit) all[key] = edit; else delete all[key]; savePlanEdits(all); }
+          if (skipChg) drawGoal(); // "non posso" (o il suo annullamento) cambia la linea dell'obiettivo
           drawPlan();
         },
         onUpload: settings.apiKey ? days => uploadPlan(days, drawPlan) : null,
@@ -1493,14 +1518,14 @@ async function render() {
         // un pulsante del piano cambia l'obiettivo (es. "Passa a Più intensità"): si aggiornano scheda obiettivo e piano
         onGoal: change => {
           try { localStorage.setItem('goal', JSON.stringify({ ...(goal || {}), ...change })); } catch { /* ok */ }
-          try { goalCard({ p, events, acts, chart, habits: hab, onChange: drawPlan }); } catch (e) { console.error('goalCard', e); }
+          drawGoal();
           drawPlan();
         },
       });
     } catch (e) { console.error('plan', e); }
   };
   // cambiando l'obiettivo il piano si ricalcola subito
-  try { goalCard({ p, events, acts, chart, habits: hab, onChange: drawPlan }); } catch (e) { console.error('goalCard', e); }
+  drawGoal();
   try { renderHabits($('habitsBody'), hab); } catch (e) { console.error('habits', e); }
   drawPlan();
   // Calendario

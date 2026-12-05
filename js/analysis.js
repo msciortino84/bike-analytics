@@ -437,7 +437,7 @@ export function goalCard(ctx) {
   const ref = goalRef(ctx.habits, ctx.acts, ly, g);
   const tph = ref.rate, fb = ref.hours, capH = ref.capH;
   const hoursOf = v => v || fb;
-  const opts = { tph, fallback: fb, pmc: ctx.p, capH, lostH: ref.lostH };
+  const opts = { tph, fallback: fb, pmc: ctx.p, capH, lostH: ref.lostH, wkCut: ctx.wkCut || null }; // wkCut: giorni tolti nel Piano
   // ore in più verso l'obiettivo (spunta + quante): salvate come ore finali
   const plus0 = g.hoursEnd > 0 ? Math.max(0, Math.round(g.hoursEnd - hoursOf(g.hours))) : 0;
   const DN = ['Lunedì', 'Martedì', 'Mercoledì', 'Giovedì', 'Venerdì', 'Sabato', 'Domenica'];
@@ -474,7 +474,7 @@ export function goalCard(ctx) {
     ng.hoursEnd = plus ? Math.round(((hours || r.hours) + plus) * 2) / 2 : null;
     // cambiate le ore: la fitness voluta si ricalcola su quello che le ore permettono (resta modificabile)
     if (['goalHours', 'goalMore', 'goalPlus'].includes(e?.target?.id) || e === 'suggest') {
-      const ck = goalCheck(ng, C0, { tph: r.rate, fallback: r.hours, pmc: ctx.p, capH: r.capH, lostH: r.lostH });
+      const ck = goalCheck(ng, C0, { tph: r.rate, fallback: r.hours, pmc: ctx.p, capH: r.capH, lostH: r.lostH, wkCut: ctx.wkCut || null });
       if (ck && ck.suggest > 0) ng.ctl = Math.round(ck.suggest);
     }
     try { localStorage.setItem('goal', JSON.stringify(ng)); } catch { /* ok */ }
@@ -527,6 +527,16 @@ export function goalCard(ctx) {
       : verdict === 'risk' ? `la fitness deve salire più di +${EASY_RAMP} a settimana in qualche periodo (all'inizio +${fH(ramp.toFixed(1))}): si può, ma il rischio di sovraccarico sale.`
       : `la fitness sale in modo regolare, sotto +${EASY_RAMP} a settimana, dentro le tue ore.`;
     msg = `<div class="ana-note ${{ ok: 'good', risk: 'warn', impossible: 'bad' }[verdict]}">${head}: ${why}${better}<br>${when}</div>`;
+  }
+  // Settimane in cui nel Piano hai tolto giorni ("Non posso") e il carico non ci sta tutto: la linea ne tiene conto
+  const cuts = (ck.weeks || []).filter(w => w.cut > 0);
+  if (cuts.length && !['taper', 'hold'].includes(verdict)) {
+    const ck0 = goalCheck(g, C0, { ...opts, wkCut: null });
+    const wkL = w => { const a = new Date(w.ws), b = new Date(w.ws + 6 * D); return `${a.getDate()}${a.getMonth() !== b.getMonth() ? ' ' + a.toLocaleDateString('it-IT', { month: 'short' }) : ''}–${b.getDate()} ${b.toLocaleDateString('it-IT', { month: 'short' })}`; };
+    const lost = cuts.map(w => `${wkL(w)}: −${Math.round(w.cut)} TSS`).join(', ');
+    const r0 = Math.round(ck0?.reach ?? reach), r1 = Math.round(reach);
+    const tail = r1 < r0 ? `Al massimo arrivi a <b>${r1}</b> invece di ${r0}.` : r1 >= g.ctl ? `Il Piano lo recupera nelle settimane dopo: a ${g.ctl} ci arrivi lo stesso.` : `Dove arrivi non cambia (${r1}).`;
+    msg += `<div class="ana-note goal-cut">✕ <b>Giorni tolti nel Piano</b> (${lost}): carico sotto il previsto, la linea della fitness ne tiene conto. ${tail}</div>`;
   }
   const lyPk = ly && ly.peak > ly.ctl + 1 && Math.abs(ly.peakDate - ly.date) > 3 * D; // picco in un altro momento
   // il blocco in corso (settimane di carico che restano e scarico) e le fasi della stagione, come nel calendario

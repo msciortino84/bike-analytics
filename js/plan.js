@@ -378,7 +378,8 @@ function blockLevel(S, w, c, past, g) {
 // rampa (+R di fitness a settimana) né oltre il 115% della settimana più carica del mese prima, mai sotto il mantenimento.
 // reach = la fitness al picco, a fine costruzione (il giorno prima dello scarico finale).
 // st: { ws (primo lunedì), c (fitness prima), recent (4 settimane prima), actual (carichi già fatti: Map data → TSS), from (primo giorno da prevedere) }
-function simSeason(S, st, { rate, hoursOf, ramp = SAFE_RAMP, k = Infinity, maxH = Infinity, lostH = () => 0 }) {
+// wkCut: settimane in cui nel Piano hai tolto giorni e il carico non ci sta tutto (data del lunedì → TSS in meno)
+function simSeason(S, st, { rate, hoursOf, ramp = SAFE_RAMP, k = Infinity, maxH = Infinity, lostH = () => 0, wkCut = null }) {
   const out = [], weeks = [], from = st.from ?? st.ws;
   let c = st.c, hist = st.recent.slice(), block = [], prevBlock = [], reach = null, lvl = Infinity, lvlBlock = -1;
   for (let ws = st.ws; ws <= S.gd; ws = addDays(ws, 7)) {
@@ -397,6 +398,8 @@ function simSeason(S, st, { rate, hoursOf, ramp = SAFE_RAMP, k = Infinity, maxH 
     } else if (w.type === 'deload') {
       T = DL * (block.length ? mean(block) : mean(hist.slice(-w.L)) || 7 * c0); prevBlock = block; block = [];
     } else T = TAPER * (block.length ? mean(block) : prevBlock.length ? mean(prevBlock) : mean(hist.slice(-Math.min(4, w.L || 3))) || 7 * c0);
+    const cut = wkCut?.get(ws) || 0;
+    if (cut > 0) { T = Math.max(0, T - cut); if (w.type === 'load') block[block.length - 1] = T; }
     // nella prima settimana i giorni già passati con il carico vero, il resto diviso sui giorni che mancano
     let done = 0, left = 0;
     for (let i = 0; i < 7; i++) { const t = addDays(ws, i); if (t > S.gd) break; if (t < from) done += st.actual?.get(t) || 0; else left++; }
@@ -408,7 +411,7 @@ function simSeason(S, st, { rate, hoursOf, ramp = SAFE_RAMP, k = Infinity, maxH 
       if (t >= from) out.push({ t, c });
       if (t === addDays(S.taperFrom, -1)) reach = c;
     }
-    weeks.push({ ws, type: w.type, T, j: w.j, L: w.L, phase: w.phase, block: w.block });
+    weeks.push({ ws, type: w.type, T, j: w.j, L: w.L, phase: w.phase, block: w.block, cut });
     hist = [...hist.slice(1), T];
   }
   if (reach == null) reach = st.ws >= S.taperFrom ? st.c : out.length ? Math.max(...out.map(x => x.c)) : st.c;
@@ -448,12 +451,12 @@ function simStart(pmc, now, C0) {
 // Fattibilità dell'obiettivo con le ore che hai (anche crescenti) e i tuoi giorni: 'ok' (rampa fino a +5 a settimana),
 // 'risk' (+5–8), 'impossible' (oltre +8, o le ore/i giorni non bastano). Più la data più vicina sostenibile,
 // la fitness proposta e la strada del Piano settimana per settimana (la stessa che usa il calendario).
-export function goalCheck(goal, C0, { tph, now = Date.now(), fallback = 0, pmc = null, capH = Infinity, lostH }) {
+export function goalCheck(goal, C0, { tph, now = Date.now(), fallback = 0, pmc = null, capH = Infinity, lostH, wkCut = null }) {
   const gt = goalTarget(goal, C0, now);
   if (!gt) return null;
   const today = sod(now), S = season(goal, now), st = simStart(pmc, now, C0);
   const hoursOf = t => Math.min(hoursAt(goal, t, fallback), capH);
-  const base = { rate: tph, hoursOf, maxH: capH, lostH };
+  const base = { rate: tph, hoursOf, maxH: capH, lostH, wkCut };
   const safe = simSeason(S, st, base), easy = simSeason(S, st, { ...base, ramp: EASY_RAMP });
   const prof = planPath(S, st, base, goal.ctl);
   const hours = hoursAt(goal, today, fallback), hoursEnd = hoursAt(goal, addDays(gt.date, -1), fallback);
