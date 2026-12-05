@@ -9,7 +9,7 @@ import { fuelPlan, fuelHtml } from './fuel.js';
 import { renderAnalysis, goalCard } from './analysis.js';
 import { habits, renderHabits, buildPlan, renderPlan, dayKey } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v150';
+const APP_VERSION = 'v151';
 document.getElementById('appVer').textContent = `KAIROS ${APP_VERSION}`;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -1690,31 +1690,42 @@ function drawCalendar(acts, events) {
     else calWeeks.from = addWeeks(calWeeks.from, -1);
     drawCalendar(acts, events);
   });
-  $('calView').querySelectorAll('[data-ev]').forEach(b => b.onclick = e => {
-    if (e.target.closest('.cal-rm')) return;
-    const ev = events.find(x => String(x.id) === b.dataset.ev);
-    // Tocco sull'allenamento: si evidenzia e compare "Elimina" (come nel Piano); ritoccando si chiude
+  // Tocco su un allenamento o un'uscita: si evidenzia e compaiono i pulsanti (Elimina, ⬇ FIT, Dettagli);
+  // il dettaglio si apre solo con "Dettagli". Ritoccando si chiude.
+  const closeSel = () => {
+    $('calView').querySelectorAll('.cal-inline, .cal-menu').forEach(x => x.remove());
+    $('calView').querySelectorAll('.cal-ev.sel, .cal-act.sel').forEach(x => x.classList.remove('sel'));
+    if ($('calDetail')) $('calDetail').innerHTML = '';
+  };
+  const btn = (cls, html, title, fn) => { const x = document.createElement('button'); x.className = cls; x.innerHTML = html; x.title = title; x.setAttribute('aria-label', title); x.onclick = e => { e.stopPropagation(); fn(x); }; return x; };
+  $('calView').querySelectorAll('[data-ev], [data-open]').forEach(b => b.onclick = e => {
+    if (e.target.closest('.cal-menu, .cal-inline')) return;
+    const ev = b.dataset.ev != null ? events.find(x => String(x.id) === b.dataset.ev) : null;
+    const act = b.dataset.open != null ? acts.find(a => String(a.id) === b.dataset.open) : null;
+    if (!ev && !act) return;
     const wasSel = b.classList.contains('sel');
-    $('calView').querySelectorAll('.cal-inline').forEach(x => x.remove());
-    $('calView').querySelectorAll('.cal-ev.sel').forEach(x => { x.classList.remove('sel'); x.querySelector('.cal-rm')?.remove(); });
-    if (wasSel) { if ($('calDetail')) $('calDetail').innerHTML = ''; return; }
+    closeSel();
+    if (wasSel) return;
     b.classList.add('sel');
-    if (settings.apiKey && ev) {
-      const rm = document.createElement('button');
-      rm.className = 'pl-rm cal-rm'; rm.title = 'Elimina dal calendario'; rm.setAttribute('aria-label', 'Elimina dal calendario');
-      rm.innerHTML = '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg>Elimina';
-      rm.onclick = async x => { x.stopPropagation(); rm.disabled = true; if (!(await removeEvent(ev))) rm.disabled = false; };
-      b.appendChild(rm);
-      if (ev.category === 'WORKOUT') b.appendChild(fitButton(() => eventFit(settings, ev.id), fitName(ev.date, ev.name), 'pl-fit cal-rm'));
-    }
-    if (!matchMedia('(max-width: 700px)').matches) return renderEventDetail($('calDetail'), ev, settings);
-    // Telefono: il dettaglio si apre sul posto, sotto l'allenamento toccato
-    const box = document.createElement('div');
-    box.className = 'cal-inline';
-    b.after(box);
-    renderEventDetail(box, ev, settings);
+    const menu = document.createElement('div');
+    menu.className = 'cal-menu';
+    if (ev && settings.apiKey) menu.append(btn('pl-rm cal-rm', '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg>Elimina', 'Elimina dal calendario',
+      async x => { x.disabled = true; if (!(await removeEvent(ev))) x.disabled = false; }));
+    if (settings.apiKey && ev?.category === 'WORKOUT') menu.append(fitButton(() => eventFit(settings, ev.id), fitName(ev.date, ev.name), 'pl-fit cal-rm'));
+    if (settings.apiKey && act?.id && !act.planned) menu.append(fitButton(() => activityFit(settings, act.id), fitName(act.date, act.name), 'pl-fit cal-rm'));
+    menu.append(btn('pl-fit pl-det cal-rm', 'Dettagli', 'Mostra i dettagli', x => {
+      if (act) return openDetail(act);
+      if ($('calView').querySelector('.cal-inline')) { $('calView').querySelector('.cal-inline').remove(); x.classList.remove('on'); return; }
+      x.classList.add('on');
+      if (!matchMedia('(max-width: 700px)').matches) return renderEventDetail($('calDetail'), ev, settings);
+      // Telefono: il dettaglio si apre sul posto, sotto l'allenamento toccato
+      const box = document.createElement('div');
+      box.className = 'cal-inline';
+      b.after(box);
+      renderEventDetail(box, ev, settings);
+    }));
+    b.appendChild(menu);
   });
-  $('calView').querySelectorAll('[data-open]').forEach(b => b.onclick = () => openDetail(acts.find(a => a.id === b.dataset.open)));
 }
 // ⬇ FIT: scarica il file e lo apre nel foglio di condivisione (iPhone: Salva in File, Garmin Connect…), altrimenti download.
 // Su iPhone la condivisione vuole un tocco "fresco": se scaricare ha richiesto troppo, il pulsante diventa "Salva FIT".
