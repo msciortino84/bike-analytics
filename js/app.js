@@ -9,7 +9,7 @@ import { fuelPlan, fuelHtml } from './fuel.js';
 import { renderAnalysis, goalCard } from './analysis.js';
 import { habits, renderHabits, buildPlan, renderPlan, dayKey } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v168';
+const APP_VERSION = 'v169';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -1992,7 +1992,7 @@ async function openDetail(a) {
   $('dFuel').hidden = true;
   // niente resti dell'uscita aperta prima (riquadri, grafico, momenti chiave, mappa)
   $('dKpis').innerHTML = ''; $('dKeys').innerHTML = ''; $('dMapCard').hidden = true;
-  charts.dPowerChart?.destroy(); charts.dZoneChart?.destroy();
+  charts.dPowerChart?.destroy(); charts.dZoneChart?.destroy(); charts.dPowerChart = charts.dZoneChart = null; // così le caselline non toccano il grafico vecchio
   let s = a.streams;
   // v2 = stream con coordinate GPS: quelli salvati prima vanno riscaricati una volta
   if (a.source === 'intervals' && (!s || s.v !== 2)) {
