@@ -1373,7 +1373,9 @@ export function renderPlan(el, plan, { svg = () => '', blocksOf = () => [], ftp 
   if (!el._swipe) {
     el._swipe = true;
     let t0 = null;
-    el.addEventListener('touchstart', e => { const t = e.touches[0]; t0 = el._onWeek && e.touches.length === 1 && !e.target.closest('.pl-opts, .wk-ed, input, select, textarea') ? { x: t.clientX, y: t.clientY, ms: Date.now() } : null; }, { passive: true });
+    el.addEventListener('touchstart', e => { const t = e.touches[0]; // niente cambio settimana mentre è aperto un pannello (modifica del workout, dettaglio, opzioni) o si scrive
+      const busy = el.querySelector('.wk-ed, .cal-inline, .pl-opts') || /^(TEXTAREA|INPUT|SELECT)$/.test(document.activeElement?.tagName || '');
+      t0 = el._onWeek && !busy && e.touches.length === 1 && !e.target.closest('.pl-opts, .cal-inline, .wk-ed, input, select, textarea') ? { x: t.clientX, y: t.clientY, ms: Date.now() } : null; }, { passive: true });
     el.addEventListener('touchend', e => {
       if (!t0) return;
       const t = e.changedTouches[0], dx = t.clientX - t0.x, dy = t.clientY - t0.y, fast = Date.now() - t0.ms < 700; t0 = null;
