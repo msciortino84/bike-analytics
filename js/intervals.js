@@ -8,13 +8,17 @@ function call(settings, path, opts) {
   return callRaw(settings, `/athlete/${settings.athleteId || '0'}${path}`, opts);
 }
 
-async function callRaw(settings, path, { method = 'GET', body } = {}) {
+async function fetchRaw(settings, path, { method = 'GET', body } = {}) {
   const base = settings.proxyUrl ? settings.proxyUrl.replace(/\/$/, '') : BASE;
   const headers = { Authorization: 'Basic ' + btoa('API_KEY:' + settings.apiKey) };
   if (body) headers['Content-Type'] = 'application/json';
   const res = await fetch(`${base}${path}`, { method, headers, body: body && JSON.stringify(body) });
   if (res.status === 401 || res.status === 403) throw new Error('Chiave API o ID atleta non validi');
   if (!res.ok) throw new Error(`intervals.icu: errore ${res.status}`);
+  return res;
+}
+async function callRaw(settings, path, opts) {
+  const res = await fetchRaw(settings, path, opts);
   const text = await res.text(); // DELETE può rispondere senza corpo
   return text ? JSON.parse(text) : null;
 }
@@ -139,3 +143,7 @@ export async function fetchPowerCurve(settings, curve = '90d') {
     return out;
   } catch { return {}; }
 }
+
+// File FIT: l'allenamento di un evento del calendario (workout strutturato) o un'uscita fatta (file FIT completo)
+export const eventFit = async (settings, id) => (await fetchRaw(settings, `/athlete/${settings.athleteId || '0'}/events/${id}/download.fit`)).blob();
+export const activityFit = async (settings, id) => (await fetchRaw(settings, `/activity/${id}/fit-file`)).blob();

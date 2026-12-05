@@ -1,6 +1,6 @@
 import { parseFit } from './fit.js';
 import { analyzeRecords, pmc, CURVE_DURATIONS, POWER_ZONES, startOfDay, bestEfforts, normalizedPower, powerZones, decEval } from './metrics.js';
-import { SPORT, fetchAthlete, fetchActivities, fetchActivitiesRange, fetchEvents, fetchPowerCurve, fetchWellness, fetchStreams, createWorkout, putWellness, deleteEvent } from './intervals.js';
+import { SPORT, fetchAthlete, fetchActivities, fetchActivitiesRange, fetchEvents, fetchPowerCurve, fetchWellness, fetchStreams, createWorkout, putWellness, deleteEvent, eventFit, activityFit } from './intervals.js';
 import { wellnessStatus, suggestWorkout } from './advice.js';
 import { structuredAdvice } from './coach.js';
 import { computeReadiness, readinessHistory, PILLARS, FEEL } from './readiness.js';
@@ -9,7 +9,7 @@ import { fuelPlan, fuelHtml } from './fuel.js';
 import { renderAnalysis, goalCard } from './analysis.js';
 import { habits, renderHabits, buildPlan, renderPlan, dayKey } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v149';
+const APP_VERSION = 'v150';
 document.getElementById('appVer').textContent = `KAIROS ${APP_VERSION}`;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -1705,6 +1705,7 @@ function drawCalendar(acts, events) {
       rm.innerHTML = '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg>Elimina';
       rm.onclick = async x => { x.stopPropagation(); rm.disabled = true; if (!(await removeEvent(ev))) rm.disabled = false; };
       b.appendChild(rm);
+      if (ev.category === 'WORKOUT') b.appendChild(fitButton(() => eventFit(settings, ev.id), fitName(ev.date, ev.name), 'pl-fit cal-rm'));
     }
     if (!matchMedia('(max-width: 700px)').matches) return renderEventDetail($('calDetail'), ev, settings);
     // Telefono: il dettaglio si apre sul posto, sotto l'allenamento toccato
@@ -1714,6 +1715,32 @@ function drawCalendar(acts, events) {
     renderEventDetail(box, ev, settings);
   });
   $('calView').querySelectorAll('[data-open]').forEach(b => b.onclick = () => openDetail(acts.find(a => a.id === b.dataset.open)));
+}
+// ⬇ FIT: scarica il file e lo apre nel foglio di condivisione (iPhone: Salva in File, Garmin Connect…), altrimenti download.
+// Su iPhone la condivisione vuole un tocco "fresco": se scaricare ha richiesto troppo, il pulsante diventa "Salva FIT".
+const fitName = (date, name) => `${dayKey(date)} ${String(name || 'attivita').replace(/^\d{4}-\d{2}-\d{2}\s*-?\s*/, '').replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 60)}.fit`;
+function fitButton(load, name, cls) {
+  const bt = document.createElement('button');
+  bt.className = cls; bt.title = 'Scarica il file FIT'; bt.textContent = '⬇ FIT';
+  let file = null;
+  const save = async () => {
+    if (navigator.canShare?.({ files: [file] })) {
+      try { await navigator.share({ files: [file] }); return true; } catch (e) { if (e.name === 'AbortError') return true; if (e.name === 'NotAllowedError') return false; }
+    }
+    const url = URL.createObjectURL(file), a = Object.assign(document.createElement('a'), { href: url, download: name });
+    document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 30000);
+    return true;
+  };
+  bt.onclick = async e => {
+    e.stopPropagation();
+    if (file) { if (await save()) bt.textContent = '⬇ FIT'; return; }
+    bt.disabled = true; bt.textContent = '⬇ …';
+    try { file = new File([await load()], name, { type: 'application/octet-stream' }); }
+    catch (err) { bt.disabled = false; bt.textContent = '⬇ FIT'; status(`Non riesco a scaricare il FIT: ${err.message}`); return; }
+    bt.disabled = false;
+    bt.textContent = (await save()) ? '⬇ FIT' : '⬇ Salva FIT';
+  };
+  return bt;
 }
 // Elimina un evento: su intervals.icu e qui (calendario, piano). Un allenamento caricato dal Piano torna proposta modificabile.
 async function removeEvent(ev) {
@@ -1956,6 +1983,7 @@ async function openDetail(a) {
   const seq = ++detailSeq; // se nel frattempo apri un'altra uscita, la risposta di questa viene ignorata
   showTab('detail');
   $('dTitle').textContent = `${a.name} · ${fmtDate(a.date)}`;
+  if (settings.apiKey && a.id && !a.planned) $('dTitle').append(' ', fitButton(() => activityFit(settings, a.id), fitName(a.date, a.name), 'pl-fit d-fit'));
   $('dBest').innerHTML = '<p class="hint">Caricamento…</p>';
   $('dFuel').hidden = true;
   // niente resti dell'uscita aperta prima (riquadri, grafico, momenti chiave, mappa, "Chiedi a Claude")
