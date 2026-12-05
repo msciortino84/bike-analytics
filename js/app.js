@@ -9,7 +9,7 @@ import { fuelPlan, fuelHtml } from './fuel.js';
 import { renderAnalysis, goalCard } from './analysis.js';
 import { habits, renderHabits, buildPlan, renderPlan, dayKey } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v161';
+const APP_VERSION = 'v162';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -1978,51 +1978,8 @@ function downsample(arr, n = 600) {
   return out;
 }
 
-// ---------- Chiedi a Claude: riassunto pronto da incollare in chat ----------
+// contesto dell'ultima analisi (forma attuale), usato da altre schede
 let aiCtx = null;
-function claudePrompt(a, kpiList) {
-  const D = 864e5, day = startOfDay(a.date), f1 = x => x == null ? '–' : Math.round(x);
-  const L = [];
-  L.push(`Sono un ciclista (FTP ${settings.ftp || '?'} W, soglia FC ${settings.lthr || '?'} bpm, peso ${settings.weight || '?'} kg).`);
-  L.push(`Analizza la mia uscita come un coach: com'è andata, cosa dice sul mio stato di forma, eventuali segnali di fatica e cosa fare nei prossimi giorni. Rispondi in italiano, in modo concreto.`);
-  L.push('', `## Uscita: ${a.name} · ${fmtDate(a.date)}${a.indoor ? ' (indoor)' : ''}`);
-  kpiList.forEach(([l, v, , tip]) => L.push(`- ${l}: ${v}${tip ? ` (${tip})` : ''}`));
-  if (a.zones?.some(Boolean)) {
-    const tot = a.zones.reduce((x, y) => x + y, 0);
-    L.push(`- Zone potenza: ${a.zones.map((z, i) => `Z${i + 1} ${Math.round(z / tot * 100)}%`).join(' · ')}`);
-  }
-  if (aiCtx) {
-    const { p, ready, wellness, events, acts } = aiCtx;
-    const pd = p.find(d => d.date === day);
-    if (pd) L.push('', `## Carico a fine giornata`, `- Fitness (CTL) ${f1(pd.ctl)} · Fatica (ATL) ${f1(pd.atl)} · Forma (TSB) ${f1(pd.tsb)}`);
-    const well = wellness.filter(w => w.date > day - 7 * D && w.date <= day + D).sort((x, y) => x.date - y.date);
-    if (well.length) {
-      L.push('', '## Benessere (ultimi giorni)');
-      well.forEach(w => L.push(`- ${fmtDate(w.date)}: HRV ${w.hrv ?? '–'} · FC riposo ${w.restingHR ?? '–'} · sonno ${w.sleepSecs ? (w.sleepSecs / 3600).toFixed(1) + ' h' : '–'}`));
-    }
-    const prev = acts.filter(x => x.date < a.date && x.date >= day - 28 * D);
-    if (prev.length) {
-      L.push('', `## Ultime 4 settimane prima di questa uscita (${prev.length} uscite)`);
-      prev.slice(0, 12).forEach(x => L.push(`- ${fmtDate(x.date)} ${x.name}: ${fmtDur(x.movingTime)}, TSS ${x.tss ?? '–'}, IF ${x.ifactor ?? '–'}${x.indoor ? ', indoor' : ''}`));
-    }
-    if (ready && day >= startOfDay(Date.now()) - D) { // solo per uscite di oggi o ieri
-      L.push('', `## Readiness di oggi: ${ready.score}/100`, `- ${ready.sentence}`);
-      ready.pillars.filter(x => x.score != null).forEach(x => L.push(`- ${x.name}: ${x.score}${x.note ? ` (${x.note})` : ''}`));
-    }
-    const next = events.filter(e => e.date >= day + D && e.date < day + 8 * D);
-    if (next.length) {
-      L.push('', '## In calendario nei 7 giorni successivi');
-      next.forEach(e => L.push(`- ${fmtDate(e.date)}: ${e.name || e.category}${e.load ? `, ${e.load} TSS` : ''}`));
-    }
-  }
-  return L.join(String.fromCharCode(10));
-}
-async function copyText(t) {
-  try { await navigator.clipboard.writeText(t); return true; } catch {}
-  const ta = Object.assign(document.createElement('textarea'), { value: t });
-  document.body.append(ta); ta.select();
-  const ok = document.execCommand('copy'); ta.remove(); return ok;
-}
 
 let detailSeq = 0;
 async function openDetail(a) {
@@ -2033,9 +1990,8 @@ async function openDetail(a) {
   if (settings.apiKey && a.id && !a.planned) $('dTitle').append(' ', fitButton(() => activityFit(settings, a.id), fitName(a.date, a.name), 'pl-fit d-fit'));
   $('dBest').innerHTML = '<p class="hint">Caricamento…</p>';
   $('dFuel').hidden = true;
-  // niente resti dell'uscita aperta prima (riquadri, grafico, momenti chiave, mappa, "Chiedi a Claude")
+  // niente resti dell'uscita aperta prima (riquadri, grafico, momenti chiave, mappa)
   $('dKpis').innerHTML = ''; $('dKeys').innerHTML = ''; $('dMapCard').hidden = true;
-  $('askClaude').hidden = true; $('askHint').textContent = '';
   charts.dPowerChart?.destroy(); charts.dZoneChart?.destroy();
   let s = a.streams;
   // v2 = stream con coordinate GPS: quelli salvati prima vanno riscaricati una volta
@@ -2083,13 +2039,6 @@ async function openDetail(a) {
     ['Cadenza media', cads.length ? Math.round(cads.reduce((x, y) => x + y, 0) / cads.length) + ' rpm' : '–', 'cad', tipCad],
   ];
   $('dKpis').innerHTML = kpiList.map(kpi).join('');
-  $('askClaude').hidden = false;
-  $('askClaude').onclick = async () => {
-    const ok = await copyText(claudePrompt(a, kpiList));
-    $('askHint').textContent = ok ? '✓ Copiato: incollalo nella chat con Claude' : 'Copia non riuscita';
-    if (ok) window.open('https://claude.ai/new', '_blank');
-  };
-  $('askHint').textContent = '';
 
   // Integrazione consigliata per durata e intensità di questa uscita
   const fuel = fuelPlan({ secs: a.movingTime, ifactor: a.ifactor || (np && settings.ftp ? np / settings.ftp : null), weight: settings.weight, kj });
@@ -2146,7 +2095,7 @@ async function openDetail(a) {
   // Evidenzia sulla potenza i tratti dei migliori sforzi
   const highlight = pw.map((_, i) => (keys.some(k => k.from != null && k.from <= i * step && i * step <= k.to) ? pw[i] : null));
   const pal = { p: '#7b3fbf', h: '#d64545' };
-  chart('dPowerChart', {
+  const pwCfg = {
     type: 'line',
     data: { labels, datasets: [
       // Altimetria in sottofondo, su un asse nascosto (order alto = disegnata dietro)
@@ -2160,18 +2109,16 @@ async function openDetail(a) {
       ...(hasPower && settings.ftp ? [{ label: 'FTP', data: pw.map(() => settings.ftp), borderColor: '#8891a0', borderDash: [5, 5], pointRadius: 0, borderWidth: 1 }] : []),
     ] },
     options: {
-      layout: { padding: { top: 8 } },
+      layout: { padding: { top: 22 } }, // spazio per minuto e FTP nell'angolo
       // Scorrendo sul grafico (mouse o dito) il pallino si muove sulla mappa
       onHover: (e, _els, c) => {
-        if (e.type === 'mouseout') return mapScrub(null);
+        if (e.type === 'mouseout') { pwShow(-1); return mapScrub(null); }
         const i = Math.round(c.scales.x.getValueForPixel(e.x));
-        if (i >= 0 && i < N) mapScrub(i * step);
+        if (i >= 0 && i < N) { mapScrub(i * step); pwShow(i); }
       },
       interaction: { mode: 'index', intersect: false },
-      plugins: {
-        legend: { labels: { filter: l => l.text !== 'Tratti migliori' } },
-        tooltip: { filter: t => t.dataset.label !== 'Tratti migliori' },
-      },
+      // niente fumetto: i valori del punto toccato scorrono nelle caselline sopra il grafico
+      plugins: { legend: { display: false }, tooltip: { enabled: false } },
       // Spazio libero in alto per i segnaposto numerati
       scales: { x: { ticks: { maxTicksLimit: 8 } }, y: { beginAtZero: true, grace: '35%' }, y2: { position: 'right', grid: { display: false }, grace: '35%' },
         // L'altimetria occupa al massimo i 2/3 inferiori, per non coprire le curve
@@ -2207,8 +2154,31 @@ async function openDetail(a) {
           ctx.restore();
         }
       },
-    }],
-  });
+    }, vLinePlugin],
+  };
+  // Caselline-legenda come in Fitness · Fatica · Forma: valore del punto toccato, senza tocco i valori dell'uscita
+  const hasAlt = altS.some(v => v != null), hasHr = hr.some(Boolean);
+  const iP = hasAlt ? 1 : 0, iH = iP + (hasPower ? 2 : 0);
+  const PB = [
+    ...(hasPower ? [{ l: 'Potenza', c: pal.p, ds: [iP, iP + 1], v: i => pw[i] != null ? `${Math.round(pw[i])} W` : '–', avg: a.avgPower ? `${a.avgPower} W` : '–' }] : []),
+    ...(hasHr ? [{ l: 'Battito', c: pal.h, ds: [iH], v: i => hr[i] ? `${Math.round(hr[i])} bpm` : '–', avg: a.avgHr ? `${a.avgHr} bpm` : '–' }] : []),
+    ...(hasAlt ? [{ l: 'Quota', c: '#8891a0', ds: [0], v: i => altS[i] != null ? `${Math.round(altS[i])} m` : '–', avg: a.ascent ? `+${Math.round(a.ascent)} m` : '–' }] : []),
+  ];
+  const ftpTxt = hasPower && settings.ftp ? ` · FTP <b>${settings.ftp}</b>` : '';
+  $('dPwLeg').style.gridTemplateColumns = `repeat(${Math.max(1, PB.length)}, 1fr)`;
+  $('dPwLeg').innerHTML = PB.map((x, k) => `<button type="button" class="pmc-box" data-k="${k}" style="--c:${x.c}"><span>${x.l}</span><b>–</b></button>`).join('');
+  let pwIdx = null;
+  const pwShow = i => {
+    if (i === pwIdx) return; pwIdx = i;
+    $('dPwLeg').querySelectorAll('.pmc-box b').forEach((el, k) => { el.textContent = i < 0 ? PB[k].avg : PB[k].v(i); });
+    $('dPwAt').innerHTML = (i < 0 ? 'media uscita' : `<b>${labels[i]}</b>`) + ftpTxt;
+  };
+  pwShow(-1);
+  if (PB.length) wireBoxes($('dPwLeg'), 'dPowerChart', pwCfg, PB.map(x => x.ds), 'dPwHide' + PB.map(x => x.l[0]).join(''))();
+  chart('dPowerChart', pwCfg);
+  const pwCv = $('dPowerChart');
+  const pwOut = () => { const c = charts.dPowerChart; if (c) { c.setActiveElements([]); c.update('none'); } pwShow(-1); mapScrub(null); };
+  pwCv.onmouseleave = pwOut; pwCv.ontouchend = pwOut; pwCv.ontouchcancel = pwOut;
   // Momenti chiave in un'area richiudibile: chiusa mostra solo un'anteprima dei numeri
   $('dKeys').innerHTML = keys.length ? `<details class="keys-box">
     <summary><span class="kb-nums">${keys.map(k => `<span class="num" style="--c:${pal[k.series]}">${k.n}</span>`).join('')}</span>
