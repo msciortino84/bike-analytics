@@ -9,7 +9,7 @@ import { fuelPlan, fuelHtml } from './fuel.js';
 import { renderAnalysis, goalCard } from './analysis.js';
 import { habits, renderHabits, buildPlan, renderPlan, dayKey } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v175';
+const APP_VERSION = 'v176';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -1691,7 +1691,7 @@ applyLayout();
 let calMonth = new Date(); calMonth.setDate(1);
 // Telefono: si parte dalla settimana corrente e si aggiungono settimane con le frecce.
 // Le settimane caricate restano finché l'app è aperta (anche cambiando pagina); riaprendo l'app si riparte da oggi.
-let calWeeks = null, calData = null;
+let calWeeks = null, calData = null, calAutoIO = null;
 // "Telefono" anche in orizzontale: schermo stretto, oppure touch con poca altezza (telefono ruotato)
 const PHONE_MQ = matchMedia('(max-width: 700px), (pointer: coarse) and (max-height: 500px)');
 // Ruotando il telefono il calendario si ridisegna nella vista giusta, mantenendo le settimane caricate
@@ -1710,6 +1710,18 @@ function drawCalendar(acts, events) {
     else calMonth = new Date(calMonth.getFullYear(), calMonth.getMonth() + step, 1);
     drawCalendar(acts, events);
   });
+  // In fondo (vista dal più recente): arrivando alla fine si carica da sola la settimana precedente
+  calAutoIO?.disconnect();
+  const auto = $('calView').querySelector('[data-calauto]');
+  if (auto && 'IntersectionObserver' in window) {
+    calAutoIO = new IntersectionObserver(es => {
+      if (!es.some(e => e.isIntersecting) || !calWeeks) return;
+      calAutoIO.disconnect();
+      calWeeks.from = addWeeks(calWeeks.from, -1);
+      drawCalendar(acts, events);
+    }, { rootMargin: '0px 0px 150px 0px' });
+    calAutoIO.observe(auto);
+  }
   $('calView').querySelectorAll('[data-calw]').forEach(b => b.onclick = () => {
     if (b.dataset.calw === 'next') calWeeks.to = addWeeks(calWeeks.to, 1);
     else calWeeks.from = addWeeks(calWeeks.from, -1);
