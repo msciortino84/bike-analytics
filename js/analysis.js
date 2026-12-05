@@ -155,7 +155,7 @@ function efCard(ctx) {
     set(2, roll[i].toFixed(2), `tendenza ${fit[i].toFixed(2)}`);
     $('efAt').textContent = '';
     const same = rides.filter(r => startOfDayT(r.date) === day);
-    $('efRides').innerHTML = `<div class="ef-rh"><b>${dShort(a.date)}</b> · ${same.length > 1 ? `${same.length} uscite` : 'uscita'}<button type="button" class="ef-x" title="Torna al periodo">✕</button></div>` + same.map(r => `<button type="button" class="ef-ride" data-i="${rides.indexOf(r)}">${cleanN(r.name)}${mode === 'all' && r.indoor ? ' · indoor' : ''} · EF ${r.ef.toFixed(2)} · ${decTxt(r)} ›</button>`).join('');
+    $('efRides').innerHTML = `<div class="ef-rh"><b>${dShort(a.date)}</b> · ${same.length > 1 ? `${same.length} uscite` : 'uscita'}<button type="button" class="ef-x" title="Torna al periodo">✕</button></div>` + same.map(r => `<button type="button" class="ef-ride" data-i="${rides.indexOf(r)}">${cleanN(r.name)} ›</button>`).join('');
   };
   $('efRides').onclick = e => {
     const b = e.target.closest('.ef-ride'); if (b) return ctx.openDetail?.(rides[+b.dataset.i]);
