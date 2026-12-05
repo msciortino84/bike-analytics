@@ -442,7 +442,7 @@ export function weekPlanTarget(goal, st, { rate, hoursOf, maxH = Infinity, lostH
 // Punto di partenza della simulazione per la scheda: la settimana del piano (di domenica la prossima), fitness prima
 // del lunedì, carichi delle 4 settimane prima e quelli già fatti questa settimana
 function simStart(pmc, now, C0) {
-  const today = sod(now), ws = new Date(today).getDay() === 0 ? addDays(today, 1) : mondayOf(today);
+  const today = sod(now), ws = mondayOf(today); // la settimana di oggi anche di domenica, come il Piano
   if (!pmc?.length) return { ws, c: C0, recent: [7 * C0, 7 * C0, 7 * C0, 7 * C0], actual: new Map(), from: ws };
   const st = weekState(pmc, ws);
   const actual = new Map(pmc.filter(x => x.date >= ws && x.date <= today).map(x => [x.date, x.load || 0]));
