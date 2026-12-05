@@ -100,6 +100,7 @@ function efCard(ctx) {
   const kind = mode === 'in' ? ' indoor' : mode === 'out' ? " all'aperto" : '';
   if (rides.length < 3) {
     $('efInfo').innerHTML = `<p class="hint">Nel periodo ${rangeLbl(R)} ci sono meno di 3 uscite di fondo${kind} (≥ 45 min, IF ≤ 0,85) con potenza e battito: allarga il periodo${mode !== 'all' ? ' o scegli Tutte' : ''}.</p>`;
+    $('efAt').textContent = ''; $('efRides').innerHTML = '';
     ctx.chart('efChart', { type: 'line', data: { labels: [], datasets: [] } });
     return;
   }
@@ -126,12 +127,50 @@ function efCard(ctx) {
     : r >= 0.4 ? ['', '~', `Resistenza discreta: battito stabile in ${dOk} uscite regolari su ${decs.length}. Allunga il fondo.`]
     : ['warn', '!', `Resistenza da costruire: il battito sale nel finale in ${decs.length - dOk} uscite regolari su ${decs.length}.`];
   const note = [eng, res].map(([c, i, t]) => `<div class="ana-note ${c}"><b>${i}</b> ${t}</div>`).join('');
-  $('efInfo').innerHTML = `${note}<div class="ana-nums"><div><b>${avg(rides.map(a => a.ef)).toFixed(2)}</b><span>EF medio</span></div>
-    <div><b>${dAvg != null ? dAvg.toFixed(1) + '%' : '–'}</b><span>Disaccopp.${decs.length ? ` <i>${dOk}/${decs.length} sotto 5%</i>` : nNo ? ' <i>non valutabile</i>' : ''}</span></div>
-    <div><b>${rides.length}</b><span>Uscite di fondo</span></div></div>
+  // Niente fumetto: tre caselline con i valori del periodo; toccando un punto mostrano quelli dell'uscita,
+  // la data va nell'angolo e sotto il grafico le uscite di quel giorno, ognuna apre il suo dettaglio
+  const efAvg = avg(rides.map(a => a.ef)), lastI = rides.length - 1;
+  $('efInfo').innerHTML = `${note}<div class="pmc-leg ef-leg" id="efLeg">
+    <div class="pmc-box" style="--c:#1f9d55"><span>EF</span><b>–</b><i></i></div>
+    <div class="pmc-box" style="--c:#d98a00"><span>Disaccopp.</span><b>–</b><i></i></div>
+    <div class="pmc-box" style="--c:#2f6fde"><span>Media 6</span><b>–</b><i></i></div></div>
     <div class="hint">Punti: singole uscite, verdi se il disaccoppiamento è sotto il 5%, arancio se sopra, grigi se non valutabile (VI oltre ${String(DEC_VI).replace('.', ',')} o almeno ${DEC_COAST}% del tempo a pedali fermi: troppi saliscendi o soste)${mode === 'all' ? "; ■ indoor, ● all'aperto" : ''}. Linea blu: media delle ultime 6; tratteggio: tendenza (sale = stai migliorando). Sui rulli il caldo alza il disaccoppiamento: confronta Indoor e Outdoor.</div>`;
+  const cleanN = n => String(n ?? '').replace(/^(MyWhoosh\s*-\s*)?\d{4}-\d{2}-\d{2}\s*-?\s*/, (x, p) => (p ? 'MyWhoosh · ' : ''));
+  const decTxt = a => { const e = ev.get(a); return !e ? '–' : e.ok ? `${Math.abs(a.decoupling).toFixed(1)}%` : 'n.v.'; };
+  let efSel = null;
+  const efShow = i => {
+    efSel = i;
+    const box = [...$('efLeg').querySelectorAll('.pmc-box')], set = (k, v, sub) => { box[k].querySelector('b').textContent = v; box[k].querySelector('i').textContent = sub; };
+    if (i == null) {
+      set(0, efAvg.toFixed(2), 'medio periodo');
+      set(1, dAvg != null ? dAvg.toFixed(1) + '%' : '–', decs.length ? `${dOk}/${decs.length} sotto 5%` : nNo ? 'non valutabile' : '');
+      set(2, roll[lastI].toFixed(2), 'ultime 6');
+      $('efAt').innerHTML = `<b>${rides.length}</b> uscite di fondo`;
+      $('efRides').innerHTML = '<span class="hint">Tocca un punto per vedere l’uscita</span>';
+      return;
+    }
+    const a = rides[i], e = ev.get(a), day = startOfDayT(a.date);
+    set(0, a.ef.toFixed(2), 'uscita');
+    set(1, decTxt(a), e && !e.ok ? e.why : e ? (Math.abs(a.decoupling) < 5 ? '✓ sotto 5%' : '⚠ sopra 5%') : '');
+    set(2, roll[i].toFixed(2), `tendenza ${fit[i].toFixed(2)}`);
+    $('efAt').textContent = '';
+    const same = rides.filter(r => startOfDayT(r.date) === day);
+    $('efRides').innerHTML = `<div class="ef-rh"><b>${dShort(a.date)}</b> · ${same.length > 1 ? `${same.length} uscite` : 'uscita'}<button type="button" class="ef-x" title="Torna al periodo">✕</button></div>` + same.map(r => `<button type="button" class="ef-ride" data-i="${rides.indexOf(r)}">${cleanN(r.name)}${mode === 'all' && r.indoor ? ' · indoor' : ''} · EF ${r.ef.toFixed(2)} · ${decTxt(r)} ›</button>`).join('');
+  };
+  $('efRides').onclick = e => {
+    const b = e.target.closest('.ef-ride'); if (b) return ctx.openDetail?.(rides[+b.dataset.i]);
+    if (e.target.closest('.ef-x')) efShow(null);
+  };
+  efShow(null);
+  const efLine = { id: 'efLine', afterDatasetsDraw(c) {
+    if (efSel == null) return;
+    const pt = c.getDatasetMeta(0).data[efSel]; if (!pt) return;
+    const { top, bottom } = c.chartArea, g = c.ctx;
+    g.save(); g.strokeStyle = '#8888'; g.lineWidth = 1; g.setLineDash([3, 3]);
+    g.beginPath(); g.moveTo(pt.x, top); g.lineTo(pt.x, bottom); g.stroke(); g.restore();
+  } };
   ctx.chart('efChart', {
-    type: 'line',
+    type: 'line', plugins: [efLine],
     data: { labels: rides.map(a => dShort(a.date)), datasets: [
       { label: 'EF uscita', data: rides.map(a => +a.ef.toFixed(2)), showLine: false, pointRadius: 3.5,
         pointStyle: rides.map(a => (mode === 'all' && a.indoor ? 'rect' : 'circle')),
@@ -139,13 +178,16 @@ function efCard(ctx) {
       { label: 'Tendenza', data: fit.map(v => +v.toFixed(3)), borderColor: ch == null ? '#8888' : ch >= 2 ? '#1f9d55' : ch <= -2 ? '#d98a00' : '#888', borderDash: [6, 4], pointRadius: 0, borderWidth: 2 },
       { label: 'Media 6 uscite', data: roll.map(v => +v.toFixed(2)), borderColor: '#2f6fde', pointRadius: 0, tension: .3, borderWidth: 2 },
     ] },
-    options: { interaction: { mode: 'index', intersect: false }, plugins: { legend: { display: false },
-      tooltip: { callbacks: { afterLabel: t => t.datasetIndex === 0 ? `${rides[t.dataIndex].name}${rides[t.dataIndex].indoor ? ' · indoor' : ''}${(e => !e ? '' : e.ok ? ` · disacc. ${rides[t.dataIndex].decoupling.toFixed(1)}%` : ` · disacc. non valutabile (${e.why})`)(ev.get(rides[t.dataIndex]))}` : '' } } },
+    options: { interaction: { mode: 'index', intersect: false }, layout: { padding: { top: 18 } },
+      // la scelta resta anche togliendo il dito, così si può toccare l'uscita sotto il grafico
+      onHover: (e, els, c) => { if (els.length && els[0].index !== efSel) { efShow(els[0].index); c.draw(); } },
+      plugins: { legend: { display: false }, tooltip: { enabled: false } },
       scales: { x: { ticks: { maxTicksLimit: 6 } } } },
   });
 }
 
 // ---------- Durabilità: miglior 5′ dopo 1000/2000/3000 kJ di lavoro, rispetto al 5′ da fresco ----------
+const startOfDayT = t => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); };
 const KJ = [0, 1000, 2000, 3000];
 export function durabilityOf(power) {
   const n = power.length, W = 300;
