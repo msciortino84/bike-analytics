@@ -797,7 +797,7 @@ export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = 
   const args = arguments[0];
   const today = sod(now);
   // La settimana del piano: quella in corso (lunedì–domenica); di domenica si guarda già la prossima
-  const wkStart = weekStart ?? (new Date(today).getDay() === 0 ? addDays(today, 1) : mondayOf(today));
+  const wkStart = weekStart ?? mondayOf(today); // la settimana di oggi, anche di domenica ("Oggi" porta qui, come nel calendario)
   // settimana scelta (scorrendo avanti/indietro): forma e fitness di partenza = quelle del giorno prima del lunedì
   const last = (weekStart != null && [...pmc].reverse().find(x => x.date < weekStart)) || pmc[pmc.length - 1] || { ctl: 0, atl: 0 };
   const C0 = last.ctl || 0, A0 = last.atl || 0;
