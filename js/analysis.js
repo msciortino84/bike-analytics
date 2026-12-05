@@ -53,9 +53,9 @@ async function cpCard(ctx) {
     let tip = '';
     if (ftp && est > ftp * 1.03) tip = `<div class="ana-note good">↑ La stima supera la tua FTP di ${est - ftp} W: forse è ora di aggiornarla o di fare un test.</div>`;
     else if (ftp && est < ftp * 0.93) tip = `<div class="ana-note warn">↓ La stima è sotto la tua FTP: nel periodo mancano sforzi massimali tra 3 e 20 minuti, oppure la forma è calata.</div>`;
-    html = `<div class="ana-nums"><div><b>${Math.round(cur.cp)} W</b><span>CP · periodo</span></div>
-      <div><b>${(cur.wp / 1000).toFixed(1)} kJ</b><span>W′ · riserva sopra CP</span></div>
-      <div><b>${est} W</b><span>FTP stimata${ftp ? ` · tua ${ftp}` : ''}</span></div></div>${tip}
+    html = `<div class="ana-nums"><div><b>${Math.round(cur.cp)} W</b><span>CP</span></div>
+      <div><b>${(cur.wp / 1000).toFixed(1)} kJ</b><span>W′ <i>riserva</i></span></div>
+      <div><b>${est} W</b><span>FTP stimata${ftp ? ` <i>tua ${ftp}</i>` : ''}</span></div></div>${tip}
       ${short ? '<div class="hint">Periodo breve: la stima è affidabile solo se contiene sforzi al massimo tra 3 e 20 minuti.</div>' : ''}`;
   } else html = '<div class="ana-note warn">Nel periodo scelto mancano sforzi massimali tra 3 e 20 minuti: allarga il periodo per avere una stima.</div>';
   $('cpInfo').innerHTML = html + `<div class="cp-leg"><span><i class="l"></i>CP (W)</span>${weak.some(Boolean) ? '<span><i class="o"></i>mese poco affidabile</span>' : ''}<span><i class="b"></i>W′ (kJ, scala a destra)</span>${ftp ? '<span><i class="d"></i>FTP impostata</span>' : ''}<span class="cp-per">Periodo ${rangeLbl(R)}</span></div>`;
@@ -126,9 +126,9 @@ function efCard(ctx) {
     : r >= 0.4 ? ['', '~', `Resistenza discreta: battito stabile in ${dOk} uscite regolari su ${decs.length}. Allunga il fondo.`]
     : ['warn', '!', `Resistenza da costruire: il battito sale nel finale in ${decs.length - dOk} uscite regolari su ${decs.length}.`];
   const note = [eng, res].map(([c, i, t]) => `<div class="ana-note ${c}"><b>${i}</b> ${t}</div>`).join('');
-  $('efInfo').innerHTML = `${note}<div class="ana-nums"><div><b>${avg(rides.map(a => a.ef)).toFixed(2)}</b><span>EF medio · periodo</span></div>
-    <div><b>${dAvg != null ? dAvg.toFixed(1) + '%' : '–'}</b><span>Disaccoppiamento${decs.length ? ` · ${dOk}/${decs.length} valutabili sotto 5%` : nNo ? ' · nessuna uscita valutabile' : ''}</span></div>
-    <div><b>${rides.length}</b><span>Uscite di fondo${kind} · periodo</span></div></div>
+  $('efInfo').innerHTML = `${note}<div class="ana-nums"><div><b>${avg(rides.map(a => a.ef)).toFixed(2)}</b><span>EF medio</span></div>
+    <div><b>${dAvg != null ? dAvg.toFixed(1) + '%' : '–'}</b><span>Disaccopp.${decs.length ? ` <i>${dOk}/${decs.length} sotto 5%</i>` : nNo ? ' <i>non valutabile</i>' : ''}</span></div>
+    <div><b>${rides.length}</b><span>Uscite di fondo</span></div></div>
     <div class="hint">Punti: singole uscite, verdi se il disaccoppiamento è sotto il 5%, arancio se sopra, grigi se non valutabile (VI oltre ${String(DEC_VI).replace('.', ',')} o almeno ${DEC_COAST}% del tempo a pedali fermi: troppi saliscendi o soste)${mode === 'all' ? "; ■ indoor, ● all'aperto" : ''}. Linea blu: media delle ultime 6; tratteggio: tendenza (sale = stai migliorando). Sui rulli il caldo alza il disaccoppiamento: confronta Indoor e Outdoor.</div>`;
   ctx.chart('efChart', {
     type: 'line',

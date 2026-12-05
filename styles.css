@@ -826,3 +826,6 @@ button.pmc-box { font: inherit; color: inherit; cursor: pointer; text-align: lef
 .pw-leg .pmc-box { flex-direction: column; align-items: flex-start; gap: 0; padding: 4px 8px; }
 .pw-leg .pmc-box span { font-size: 11px; white-space: nowrap; }
 .pw-leg .pmc-box b { font-size: 16px; white-space: nowrap; }
+/* Riquadri delle analisi: etichette leggere, seconda riga piccola senza a capo strani */
+.ana-nums span { display: block; line-height: 1.25; margin-top: 2px; }
+.ana-nums span i { display: block; font-style: normal; font-size: 10.5px; opacity: .8; }
