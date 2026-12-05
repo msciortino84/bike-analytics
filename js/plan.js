@@ -1295,7 +1295,7 @@ export function renderPlan(el, plan, { svg = () => '', blocksOf = () => [], ftp 
     const key = dayKey(d.date), ed = d.edit, sel = el._sel === key;
     let body, acts = '', okBtn = '';
     if (d.state === 'past') body = `<div class="pl-n muted">Nessuna uscita</div>`;
-    else if (d.state === 'done') body = `<div class="pl-n">✓ ${esc(d.name)}</div><div class="pl-s">fatto · ${fmtDur(d.secs)} · ${Math.round(d.tss)} TSS</div>`;
+    else if (d.state === 'done') body = `<div class="pl-n">✓ ${esc(d.name)}</div>${sel && d.doneEvent?.description ? svg(blocksOf(d.doneEvent.description)) : ''}<div class="pl-s">fatto · ${fmtDur(d.secs)} · ${Math.round(d.tss)} TSS</div>`;
     else if (d.state === 'fixed') {
       // toccato: il profilo del workout, come nel calendario e nelle proposte
       const prof = sel && d.event?.description ? svg(blocksOf(d.event.description)) : '';
@@ -1337,7 +1337,8 @@ export function renderPlan(el, plan, { svg = () => '', blocksOf = () => [], ftp 
     // fatto e già in calendario: come nel calendario (⬇ FIT, Dettagli; il cestino sotto la data per eliminarlo)
     const menuable = !!onMenu && ((d.state === 'fixed' && d.event) || (d.state === 'done' && (d.rideIds?.length || d.doneEvent)));
     const selectable = menuable || (d.state === 'fixed' && onDeleteEvent && d.event?.id != null) || (d.state === 'free' && onEdit && !(d.edit?.sent));
-    const trash = sel && d.state === 'fixed' && onDeleteEvent && d.event?.id != null ? `<button class="cal-trash" data-delev="${key}" title="Elimina dal calendario" aria-label="Elimina dal calendario"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg></button>` : '';
+    const delEv = d.state === 'fixed' ? d.event : d.state === 'done' ? d.doneEvent : null; // fatto: si elimina il workout abbinato, come nel calendario
+    const trash = sel && onDeleteEvent && delEv?.id != null ? `<button class="cal-trash" data-delev="${key}" title="Elimina dal calendario" aria-label="Elimina dal calendario"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg></button>` : '';
     const menu = sel && menuable ? `<div class="cal-menu pl-menu" data-menu="${key}"></div>` : '';
     return `<div class="pl-day ${d.state}${d.date === today ? ' today' : ''}${d.date < today ? ' past-day' : ''} ${d.kind || ''}${ed?.ok ? ' ok' : ''}${selectable ? ' selectable' : ''}${selectable && sel ? ' sel' : ''}"${selectable ? ` data-day="${key}"` : ''}><div class="pl-d">${dayLbl(d)}</div><div class="pl-b">${body}</div>${okBtn || trash ? `<div class="pl-okc">${okBtn}${trash}</div>` : ''}${acts ? `<div class="pl-acts">${acts}</div>` : ''}${menu}${warn}${panel}</div>`;
   }).join('');
@@ -1391,8 +1392,8 @@ export function renderPlan(el, plan, { svg = () => '', blocksOf = () => [], ftp 
     else if (b.dataset.wk != null) { el._open = {}; el._sel = null; onWeek?.(+b.dataset.wk); }
     else if (b.dataset.send != null) onUpload(toSend);
     else if (b.dataset.style) onGoal?.({ style: b.dataset.style });
-    else if (b.dataset.regenEv) { const d = plan.days.find(x => dayKey(x.date) === b.dataset.regenEv); if (d?.event) onDeleteEvent(d.event); }
-    else if (b.dataset.delev) { el._open = {}; const d = plan.days.find(x => dayKey(x.date) === b.dataset.delev); if (d?.event) onDeleteEvent(d.event); }
+    else if (b.dataset.regenEv) { const d = plan.days.find(x => dayKey(x.date) === b.dataset.regenEv); const ev = d?.state === 'done' ? d.doneEvent : d?.event; if (ev) onDeleteEvent(ev); }
+    else if (b.dataset.delev) { el._open = {}; const d = plan.days.find(x => dayKey(x.date) === b.dataset.delev); const ev = d?.state === 'done' ? d.doneEvent : d?.event; if (ev) onDeleteEvent(ev); }
   };
 }
 // "Va bene": il giorno resta com'è anche se domani il piano si ricalcola
