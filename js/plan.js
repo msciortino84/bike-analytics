@@ -1373,7 +1373,7 @@ export function renderPlan(el, plan, { svg = () => '', blocksOf = () => [], ftp 
   if (!el._swipe) {
     el._swipe = true;
     let t0 = null;
-    el.addEventListener('touchstart', e => { const t = e.touches[0]; t0 = el._onWeek && e.touches.length === 1 && !e.target.closest('.pl-opts, input, select') ? { x: t.clientX, y: t.clientY, ms: Date.now() } : null; }, { passive: true });
+    el.addEventListener('touchstart', e => { const t = e.touches[0]; t0 = el._onWeek && e.touches.length === 1 && !e.target.closest('.pl-opts, .wk-ed, input, select, textarea') ? { x: t.clientX, y: t.clientY, ms: Date.now() } : null; }, { passive: true });
     el.addEventListener('touchend', e => {
       if (!t0) return;
       const t = e.changedTouches[0], dx = t.clientX - t0.x, dy = t.clientY - t0.y, fast = Date.now() - t0.ms < 700; t0 = null;
