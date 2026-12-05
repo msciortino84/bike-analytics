@@ -169,12 +169,14 @@ export function renderCalendar(el, { month, acts, events, reverse = false, weeks
           html += `<div class="cal-ev ${isRace ? 'race' : 'plan'}${done ? ' done' : ''}" data-ev="${esc(e.id)}"${done ? ` data-act="${esc(done.id)}"` : ''}>
             <div class="cal-ev-t">${isRace ? '🏁 ' : ''}${esc(clean(e.name))}${done ? ' <span class="cal-ok" title="Fatto">✓</span>' : ''}</div>
             ${blocks.length ? workoutSvg(blocks) : ''}
-            <div class="cal-ev-s">${secs ? fmtDur(secs) : ''}${e.load ? ` · ${e.load} TSS` : ''}</div></div>`;
+            <div class="cal-ev-s">${secs ? fmtDur(secs) : ''}${e.load ? ` · ${e.load} TSS` : ''}${done ? ` · <b class="cal-done">fatto ${fmtDur(done.movingTime)}${done.tss ? ` · ${Math.round(done.tss)} TSS` : ''}</b>` : ''}</div></div>`;
         } else if (e.category === 'NOTE') {
           html += `<div class="cal-ev note" data-ev="${esc(e.id)}">📝 ${esc(clean(e.name))}</div>`;
         }
       }
+      const paired = new Set(wos.map((e, k) => rides[k]?.id).filter(Boolean)); // già mostrate sull'allenamento
       for (const a of dayActs) {
+        if (paired.has(a.id)) continue;
         if (a.sport) { // palestra, corsa, camminata: solo riepilogo
           html += `<div class="cal-act other"><div class="cal-ev-t">${{ gym: '🏋️', run: '🏃', walk: '🚶' }[a.sport] || '✓'} ${esc(clean(a.name))}</div>
             <div class="cal-ev-s">${fmtDur(a.movingTime)}${a.distance >= 500 ? ` · ${(a.distance / 1000).toFixed(1)} km` : ''}${a.tss ? ` · ${Math.round(a.tss)} TSS` : ''}</div></div>`;

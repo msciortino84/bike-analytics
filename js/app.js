@@ -9,7 +9,7 @@ import { fuelPlan, fuelHtml } from './fuel.js';
 import { renderAnalysis, goalCard } from './analysis.js';
 import { habits, renderHabits, buildPlan, renderPlan, dayKey } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v155';
+const APP_VERSION = 'v156';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -1718,6 +1718,7 @@ function drawCalendar(acts, events) {
     if (settings.apiKey && act?.id && !act.planned) menu.append(fitButton(() => activityFit(settings, act.id), fitName(act.date, act.name), 'pl-fit cal-rm'));
     menu.append(btn('pl-fit pl-det cal-rm', 'Dettagli', 'Mostra i dettagli', x => {
       if (act) return openDetail(act);
+      if (doneAct) return openDetail(doneAct); // allenamento fatto: il dettaglio dell'uscita registrata
       if ($('calView').querySelector('.cal-inline')) { $('calView').querySelector('.cal-inline').remove(); x.classList.remove('on'); return; }
       x.classList.add('on');
       if (!matchMedia('(max-width: 700px)').matches) return renderEventDetail($('calDetail'), ev, settings);

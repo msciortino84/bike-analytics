@@ -232,6 +232,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 100%; }
 .cal-inline .cal-detail .name { font-size: 15px; }
 .cal-ev.sel, .cal-act.sel { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 .cal-ok { display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; margin-left: 4px; border-radius: 50%; background: var(--good); color: #fff; font-size: 10px; font-weight: 700; vertical-align: 1px; }
+.cal-done { color: var(--good); font-weight: 600; }
 .cal-menu { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .cal-menu .pl-fit, .cal-menu .pl-rm { margin: 0; }
 .pl-det.on { background: var(--accent); color: #fff; }
