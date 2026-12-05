@@ -449,6 +449,7 @@ main .card { position: relative; }
 /* Marchio Kairos nell'intestazione */
 h1.brand { display: flex; align-items: center; gap: 9px; letter-spacing: .02em; }
 h1.brand img { display: block; filter: drop-shadow(0 0 6px #ffd16655); }
+h1.brand .brand-ver { align-self: flex-start; margin: 2px 0 0 -5px; font-size: 11px; font-weight: 600; letter-spacing: 0; color: var(--muted); }
 
 /* Pulsante guida nell'intestazione */
 .help-btn { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; border: 1.5px solid var(--line);
@@ -793,4 +794,3 @@ button.pmc-box { font: inherit; color: inherit; cursor: pointer; text-align: lef
 .rd-dots i { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
 .ready-det[open] .rd-dots { display: none; }
 .goal-ly { font-size: 12.5px; padding: 7px 10px; border-radius: 8px; margin: 6px 0; border: 1px dashed var(--line); }
-.app-ver { text-align: center; font-size: 9px; color: var(--muted); opacity: .6; padding: 6px 0 calc(10px + env(safe-area-inset-bottom)); letter-spacing: .04em; }
