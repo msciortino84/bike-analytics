@@ -9,7 +9,7 @@ import { fuelPlan, fuelHtml } from './fuel.js';
 import { renderAnalysis, goalCard } from './analysis.js';
 import { habits, renderHabits, buildPlan, renderPlan, dayKey } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v157';
+const APP_VERSION = 'v158';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -1693,7 +1693,7 @@ function drawCalendar(acts, events) {
   // Tocco su un allenamento o un'uscita: si evidenzia e compaiono i pulsanti (Elimina, ⬇ FIT, Dettagli);
   // il dettaglio si apre solo con "Dettagli". Ritoccando si chiude.
   const closeSel = () => {
-    $('calView').querySelectorAll('.cal-inline, .cal-menu').forEach(x => x.remove());
+    $('calView').querySelectorAll('.cal-inline, .cal-menu, .cal-trash').forEach(x => x.remove());
     $('calView').querySelectorAll('.cal-ev.sel, .cal-act.sel').forEach(x => x.classList.remove('sel'));
     if ($('calDetail')) $('calDetail').innerHTML = '';
   };
@@ -1709,7 +1709,8 @@ function drawCalendar(acts, events) {
     b.classList.add('sel');
     const menu = document.createElement('div');
     menu.className = 'cal-menu';
-    if (ev && settings.apiKey) menu.append(btn('pl-rm cal-rm', '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg>Elimina', 'Elimina dal calendario',
+    // Elimina: solo il cestino, sotto la data a sinistra (finché l'allenamento è selezionato)
+    if (ev && settings.apiKey) b.closest('.cal-day')?.querySelector('.cal-date')?.append(btn('cal-trash', '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg>', 'Elimina dal calendario',
       async x => { x.disabled = true; if (!(await removeEvent(ev))) x.disabled = false; }));
     // allenamento già fatto: due FIT, quello del workout e quello dell'uscita registrata
     const doneAct = ev && b.dataset.act != null ? acts.find(a => String(a.id) === b.dataset.act) : null;

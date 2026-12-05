@@ -236,6 +236,8 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 100%; }
 .fit-grp { display: inline-flex; align-items: center; gap: 4px; padding: 0 0 0 10px; border: 1px solid var(--accent); border-radius: 999px; color: var(--accent); font-size: 11px; font-weight: 600; white-space: nowrap; }
 .fit-grp .pl-fit { border: 0; border-left: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); border-radius: 0; padding: 4px 9px; }
 .fit-grp .pl-fit:last-child { border-radius: 0 999px 999px 0; }
+.cal-trash { display: flex; align-items: center; justify-content: center; width: 34px; height: 34px; margin-top: 8px; padding: 0; border-radius: 50%; border: 1px solid #c0392b88; background: transparent; color: #c0392b; }
+.cal-trash:disabled { opacity: .4; }
 .cal-menu { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .cal-menu .pl-fit, .cal-menu .pl-rm { margin: 0; }
 .pl-det.on { background: var(--accent); color: #fff; }
