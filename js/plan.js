@@ -1295,10 +1295,10 @@ export function renderPlan(el, plan, { svg = () => '', blocksOf = () => [], ftp 
     const key = dayKey(d.date), ed = d.edit, sel = el._sel === key;
     let body, acts = '', okBtn = '';
     if (d.state === 'past') body = `<div class="pl-n muted">Nessuna uscita</div>`;
-    else if (d.state === 'done') body = `<div class="pl-n">✓ ${esc(d.name)}</div>${sel && d.doneEvent?.description ? svg(blocksOf(d.doneEvent.description)) : ''}<div class="pl-s">fatto · ${fmtDur(d.secs)} · ${Math.round(d.tss)} TSS</div>`;
+    else if (d.state === 'done') body = `<div class="pl-n">✓ ${esc(d.name)}</div>${sel && d.doneEvent ? svg(blocksOf(d.doneEvent)) : ''}<div class="pl-s">fatto · ${fmtDur(d.secs)} · ${Math.round(d.tss)} TSS</div>`;
     else if (d.state === 'fixed') {
       // toccato: il profilo del workout, come nel calendario e nelle proposte
-      const prof = sel && d.event?.description ? svg(blocksOf(d.event.description)) : '';
+      const prof = sel && d.event ? svg(blocksOf(d.event)) : '';
       body = `<div class="pl-n">📌 ${esc(d.name)}</div>${prof}<div class="pl-s">già in calendario${d.secs ? ` · ${fmtDur(d.secs)}` : ''}${d.tss ? ` · ${d.tss} TSS` : ''}</div>`;
     }
     else if (d.state === 'goal') body = `<div class="pl-n">🏁 ${esc(d.name)}</div><div class="pl-s">obiettivo</div>`;
