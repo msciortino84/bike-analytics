@@ -1368,6 +1368,21 @@ export function renderPlan(el, plan, { svg = () => '', blocksOf = () => [], ftp 
   // pulsanti del giorno selezionato (fatto o in calendario): li mette l'app, gli stessi del calendario
   const slot = el.querySelector('[data-menu]');
   if (slot && onMenu) onMenu(slot, plan.days.find(d => dayKey(d.date) === slot.dataset.menu));
+  // scorrimento col dito a destra/sinistra: settimana precedente/successiva (come le frecce)
+  el._onWeek = onWeek; // il gestore si aggancia una volta sola e usa sempre il callback dell'ultimo disegno
+  if (!el._swipe) {
+    el._swipe = true;
+    let t0 = null;
+    el.addEventListener('touchstart', e => { const t = e.touches[0]; t0 = el._onWeek && e.touches.length === 1 && !e.target.closest('.pl-opts, input, select') ? { x: t.clientX, y: t.clientY, ms: Date.now() } : null; }, { passive: true });
+    el.addEventListener('touchend', e => {
+      if (!t0) return;
+      const t = e.changedTouches[0], dx = t.clientX - t0.x, dy = t.clientY - t0.y, fast = Date.now() - t0.ms < 700; t0 = null;
+      if (!fast || Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.8) return; // gesto orizzontale deciso, non uno scroll
+      const dir = dx < 0 ? 1 : -1;
+      el._open = {}; el._sel = null; el._onWeek?.(dir);
+      el.classList.remove('pl-swipe-l', 'pl-swipe-r'); void el.offsetWidth; el.classList.add(dir > 0 ? 'pl-swipe-l' : 'pl-swipe-r');
+    });
+  }
   el.onclick = e => {
     const redraw = () => onEdit?.(null, undefined);
     if (e.target.closest('.pl-menu, .cal-inline')) return; // pulsanti e dettaglio del giorno: li gestisce l'app

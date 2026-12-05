@@ -840,3 +840,10 @@ button.pmc-box { font: inherit; color: inherit; cursor: pointer; text-align: lef
 .ef-rh { flex: 1 1 100%; display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
 .ef-rh b { color: var(--text); }
 .ef-x { margin-left: auto; font: inherit; font-size: 12px; color: var(--muted); background: none; border: 1px solid var(--line); border-radius: 999px; padding: 1px 8px; cursor: pointer; }
+/* Piano: scorrimento delle settimane col dito */
+#planBody { touch-action: pan-y; }
+#planBody.pl-swipe-l .pl-list, #planBody.pl-swipe-r .pl-list { animation: plSwipeL .22s ease-out; }
+#planBody.pl-swipe-r .pl-list { animation-name: plSwipeR; }
+@keyframes plSwipeL { from { opacity: .3; transform: translateX(24px); } to { opacity: 1; transform: none; } }
+@keyframes plSwipeR { from { opacity: .3; transform: translateX(-24px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { #planBody .pl-list { animation: none !important; } }
