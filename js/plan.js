@@ -785,6 +785,8 @@ function fixedKind(e, name, IF, hrs) {
   return 'easy';
 }
 
+// nome di un'uscita senza la data davanti (es. "MyWhoosh - 2026-12-01 - Sweet Spot" → "MyWhoosh · Sweet Spot")
+const cleanName = n => String(n ?? '').replace(/^(MyWhoosh\s*-\s*)?\d{4}-\d{2}-\d{2}\s*-?\s*/, (x, p) => (p ? 'MyWhoosh · ' : ''));
 // ---------- Il piano ----------
 // ctx: { habits, pmc, events, acts, goal, ready, ftp, now }
 // edits: modifiche dell'utente per giorno ({ 'AAAA-MM-GG': { skip, add, kind, secs, sets, work, pct, ok, sent } })
@@ -845,7 +847,8 @@ export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = 
     const done = acts.filter(a => sod(a.date) === date).concat(others.filter(a => sod(a.date) === date));
     const fixed = events.filter(e => sod(e.date) === date && (e.category === 'WORKOUT' || /RACE/.test(e.category || '')));
     const day = { date, wd, habit: ph.days[wd] };
-    if (done.length) Object.assign(day, { state: 'done', gym: done.some(a => a.sport === 'gym'), name: done.map(a => `${a.sport ? { gym: '🏋️ ', run: '🏃 ', walk: '🚶 ' }[a.sport] : ''}${a.name}`).join(' + '), tss: done.reduce((s, a) => s + (a.tss || 0), 0), secs: done.reduce((s, a) => s + (a.movingTime || 0), 0), bikeSecs: done.filter(a => !a.sport).reduce((s, a) => s + (a.movingTime || 0), 0), hard: done.some(a => (a.ifactor ?? 0) >= HARD_IF) });
+    if (done.length) Object.assign(day, { state: 'done', gym: done.some(a => a.sport === 'gym'), name: done.map(a => `${a.sport ? { gym: '🏋️ ', run: '🏃 ', walk: '🚶 ' }[a.sport] : ''}${cleanName(a.name)}`).join(' + '),
+      rideIds: done.filter(a => !a.sport && !a.planned).map(a => a.id), doneEvent: fixed.find(e => e.category === 'WORKOUT') || null, tss: done.reduce((s, a) => s + (a.tss || 0), 0), secs: done.reduce((s, a) => s + (a.movingTime || 0), 0), bikeSecs: done.filter(a => !a.sport).reduce((s, a) => s + (a.movingTime || 0), 0), hard: done.some(a => (a.ifactor ?? 0) >= HARD_IF) });
     else if (date < today) Object.assign(day, { state: 'past', name: 'Nessuna uscita', tss: 0, secs: 0 });
     else if (fixed.length) {
       const e = fixed[0], hrs = (e.duration || 0) / 3600, IF = e.load && hrs ? Math.sqrt(e.load / hrs / 100) : 0;
@@ -1281,7 +1284,7 @@ export function adjustOptions(d, dir, ftp, ctl = 0) {
 
 // ---------- Scheda "Prossimi 7 giorni" ----------
 const WD = ['Lun', 'Mar', 'Mer', 'Gio', 'Ven', 'Sab', 'Dom'];
-export function renderPlan(el, plan, { svg = () => '', ftp = null, onEdit = null, onUpload = null, onGoal = null, onDeleteEvent = null, onWeek = null, offset = 0 } = {}) {
+export function renderPlan(el, plan, { svg = () => '', ftp = null, onEdit = null, onUpload = null, onGoal = null, onDeleteEvent = null, onWeek = null, offset = 0, onMenu = null } = {}) {
   const P = plan.phaseInfo || PHASES[plan.phase];
   const today = sod(Date.now());
   const dayLbl = d => d.date === today ? 'Oggi' : d.date === addDays(today, 1) ? 'Domani' : `${WD[d.wd]} ${new Date(d.date).getDate()}`;
@@ -1295,9 +1298,6 @@ export function renderPlan(el, plan, { svg = () => '', ftp = null, onEdit = null
     else if (d.state === 'done') body = `<div class="pl-n">✓ ${esc(d.name)}</div><div class="pl-s">fatto · ${fmtDur(d.secs)} · ${Math.round(d.tss)} TSS</div>`;
     else if (d.state === 'fixed') {
       body = `<div class="pl-n">📌 ${esc(d.name)}</div><div class="pl-s">già in calendario${d.secs ? ` · ${fmtDur(d.secs)}` : ''}${d.tss ? ` · ${d.tss} TSS` : ''}</div>`;
-      // eliminandolo il giorno si libera e la settimana si ricalcola
-      // Elimina compare solo toccando la giornata (che si evidenzia)
-      if (onDeleteEvent && d.event?.id != null && el._sel === key) okBtn = `<button class="pl-rm" data-delev="${key}" title="Elimina dal calendario" aria-label="Elimina dal calendario"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg>Elimina</button>`;
     }
     else if (d.state === 'goal') body = `<div class="pl-n">🏁 ${esc(d.name)}</div><div class="pl-s">obiettivo</div>`;
     else if (d.kind === 'rest') {
@@ -1332,8 +1332,12 @@ export function renderPlan(el, plan, { svg = () => '', ftp = null, onEdit = null
     }
     // pulsanti e opzioni sotto, a tutta larghezza della riga (anche sui telefoni piccoli stanno in una riga)
     // tocco sulla giornata: si evidenzia e compaiono i comandi (come nel calendario)
-    const selectable = (d.state === 'fixed' && onDeleteEvent && d.event?.id != null) || (d.state === 'free' && onEdit && !(d.edit?.sent));
-    return `<div class="pl-day ${d.state}${d.date < today ? ' past-day' : ''} ${d.kind || ''}${ed?.ok ? ' ok' : ''}${selectable ? ' selectable' : ''}${selectable && sel ? ' sel' : ''}"${selectable ? ` data-day="${key}"` : ''}><div class="pl-d">${dayLbl(d)}</div><div class="pl-b">${body}</div>${okBtn ? `<div class="pl-okc">${okBtn}</div>` : ''}${acts ? `<div class="pl-acts">${acts}</div>` : ''}${warn}${panel}</div>`;
+    // fatto e già in calendario: come nel calendario (⬇ FIT, Dettagli; il cestino sotto la data per eliminarlo)
+    const menuable = !!onMenu && ((d.state === 'fixed' && d.event) || (d.state === 'done' && (d.rideIds?.length || d.doneEvent)));
+    const selectable = menuable || (d.state === 'fixed' && onDeleteEvent && d.event?.id != null) || (d.state === 'free' && onEdit && !(d.edit?.sent));
+    const trash = sel && d.state === 'fixed' && onDeleteEvent && d.event?.id != null ? `<button class="cal-trash" data-delev="${key}" title="Elimina dal calendario" aria-label="Elimina dal calendario"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg></button>` : '';
+    const menu = sel && menuable ? `<div class="cal-menu pl-menu" data-menu="${key}"></div>` : '';
+    return `<div class="pl-day ${d.state}${d.date === today ? ' today' : ''}${d.date < today ? ' past-day' : ''} ${d.kind || ''}${ed?.ok ? ' ok' : ''}${selectable ? ' selectable' : ''}${selectable && sel ? ' sel' : ''}"${selectable ? ` data-day="${key}"` : ''}><div class="pl-d">${dayLbl(d)}${trash}</div><div class="pl-b">${body}</div>${okBtn ? `<div class="pl-okc">${okBtn}</div>` : ''}${acts ? `<div class="pl-acts">${acts}</div>` : ''}${menu}${warn}${panel}</div>`;
   }).join('');
   const pct = plan.target ? Math.round(plan.total / plan.target * 100) : 0;
   const toSend = plan.days.filter(d => d.state === 'free' && d.kind && d.kind !== 'rest' && !d.edit?.sent);
@@ -1358,8 +1362,12 @@ export function renderPlan(el, plan, { svg = () => '', ftp = null, onEdit = null
     <div class="pl-list">${rows}</div>
     ${notes.length ? `<div class="pl-notes${el._notes ? ' open' : ''}"><button class="pl-notes-btn" data-notes>ⓘ ${notes.length === 1 ? '1 nota' : `${notes.length} note`} sulla settimana${hasWarn ? ' <i class="pl-dot"></i>' : ''} <span>${el._notes ? '▴' : '▾'}</span></button>${el._notes ? `<div class="pl-notes-body"><p class="hint">${esc(P.text)}</p>${notes.map(n => `<div class="ana-note ${n.level}">${n.text}</div>`).join('')}</div>` : ''}</div>` : ''}
     ${onUpload && toSend.length ? `<button class="primary pl-send" data-send>Carica su intervals (${toSend.length})</button>` : ''}`;
+  // pulsanti del giorno selezionato (fatto o in calendario): li mette l'app, gli stessi del calendario
+  const slot = el.querySelector('[data-menu]');
+  if (slot && onMenu) onMenu(slot, plan.days.find(d => dayKey(d.date) === slot.dataset.menu));
   el.onclick = e => {
     const redraw = () => onEdit?.(null, undefined);
+    if (e.target.closest('.pl-menu, .cal-inline')) return; // pulsanti e dettaglio del giorno: li gestisce l'app
     const b = e.target.closest('button');
     if (!b) { // tocco su una giornata: la seleziona (o deseleziona) e mostra i comandi
       const row = e.target.closest('.pl-day[data-day]');

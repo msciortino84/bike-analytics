@@ -698,6 +698,9 @@ h1.brand .brand-ver { align-self: flex-start; margin: 2px 0 0 -5px; font-size: 1
 .pl-fit:disabled { opacity: .5; }
 .pl-day.selectable { cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .pl-day.selectable.sel { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 55%, transparent); }
+.pl-day.today { outline: 2px solid var(--accent); outline-offset: -2px; }
+.pl-day > .pl-menu { grid-column: 1 / -1; margin-top: 0; }
+.pl-d .cal-trash { margin-top: 8px; }
 .act-more { display: block; margin: 12px auto 4px; }
 /* Piano più leggero: comandi al tocco, etichette brevi, note raccolte */
 .pl-head > div:first-child { flex: 1; min-width: 0; }

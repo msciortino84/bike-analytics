@@ -9,7 +9,7 @@ import { fuelPlan, fuelHtml } from './fuel.js';
 import { renderAnalysis, goalCard } from './analysis.js';
 import { habits, renderHabits, buildPlan, renderPlan, dayKey } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v159';
+const APP_VERSION = 'v160';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -1459,6 +1459,31 @@ async function render() {
         },
         onUpload: settings.apiKey ? days => uploadPlan(days, drawPlan) : null,
         onDeleteEvent: settings.apiKey ? removeEvent : null,
+        // giorno fatto o già in calendario: ⬇ FIT e Dettagli, come nel calendario
+        onMenu: (slot, d) => {
+          const ev = d.state === 'fixed' ? d.event : d.doneEvent, act = d.state === 'done' ? acts.find(a => d.rideIds?.includes(a.id)) : null;
+          const row = slot.closest('.pl-day');
+          if (settings.apiKey && ev && act) {
+            const grp = document.createElement('span');
+            grp.className = 'fit-grp'; grp.textContent = '⬇ FIT';
+            grp.append(fitButton(() => eventFit(settings, ev.id), fitName(ev.date, ev.name), 'pl-fit cal-rm', 'workout'),
+              fitButton(() => activityFit(settings, act.id), fitName(act.date, act.name), 'pl-fit cal-rm', 'uscita'));
+            slot.append(grp);
+          } else if (settings.apiKey && act) slot.append(fitButton(() => activityFit(settings, act.id), fitName(act.date, act.name), 'pl-fit cal-rm'));
+          else if (settings.apiKey && ev?.category === 'WORKOUT') slot.append(fitButton(() => eventFit(settings, ev.id), fitName(ev.date, ev.name), 'pl-fit cal-rm'));
+          const det = document.createElement('button');
+          det.className = 'pl-fit pl-det cal-rm'; det.textContent = 'Dettagli';
+          det.onclick = e => {
+            e.stopPropagation();
+            if (act) return openDetail(act); // ← riporta al Piano
+            const open = row.nextElementSibling?.classList.contains('cal-inline');
+            if (open) { row.nextElementSibling.remove(); det.classList.remove('on'); return; }
+            det.classList.add('on');
+            const box = document.createElement('div'); box.className = 'cal-inline';
+            row.after(box); renderEventDetail(box, ev, settings);
+          };
+          slot.append(det);
+        },
         // un pulsante del piano cambia l'obiettivo (es. "Passa a Più intensità"): si aggiornano scheda obiettivo e piano
         onGoal: change => {
           try { localStorage.setItem('goal', JSON.stringify({ ...(goal || {}), ...change })); } catch { /* ok */ }
