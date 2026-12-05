@@ -9,7 +9,7 @@ import { fuelPlan, fuelHtml } from './fuel.js';
 import { renderAnalysis, goalCard } from './analysis.js';
 import { habits, renderHabits, buildPlan, renderPlan, dayKey } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v152';
+const APP_VERSION = 'v153';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -1733,7 +1733,10 @@ const fitName = (date, name) => `${dayKey(date)} ${String(name || 'attivita').re
 function fitButton(load, name, cls) {
   const bt = document.createElement('button');
   bt.className = cls; bt.title = 'Scarica il file FIT'; bt.textContent = '⬇ FIT';
-  let file = null;
+  // si scarica subito, appena compare il pulsante: al tocco il file è già pronto e iOS apre la condivisione
+  // (se il tocco aspetta un download lungo, come per le uscite, iOS non la apre più)
+  let file = null, err = null;
+  const ready = load().then(b => { file = new File([b], name, { type: 'application/octet-stream' }); }, e => { err = e; });
   const save = async () => {
     if (navigator.canShare?.({ files: [file] })) {
       try { await navigator.share({ files: [file] }); return true; } catch (e) { if (e.name === 'AbortError') return true; if (e.name === 'NotAllowedError') return false; }
@@ -1744,12 +1747,10 @@ function fitButton(load, name, cls) {
   };
   bt.onclick = async e => {
     e.stopPropagation();
-    if (file) { if (await save()) bt.textContent = '⬇ FIT'; return; }
-    bt.disabled = true; bt.textContent = '⬇ …';
-    try { file = new File([await load()], name, { type: 'application/octet-stream' }); }
-    catch (err) { bt.disabled = false; bt.textContent = '⬇ FIT'; status(`Non riesco a scaricare il FIT: ${err.message}`); return; }
-    bt.disabled = false;
-    bt.textContent = (await save()) ? '⬇ FIT' : '⬇ Salva FIT';
+    if (!file && !err) { bt.disabled = true; bt.textContent = '⬇ …'; await ready; bt.disabled = false; }
+    if (err) { bt.textContent = '⚠ FIT'; status(`Non riesco a scaricare il FIT: ${err.message}`); alert(`Non riesco a scaricare il FIT: ${err.message}`); return; }
+    const ok = await save();
+    bt.textContent = ok ? '⬇ FIT' : '⬇ Tocca di nuovo';
   };
   return bt;
 }

@@ -146,4 +146,14 @@ export async function fetchPowerCurve(settings, curve = '90d') {
 
 // File FIT: l'allenamento di un evento del calendario (workout strutturato) o un'uscita fatta (file FIT completo)
 export const eventFit = async (settings, id) => (await fetchRaw(settings, `/athlete/${settings.athleteId || '0'}/events/${id}/download.fit`)).blob();
-export const activityFit = async (settings, id) => (await fetchRaw(settings, `/activity/${id}/fit-file`)).blob();
+// uscita: il FIT di intervals.icu; se non c'è, il file originale (spesso compresso in gzip: lo si scompatta)
+export async function activityFit(settings, id) {
+  try { return await (await fetchRaw(settings, `/activity/${id}/fit-file`)).blob(); }
+  catch (e) {
+    let b;
+    try { b = await (await fetchRaw(settings, `/activity/${id}/file`)).blob(); } catch { throw e; }
+    const head = new Uint8Array(await b.slice(0, 2).arrayBuffer());
+    if (head[0] === 0x1f && head[1] === 0x8b && typeof DecompressionStream !== 'undefined') return new Response(b.stream().pipeThrough(new DecompressionStream('gzip'))).blob();
+    return b;
+  }
+}
