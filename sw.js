@@ -1,5 +1,5 @@
 // Service worker: rende l'app disponibile offline. Cambia VERSION a ogni rilascio.
-const VERSION = 'v186';
+const VERSION = 'v187';
 const FILES = ['./', 'index.html', 'guida.html', 'styles.css', 'manifest.json', 'icon.svg', 'icon-180.png', 'icon-192.png', 'icon-512.png',
   'js/app.js', 'js/fit.js', 'js/metrics.js', 'js/intervals.js', 'js/advice.js', 'js/calendar.js', 'js/fuel.js', 'js/coach.js', 'js/readiness.js', 'js/analysis.js', 'js/plan.js', 'js/wkedit.js',
   'https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js',
@@ -23,8 +23,9 @@ self.addEventListener('fetch', e => {
   e.respondWith(
     // no-cache: chiede sempre a GitHub se il file è cambiato, invece di usare la copia del browser (che dura 10 minuti).
     fetch(e.request, { cache: 'no-cache' }).then(r => {
-      if (r.ok) { const copy = r.clone(); caches.open(VERSION).then(c => c.put(e.request, copy)); } // un errore non sostituisce la copia buona
-      return r;
+      if (r.ok) { const copy = r.clone(); caches.open(VERSION).then(c => c.put(e.request, copy)); return r; }
+      // file mancante sul server (per esempio per qualche minuto durante una pubblicazione): si usa la copia salvata
+      return caches.match(e.request).then(c => c || r);
     }).catch(() => caches.match(e.request))
   );
 });
