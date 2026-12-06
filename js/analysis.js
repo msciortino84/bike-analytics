@@ -98,7 +98,7 @@ async function cpCard(ctx) {
     if (!cur.s1 || (ftp && est < ftp * 0.93)) tip += lastTest();
     html = `<div class="ana-nums"><div><b>${Math.round(cur.cp)} W</b><span>CP</span></div>
       <div><b>${(cur.wp / 1000).toFixed(1)} kJ</b><span>W′ <i>riserva</i></span></div>
-      <div><b>${est} W</b><span>FTP stimata${ftp ? ` <i>tua ${ftp}</i>` : ''}</span></div></div>
+      <div><b>${est} W</b><span>FTP stimata${ftp ? ` <i>Impostata ${ftp}</i>` : ''}</span></div></div>
       <div class="hint cp-from">Stima ${from.html}.</div>${from.gap > CP_GAP ? `<div class="ana-note warn">⚠ I due sforzi sono a ${from.gap} giorni di distanza: la stima mescola due momenti di forma diversi.</div>` : ''}${tip}
       ${short ? '<div class="hint">Periodo breve: la stima è affidabile solo se contiene sforzi al massimo tra 3 e 20 minuti.</div>' : ''}`;
   } else html = '<div class="ana-note warn">Nel periodo scelto mancano sforzi massimali tra 3 e 20 minuti: allarga il periodo per avere una stima.</div>' + lastTest();
