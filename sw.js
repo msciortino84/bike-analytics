@@ -23,8 +23,9 @@ self.addEventListener('fetch', e => {
   e.respondWith(
     // no-cache: chiede sempre a GitHub se il file è cambiato, invece di usare la copia del browser (che dura 10 minuti).
     fetch(e.request, { cache: 'no-cache' }).then(r => {
-      if (r.ok) { const copy = r.clone(); caches.open(VERSION).then(c => c.put(e.request, copy)); } // un errore non sostituisce la copia buona
-      return r;
+      if (r.ok) { const copy = r.clone(); caches.open(VERSION).then(c => c.put(e.request, copy)); return r; }
+      // file mancante sul server (per esempio per qualche minuto durante una pubblicazione): si usa la copia salvata
+      return caches.match(e.request).then(c => c || r);
     }).catch(() => caches.match(e.request))
   );
 });

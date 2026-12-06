@@ -15,6 +15,10 @@
   <script>
     // Applica subito il tema scelto, prima che la pagina venga disegnata (niente lampo bianco)
     try { const t = localStorage.getItem('theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch {}
+    // Se il codice si blocca, l'errore si vede nella riga di stato (da mandare in uno screenshot) invece di una pagina vuota
+    const showErr = (m, f, l) => { const s = document.getElementById('status'); if (s) s.textContent = `⚠ Errore: ${m}${f ? ` (${String(f).split('/').pop()}${l ? ':' + l : ''})` : ''}. Chiudi e riapri l'app; se resta, manda uno screenshot.`; };
+    addEventListener('error', e => { if (e.message) showErr(e.message, e.filename, e.lineno); else if (e.target?.tagName === 'SCRIPT') showErr('file non caricato', e.target.src); }, true);
+    addEventListener('unhandledrejection', e => { const r = e.reason; if (r instanceof TypeError && !/fetch|load|network/i.test(r.message) || r instanceof ReferenceError || r instanceof SyntaxError) showErr(r.message); });
   </script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
