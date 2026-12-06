@@ -10,7 +10,7 @@ import { fuelPlan, fuelHtml } from './fuel.js';
 import { renderAnalysis, goalCard } from './analysis.js';
 import { habits, renderHabits, buildPlan, renderPlan, dayKey } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v192';
+const APP_VERSION = 'v193';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -719,6 +719,8 @@ const cleanName = n => String(n || '').replace(/^(MyWhoosh\s*-\s*)?\d{4}-\d{2}-\
 // Mesi dello storico: chiusi all'apertura dell'app (si vedono solo i totali), tranne il mese corrente
 const monthKey = t => new Date(t).toLocaleDateString('it-IT', { month: 'long', year: 'numeric' });
 const actOpenMonths = new Set([monthKey(Date.now())]);
+// migliaia sempre col punto (in italiano il browser non separa i numeri di 4 cifre: 8372 ma 11.112)
+const thous = v => String(Math.round(v)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
 function activityCards(list, all, R) {
   // Media delle 20 uscite precedenti: base per le frecce ▲▼
   const asc = [...all].sort((a, b) => a.date - b.date);
@@ -764,7 +766,7 @@ function activityCards(list, all, R) {
     if (m !== curMonth) {
       if (curMonth) html += '</div>';
       const st = monthStats[m], open = actOpenMonths.has(m);
-      html += `<button type="button" class="act-month${open ? '' : ' closed'}" data-month="${m}" aria-expanded="${open}"><b>${m}</b><span>${st.n} ${st.n === 1 ? 'uscita' : 'uscite'} · ${Math.round(st.km)} km${st.up ? ` · ${Math.round(st.up).toLocaleString('it-IT')} m D+` : ''} · ${fmtDur(st.h)}</span></button><div class="act-grid">`;
+      html += `<button type="button" class="act-month${open ? '' : ' closed'}" data-month="${m}" aria-expanded="${open}"><b>${m}</b><span>${st.n} ${st.n === 1 ? 'uscita' : 'uscite'} · ${Math.round(st.km)} km${st.up ? ` · ${thous(st.up)} m D+` : ''} · ${fmtDur(st.h)}</span></button><div class="act-grid">`;
       curMonth = m;
     }
     const b = base.get(a.id) || {};

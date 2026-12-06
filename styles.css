@@ -186,14 +186,14 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 100%; }
 .chart.small { height: 200px; margin-top: 8px; }
 
 /* Schede attività */
-.act-month { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 2px 8px; width: calc(100% - 4px); margin: 18px 2px 8px; padding: 0 0 6px; border: 0; border-bottom: 2px solid var(--accent); border-radius: 0; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
-.act-month b::before { content: '▾'; display: inline-block; width: 1em; color: var(--accent); transition: transform .15s; }
-.act-month.closed b::before { transform: rotate(-90deg); }
-.act-month.closed { margin-bottom: 4px; border-bottom-color: var(--line); }
+.act-month { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; width: calc(100% - 4px); margin: 18px 2px 8px; padding: 0 0 7px; border: 0; border-bottom: 2px solid var(--accent); border-radius: 0; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.act-month b { display: flex; align-items: center; gap: 9px; text-transform: capitalize; font-size: 16px; }
+/* freccia: in giù se aperto, a destra se chiuso */
+.act-month b::before { content: ''; width: 7px; height: 7px; border-right: 2px solid var(--accent); border-bottom: 2px solid var(--accent); transform: translateY(-2px) rotate(45deg); transition: transform .15s; flex: none; }
+.act-month.closed b::before { transform: rotate(-45deg); }
+.act-month span { font-size: 13px; color: var(--muted); padding-left: 18px; }
+.act-month.closed { margin: 6px 2px 0; padding-top: 10px; border-bottom: 1px solid var(--line); }
 .act-month.closed + .act-grid { display: none; }
-.act-month:first-child { margin-top: 6px; }
-.act-month b { text-transform: capitalize; font-size: 16px; }
-.act-month span { font-size: 13px; color: var(--muted); }
 .act-grid { display: grid; grid-template-columns: 1fr; gap: 10px; }
 @media (min-width: 900px) { .act-grid { grid-template-columns: 1fr 1fr; } }
 @media (min-width: 1400px) { .act-grid { grid-template-columns: 1fr 1fr 1fr; } }
