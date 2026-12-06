@@ -28,7 +28,7 @@ export function fitCP(curve) {
     // la curva del modello deve stare sopra tutti gli altri migliori sforzi (tolleranza 1%): se uno la supera,
     // uno dei due sforzi della coppia non era a tutta (es. i 4′ di un test 3′+12′ presi col recupero)
     if (CP_SECS.some(t => curve[t] > 0 && curve[t] > (cp + wp / t) * 1.01)) continue;
-    if (!best || cp > best.cp) best = { cp, wp, s1, p1: Math.round(p1), s2, p2: Math.round(p2) };
+    if (!best || cp > best.cp) best = { cp, wp, s1, p1: Math.round(p1), s2, p2: Math.round(p2), a1: curve._act?.[s1], a2: curve._act?.[s2] };
   }
   if (best) return best;
   // nessuna coppia credibile: retta su tutte le durate (il metodo di prima)
@@ -43,6 +43,17 @@ export function fitCP(curve) {
 }
 const cpLbl = s => (s % 60 ? `${s}″` : `${s / 60}′`);
 const cpFrom = f => (f?.s1 ? `da ${cpLbl(f.s1)} a ${f.p1} W e ${cpLbl(f.s2)} a ${f.p2} W` : 'dalla media di tutte le durate tra 3 e 20′');
+// Come cpFrom, con il giorno di ciascuno sforzo (cliccabile: apre l'uscita) e i giorni che li separano
+const CP_GAP = 21;
+function cpFromDays(f, acts) {
+  if (!f?.s1) return { html: cpFrom(f), gap: 0 };
+  const find = id => (id ? acts.find(a => a.id === 'icu-' + id || a.id === id) : null);
+  const x1 = find(f.a1), x2 = find(f.a2);
+  const day = (x, extra = '') => (x ? ` <button type="button" class="cp-day" data-act="${x.id}">${new Date(x.date).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' })}${extra}</button>` : '');
+  if (x1 && x1 === x2) return { html: `da ${cpLbl(f.s1)} a ${f.p1} W e ${cpLbl(f.s2)} a ${f.p2} W,${day(x1, ', stessa uscita')}`, gap: 0 };
+  const gap = x1 && x2 ? Math.round(Math.abs(x2.date - x1.date) / D) : 0;
+  return { html: `da ${cpLbl(f.s1)} a ${f.p1} W${day(x1)} e ${cpLbl(f.s2)} a ${f.p2} W${day(x2)}`, gap };
+}
 
 const rangeLbl = R => `${dShort(R.from)} → ${dShort(R.to)}`;
 
@@ -75,12 +86,12 @@ async function cpCard(ctx) {
   const lastTest = () => {
     if (lastI < 0 || (cur && fits[lastI].cp < cur.cp * 1.03)) return '';
     const f = fits[lastI], m = months[lastI].d;
-    return `<div class="ana-note">Stima più alta di recente: <b>${MONTHS_L[m.getMonth()]}${m.getFullYear() !== new Date().getFullYear() ? ' ' + m.getFullYear() : ''}</b>, CP ${Math.round(f.cp)} W (FTP stimata ≈ ${Math.round(f.cp * 0.95)} W), ${cpFrom(f)}.</div>`;
+    return `<div class="ana-note">Stima più alta di recente: <b>${MONTHS_L[m.getMonth()]}${m.getFullYear() !== new Date().getFullYear() ? ' ' + m.getFullYear() : ''}</b>, CP ${Math.round(f.cp)} W (FTP stimata ≈ ${Math.round(f.cp * 0.95)} W), ${cpFromDays(f, ctx.acts).html}.</div>`;
   };
   const short = (R.to - R.from) / D < 42;
   let html = '';
   if (cur) {
-    const est = Math.round(cur.cp * 0.95);
+    const est = Math.round(cur.cp * 0.95), from = cpFromDays(cur, ctx.acts);
     let tip = '';
     if (ftp && est > ftp * 1.03) tip = `<div class="ana-note good">↑ La stima supera la tua FTP di ${est - ftp} W: forse è ora di aggiornarla o di fare un test.</div>`;
     else if (ftp && est < ftp * 0.93) tip = `<div class="ana-note warn">↓ La stima è sotto la tua FTP: nel periodo mancano sforzi massimali tra 3 e 20 minuti, oppure la forma è calata.</div>`;
@@ -88,10 +99,13 @@ async function cpCard(ctx) {
     html = `<div class="ana-nums"><div><b>${Math.round(cur.cp)} W</b><span>CP</span></div>
       <div><b>${(cur.wp / 1000).toFixed(1)} kJ</b><span>W′ <i>riserva</i></span></div>
       <div><b>${est} W</b><span>FTP stimata${ftp ? ` <i>tua ${ftp}</i>` : ''}</span></div></div>
-      <div class="hint cp-from">Stima ${cpFrom(cur)}.</div>${tip}
+      <div class="hint cp-from">Stima ${from.html}.</div>${from.gap > CP_GAP ? `<div class="ana-note warn">⚠ I due sforzi sono a ${from.gap} giorni di distanza: la stima mescola due momenti di forma diversi.</div>` : ''}${tip}
       ${short ? '<div class="hint">Periodo breve: la stima è affidabile solo se contiene sforzi al massimo tra 3 e 20 minuti.</div>' : ''}`;
   } else html = '<div class="ana-note warn">Nel periodo scelto mancano sforzi massimali tra 3 e 20 minuti: allarga il periodo per avere una stima.</div>' + lastTest();
   $('cpInfo').innerHTML = html + `<div class="cp-leg"><span><i class="l"></i>CP (W)</span>${weak.some(Boolean) ? '<span><i class="o"></i>mese poco affidabile</span>' : ''}${anyOut ? '<span><i class="f"></i>mesi prima del periodo, per la tendenza</span>' : ''}<span><i class="b"></i>W′ (kJ, scala a destra)</span>${ftp ? '<span><i class="d"></i>FTP impostata</span>' : ''}<span class="cp-per">Periodo ${rangeLbl(R)}</span></div>`;
+  $('cpInfo').querySelectorAll('.cp-day').forEach(btn => {
+    btn.onclick = () => { const a = ctx.acts.find(x => x.id === btn.dataset.act); if (a) ctx.openDetail(a); };
+  });
   $('cpHelp').innerHTML = `<details class="ana-help"><summary>Come leggerla</summary>
     <p><b>CP</b> è la potenza che sostieni a lungo: il tuo motore aerobico, molto vicino all'FTP. <b>W′</b> è la riserva, in kJ, da spendere <i>sopra</i> la CP: scatti, strappi, cambi di ritmo. Esempio: con CP 250 W e W′ 20 kJ, a 300 W svuoti la riserva in circa 6–7 minuti, a 350 W in poco più di 3.</p>
     <p><b>FTP stimata</b> ≈ 95% della CP. Se supera la FTP impostata di oltre il 3% (messaggio verde) aggiornala o fai un test: le tue zone sono troppo basse.</p>

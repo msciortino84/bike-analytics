@@ -10,7 +10,7 @@ import { fuelPlan, fuelHtml } from './fuel.js';
 import { renderAnalysis, goalCard } from './analysis.js';
 import { habits, renderHabits, buildPlan, renderPlan, dayKey } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v185';
+const APP_VERSION = 'v186';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -1391,7 +1391,7 @@ async function render() {
   const lbl = s => (s < 60 ? `${s}s` : `${s / 60}'`);
   chart('curveChart', {
     type: 'line',
-    data: { labels: Object.keys(curve).map(Number).map(lbl), datasets: [{ label: 'Watt', data: Object.values(curve), borderColor: '#7b3fbf', backgroundColor: '#7b3fbf22', fill: true, tension: .3 }] },
+    data: { labels: Object.keys(curve).filter(k => !isNaN(k)).map(Number).map(lbl), datasets: [{ label: 'Watt', data: Object.keys(curve).filter(k => !isNaN(k)).map(k => curve[k]), borderColor: '#7b3fbf', backgroundColor: '#7b3fbf22', fill: true, tension: .3 }] },
     options: { plugins: { legend: { display: false } } },
   });
 
@@ -1556,7 +1556,7 @@ async function render() {
     // Curve di potenza per periodo: i mesi passati non cambiano, si salvano sul dispositivo
     getCurve: async (key, persist) => {
       if (!settings.apiKey) return null;
-      if (persist) { const all = (await kvGet('curves')) || {}; if (all[key]) return all[key]; }
+      if (persist) { const all = (await kvGet('curves')) || {}; if (all[key]?._act) return all[key]; } // senza _act: salvata prima delle date, si riscarica una volta
       if (!curveCache.has(key)) curveCache.set(key, fetchPowerCurve(settings, key).catch(() => ({})));
       const c = await curveCache.get(key);
       if (persist && c && Object.keys(c).length) { const all = (await kvGet('curves')) || {}; all[key] = c; await kvSet('curves', all); }

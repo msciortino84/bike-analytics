@@ -148,6 +148,8 @@ export async function fetchPowerCurve(settings, curve = '90d') {
     if (!c) return {};
     const out = {};
     c.secs.forEach((s, i) => { out[s] = c.values[i]; });
+    // da quale uscita viene ogni migliore sforzo (per mostrare le date dei due sforzi della stima CP)
+    if (Array.isArray(c.activity_id)) { out._act = {}; c.secs.forEach((s, i) => { if (c.activity_id[i]) out._act[s] = String(c.activity_id[i]); }); }
     return out;
   } catch { return {}; }
 }
