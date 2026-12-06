@@ -193,7 +193,21 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 100%; }
 /* freccia: in giù se aperto, a destra se chiuso */
 .act-month b::before { content: ''; width: 6px; height: 6px; border-right: 2px solid var(--accent); border-bottom: 2px solid var(--accent); transform: translateY(-2px) rotate(45deg); transition: transform .15s; flex: none; }
 .act-month.closed b::before { transform: rotate(-45deg); }
-.act-month span { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: clamp(10.5px, 3.2vw, 13px); color: var(--muted); }
+/* totali in colonne fisse (intestazione sotto l'anno), numeri a larghezza costante: si leggono in verticale */
+.act-month span, .act-year span { display: flex; justify-content: flex-end; gap: 0 8px; min-width: 0; font-variant-numeric: tabular-nums; }
+.act-month span { font-size: 14px; color: var(--muted); }
+.act-month span i, .act-year span i { font-style: normal; text-align: right; flex: none; }
+.act-month span i:nth-child(1), .act-year span i:nth-child(1) { width: 36px; }
+.act-month span i:nth-child(2), .act-year span i:nth-child(2) { width: 46px; }
+.act-month span i:nth-child(3), .act-year span i:nth-child(3) { width: 56px; }
+.act-month span i:nth-child(4), .act-year span i:nth-child(4) { width: 48px; }
+.act-year { display: flex; justify-content: space-between; align-items: baseline; }
+.act-year span { font-size: 11px; font-weight: 600; letter-spacing: 0; text-transform: none; }
+/* il valore più alto dell'anno in ogni colonna */
+.act-month span i.top { color: var(--text); font-weight: 700; }
+.act-month span.one i.top { color: inherit; font-weight: inherit; }
+/* mese migliore dell'anno */
+.act-month b em { font-style: normal; font-size: 13px; margin-left: -3px; }
 .act-month.closed { margin: 0 2px; padding: 11px 0 9px; border-bottom: 1px solid var(--line); }
 .act-month.closed + .act-grid { display: none; }
 .act-grid { display: grid; grid-template-columns: 1fr; gap: 10px; }

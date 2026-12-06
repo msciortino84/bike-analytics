@@ -10,7 +10,7 @@ import { fuelPlan, fuelHtml } from './fuel.js';
 import { renderAnalysis, goalCard } from './analysis.js';
 import { habits, renderHabits, buildPlan, renderPlan, dayKey } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v194';
+const APP_VERSION = 'v195';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -718,7 +718,9 @@ const cleanName = n => String(n || '').replace(/^(MyWhoosh\s*-\s*)?\d{4}-\d{2}-\
 
 // Mesi dello storico: chiusi all'apertura dell'app (si vedono solo i totali), tranne il mese corrente
 const monthKey = t => new Date(t).toLocaleDateString('it-IT', { month: 'long', year: 'numeric' });
-const actOpenMonths = new Set([monthKey(Date.now())]);
+// solo le scelte dell'utente (mese → aperto sì/no); senza scelta è aperto solo il mese corrente, calcolato a ogni disegno
+const actMonthChoice = new Map();
+const actMonthOpen = m => actMonthChoice.get(m) ?? m === monthKey(Date.now());
 // migliaia sempre col punto (in italiano il browser non separa i numeri di 4 cifre: 8372 ma 11.112)
 const thous = v => String(Math.round(v)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
 function activityCards(list, all, R) {
@@ -759,16 +761,26 @@ function activityCards(list, all, R) {
   const monthStats = {};
   for (const a of all) { // totali del mese su tutte le uscite, anche quelle non ancora mostrate
     const k = monthKey(a.date);
-    (monthStats[k] ||= { n: 0, km: 0, h: 0, up: 0 }); monthStats[k].n++; monthStats[k].km += (a.distance || 0) / 1000; monthStats[k].h += a.movingTime || 0; monthStats[k].up += a.ascent || 0;
+    (monthStats[k] ||= { n: 0, km: 0, h: 0, up: 0, yr: new Date(a.date).getFullYear() }); monthStats[k].n++; monthStats[k].km += (a.distance || 0) / 1000; monthStats[k].h += a.movingTime || 0; monthStats[k].up += a.ascent || 0;
+  }
+  // per ogni anno: il valore più alto di ogni colonna e il mese migliore nel complesso
+  // (media dei quattro totali, ciascuno rispetto al massimo dell'anno)
+  const MK = ['n', 'km', 'up', 'h'], yearTop = {};
+  for (const st of Object.values(monthStats)) { const y = (yearTop[st.yr] ||= { n: 0, km: 0, up: 0, h: 0, best: null, score: -1 }); MK.forEach(k => { y[k] = Math.max(y[k], st[k]); }); }
+  for (const [k, st] of Object.entries(monthStats)) {
+    const y = yearTop[st.yr], sc = MK.reduce((s, x) => s + (y[x] ? st[x] / y[x] : 0), 0) / MK.length;
+    if (sc > y.score) { y.score = sc; y.best = k; }
   }
   for (const a of list) {
     const m = monthKey(a.date);
     if (m !== curMonth) {
       if (curMonth) html += '</div>';
-      const st = monthStats[m], open = actOpenMonths.has(m), yr = new Date(a.date).getFullYear();
+      const st = monthStats[m], open = actMonthOpen(m), yr = st.yr, top = yearTop[yr];
+      const col = (k, txt) => `<i class="${st[k] && st[k] === top[k] ? 'top' : ''}">${txt}</i>`;
+      const multi = Object.values(monthStats).filter(x => x.yr === yr).length > 1; // con un solo mese nell'anno non si evidenzia nulla
       // l'anno va in un'intestazione a parte: così nome del mese e totali stanno su una riga sola
-      if (yr !== curYear) { html += `<div class="act-year">${yr}</div>`; curYear = yr; }
-      html += `<button type="button" class="act-month${open ? '' : ' closed'}" data-month="${m}" aria-expanded="${open}"><b>${new Date(a.date).toLocaleDateString('it-IT', { month: 'short' }).replace('.', '')}</b><span>${st.n} ${st.n === 1 ? 'uscita' : 'uscite'} · ${Math.round(st.km)} km${st.up ? ` · ${thous(st.up)} m D+` : ''} · ${fmtDur(st.h)}</span></button><div class="act-grid">`;
+      if (yr !== curYear) { html += `<div class="act-year"><b>${yr}</b><span><i>uscite</i><i>km</i><i>m D+</i><i>ore</i></span></div>`; curYear = yr; }
+      html += `<button type="button" class="act-month${open ? '' : ' closed'}" data-month="${m}" aria-expanded="${open}"><b>${new Date(a.date).toLocaleDateString('it-IT', { month: 'short' }).replace('.', '')}${multi && top.best === m ? '<em title="Mese migliore dell’anno">🏆</em>' : ''}</b><span class="${multi ? '' : 'one'}">${col('n', st.n)}${col('km', thous(st.km))}${col('up', st.up ? thous(st.up) : '–')}${col('h', fmtDur(st.h))}</span></button><div class="act-grid">`;
       curMonth = m;
     }
     const b = base.get(a.id) || {};
@@ -1443,7 +1455,7 @@ async function render() {
   $('actList').querySelectorAll('.act-month[data-month]').forEach(h => h.onclick = () => {
     const open = h.classList.toggle('closed') === false;
     h.setAttribute('aria-expanded', open);
-    if (open) actOpenMonths.add(h.dataset.month); else actOpenMonths.delete(h.dataset.month);
+    actMonthChoice.set(h.dataset.month, open);
   });
   document.querySelectorAll('.ac-badges .tip').forEach(b => b.onclick = e => {
     e.stopPropagation();
