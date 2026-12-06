@@ -10,7 +10,7 @@ import { fuelPlan, fuelHtml } from './fuel.js';
 import { renderAnalysis, goalCard } from './analysis.js';
 import { habits, renderHabits, buildPlan, renderPlan, dayKey } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v182';
+const APP_VERSION = 'v183';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -1240,6 +1240,20 @@ async function render() {
   // la data e il TSS del giorno nell'angolo; senza tocco si vede l'ultimo giorno
   const pmcLbl = pR.map(d => new Date(d.date).toLocaleDateString('it-IT', { day: 'numeric', month: 'short', ...(R.to - R.from > 300 * 864e5 ? { year: '2-digit' } : {}) }));
   const PMC_S = [['Fitness', 'ctl', '#2f6fde'], ['Fatica', 'atl', '#c2185b'], ['Forma', 'tsb', '#d98a00']];
+  // Zone della forma (come intervals.icu): la linea cambia colore secondo dove cade il valore
+  const FORM_Z = [[-Infinity, '#d64545', 'Alto rischio'], [-30, '#3fae49', 'Ottimale'], [-10, '#9aa0a8', 'Zona grigia'], [5, '#4a9fe0', 'Fresco'], [20, '#e0b020', 'Transizione']];
+  const formZone = v => FORM_Z.reduce((z, x) => (v >= x[0] ? x : z), FORM_Z[0]);
+  const formStroke = c => {
+    const { chart } = c, a = chart.chartArea, y = chart.scales?.y;
+    if (!a || !y) return '#d98a00';
+    const g = chart.ctx.createLinearGradient(0, a.bottom, 0, a.top), H = a.bottom - a.top;
+    const off = v => Math.min(1, Math.max(0, (a.bottom - y.getPixelForValue(v)) / H));
+    FORM_Z.forEach(([from, col], i) => {
+      const lo = i ? off(from) : 0, hi = i < FORM_Z.length - 1 ? off(FORM_Z[i + 1][0]) : 1;
+      g.addColorStop(lo, col); g.addColorStop(hi, col); // bordi netti tra una zona e l'altra
+    });
+    return g;
+  };
   $('pmcLeg').innerHTML = PMC_S.map(([l, , c], k) => `<button type="button" class="pmc-box" data-k="${k}" style="--c:${c}"><span>${l}</span><b>–</b></button>`).join('');
   // TSS settimanale sfumato dietro le linee (lunedì–domenica, tutti gli sport): spento all'inizio, si accende col pulsante
   const monOf = t => { const d = new Date(t); d.setHours(12); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return startOfDay(d.getTime()); };
@@ -1253,6 +1267,9 @@ async function render() {
     if ((i === pmcIdx && !force) || !pR.length) return;
     pmcIdx = i; const d = pR[i] || {};
     $('pmcLeg').querySelectorAll('.pmc-box b').forEach((el, k) => { const v = d[PMC_S[k][1]]; el.textContent = v == null ? '–' : (k === 2 && v > 0 ? '+' : '') + Math.round(v); });
+    // Forma: la casellina prende il colore della zona e ne dice il nome
+    const fb = $('pmcLeg').querySelector('.pmc-box[data-k="2"]'), fv = d.tsb;
+    if (fb && fv != null) { const z = formZone(Math.round(fv)); fb.style.setProperty('--c', z[1]); fb.querySelector('span').innerHTML = `Forma<small class="fz">${z[2]}</small>`; }
     $('pmcDay').innerHTML = `${i === pR.length - 1 ? 'oggi' : pmcLbl[i]} · <b>${Math.round(d.load || 0)}</b> TSS${pmcWk ? ` · settimana <b class="wk">${Math.round(wkTot.get(wkOfIdx[i]) || 0)}</b>` : ''}`;
   };
   const pmcLast = () => pmcShow(pR.length - 1);
@@ -1285,8 +1302,8 @@ async function render() {
     type: 'line',
     data: {
       labels: pmcLbl,
-      datasets: PMC_S.map(([label, k, c], j) => ({ label, data: pR.map(d => d[k]), borderColor: c, pointRadius: 0, pointHoverRadius: 4, pointHoverBackgroundColor: c, tension: .3,
-        ...(j ? { borderWidth: 1.5 } : { backgroundColor: '#2f6fde22', fill: true }) })),
+      datasets: PMC_S.map(([label, k, c], j) => ({ label, data: pR.map(d => d[k]), borderColor: j === 2 ? formStroke : c, pointRadius: 0, pointHoverRadius: 4, pointHoverBackgroundColor: j === 2 ? (x => formZone(x.raw ?? 0)[1]) : c, tension: .3,
+        ...(j ? { borderWidth: j === 2 ? 2.2 : 1.5 } : { backgroundColor: '#2f6fde22', fill: true }) })),
     },
     plugins: [pmcWeeks, pmcLine],
     options: { layout: { padding: { top: 26 } }, scales: { x: { ticks: { maxTicksLimit: 8 } } },
