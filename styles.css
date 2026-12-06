@@ -501,6 +501,9 @@ h1.brand .brand-ver { align-self: flex-start; margin: 2px 0 0 -5px; font-size: 1
 .help-btn { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; border: 1.5px solid var(--line);
   color: var(--muted); font-weight: 800; text-decoration: none; font-size: 15px; }
 .help-btn:hover { color: var(--accent); border-color: var(--accent); }
+/* ingranaggio delle impostazioni, accanto alla guida */
+.gear-btn { margin: 0; padding: 0; background: none; cursor: pointer; }
+.gear-btn.active { color: var(--accent); border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
 
 
 /* Pallino del colore del pilastro: lo collega alla sua fascia nel grafico dell'andamento */

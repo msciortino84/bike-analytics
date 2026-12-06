@@ -10,7 +10,7 @@ import { fuelPlan, fuelHtml } from './fuel.js';
 import { renderAnalysis, goalCard } from './analysis.js';
 import { habits, renderHabits, buildPlan, renderPlan, dayKey } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v197';
+const APP_VERSION = 'v198';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -161,8 +161,10 @@ function chart(id, cfg) {
 }
 
 // ---------- Navigazione ----------
-document.querySelectorAll('nav button').forEach(b => b.onclick = () => {
-  document.querySelectorAll('nav button').forEach(x => x.classList.toggle('active', x === b));
+// schede: i pulsanti del menu e l'ingranaggio delle impostazioni nell'intestazione
+const TAB_BTNS = 'nav button[data-tab], .head-actions [data-tab]';
+document.querySelectorAll(TAB_BTNS).forEach(b => b.onclick = () => {
+  document.querySelectorAll(TAB_BTNS).forEach(x => x.classList.toggle('active', x === b));
   document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.id === 'tab-' + b.dataset.tab));
   placeRangeBar(b.dataset.tab);
 });
@@ -1981,7 +1983,7 @@ function showTab(name) {
     $('backBtn').textContent = '← ' + (TAB_NAMES[backTo.tab] || 'Indietro');
   }
   document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.id === 'tab-' + name)); placeRangeBar(name);
-  document.querySelectorAll('nav button').forEach(x => x.classList.toggle('active', x.dataset.tab === name));
+  document.querySelectorAll(TAB_BTNS).forEach(x => x.classList.toggle('active', x.dataset.tab === name));
   window.scrollTo(0, 0);
 }
 $('backBtn').onclick = () => { showTab(backTo.tab); window.scrollTo(0, backTo.scroll); };
