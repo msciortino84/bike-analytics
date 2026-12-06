@@ -17,9 +17,12 @@ const dShort = t => new Date(t).toLocaleDateString('it-IT', { day: 'numeric', mo
 // recupero) non tirano più giù la stima. Coppie con W′ fuori da 6–40 kJ scartate: di solito lo sforzo breve non era a tutta.
 const CP_SECS = [180, 240, 300, 360, 420, 480, 600, 720, 900, 1200];
 const CP_SHORT = [180, 240, 300, 360], CP_LONG = [600, 720, 900, 1200], WP_MIN = 6000, WP_MAX = 40000;
-export function fitCP(curve) {
+// dateOf (facoltativo): dall'id dell'uscita alla sua data. Tra coppie con CP quasi uguale (entro l'1%)
+// si sceglie quella con i due sforzi più vicini nel tempo: stessa stima, ma da un solo momento di forma
+export const CP_TIE = 0.01;
+export function fitCP(curve, dateOf = null) {
   if (!curve) return null;
-  let best = null;
+  const pairs = [];
   for (const s1 of CP_SHORT) for (const s2 of CP_LONG) {
     const p1 = curve[s1], p2 = curve[s2];
     if (!(p1 > 0 && p2 > 0) || s2 / s1 < 2.4) continue;
@@ -28,9 +31,13 @@ export function fitCP(curve) {
     // la curva del modello deve stare sopra tutti gli altri migliori sforzi (tolleranza 1%): se uno la supera,
     // uno dei due sforzi della coppia non era a tutta (es. i 4′ di un test 3′+12′ presi col recupero)
     if (CP_SECS.some(t => curve[t] > 0 && curve[t] > (cp + wp / t) * 1.01)) continue;
-    if (!best || cp > best.cp) best = { cp, wp, s1, p1: Math.round(p1), s2, p2: Math.round(p2), a1: curve._act?.[s1], a2: curve._act?.[s2] };
+    pairs.push({ cp, wp, s1, p1: Math.round(p1), s2, p2: Math.round(p2), a1: curve._act?.[s1], a2: curve._act?.[s2] });
   }
-  if (best) return best;
+  if (pairs.length) {
+    const top = Math.max(...pairs.map(x => x.cp));
+    const gap = x => { const d1 = dateOf?.(x.a1), d2 = dateOf?.(x.a2); return d1 != null && d2 != null ? Math.abs(d2 - d1) : Infinity; };
+    return pairs.filter(x => x.cp >= top * (1 - CP_TIE)).sort((x, y) => gap(x) - gap(y) || y.cp - x.cp)[0];
+  }
   // nessuna coppia credibile: retta su tutte le durate (il metodo di prima)
   const pts = CP_SECS.filter(s => curve[s] > 0).map(s => [s, curve[s]]);
   if (pts.length < 4) return null;
@@ -70,13 +77,16 @@ async function cpCard(ctx) {
   }
   const [curves, curP] = await Promise.all([Promise.all(months.map(m => ctx.getCurve(m.key, m.past))),
     ctx.getCurve(`r.${iso(R.from)}.${iso(R.to)}`, false)]);
-  const fits = curves.map(fitCP);
+  // data di ogni uscita (per scegliere, a parità di stima, la coppia di sforzi più vicini)
+  const actDate = new Map(ctx.acts.map(a => [a.id, a.date]));
+  const dateOf = id => (id ? actDate.get('icu-' + id) ?? actDate.get(id) : null);
+  const fits = curves.map(c => fitCP(c, dateOf));
   // Mese poco affidabile: W′ molto sopra il solito insieme a una CP sotto il solito.
   // Succede quando nel mese ci sono sforzi brevi forti ma nessuno sforzo lungo al massimo.
   const med = a => { const v = a.filter(x => x != null).sort((x, y) => x - y); return v.length ? v[Math.floor(v.length / 2)] : null; };
   const mWp = med(fits.map(f => f?.wp)), mCp = med(fits.map(f => f?.cp));
   const weak = fits.map(f => !!f && mWp && mCp && f.wp > mWp * 1.4 && f.cp < mCp);
-  const cur = fitCP(curP);
+  const cur = fitCP(curP, dateOf);
   const ftp = ctx.settings.ftp;
   // mesi mostrati solo per la tendenza (prima del periodo scelto): più sbiaditi
   const out = months.map(m => !m.inR), anyOut = out.some(Boolean);
