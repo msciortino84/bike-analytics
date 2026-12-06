@@ -877,3 +877,8 @@ button.pmc-box { font: inherit; color: inherit; cursor: pointer; text-align: lef
 @media (pointer: coarse) { .trip-form select { font-size: 16px; } } /* 16px: niente zoom automatico di iOS */
 .pmc-box small.fz { display: block; font-size: 10.5px; line-height: 1.15; color: var(--c); font-weight: 600; background: none; border: 0; padding: 0; margin: 1px 0 0; white-space: nowrap; border-radius: 0; }
 .cp-day { font: inherit; color: var(--accent, #2f6fde); background: none; border: 0; padding: 0; margin: 0; border-radius: 0; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+/* Dettaglio uscita: nome grande e scuro, data e FIT sotto */
+#dTitle { margin-bottom: 12px; padding-right: 40px; }
+#dTitle .d-name { display: block; font-size: 20px; font-weight: 700; line-height: 1.25; color: var(--text); }
+#dTitle .d-sub { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 4px; font-size: 13.5px; font-weight: 500; color: var(--muted); }
+#dTitle .d-sub .pl-fit { margin: 0; }

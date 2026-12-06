@@ -10,7 +10,7 @@ import { fuelPlan, fuelHtml } from './fuel.js';
 import { renderAnalysis, goalCard } from './analysis.js';
 import { habits, renderHabits, buildPlan, renderPlan, dayKey } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v186';
+const APP_VERSION = 'v187';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -2125,8 +2125,13 @@ async function openDetail(a) {
   if (!a) return;
   const seq = ++detailSeq; // se nel frattempo apri un'altra uscita, la risposta di questa viene ignorata
   showTab('detail');
-  $('dTitle').textContent = `${String(a.name ?? '').replace(/^(MyWhoosh\s*-\s*)?\d{4}-\d{2}-\d{2}\s*-?\s*/, (x, p) => (p ? 'MyWhoosh · ' : ''))} · ${fmtDate(a.date)}`;
-  if (settings.apiKey && a.id && !a.planned) $('dTitle').append(' ', fitButton(() => activityFit(settings, a.id), fitName(a.date, a.name), 'pl-fit d-fit'));
+  // Titolo in evidenza: nome dell'uscita grande, sotto la data e il pulsante FIT
+  const dName = document.createElement('span'), dSub = document.createElement('span');
+  dName.className = 'd-name'; dSub.className = 'd-sub';
+  dName.textContent = String(a.name ?? '').replace(/^(MyWhoosh\s*-\s*)?\d{4}-\d{2}-\d{2}\s*-?\s*/, (x, p) => (p ? 'MyWhoosh · ' : '')) || 'Uscita';
+  dSub.textContent = fmtDate(a.date);
+  if (settings.apiKey && a.id && !a.planned) dSub.append(' ', fitButton(() => activityFit(settings, a.id), fitName(a.date, a.name), 'pl-fit d-fit'));
+  $('dTitle').replaceChildren(dName, dSub);
   $('dBest').innerHTML = '<p class="hint">Caricamento…</p>';
   $('dFuel').hidden = true;
   // niente resti dell'uscita aperta prima (riquadri, grafico, momenti chiave, mappa)
