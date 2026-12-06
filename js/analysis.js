@@ -8,6 +8,7 @@ const avg = a => (a.length ? a.reduce((s, x) => s + x, 0) / a.length : null);
 const iso = t => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const sod = t => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); };
 const MONTHS = ['gen', 'feb', 'mar', 'apr', 'mag', 'giu', 'lug', 'ago', 'set', 'ott', 'nov', 'dic'];
+const MONTHS_L = ['gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno', 'luglio', 'agosto', 'settembre', 'ottobre', 'novembre', 'dicembre'];
 const dShort = t => new Date(t).toLocaleDateString('it-IT', { day: 'numeric', month: 'short', year: '2-digit' });
 
 // ---------- Modello CP a 2 parametri: lavoro = CP·t + W′, dai migliori sforzi tra 3 e 20 minuti ----------
@@ -53,7 +54,8 @@ async function cpCard(ctx) {
   const months = [];
   for (let d = new Date(first.getFullYear(), first.getMonth(), 1); d <= end; d = new Date(d.getFullYear(), d.getMonth() + 1, 1)) {
     const e = new Date(d.getFullYear(), d.getMonth() + 1, 0), last = e >= end;
-    months.push({ d, key: `r.${iso(d)}.${iso(last ? end : e)}`, past: !last && e.getTime() < sod(Date.now()) });
+    months.push({ d, key: `r.${iso(d)}.${iso(last ? end : e)}`, past: !last && e.getTime() < sod(Date.now()),
+      inR: new Date(d.getFullYear(), d.getMonth() + 1, 1) > R.from && d <= R.to });
   }
   const [curves, curP] = await Promise.all([Promise.all(months.map(m => ctx.getCurve(m.key, m.past))),
     ctx.getCurve(`r.${iso(R.from)}.${iso(R.to)}`, false)]);
@@ -65,6 +67,16 @@ async function cpCard(ctx) {
   const weak = fits.map(f => !!f && mWp && mCp && f.wp > mWp * 1.4 && f.cp < mCp);
   const cur = fitCP(curP);
   const ftp = ctx.settings.ftp;
+  // mesi mostrati solo per la tendenza (prima del periodo scelto): più sbiaditi
+  const out = months.map(m => !m.inR), anyOut = out.some(Boolean);
+  // se la stima del periodo è bassa: il mese recente (tra quelli nel grafico) con la stima più alta da una coppia di sforzi a tutta
+  let lastI = -1;
+  fits.forEach((f, i) => { if (f?.s1 && !weak[i] && (lastI < 0 || f.cp >= fits[lastI].cp)) lastI = i; });
+  const lastTest = () => {
+    if (lastI < 0 || (cur && fits[lastI].cp < cur.cp * 1.03)) return '';
+    const f = fits[lastI], m = months[lastI].d;
+    return `<div class="ana-note">Stima più alta di recente: <b>${MONTHS_L[m.getMonth()]}${m.getFullYear() !== new Date().getFullYear() ? ' ' + m.getFullYear() : ''}</b>, CP ${Math.round(f.cp)} W (FTP stimata ≈ ${Math.round(f.cp * 0.95)} W), ${cpFrom(f)}.</div>`;
+  };
   const short = (R.to - R.from) / D < 42;
   let html = '';
   if (cur) {
@@ -72,13 +84,14 @@ async function cpCard(ctx) {
     let tip = '';
     if (ftp && est > ftp * 1.03) tip = `<div class="ana-note good">↑ La stima supera la tua FTP di ${est - ftp} W: forse è ora di aggiornarla o di fare un test.</div>`;
     else if (ftp && est < ftp * 0.93) tip = `<div class="ana-note warn">↓ La stima è sotto la tua FTP: nel periodo mancano sforzi massimali tra 3 e 20 minuti, oppure la forma è calata.</div>`;
+    if (!cur.s1 || (ftp && est < ftp * 0.93)) tip += lastTest();
     html = `<div class="ana-nums"><div><b>${Math.round(cur.cp)} W</b><span>CP</span></div>
       <div><b>${(cur.wp / 1000).toFixed(1)} kJ</b><span>W′ <i>riserva</i></span></div>
-      <div><b>${est} W</b><span>FTP stimata${ftp ? ` <i>tua ${ftp}</i>` : ''}</span></div></div>${tip}
-      <div class="hint cp-from">Stima ${cpFrom(cur)}.</div>
+      <div><b>${est} W</b><span>FTP stimata${ftp ? ` <i>tua ${ftp}</i>` : ''}</span></div></div>
+      <div class="hint cp-from">Stima ${cpFrom(cur)}.</div>${tip}
       ${short ? '<div class="hint">Periodo breve: la stima è affidabile solo se contiene sforzi al massimo tra 3 e 20 minuti.</div>' : ''}`;
-  } else html = '<div class="ana-note warn">Nel periodo scelto mancano sforzi massimali tra 3 e 20 minuti: allarga il periodo per avere una stima.</div>';
-  $('cpInfo').innerHTML = html + `<div class="cp-leg"><span><i class="l"></i>CP (W)</span>${weak.some(Boolean) ? '<span><i class="o"></i>mese poco affidabile</span>' : ''}<span><i class="b"></i>W′ (kJ, scala a destra)</span>${ftp ? '<span><i class="d"></i>FTP impostata</span>' : ''}<span class="cp-per">Periodo ${rangeLbl(R)}</span></div>`;
+  } else html = '<div class="ana-note warn">Nel periodo scelto mancano sforzi massimali tra 3 e 20 minuti: allarga il periodo per avere una stima.</div>' + lastTest();
+  $('cpInfo').innerHTML = html + `<div class="cp-leg"><span><i class="l"></i>CP (W)</span>${weak.some(Boolean) ? '<span><i class="o"></i>mese poco affidabile</span>' : ''}${anyOut ? '<span><i class="f"></i>mesi prima del periodo, per la tendenza</span>' : ''}<span><i class="b"></i>W′ (kJ, scala a destra)</span>${ftp ? '<span><i class="d"></i>FTP impostata</span>' : ''}<span class="cp-per">Periodo ${rangeLbl(R)}</span></div>`;
   $('cpHelp').innerHTML = `<details class="ana-help"><summary>Come leggerla</summary>
     <p><b>CP</b> è la potenza che sostieni a lungo: il tuo motore aerobico, molto vicino all'FTP. <b>W′</b> è la riserva, in kJ, da spendere <i>sopra</i> la CP: scatti, strappi, cambi di ritmo. Esempio: con CP 250 W e W′ 20 kJ, a 300 W svuoti la riserva in circa 6–7 minuti, a 350 W in poco più di 3.</p>
     <p><b>FTP stimata</b> ≈ 95% della CP. Se supera la FTP impostata di oltre il 3% (messaggio verde) aggiornala o fai un test: le tue zone sono troppo basse.</p>
@@ -90,15 +103,18 @@ async function cpCard(ctx) {
     type: 'line',
     data: { labels: months.map(m => MONTHS[m.d.getMonth()] + (months.length > 12 ? ` ${String(m.d.getFullYear()).slice(2)}` : '')), datasets: [
       { label: 'CP', data: fits.map(f => f ? Math.round(f.cp) : null), borderColor: '#7b3fbf', backgroundColor: '#7b3fbf', spanGaps: true, tension: .3, order: 1,
-        pointRadius: weak.map(w => (w ? 4 : 3)), pointBackgroundColor: weak.map(w => (w ? 'transparent' : '#7b3fbf')), pointBorderColor: weak.map(w => (w ? '#7b3fbf88' : '#7b3fbf')),
-        segment: { borderDash: c => (weak[c.p0DataIndex] || weak[c.p1DataIndex] ? [4, 4] : undefined), borderColor: c => (weak[c.p0DataIndex] || weak[c.p1DataIndex] ? '#7b3fbf66' : undefined) } },
+        pointRadius: weak.map(w => (w ? 4 : 3)),
+        pointBackgroundColor: weak.map((w, i) => (w ? 'transparent' : out[i] ? '#7b3fbf55' : '#7b3fbf')),
+        pointBorderColor: weak.map((w, i) => (out[i] ? '#7b3fbf55' : w ? '#7b3fbf88' : '#7b3fbf')),
+        segment: { borderDash: c => (weak[c.p0DataIndex] || weak[c.p1DataIndex] ? [4, 4] : undefined),
+          borderColor: c => (out[c.p0DataIndex] || out[c.p1DataIndex] ? '#7b3fbf40' : weak[c.p0DataIndex] || weak[c.p1DataIndex] ? '#7b3fbf66' : undefined) } },
       ...(ftp ? [{ label: 'FTP impostata', data: months.map(() => ftp), borderColor: '#8888', borderDash: [4, 4], pointRadius: 0, borderWidth: 1, order: 2 }] : []),
       // W′: barre leggere sullo sfondo, con la sua scala a destra
-      { type: 'bar', label: 'W′', yAxisID: 'y2', data: fits.map(f => f ? +(f.wp / 1000).toFixed(1) : null), backgroundColor: weak.map(w => (w ? '#7b3fbf0a' : '#7b3fbf1f')), borderColor: weak.map(w => (w ? '#7b3fbf33' : '#7b3fbf55')), borderWidth: 1, borderRadius: 4, barPercentage: .6, order: 3 },
+      { type: 'bar', label: 'W′', yAxisID: 'y2', data: fits.map(f => f ? +(f.wp / 1000).toFixed(1) : null), backgroundColor: weak.map((w, i) => (w || out[i] ? '#7b3fbf0a' : '#7b3fbf1f')), borderColor: weak.map((w, i) => (out[i] ? '#7b3fbf22' : w ? '#7b3fbf33' : '#7b3fbf55')), borderWidth: 1, borderRadius: 4, barPercentage: .6, order: 3 },
     ] },
     options: { plugins: { legend: { display: false },
       tooltip: { callbacks: { label: t => t.dataset.label === 'W′' ? `W′: ${t.raw} kJ` : `${t.dataset.label}: ${t.raw} W`,
-        footer: items => { const i = items[0]?.dataIndex; return [weak[i] ? 'Stima poco affidabile: mancano sforzi al massimo di 12–20′' : '', fits[i]?.s1 ? `Stima ${cpFrom(fits[i])}` : ''].filter(Boolean).join('\n'); } } } },
+        footer: items => { const i = items[0]?.dataIndex; return [out[i] ? 'Prima del periodo scelto: solo per la tendenza' : '', weak[i] ? 'Stima poco affidabile: mancano sforzi al massimo di 12–20′' : '', fits[i]?.s1 ? `Stima ${cpFrom(fits[i])}` : ''].filter(Boolean).join('\n'); } } } },
       scales: { x: { ticks: { maxTicksLimit: 12 } }, y: { grace: '8%', ...(ftp ? { suggestedMax: ftp + 10 } : {}) },
         y2: { position: 'right', beginAtZero: true, grid: { display: false }, ticks: { color: '#7b3fbf99', callback: v => `${v} kJ`, maxTicksLimit: 5 } } } },
   });

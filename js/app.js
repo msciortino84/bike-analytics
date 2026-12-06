@@ -10,7 +10,7 @@ import { fuelPlan, fuelHtml } from './fuel.js';
 import { renderAnalysis, goalCard } from './analysis.js';
 import { habits, renderHabits, buildPlan, renderPlan, dayKey } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v184';
+const APP_VERSION = 'v185';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -1246,8 +1246,10 @@ async function render() {
   const formStroke = c => {
     const { chart } = c, a = chart.chartArea, y = chart.scales?.y;
     if (!a || !y) return '#d98a00';
-    const g = chart.ctx.createLinearGradient(0, a.bottom, 0, a.top), H = a.bottom - a.top;
-    const off = v => Math.min(1, Math.max(0, (a.bottom - y.getPixelForValue(v)) / H));
+    const H = a.bottom - a.top;
+    if (!(H > 0) || !Number.isFinite(y.getPixelForValue(0))) return '#d98a00'; // grafico nascosto o non ancora misurato
+    const g = chart.ctx.createLinearGradient(0, a.bottom, 0, a.top);
+    const off = v => { const r = (a.bottom - y.getPixelForValue(v)) / H; return Number.isFinite(r) ? Math.min(1, Math.max(0, r)) : 0; };
     FORM_Z.forEach(([from, col], i) => {
       const lo = i ? off(from) : 0, hi = i < FORM_Z.length - 1 ? off(FORM_Z[i + 1][0]) : 1;
       g.addColorStop(lo, col); g.addColorStop(hi, col); // bordi netti tra una zona e l'altra

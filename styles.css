@@ -559,6 +559,7 @@ h1.brand .brand-ver { align-self: flex-start; margin: 2px 0 0 -5px; font-size: 1
 .ana-help[open] summary { margin-bottom: 6px; }
 .ana-help p { margin: 6px 0; line-height: 1.45; }
 .cp-leg i.o { width: 8px; height: 8px; border: 1.5px solid #7b3fbf88; border-radius: 50%; }
+.cp-leg i.f { width: 8px; height: 8px; background: #7b3fbf55; border-radius: 50%; }
 
 /* Durabilità: righe con pochi dati sbiadite, elenco uscite */
 .dur-row { grid-template-columns: 118px 1fr 58px 64px; }
