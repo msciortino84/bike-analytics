@@ -10,7 +10,7 @@ import { fuelPlan, fuelHtml } from './fuel.js';
 import { renderAnalysis, goalCard } from './analysis.js';
 import { habits, renderHabits, buildPlan, renderPlan, dayKey } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v196';
+const APP_VERSION = 'v197';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -763,13 +763,15 @@ function activityCards(list, all, R) {
     const k = monthKey(a.date);
     (monthStats[k] ||= { n: 0, km: 0, h: 0, up: 0, yr: new Date(a.date).getFullYear() }); monthStats[k].n++; monthStats[k].km += (a.distance || 0) / 1000; monthStats[k].h += a.movingTime || 0; monthStats[k].up += a.ascent || 0;
   }
-  // per ogni anno: il valore più alto di ogni colonna e il mese migliore nel complesso
-  // (media dei quattro totali, ciascuno rispetto al massimo dell'anno)
+  // per ogni anno: il valore più alto di ogni colonna e il mese migliore = quello con più primati
+  // (lo stesso che ha lo sfondo più intenso); a parità di primati, la media più alta dei quattro totali
+  // ciascuno rispetto al massimo dell'anno
   const MK = ['n', 'km', 'up', 'h'], yearTop = {};
-  for (const st of Object.values(monthStats)) { const y = (yearTop[st.yr] ||= { n: 0, km: 0, up: 0, h: 0, best: null, score: -1 }); MK.forEach(k => { y[k] = Math.max(y[k], st[k]); }); }
+  for (const st of Object.values(monthStats)) { const y = (yearTop[st.yr] ||= { n: 0, km: 0, up: 0, h: 0, best: null, recs: -1, score: -1 }); MK.forEach(k => { y[k] = Math.max(y[k], st[k]); }); }
   for (const [k, st] of Object.entries(monthStats)) {
-    const y = yearTop[st.yr], sc = MK.reduce((s, x) => s + (y[x] ? st[x] / y[x] : 0), 0) / MK.length;
-    if (sc > y.score) { y.score = sc; y.best = k; }
+    const y = yearTop[st.yr], recs = MK.filter(x => st[x] && st[x] === y[x]).length;
+    const sc = MK.reduce((s, x) => s + (y[x] ? st[x] / y[x] : 0), 0) / MK.length;
+    if (recs > y.recs || (recs === y.recs && sc > y.score)) { y.recs = recs; y.score = sc; y.best = k; }
   }
   for (const a of list) {
     const m = monthKey(a.date);
