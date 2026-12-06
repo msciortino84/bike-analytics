@@ -10,7 +10,7 @@ import { fuelPlan, fuelHtml } from './fuel.js';
 import { renderAnalysis, goalCard } from './analysis.js';
 import { habits, renderHabits, buildPlan, renderPlan, dayKey } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v193';
+const APP_VERSION = 'v194';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -755,7 +755,7 @@ function activityCards(list, all, R) {
     if (Math.abs(d) < 0.15) return '';
     return `<i class="${d > 0 ? 'up' : 'down'}" title="${d > 0 ? '+' : ''}${Math.round(d * 100)}% rispetto alla media delle ultime 20 uscite${unit}">${d > 0 ? '▲' : '▼'}</i>`;
   };
-  let html = '', curMonth = '';
+  let html = '', curMonth = '', curYear = null;
   const monthStats = {};
   for (const a of all) { // totali del mese su tutte le uscite, anche quelle non ancora mostrate
     const k = monthKey(a.date);
@@ -765,8 +765,10 @@ function activityCards(list, all, R) {
     const m = monthKey(a.date);
     if (m !== curMonth) {
       if (curMonth) html += '</div>';
-      const st = monthStats[m], open = actOpenMonths.has(m);
-      html += `<button type="button" class="act-month${open ? '' : ' closed'}" data-month="${m}" aria-expanded="${open}"><b>${m}</b><span>${st.n} ${st.n === 1 ? 'uscita' : 'uscite'} · ${Math.round(st.km)} km${st.up ? ` · ${thous(st.up)} m D+` : ''} · ${fmtDur(st.h)}</span></button><div class="act-grid">`;
+      const st = monthStats[m], open = actOpenMonths.has(m), yr = new Date(a.date).getFullYear();
+      // l'anno va in un'intestazione a parte: così nome del mese e totali stanno su una riga sola
+      if (yr !== curYear) { html += `<div class="act-year">${yr}</div>`; curYear = yr; }
+      html += `<button type="button" class="act-month${open ? '' : ' closed'}" data-month="${m}" aria-expanded="${open}"><b>${new Date(a.date).toLocaleDateString('it-IT', { month: 'short' }).replace('.', '')}</b><span>${st.n} ${st.n === 1 ? 'uscita' : 'uscite'} · ${Math.round(st.km)} km${st.up ? ` · ${thous(st.up)} m D+` : ''} · ${fmtDur(st.h)}</span></button><div class="act-grid">`;
       curMonth = m;
     }
     const b = base.get(a.id) || {};
