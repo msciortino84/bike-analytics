@@ -10,7 +10,7 @@ import { fuelPlan, fuelHtml } from './fuel.js';
 import { renderAnalysis, goalCard } from './analysis.js';
 import { habits, renderHabits, buildPlan, renderPlan, dayKey } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v195';
+const APP_VERSION = 'v196';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -780,7 +780,8 @@ function activityCards(list, all, R) {
       const multi = Object.values(monthStats).filter(x => x.yr === yr).length > 1; // con un solo mese nell'anno non si evidenzia nulla
       // l'anno va in un'intestazione a parte: così nome del mese e totali stanno su una riga sola
       if (yr !== curYear) { html += `<div class="act-year"><b>${yr}</b><span><i>uscite</i><i>km</i><i>m D+</i><i>ore</i></span></div>`; curYear = yr; }
-      html += `<button type="button" class="act-month${open ? '' : ' closed'}" data-month="${m}" aria-expanded="${open}"><b>${new Date(a.date).toLocaleDateString('it-IT', { month: 'short' }).replace('.', '')}${multi && top.best === m ? '<em title="Mese migliore dell’anno">🏆</em>' : ''}</b><span class="${multi ? '' : 'one'}">${col('n', st.n)}${col('km', thous(st.km))}${col('up', st.up ? thous(st.up) : '–')}${col('h', fmtDur(st.h))}</span></button><div class="act-grid">`;
+      const recs = multi ? MK.filter(k => st[k] && st[k] === top[k]).length : 0; // quanti primati dell'anno ha il mese (sfondo graduale)
+      html += `<button type="button" class="act-month${open ? '' : ' closed'}${recs ? ` rec${recs}` : ''}" data-month="${m}" aria-expanded="${open}"><b>${new Date(a.date).toLocaleDateString('it-IT', { month: 'short' }).replace('.', '')}${multi && top.best === m ? '<em title="Mese migliore dell’anno">🏆</em>' : ''}</b><span class="${multi ? '' : 'one'}">${col('n', st.n)}${col('km', thous(st.km))}${col('up', st.up ? thous(st.up) : '–')}${col('h', fmtDur(st.h))}</span></button><div class="act-grid">`;
       curMonth = m;
     }
     const b = base.get(a.id) || {};

@@ -186,9 +186,10 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 100%; }
 .chart.small { height: 200px; margin-top: 8px; }
 
 /* Schede attività */
-.act-year { margin: 20px 2px 0; font-size: 13px; font-weight: 700; letter-spacing: .04em; color: var(--muted); }
-.act-kind + .act-year { margin-top: 10px; }
-.act-month { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; width: calc(100% - 4px); margin: 12px 2px 8px; padding: 0 0 7px; border: 0; border-bottom: 2px solid var(--accent); border-radius: 0; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; white-space: nowrap; }
+.act-year { margin: 30px 0 2px; padding-top: 14px; border-top: 3px solid var(--text); color: var(--text); }
+.act-year b { font-size: 22px; font-weight: 800; letter-spacing: .02em; }
+.act-kind + .act-year { margin-top: 12px; padding-top: 0; border-top: 0; }
+.act-month { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; width: calc(100% + 16px); margin: 12px -8px 8px; padding: 0 8px 7px; border: 0; border-bottom: 2px solid var(--accent); border-radius: 0; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; white-space: nowrap; }
 .act-month b { display: flex; align-items: center; gap: 8px; flex: none; text-transform: capitalize; font-size: 15px; }
 /* freccia: in giù se aperto, a destra se chiuso */
 .act-month b::before { content: ''; width: 6px; height: 6px; border-right: 2px solid var(--accent); border-bottom: 2px solid var(--accent); transform: translateY(-2px) rotate(45deg); transition: transform .15s; flex: none; }
@@ -202,13 +203,19 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 100%; }
 .act-month span i:nth-child(3), .act-year span i:nth-child(3) { width: 56px; }
 .act-month span i:nth-child(4), .act-year span i:nth-child(4) { width: 48px; }
 .act-year { display: flex; justify-content: space-between; align-items: baseline; }
-.act-year span { font-size: 11px; font-weight: 600; letter-spacing: 0; text-transform: none; }
+.act-year span { font-size: 11px; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--muted); }
 /* il valore più alto dell'anno in ogni colonna */
 .act-month span i.top { color: var(--text); font-weight: 700; }
 .act-month span.one i.top { color: inherit; font-weight: inherit; }
 /* mese migliore dell'anno */
 .act-month b em { font-style: normal; font-size: 13px; margin-left: -3px; }
-.act-month.closed { margin: 0 2px; padding: 11px 0 9px; border-bottom: 1px solid var(--line); }
+.act-month.closed { margin: 0 -8px; padding: 11px 8px 9px; border-bottom: 1px solid var(--line); }
+/* mesi con primati dell'anno: sfondo dorato, più intenso con più primati (1–4) */
+.act-month.rec1 { background: color-mix(in srgb, #e0a800 8%, transparent); }
+.act-month.rec2 { background: color-mix(in srgb, #e0a800 15%, transparent); }
+.act-month.rec3 { background: color-mix(in srgb, #e0a800 23%, transparent); }
+.act-month.rec4 { background: color-mix(in srgb, #e0a800 32%, transparent); }
+.act-month[class*="rec"] { border-radius: 8px; }
 .act-month.closed + .act-grid { display: none; }
 .act-grid { display: grid; grid-template-columns: 1fr; gap: 10px; }
 @media (min-width: 900px) { .act-grid { grid-template-columns: 1fr 1fr; } }
