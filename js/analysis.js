@@ -10,10 +10,27 @@ const sod = t => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTi
 const MONTHS = ['gen', 'feb', 'mar', 'apr', 'mag', 'giu', 'lug', 'ago', 'set', 'ott', 'nov', 'dic'];
 const dShort = t => new Date(t).toLocaleDateString('it-IT', { day: 'numeric', month: 'short', year: '2-digit' });
 
-// ---------- Modello CP a 2 parametri: lavoro = CP·t + W′, sui migliori sforzi tra 3 e 20 minuti ----------
+// ---------- Modello CP a 2 parametri: lavoro = CP·t + W′, dai migliori sforzi tra 3 e 20 minuti ----------
+// Come un test CP: si prova ogni coppia "sforzo breve + sforzo lungo"; valgono solo quelle la cui curva sta sopra tutti
+// gli altri migliori sforzi (entrambi gli sforzi erano a tutta) e tra queste si tiene il CP più alto. Le durate non massimali (es. i 15–20′ di un test 3′+12′, presi col
+// recupero) non tirano più giù la stima. Coppie con W′ fuori da 6–40 kJ scartate: di solito lo sforzo breve non era a tutta.
 const CP_SECS = [180, 240, 300, 360, 420, 480, 600, 720, 900, 1200];
+const CP_SHORT = [180, 240, 300, 360], CP_LONG = [600, 720, 900, 1200], WP_MIN = 6000, WP_MAX = 40000;
 export function fitCP(curve) {
   if (!curve) return null;
+  let best = null;
+  for (const s1 of CP_SHORT) for (const s2 of CP_LONG) {
+    const p1 = curve[s1], p2 = curve[s2];
+    if (!(p1 > 0 && p2 > 0) || s2 / s1 < 2.4) continue;
+    const cp = (p2 * s2 - p1 * s1) / (s2 - s1), wp = (p1 - cp) * s1;
+    if (!(cp > 0 && cp < p2 && wp >= WP_MIN && wp <= WP_MAX)) continue;
+    // la curva del modello deve stare sopra tutti gli altri migliori sforzi (tolleranza 1%): se uno la supera,
+    // uno dei due sforzi della coppia non era a tutta (es. i 4′ di un test 3′+12′ presi col recupero)
+    if (CP_SECS.some(t => curve[t] > 0 && curve[t] > (cp + wp / t) * 1.01)) continue;
+    if (!best || cp > best.cp) best = { cp, wp, s1, p1: Math.round(p1), s2, p2: Math.round(p2) };
+  }
+  if (best) return best;
+  // nessuna coppia credibile: retta su tutte le durate (il metodo di prima)
   const pts = CP_SECS.filter(s => curve[s] > 0).map(s => [s, curve[s]]);
   if (pts.length < 4) return null;
   const xs = pts.map(p => p[0]), ys = pts.map(p => p[0] * p[1]);
@@ -23,6 +40,8 @@ export function fitCP(curve) {
   const cp = num / den, wp = my - cp * mx;
   return cp > 0 && wp > 0 ? { cp, wp } : null;
 }
+const cpLbl = s => (s % 60 ? `${s}″` : `${s / 60}′`);
+const cpFrom = f => (f?.s1 ? `da ${cpLbl(f.s1)} a ${f.p1} W e ${cpLbl(f.s2)} a ${f.p2} W` : 'dalla media di tutte le durate tra 3 e 20′');
 
 const rangeLbl = R => `${dShort(R.from)} → ${dShort(R.to)}`;
 
@@ -56,6 +75,7 @@ async function cpCard(ctx) {
     html = `<div class="ana-nums"><div><b>${Math.round(cur.cp)} W</b><span>CP</span></div>
       <div><b>${(cur.wp / 1000).toFixed(1)} kJ</b><span>W′ <i>riserva</i></span></div>
       <div><b>${est} W</b><span>FTP stimata${ftp ? ` <i>tua ${ftp}</i>` : ''}</span></div></div>${tip}
+      <div class="hint cp-from">Stima ${cpFrom(cur)}.</div>
       ${short ? '<div class="hint">Periodo breve: la stima è affidabile solo se contiene sforzi al massimo tra 3 e 20 minuti.</div>' : ''}`;
   } else html = '<div class="ana-note warn">Nel periodo scelto mancano sforzi massimali tra 3 e 20 minuti: allarga il periodo per avere una stima.</div>';
   $('cpInfo').innerHTML = html + `<div class="cp-leg"><span><i class="l"></i>CP (W)</span>${weak.some(Boolean) ? '<span><i class="o"></i>mese poco affidabile</span>' : ''}<span><i class="b"></i>W′ (kJ, scala a destra)</span>${ftp ? '<span><i class="d"></i>FTP impostata</span>' : ''}<span class="cp-per">Periodo ${rangeLbl(R)}</span></div>`;
@@ -78,7 +98,7 @@ async function cpCard(ctx) {
     ] },
     options: { plugins: { legend: { display: false },
       tooltip: { callbacks: { label: t => t.dataset.label === 'W′' ? `W′: ${t.raw} kJ` : `${t.dataset.label}: ${t.raw} W`,
-        footer: items => (weak[items[0]?.dataIndex] ? 'Stima poco affidabile: mancano sforzi al massimo di 12–20′' : '') } } },
+        footer: items => { const i = items[0]?.dataIndex; return [weak[i] ? 'Stima poco affidabile: mancano sforzi al massimo di 12–20′' : '', fits[i]?.s1 ? `Stima ${cpFrom(fits[i])}` : ''].filter(Boolean).join('\n'); } } } },
       scales: { x: { ticks: { maxTicksLimit: 12 } }, y: { grace: '8%', ...(ftp ? { suggestedMax: ftp + 10 } : {}) },
         y2: { position: 'right', beginAtZero: true, grid: { display: false }, ticks: { color: '#7b3fbf99', callback: v => `${v} kJ`, maxTicksLimit: 5 } } } },
   });
