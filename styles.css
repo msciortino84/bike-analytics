@@ -991,6 +991,8 @@ button.pmc-box { font: inherit; color: inherit; cursor: pointer; text-align: lef
 .wg-add button { flex: 1; margin: 0; font: inherit; font-size: 13px; padding: 8px 6px; border-radius: 9px; border: 1px dashed var(--accent); background: none; color: var(--accent); cursor: pointer; }
 .wg-add button.on { background: color-mix(in srgb, var(--accent) 10%, transparent); }
 .wg-add button:disabled { opacity: .4; cursor: default; }
+.wg-add button[data-a=del] { border-color: var(--bad); color: var(--bad); }
+.wg-add button[data-a=del]:not(:disabled) { background: color-mix(in srgb, var(--bad) 8%, transparent); }
 .wg-zones small { font-size: 12px; color: var(--muted); }
 .wg-zones div { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 4px; }
 .wg-zones button { margin: 0; font: inherit; font-size: 12px; padding: 6px 4px; border-radius: 8px; border: 1px solid var(--line); border-left: 4px solid var(--zc); background: var(--card); color: var(--text); cursor: pointer; text-align: left; }
