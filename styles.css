@@ -982,8 +982,9 @@ button.pmc-box { font: inherit; color: inherit; cursor: pointer; text-align: lef
 .wg-ctl span { font-weight: 600; font-size: 13px; text-align: center; white-space: nowrap; }
 .wg-grp { display: grid; gap: 6px; border: 1px dashed color-mix(in srgb, var(--muted) 45%, transparent); border-radius: 10px; padding: 6px; }
 .wg-grp .wg-row { background: var(--card); }
-.wg-gh { display: flex; justify-content: space-between; align-items: center; font-size: 12.5px; color: var(--muted); padding-left: 4px; }
-.wg-gh .wg-ctl { width: 92px; height: 28px; }
+.wg-gh { display: grid; grid-template-columns: 5px minmax(0, 1fr) 92px 92px; gap: 6px; align-items: center; font-size: 12.5px; color: var(--muted); padding: 0 6px; }
+.wg-gh > span { grid-column: 1 / 4; padding-left: 4px; }
+.wg-gh .wg-ctl { grid-column: 4; width: auto; height: 28px; }
 .wg-gh .wg-ctl button { height: 26px; }
 .wg-txt { font-size: 12px; color: var(--muted); padding: 2px 6px; }
 .wg-add { display: flex; gap: 6px; }
@@ -1010,4 +1011,9 @@ button.pmc-box { font: inherit; color: inherit; cursor: pointer; text-align: lef
   .wg-row .wg-nm small { margin-left: 6px; }
   .wg-row .wg-d { grid-area: d; }
   .wg-row .wg-p { grid-area: p; }
+  .wg-gh { grid-template-columns: 5px 1fr 1fr; }
+  .wg-gh > span { grid-column: 1 / 3; }
+  .wg-gh .wg-ctl { grid-column: 3; }
 }
+/* righe fuori dalle serie rientrate come quelle dentro la cornice (6px + 1px di bordo): caselline in colonna */
+.wg > .wg-row, .wg > .wg-hd { margin-left: 7px; margin-right: 7px; }
