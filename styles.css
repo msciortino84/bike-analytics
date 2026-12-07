@@ -18,7 +18,6 @@ h2 { font-size: 15px; margin: 0 0 10px; color: var(--muted); font-weight: 600; }
 nav { position: sticky; top: 0; z-index: 6; background: var(--bg); display: flex; justify-content: space-between; gap: 2px; padding: 0 10px; overflow-x: auto; border-bottom: 1px solid var(--line); }
 /* attaccato in alto: lascia spazio alla barra di stato dell'iPhone (app aperta dalla schermata Home) */
 
-.nav-sentinel { height: 0; }
 nav button { background: none; border: 0; border-radius: 0; margin: 0; padding: 10px 6px; color: var(--muted); font: inherit; font-size: clamp(13px, 3.8vw, 16px); white-space: nowrap; border-bottom: 2px solid transparent; cursor: pointer; }
 /* PC e tablet: menu e barra dei periodi al centro della pagina, intestazione larga quanto il contenuto */
 @media (min-width: 700px) {
@@ -432,10 +431,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 100%; }
 .cal-sum div { min-width: 0; overflow: hidden; }
 @media (max-width: 700px) { .cal-sum em.pace { flex-direction: row; gap: 4px; align-items: baseline; } }
 
-/* iPhone (iOS 26): il sistema sfoca i contenuti sotto la barra di stato.
-   Quando il menu è attaccato in alto lo spostiamo più in basso, fuori dalla sfocatura (circa 25 px oltre l'area
-   della barra di stato; ×1,5 così su PC e Android, dove l'area è 0, non si aggiunge nulla). La barra date sta sotto il menu. */
-nav.stuck { padding-top: calc(env(safe-area-inset-top) * 1.5); }
+/* iPhone: l'intestazione fissa in alto copre l'area della barra di stato (margine interno env(safe-area-inset-top)) */
 
 /* Pulsante sincronizza: solo icona, gira durante l'aggiornamento */
 .icon-btn { width: 42px; height: 42px; padding: 0; display: grid; place-items: center; border-radius: 50%; margin: 0; }
@@ -941,4 +937,14 @@ button.pmc-box { font: inherit; color: inherit; cursor: pointer; text-align: lef
   body.wide-head header nav button { padding: 14px 14px 12px; }
   /* nota di sincronizzazione a destra, allineata alle schede */
   #status { text-align: right; max-width: 1560px; margin: 0 auto; box-sizing: border-box; }
+}
+
+/* Telefono e tablet stretto: intestazione fissa in alto con logo e pulsanti, e il menu sotto (sulla stessa fascia) */
+@media (max-width: 899px) {
+  body.fixed-head header { position: sticky; top: 0; z-index: 6; background: var(--bg); border-bottom: 1px solid var(--line);
+    display: grid; grid-template-columns: 1fr auto; grid-template-areas: "brand acts" "nav nav"; align-items: center;
+    padding: calc(10px + env(safe-area-inset-top)) 0 0; }
+  body.fixed-head header .brand { grid-area: brand; padding-left: 16px; }
+  body.fixed-head header .head-actions { grid-area: acts; padding-right: 16px; }
+  body.fixed-head header nav { grid-area: nav; position: static; border-bottom: 0; margin-top: 4px; }
 }
