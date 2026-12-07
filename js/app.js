@@ -10,7 +10,7 @@ import { fuelPlan, fuelHtml } from './fuel.js';
 import { renderAnalysis, goalCard } from './analysis.js';
 import { habits, renderHabits, buildPlan, renderPlan, dayKey } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v199';
+const APP_VERSION = 'v200';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -167,13 +167,14 @@ document.querySelectorAll(TAB_BTNS).forEach(b => b.onclick = () => {
   document.querySelectorAll(TAB_BTNS).forEach(x => x.classList.toggle('active', x === b));
   document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.id === 'tab-' + b.dataset.tab));
   placeRangeBar(b.dataset.tab);
+  window.scrollTo(0, 0); // il menu resta fisso: una scheda nuova si apre sempre dall'inizio
 });
-// I filtri di periodo valgono per Dashboard e Analisi: la barra segue la scheda aperta
+// I filtri di periodo valgono per Dashboard, Analisi e Attività (record): la barra sta in testa solo lì
+const RANGE_TABS = ['dash', 'ana', 'acts'];
 function placeRangeBar(tab) {
-  const bar = document.getElementById('rangeBar'), sen = document.getElementById('rangeSentinel');
-  const target = tab === 'ana' ? document.getElementById('anaBoard') : tab === 'dash' ? document.getElementById('dashBoard') : null;
-  if (!target || target.previousElementSibling === bar) return;
-  target.before(sen, bar);
+  const show = RANGE_TABS.includes(tab);
+  document.getElementById('rangeBar').hidden = !show;
+  document.getElementById('rangeSentinel').hidden = !show;
 }
 
 // ---------- Impostazioni ----------
@@ -1062,11 +1063,22 @@ for (const id of ['rangeFrom', 'rangeTo']) $(id).addEventListener('change', () =
   if ($('rangeFrom').value && $('rangeTo').value) setRange({ preset: null, from: $('rangeFrom').value, to: $('rangeTo').value });
 });
 
-// Barra date: quando resta attaccata in alto diventa compatta (solo telefono, via CSS)
-new IntersectionObserver(([e]) => {
-  $('rangeBar').classList.toggle('stuck', !e.isIntersecting);
-  if (e.isIntersecting) $('rangeBar').classList.remove('open');
-}).observe($('rangeSentinel'));
+// Menu e barra date restano attaccati in alto mentre si scorre. Il menu, quando è attaccato, si sposta sotto
+// la barra di stato dell'iPhone; la barra date si ferma sotto il menu e diventa compatta (solo telefono, via CSS)
+const navEl = $('mainNav');
+const navH = () => navEl.getBoundingClientRect().height;
+new ResizeObserver(() => document.documentElement.style.setProperty('--nav-h', navH() + 'px')).observe(navEl);
+function onStick() {
+  navEl.classList.toggle('stuck', $('navSentinel').getBoundingClientRect().top < 0);
+  const stuck = !$('rangeBar').hidden && $('rangeSentinel').getBoundingClientRect().top < navH();
+  if ($('rangeBar').classList.contains('stuck') !== stuck) {
+    $('rangeBar').classList.toggle('stuck', stuck);
+    if (!stuck) $('rangeBar').classList.remove('open');
+  }
+}
+addEventListener('scroll', onStick, { passive: true });
+addEventListener('resize', onStick);
+onStick();
 $('rangeInfo').onclick = () => { if ($('rangeBar').classList.contains('stuck')) $('rangeBar').classList.toggle('open'); };
 
 // Curva di potenza di intervals per l'intervallo scelto (in memoria per la sessione)

@@ -44,7 +44,8 @@
     </button>
     </div>
   </header>
-  <nav>
+  <div class="nav-sentinel" id="navSentinel"></div>
+  <nav id="mainNav">
     <button data-tab="dash" class="active">Dashboard</button>
     <button data-tab="ana" id="navAna" hidden>Analisi</button>
     <button data-tab="plan">Piano</button>
@@ -54,21 +55,22 @@
   <div id="status"></div>
 
   <main>
+    <!-- Barra dei periodi: in testa a Dashboard, Analisi e Attività; resta attaccata sotto il menu mentre si scorre -->
+    <div class="range-sentinel" id="rangeSentinel"></div>
+    <div class="range-bar" id="rangeBar">
+      <div class="range-presets">
+        <button data-range="4w">4 sett</button><button data-range="3m">3 mesi</button><button data-range="6m">6 mesi</button>
+        <button data-range="ytd">Anno</button><button data-range="1y">12 mesi</button><button data-range="all">Tutto</button>
+      </div>
+      <div class="range-dates">
+        <label>Dal <input type="date" id="rangeFrom"></label>
+        <label>Al <input type="date" id="rangeTo"></label>
+      </div>
+      <div class="range-info" id="rangeInfo"></div>
+    </div>
     <section id="tab-dash" class="tab active">
       <!-- Le schede con data-card si possono spostare tra Dashboard e Analisi (Impostazioni → Schede della Dashboard) -->
       <div id="dashTop"><div class="card ready" id="readyCard" data-card="ready" data-title="Readiness" hidden></div></div>
-      <div class="range-sentinel" id="rangeSentinel"></div>
-      <div class="range-bar" id="rangeBar">
-        <div class="range-presets">
-          <button data-range="4w">4 sett</button><button data-range="3m">3 mesi</button><button data-range="6m">6 mesi</button>
-          <button data-range="ytd">Anno</button><button data-range="1y">12 mesi</button><button data-range="all">Tutto</button>
-        </div>
-        <div class="range-dates">
-          <label>Dal <input type="date" id="rangeFrom"></label>
-          <label>Al <input type="date" id="rangeTo"></label>
-        </div>
-        <div class="range-info" id="rangeInfo"></div>
-      </div>
       <div class="board" id="dashBoard">
         <div class="kpis" id="kpis" data-card="kpis" data-title="Numeri del periodo"></div>
         <div class="card workout" id="workout" data-card="workout" data-title="Allenamento consigliato"></div>
