@@ -11,7 +11,7 @@ import { fuelPlan, fuelHtml } from './fuel.js';
 import { renderAnalysis, goalCard } from './analysis.js';
 import { habits, renderHabits, buildPlan, renderPlan, dayKey } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v206';
+const APP_VERSION = 'v207';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -345,6 +345,8 @@ async function sync({ auto = false } = {}) {
     status(auto ? 'Aggiornamento automatico da intervals…' : 'Sincronizzazione in corso…');
     curveCache.clear();
     const ath = await fetchAthlete(settings);
+    // l'ID atleta lasciato vuoto si prende da intervals: così tutti i dispositivi puntano allo stesso account
+    if (!settings.athleteId && !settings.token && ath.id) settings.athleteId = ath.id;
     settings = { ...settings, ftp: ath.ftp || settings.ftp, lthr: ath.lthr || settings.lthr, weight: ath.weight || settings.weight,
       hrZoneNames: ath.hrZoneNames || settings.hrZoneNames, hrZones: ath.hrZones || settings.hrZones };
     saveSettings(settings); fillSettings();

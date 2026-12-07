@@ -32,7 +32,7 @@ async function callRaw(settings, path, opts) {
 export async function fetchAthlete(settings) {
   const a = await call(settings, '');
   const ride = (a.sportSettings || []).find(s => (s.types || []).includes('Ride')) || {};
-  return { name: a.name, ftp: ride.ftp, lthr: ride.lthr, maxHr: ride.max_hr, weight: a.icu_weight ?? a.weight,
+  return { id: a.id ? String(a.id) : '', name: a.name, ftp: ride.ftp, lthr: ride.lthr, maxHr: ride.max_hr, weight: a.icu_weight ?? a.weight,
     hrZoneNames: ride.hr_zone_names || null, hrZones: ride.hr_zones || null };
 }
 
@@ -197,4 +197,5 @@ export async function oauthToken({ clientId, code, verifier }) {
 export const listCustomItems = settings => call(settings, '/custom-item');
 export const getCustomItem = (settings, id) => call(settings, `/custom-item/${id}`);
 export const createCustomItem = (settings, item) => call(settings, '/custom-item', { method: 'POST', body: item });
+export const deleteCustomItem = (settings, id) => call(settings, `/custom-item/${id}`, { method: 'DELETE' });
 export const putCustomItem = (settings, id, item, keepalive) => call(settings, `/custom-item/${id}`, { method: 'PUT', body: item, keepalive });

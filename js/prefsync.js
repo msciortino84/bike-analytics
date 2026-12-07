@@ -1,7 +1,7 @@
 // Personalizzazioni uguali su tutti i dispositivi: le scelte fatte in KAIROS (schede, obiettivo,
 // sensazioni, tema…) si salvano in un elemento PRIVATO dell'account intervals.icu, e ogni dispositivo
 // collegato allo stesso account le ritrova. Per ogni voce vale la modifica più recente.
-import { listCustomItems, getCustomItem, createCustomItem, putCustomItem } from './intervals.js';
+import { listCustomItems, getCustomItem, createCustomItem, putCustomItem, deleteCustomItem } from './intervals.js';
 
 const NAME = 'KAIROS – impostazioni (non modificare)';
 const TYPE = 'FITNESS_CHART';
@@ -54,14 +54,29 @@ export function initPrefSync({ getSettings, setSettings, onApply, onState }) {
     else ls.set(k, v);
   }
 
+  // L'elemento è uno solo per account: se per errore ce ne sono due (due dispositivi partiti insieme),
+  // vale il più vecchio e gli altri si uniscono a questo e si cancellano.
   async function findItem(s) {
-    const id = ls.get(ITEM);
-    if (id) {
-      try { return await getCustomItem(s, id); } catch (e) { if (e.status !== 404) throw e; ls.set(ITEM, null); }
+    const all = (await listCustomItems(s) || []).filter(x => x.name === NAME).sort((a, b) => a.id - b.id);
+    if (!all.length) { ls.set(ITEM, null); return null; }
+    // questo dispositivo usava un altro elemento: riparte come nuovo, e valgono le scelte dell'elemento principale
+    const prev = ls.get(ITEM);
+    if (prev && prev !== String(all[0].id)) { for (const k in meta.t) meta.t[k] = 0; saveMeta(); }
+    ls.set(ITEM, String(all[0].id));
+    const main = await getCustomItem(s, all[0].id);
+    for (const x of all.slice(1)) {
+      try {
+        const o = (await getCustomItem(s, x.id))?.content?.kairos, m = (main.content ??= {}).kairos ??= { v: 1, d: {}, t: {} };
+        // dal doppione si prende solo ciò che manca nel principale (gli elenchi si uniscono)
+        for (const [k, t] of Object.entries(o?.t || {})) {
+          if (!t || o.d[k] == null) continue;
+          if (!m.t[k] || m.d[k] == null) { m.t[k] = t; m.d[k] = o.d[k]; main._merged = true; }
+          else if (MAPS.includes(k)) { const u = union(o.d[k], m.d[k]); if (u !== m.d[k]) { m.d[k] = u; m.t[k] = Date.now(); main._merged = true; } }
+        }
+        await deleteCustomItem(s, x.id);
+      } catch { /* si riprova la volta dopo */ }
     }
-    const mine = (await listCustomItems(s) || []).filter(x => x.name === NAME).sort((a, b) => a.id - b.id)[0];
-    if (mine) { ls.set(ITEM, String(mine.id)); return getCustomItem(s, mine.id); }
-    return null;
+    return main;
   }
   const body = (d, t) => ({ name: NAME, description: DESC, type: TYPE, visibility: 'PRIVATE', hide_script: true, content: { kairos: { v: 1, d, t } } });
 
@@ -73,7 +88,7 @@ export function initPrefSync({ getSettings, setSettings, onApply, onState }) {
     const item = await findItem(s);
     const rem = item?.content?.kairos || { d: {}, t: {} };
     const rd = rem.d || {}, rt = rem.t || {};
-    let changed = [], push = !item;
+    let changed = [], push = !item || !!item._merged;
     for (const k of new Set([...Object.keys(local), ...Object.keys(rd)])) {
       const lt = meta.t[k] || 0, r = rt[k] || 0;
       if (r > lt) { // più nuova sull'altro dispositivo
