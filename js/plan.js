@@ -1,5 +1,6 @@
 // Pagina "Piano": abitudini ricavate dallo storico (questo file), obiettivo (analysis.js → goalCard)
 // e, nei passi successivi, il piano dei prossimi giorni legato all'obiettivo.
+import { stats as wkStats } from './wkedit.js';
 const D = 864e5;
 const $ = id => document.getElementById(id);
 const sod = t => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); };
@@ -162,6 +163,9 @@ function defaultHabits(weeks) {
 }
 
 const fmtH = s => { const h = Math.floor(s / 3600), mm = Math.round((s % 3600) / 60); return mm ? `${h}h${String(mm).padStart(2, '0')}` : `${h} ore`; };
+// Workout scritto a mano (✎ Scrivi): vale il testo, nel formato di intervals.icu
+export const written = text => { const st = wkStats(text); return { description: text, blocks: st.blocks, secs: st.secs, tss: st.tss, short: `scritto da te · ${fmtDurW(st.secs)}`, written: true }; };
+const fmtDurW = s => { const h = Math.floor(s / 3600), m = Math.round((s % 3600) / 60); return h ? `${h}h${String(m).padStart(2, '0')}` : `${m}′`; };
 const fmtDur = s => { const h = Math.floor(s / 3600), m = Math.round((s % 3600) / 60); return h ? `${h}h${String(m).padStart(2, '0')}` : `${m}′`; };
 
 export function renderHabits(el, h) {
@@ -1046,7 +1050,7 @@ export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = 
   // abituale. Poi una sola scala per tutti i giorni, trovata per arrivare al carico della settimana dentro le ore.
   // Un giorno con durata/serie/potenza scelte dall'utente resta com'è.
   const vOf = d => Math.round(d.date / (7 * D)) + d.wd;
-  const sized = d => d.edit && ['secs', 'sets', 'work', 'pct'].some(k => d.edit[k] != null);
+  const sized = d => d.edit && ['secs', 'sets', 'work', 'pct', 'text'].some(k => d.edit[k] != null);
   // uscite più lunghe delle ultime 4 settimane: per giorno della settimana e in assoluto
   const rec = Array(7).fill(0); let recMax = 0;
   { const by = new Map(); for (const a of acts) if (a.date >= addDays(wkStart, -28) && a.date < wkStart) { const k = sod(a.date); by.set(k, (by.get(k) || 0) + (a.movingTime || 0)); }
@@ -1096,6 +1100,7 @@ export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = 
   const build = (d, secs) => {
     if (!d.kind || d.kind === 'rest') return Object.assign(d, makeWorkout('rest', 0, ftp));
     if (d.kind === 'strength') return Object.assign(d, makeWorkout('strength', d.edit?.secs || m(P.strength >= 2 ? 30 : 20), ftp));
+    if (d.edit?.text) return Object.assign(d, makeWorkout(d.kind, d.edit.secs ?? secs ?? m(60), ftp, { v: vOf(d), ...(d.q || {}), ...d.edit }), written(d.edit.text));
     if (sized(d)) return Object.assign(d, makeWorkout(d.kind, d.edit.secs ?? secs ?? m(60), ftp, { v: vOf(d), ...(d.q || {}), ...d.edit }));
     if (d.recall) return Object.assign(d, makeWorkout(d.kind, m(50), ftp, { recall: true }));
     const satLong = satQ && d === qD && isQuality(d.kind) && !indoor(d) && d.habit.secs >= m(120);
@@ -1312,7 +1317,7 @@ export function renderPlan(el, plan, { svg = () => '', blocksOf = () => [], ftp 
       body = `<div class="pl-n"><span class="pl-k k-${d.kind}">${KIND_NAME[d.kind]}</span> ${esc(d.short)}${ed?.sent ? ' <span class="pl-sent">inviato</span>' : ''}</div>
         ${d.kind === 'strength' ? `<ul class="pl-ex">${d.exercises.map(e => `<li>${esc(e.name)} <b>${esc(e.reps)}</b></li>`).join('')}<li class="pl-rec">Recupero ${d.rec} tra le serie</li></ul>` : svg(d.blocks)}<div class="pl-s">${fmtDur(d.secs)} · ${d.tss} TSS${tag(d)}${ed?.ok ? ' · <b class="pl-tag ok">✓ ok</b>' : ''}${ed?.mod && !ed.sent ? ' · <em>modificato</em>' : ''}</div>${sel && d.why ? `<div class="pl-why">${esc(d.why)}</div>` : ''}`;
       if (onEdit && !ed?.sent && sel) {
-        acts = `<button data-dir="less" data-k="${key}">− Troppo</button><button data-dir="more" data-k="${key}">+ Poco</button><button data-skip="${key}">✕ Non posso</button>${ed?.mod ? `<button data-undo="${key}" title="Torna alla proposta" aria-label="Torna alla proposta">↺</button>` : ''}`;
+        acts = `<button data-dir="less" data-k="${key}">− Troppo</button><button data-dir="more" data-k="${key}">+ Poco</button>${d.kind !== 'strength' ? `<button data-dir="write" data-k="${key}">✎ Scrivi</button>` : ''}<button data-skip="${key}">✕ Non posso</button>${ed?.mod ? `<button data-undo="${key}" title="Torna alla proposta" aria-label="Torna alla proposta">↺</button>` : ''}`;
         okBtn = `<button class="pl-okbtn${ed?.ok ? ' on' : ''}" data-ok="${key}" aria-pressed="${!!ed?.ok}" title="${ed?.ok ? 'Confermato: tocca per togliere' : 'Va bene così'}">${ed?.ok ? '✓ OK' : 'OK'}</button>`;
       }
     }
@@ -1329,7 +1334,19 @@ export function renderPlan(el, plan, { svg = () => '', blocksOf = () => [], ftp 
       warn = `<div class="ana-note ${strong ? 'warn' : ''} pl-warn">${txt}${d.state === 'fixed' && btn ? ' L’allenamento viene tolto dal calendario e il piano ne propone uno adatto.' : ''} ${btn}</div>`;
     }
     let panel = '';
-    if (open.key === key) {
+    if (open.key === key && open.dir === 'write') {
+      panel = `<div class="pl-opts pl-write"><div class="wk-h">✎ Scrivi il workout <small>formato intervals.icu</small></div>
+        <textarea class="wk-ta" rows="9" spellcheck="false" autocapitalize="off" autocomplete="off" data-wta>${esc(d.description || '')}</textarea>
+        <div class="wk-prev" data-wprev></div>
+        <details class="wk-help"><summary>Come si scrive</summary><pre>- 10m ramp 50-75%   riscaldamento in salita
+- 20m 88-94% 90rpm  passo: durata, % FTP, cadenza
+3x                  le righe sotto si ripetono 3 volte
+- 5m 105%
+- 3m 55%
+                    (riga vuota: fine delle ripetute)
+- 1h30m 65-72%      durate: 30s, 5m, 1h, 1m30s</pre></details>
+        <div class="wk-foot"><button class="wk-save" data-wsave="${key}">Salva</button><button class="pl-cancel" data-close>Annulla</button></div></div>`;
+    } else if (open.key === key) {
       const list = adjustOptions(d, open.dir, ftp, plan.ctl0);
       const why = list.blocked?.length ? `<small class="pl-limit">Già al limite sostenibile per questo lavoro${list.length ? ' su alcune voci' : ''} (${esc(list.blocked.map(x => x.split(': ')[1]).filter((x, i, a) => a.indexOf(x) === i).join(', '))}).</small>` : '';
       panel = `<div class="pl-opts">${list.map((o, i) => `<button data-opt="${i}"><b>${o.label}</b><small>${esc(o.preview)}</small></button>`).join('')}${list.length || why ? why : '<small>Nessuna modifica possibile.</small>'}<button class="pl-cancel" data-close>Chiudi</button></div>`;
@@ -1346,7 +1363,9 @@ export function renderPlan(el, plan, { svg = () => '', blocksOf = () => [], ftp 
     return `<div class="pl-day ${d.state}${d.date === today ? ' today' : ''}${d.date < today ? ' past-day' : ''} ${d.kind || ''}${ed?.ok ? ' ok' : ''}${selectable ? ' selectable' : ''}${selectable && sel ? ' sel' : ''}"${selectable ? ` data-day="${key}"` : ''}><div class="pl-d">${dayLbl(d)}</div><div class="pl-b">${body}</div>${okBtn || trash ? `<div class="pl-okc">${okBtn}${trash}</div>` : ''}${acts ? `<div class="pl-acts">${acts}</div>` : ''}${menu}${warn}${panel}</div>`;
   }).join('');
   const pct = plan.target ? Math.round(plan.total / plan.target * 100) : 0;
-  const toSend = plan.days.filter(d => d.state === 'free' && d.kind && d.kind !== 'rest' && !d.edit?.sent);
+  // si caricano su intervals solo i giorni confermati con OK
+  const proposed = plan.days.filter(d => d.state === 'free' && d.kind && d.kind !== 'rest' && !d.edit?.sent);
+  const toSend = proposed.filter(d => d.edit?.ok);
   const urgent = pct > 115 ? `<div class="ana-note bad">Settimana del ${pct - 100}% sopra il carico giusto: rischio di sovraccarico. Tocca un giorno e riducilo con <b>Troppo</b>.</div>` : '';
   const notes = plan.notes.filter(n => n.text);
   const hasWarn = notes.some(n => n.level === 'warn');
@@ -1367,7 +1386,16 @@ export function renderPlan(el, plan, { svg = () => '', blocksOf = () => [], ftp 
     ${onWeek ? `<div class="pl-nav"><button data-wk="-1" aria-label="Settimana precedente">‹</button><div class="pl-nav-mid"><b>${dates}</b>${wkTag}</div><button data-wk="1" aria-label="Settimana successiva">›</button><button data-wk="0" class="pl-today"${offset ? '' : ' disabled'}>Oggi</button></div>` : ''}
     <div class="pl-list">${rows}</div>
     ${notes.length ? `<div class="pl-notes${el._notes ? ' open' : ''}"><button class="pl-notes-btn" data-notes>ⓘ ${notes.length === 1 ? '1 nota' : `${notes.length} note`} sulla settimana${hasWarn ? ' <i class="pl-dot"></i>' : ''} <span>${el._notes ? '▴' : '▾'}</span></button>${el._notes ? `<div class="pl-notes-body"><p class="hint">${esc(P.text)}</p>${notes.map(n => `<div class="ana-note ${n.level}">${n.text}</div>`).join('')}</div>` : ''}</div>` : ''}
-    ${onUpload && toSend.length ? `<button class="primary pl-send" data-send>Carica su intervals (${toSend.length})</button>` : ''}`;
+    ${onUpload && toSend.length ? `<button class="primary pl-send" data-send>Carica su intervals (${toSend.length})</button>` : ''}
+    ${onUpload && proposed.length && !toSend.length ? `<p class="hint pl-send-hint">Conferma con <b>OK</b> i giorni da caricare su intervals.</p>` : ''}`;
+  // anteprima del workout scritto a mano, mentre scrivi
+  const wta = el.querySelector('[data-wta]');
+  if (wta) {
+    const pv = el.querySelector('[data-wprev]');
+    const upd = () => { const st = wkStats(wta.value); pv.innerHTML = st.secs ? `${svg(st.blocks)}<small>${fmtDur(st.secs)} · circa ${st.tss} TSS</small>` : '<small class="wk-warn">Non riconosco ancora nessun passo con durata e % FTP.</small>'; };
+    wta.oninput = upd; upd();
+    wta.onclick = e => e.stopPropagation();
+  }
   // pulsanti del giorno selezionato (fatto o in calendario): li mette l'app, gli stessi del calendario
   const slot = el.querySelector('[data-menu]');
   if (slot && onMenu) onMenu(slot, plan.days.find(d => dayKey(d.date) === slot.dataset.menu));
@@ -1401,6 +1429,12 @@ export function renderPlan(el, plan, { svg = () => '', blocksOf = () => [], ftp 
     if (b.dataset.dir) { el._open = open.key === b.dataset.k && open.dir === b.dataset.dir ? {} : { key: b.dataset.k, dir: b.dataset.dir }; redraw(); }
     else if (b.dataset.opt != null) { const o = el._opts[+b.dataset.opt]; const k = open.key; el._open = {}; onEdit(k, { ...o.edit, mod: true }); }
     else if (b.dataset.close != null) { el._open = {}; redraw(); }
+    else if (b.dataset.wsave) { // testo scritto a mano: sostituisce la proposta e il giorno resta confermato
+      const k = b.dataset.wsave, text = el.querySelector('[data-wta]')?.value || '';
+      if (!wkStats(text).secs) { alert('Non riconosco nessun passo con durata e % (es. "- 20m 88-94%"): controlla il testo.'); return; }
+      const cur = plan.days.find(d => dayKey(d.date) === k)?.edit || {};
+      el._open = {}; onEdit(k, { ...cur, ...freeze(plan, k), text, mod: true, ok: true });
+    }
     else if (b.dataset.ok) {
       el._open = {};
       const k = b.dataset.ok, cur = plan.days.find(d => dayKey(d.date) === k)?.edit || {};

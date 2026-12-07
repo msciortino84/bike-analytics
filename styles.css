@@ -698,6 +698,7 @@ h1.brand .brand-ver { align-self: flex-start; margin: 2px 0 0 -5px; font-size: 1
 .pl-opts .pl-cancel { align-self: flex-end; padding: 3px 10px; font-size: 12px; }
 .pl-ok { color: #1f9d55; } .pl-sent { font-size: 11px; color: #fff; background: #1f9d55; border-radius: 4px; padding: 0 5px; }
 .pl-send { display: block; width: 100%; margin: 10px 0 4px; }
+.pl-send-hint { margin: 10px 0 4px; text-align: center; }
 
 /* Obiettivo: su iPhone il campo data ha una larghezza minima propria e sbordava sul campo accanto */
 .goal-form label { min-width: 0; }
