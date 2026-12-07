@@ -25,6 +25,14 @@ Stato: **in discussione, non implementare ancora**.
   - Racing mag-lug; Transizione ago-ott "a sensazione"
 - Le % sono l'intensità dei lavori principali (330 = FTP dell'amico; 120% = 396 W). Watt dalla FTP di ognuno.
 - Dentro ogni periodo vale il mesociclo scelto (2+1 o 3+1).
+- **Modello deciso**: tabella "Anno" nel Piano, una riga per mese (nov-ott), sincronizzata come le altre personalizzazioni.
+  Colonne: **Mese · Periodo (Base/Build/Racing/Transizione) · Lavoro principale (Forza/Soglia/Gare/A sensazione)
+  · Intensità % FTP · Watt (calcolati dalla FTP) · Volume (ore o carico a settimana)**.
+  Due modalità: "Dalla gara" (attuale) o "Anno a periodi". Chi sceglie l'anno parte dallo schema dell'amico già compilato.
+- Costruzione: periodo di ~13 settimane = blocchi del mesociclo (2+1: 4 blocchi; 3+1: 3 blocchi) + 1 settimana di passaggio.
+  L'intensità cambia all'inizio del blocco più vicino al cambio di mese. Racing guidato dalle gare
+  (gara, recupero, richiamo, scarico); Transizione libera, senza scarichi programmati.
+- Da decidere: schema per atleta (ognuno il suo) o modello comune della rete (serve il server).
 
 ## Altre idee in sospeso
 - Confronto tra atleti visibile a tutta la rete KAIROS: serve un piccolo server (Cloudflare Worker + KV),
