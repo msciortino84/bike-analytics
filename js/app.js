@@ -1,6 +1,7 @@
 import { parseFit } from './fit.js';
 import { analyzeRecords, pmc, CURVE_DURATIONS, POWER_ZONES, startOfDay, bestEfforts, normalizedPower, powerZones, decEval } from './metrics.js';
-import { SPORT, fetchAthlete, fetchActivities, fetchActivitiesRange, fetchEvents, fetchPowerCurve, fetchWellness, fetchStreams, createWorkout, putWellness, deleteEvent, eventFit, activityFit, updateWorkout } from './intervals.js';
+import { SPORT, fetchAthlete, fetchActivities, fetchActivitiesRange, fetchEvents, fetchPowerCurve, fetchWellness, fetchStreams, createWorkout, putWellness, deleteEvent, eventFit, activityFit, updateWorkout, oauthUrl, oauthToken } from './intervals.js';
+import { initPrefSync } from './prefsync.js';
 import { workoutOptions, stats as wkStats } from './wkedit.js';
 import { wellnessStatus, suggestWorkout } from './advice.js';
 import { structuredAdvice } from './coach.js';
@@ -10,7 +11,7 @@ import { fuelPlan, fuelHtml } from './fuel.js';
 import { renderAnalysis, goalCard } from './analysis.js';
 import { habits, renderHabits, buildPlan, renderPlan, dayKey } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v203';
+const APP_VERSION = 'v204';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -47,9 +48,11 @@ function saveSettings(s) {
   kvSet('settings', s).catch(() => {});
 }
 let settings = loadSettings();
-if (!settings.apiKey) {
+// Collegato a intervals: con "Accedi con intervals.icu" (token) oppure con la chiave API
+const loggedIn = () => !!(settings.token || settings.apiKey);
+if (!settings.apiKey && !settings.token) {
   const saved = await kvGet('settings').catch(() => null);
-  if (saved?.apiKey) { settings = { ...saved, ...settings, apiKey: saved.apiKey, athleteId: settings.athleteId || saved.athleteId }; saveSettings(settings); }
+  if (saved?.apiKey || saved?.token) { settings = { ...saved, ...settings, apiKey: saved.apiKey, token: saved.token, athleteId: settings.athleteId || saved.athleteId }; saveSettings(settings); }
 }
 // Chiede al browser di non cancellare i dati dell'app quando serve spazio.
 navigator.storage?.persist?.().catch(() => {});
@@ -195,6 +198,76 @@ $('loginForm').addEventListener('submit', e => {
 });
 // Salvataggio automatico appena scrivi (anche quando il portachiavi compila i campi).
 for (const k of ['athleteId', 'apiKey', 'proxyUrl']) $(k).addEventListener('change', storeLogin);
+
+// ---------- Accedi con intervals.icu (OAuth) ----------
+// Il Client ID è pubblico (è nell'indirizzo di accesso); finché è vuoto resta solo la chiave API.
+const OAUTH_ID = '';
+const OAUTH_SCOPE = 'ACTIVITY:READ,WELLNESS:WRITE,CALENDAR:WRITE,SETTINGS:WRITE';
+const OAUTH_BACK = location.origin + location.pathname;
+function drawLogin() {
+  const on = !!OAUTH_ID, tok = !!settings.token;
+  $('oauthBox').hidden = !on;
+  $('oauthOut').hidden = tok; $('oauthIn').hidden = !tok;
+  $('oauthName').textContent = settings.athleteName || 'il tuo account';
+  // con il login attivo la chiave API resta nascosta (si apre a richiesta), a meno che sia già in uso
+  $('apiKeyFields').hidden = on && !settings.apiKey && !$('apiKeyFields').dataset.open;
+  $('apiKeyToggle').hidden = !on || tok || !$('apiKeyFields').hidden;
+}
+$('apiKeyToggle').onclick = () => { $('apiKeyFields').dataset.open = '1'; drawLogin(); };
+$('oauthLogin').onclick = async () => {
+  const o = await oauthUrl({ clientId: OAUTH_ID, redirect: OAUTH_BACK, scope: OAUTH_SCOPE });
+  try { localStorage.setItem('oauthPending', JSON.stringify({ verifier: o.verifier, state: o.state, at: Date.now() })); } catch { /* ok */ }
+  location.href = o.url;
+};
+// "Esci" dimentica il collegamento solo su questo dispositivo: gli altri restano collegati.
+// Per togliere l'accesso a KAIROS ovunque: intervals.icu → Impostazioni → App.
+$('oauthLogout').onclick = () => {
+  if (!confirm('Scollegare intervals da questo dispositivo?\nI dati salvati restano; gli altri dispositivi restano collegati.')) return;
+  settings = { ...settings, token: null, athleteName: null };
+  if (!settings.apiKey) settings.athleteId = '';
+  saveSettings(settings); prefs.forget(); fillSettings(); drawLogin(); drawPrefState(); status('Scollegato da intervals.');
+};
+// Ritorno da intervals con il codice di autorizzazione
+async function oauthReturn() {
+  const q = new URLSearchParams(location.search);
+  if (!q.has('code') && !q.has('error')) return false;
+  history.replaceState(null, '', OAUTH_BACK + location.hash);
+  let p = null; try { p = JSON.parse(localStorage.getItem('oauthPending')); localStorage.removeItem('oauthPending'); } catch { /* ok */ }
+  if (q.has('error')) { status('Accesso a intervals annullato.'); return false; }
+  if (!p || p.state !== q.get('state')) { status('Accesso a intervals non riuscito: riprova da Impostazioni.'); return false; }
+  try {
+    status('Collegamento a intervals…');
+    const r = await oauthToken({ clientId: OAUTH_ID, code: q.get('code'), verifier: p.verifier });
+    settings = { ...settings, token: r.token, athleteId: r.athleteId || '0', athleteName: r.name, oauthScope: r.scope };
+    saveSettings(settings);
+    status(`Collegato a intervals come ${r.name || 'atleta'}.`);
+    return true;
+  } catch (e) { status(e.message); return false; }
+}
+
+// ---------- Personalizzazioni uguali su tutti i dispositivi ----------
+let prefState = null;
+function drawPrefState() {
+  const el = $('prefSyncState');
+  if (!loggedIn()) { el.textContent = ''; return; }
+  el.textContent = !prefState ? 'Le personalizzazioni (schede, obiettivo, sensazioni, tema…) si sincronizzano con il tuo account intervals: le ritrovi uguali su tutti i dispositivi.'
+    : prefState.ok ? `Personalizzazioni sincronizzate con intervals alle ${new Date(prefState.at).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })}: uguali su tutti i dispositivi.`
+    : `Personalizzazioni non sincronizzate: ${prefState.error}`;
+}
+const prefs = initPrefSync({
+  getSettings: () => settings,
+  setSettings: patch => { settings = { ...settings, ...patch }; saveSettings(settings); },
+  onState: st => { prefState = st; drawPrefState(); },
+  // Arrivano scelte fatte su un altro dispositivo: si aggiorna quello che l'app tiene in memoria e si ridisegna
+  onApply: keys => {
+    if (keys.includes('theme')) { const t = localStorage.getItem('theme') || 'auto'; applyTheme(t); document.querySelectorAll('input[name=theme]').forEach(r => { r.checked = r.value === t; }); }
+    if (keys.includes('range')) { try { range = JSON.parse(localStorage.getItem('range')) || { preset: '3m' }; } catch { range = { preset: '3m' }; } syncRangeUi(); }
+    if (keys.includes('collapsed')) { collapsedSet.clear(); try { (JSON.parse(localStorage.getItem('collapsed')) || []).forEach(k => collapsedSet.add(k)); } catch { /* ok */ } document.querySelectorAll('.card.collapsed').forEach(c => c.classList.remove('collapsed')); }
+    if (keys.includes('settings.calOrder')) document.querySelectorAll('input[name=calOrder]').forEach(r => { r.checked = r.value === (settings.calOrder || 'asc'); });
+    document.querySelectorAll('canvas').forEach(c => seenCharts.add(c.id)); // niente animazioni d'entrata per un aggiornamento
+    render();
+  },
+});
 $('saveThresholds').onclick = () => {
   settings = { ...settings, ftp: +$('ftp').value || null, lthr: +$('lthr').value || null, weight: +$('weight').value || null };
   saveSettings(settings); status('Soglie salvate.'); render();
@@ -231,7 +304,7 @@ function parseHealthCsv(text) {
 $('healthCsv').onchange = async e => {
   const f = e.target.files[0]; e.target.value = '';
   if (!f) return;
-  if (!settings.apiKey) return status('Prima accedi con ID atleta e chiave di intervals.');
+  if (!loggedIn()) return status('Prima accedi con ID atleta e chiave di intervals.');
   const rows = parseHealthCsv(await f.text());
   if (!rows.length) return status('Nel file non ho trovato righe valide (data;hrv;fc_riposo;sonno_ore).');
   const fmt = ([d, r]) => `${d.split('-').reverse().join('/')}: ${[r.hrv && `HRV ${r.hrv}`, r.restingHR && `FC ${r.restingHR}`, r.sleepSecs && `sonno ${(r.sleepSecs / 3600).toFixed(1)} h`].filter(Boolean).join(', ')}`;
@@ -260,8 +333,8 @@ const SYNC_DAYS = 1100; // la sincronizzazione normale scarica gli ultimi ~3 ann
 $('syncBtn').onclick = () => sync();
 async function sync({ auto = false } = {}) {
   if (syncing) return;
-  if (!settings.apiKey) {
-    if (!auto) { status('Inserisci la chiave API in Impostazioni.'); document.querySelector('[data-tab=set]').click(); }
+  if (!loggedIn()) {
+    if (!auto) { status('Accedi a intervals in Impostazioni.'); document.querySelector('[data-tab=set]').click(); }
     return;
   }
   syncing = true;
@@ -299,6 +372,7 @@ async function sync({ auto = false } = {}) {
       ? (auto ? 'Offline: mostro i dati salvati.' : 'Connessione bloccata dal browser (CORS) o rete assente. Serve il proxy: vedi README.')
       : e.message);
   } finally {
+    prefs.sync();
     syncing = false;
     $('syncBtn').disabled = false;
     $('syncBtn').classList.remove('spin');
@@ -330,7 +404,7 @@ async function backfillHistory() {
   return true;
 }
 $('reloadHistory').onclick = async () => {
-  if (!settings.apiKey) return status('Inserisci prima la chiave API.');
+  if (!loggedIn()) return status('Accedi prima a intervals in Impostazioni.');
   if (!confirm('Riscaricare tutto lo storico da intervals.icu? Può volerci qualche minuto.')) return;
   await kvSet('history', null);
   sync();
@@ -449,7 +523,7 @@ async function setFeel(level) {
   try { localStorage.setItem('feel', JSON.stringify(all)); } catch { /* ok */ }
   render();
   status(`Sensazione di oggi: ${FEEL[level].t} ${FEEL[level].f}`);
-  if (settings.apiKey) {
+  if (loggedIn()) {
     try { await putWellness(settings, k, { mood: MOOD_OF[level] }); status(`Sensazione di oggi: ${FEEL[level].t} ${FEEL[level].f} · salvata anche su intervals`); }
     catch (e) { status(`Sensazione salvata qui; intervals: ${e.message}`); }
   }
@@ -550,7 +624,7 @@ function wellFormWire(wf) {
     }
     const changed = Object.keys(rec).filter(k => old[k] != null && old[k] !== rec[k]);
     if (changed.length && !confirm('Su intervals c’è già un valore per questo giorno (forse dall’orologio): lo sostituisco?')) return;
-    if (!settings.apiKey) return msg('Accedi con intervals per salvare.');
+    if (!loggedIn()) return msg('Accedi con intervals per salvare.');
     msg('Salvo…'); wf.querySelector('.wf-save').disabled = true;
     try { await putWellness(settings, day, rec); }
     catch (e) { wf.querySelector('.wf-save').disabled = false; return msg(`Non salvato: ${e.message}`); }
@@ -894,7 +968,7 @@ const radarArcs = {
 async function drawRadars(R, ra, acts, seq) {
   // Potenza: periodo vs di sempre, ogni asse in % del tuo record assoluto per quella durata
   let allC = null, perC = null;
-  if (settings.apiKey) {
+  if (loggedIn()) {
     if (!curveCache.has('all')) curveCache.set('all', fetchPowerCurve(settings, 'all').catch(() => ({})));
     [allC, perC] = await Promise.all([curveCache.get('all'), curveForRange(R)]);
     if (seq != null && seq !== renderSeq) return;
@@ -1096,7 +1170,7 @@ $('rangeInfo').onclick = () => { if ($('rangeBar').classList.contains('stuck')) 
 // Curva di potenza di intervals per l'intervallo scelto (in memoria per la sessione)
 const curveCache = new Map();
 async function curveForRange(R) {
-  if (!settings.apiKey) return null;
+  if (!loggedIn()) return null;
   const key = `r.${isoDay(R.from)}.${isoDay(R.to)}`;
   if (!curveCache.has(key)) curveCache.set(key, fetchPowerCurve(settings, key).catch(() => ({})));
   return curveCache.get(key);
@@ -1178,7 +1252,7 @@ async function render() {
         <div>${esc(wo.text)}</div>
         ${plannedToday ? `<div class="hint">In calendario oggi hai già: <b>${esc(cleanName(plannedToday.name))}</b>.</div>` : ''}
         ${wo.description ? `<pre>${esc(wo.description)}</pre>` : ''}
-        ${wo.description && settings.apiKey ? `<button id="addWo" class="primary">Aggiungi al calendario di oggi su intervals</button>` : ''}
+        ${wo.description && loggedIn() ? `<button id="addWo" class="primary">Aggiungi al calendario di oggi su intervals</button>` : ''}
       </div>
     </details>`;
   if ($('addWo')) $('addWo').onclick = async () => {
@@ -1556,20 +1630,20 @@ async function render() {
           if (skipChg) drawGoal(); // "non posso" (o il suo annullamento) cambia la linea dell'obiettivo
           drawPlan();
         },
-        onUpload: settings.apiKey ? days => uploadPlan(days, drawPlan) : null,
-        onDeleteEvent: settings.apiKey ? removeEvent : null,
+        onUpload: loggedIn() ? days => uploadPlan(days, drawPlan) : null,
+        onDeleteEvent: loggedIn() ? removeEvent : null,
         // giorno fatto o già in calendario: ⬇ FIT e Dettagli, come nel calendario
         onMenu: (slot, d) => {
           const ev = d.state === 'fixed' ? d.event : d.doneEvent, act = d.state === 'done' ? acts.find(a => d.rideIds?.includes(a.id)) : null;
           const row = slot.closest('.pl-day');
-          if (settings.apiKey && ev && act) {
+          if (loggedIn() && ev && act) {
             const grp = document.createElement('span');
             grp.className = 'fit-grp'; grp.textContent = '⬇ FIT';
             grp.append(fitButton(() => eventFit(settings, ev.id), fitName(ev.date, ev.name), 'pl-fit cal-rm', 'workout'),
               fitButton(() => activityFit(settings, act.id), fitName(act.date, act.name), 'pl-fit cal-rm', 'uscita'));
             slot.append(grp);
-          } else if (settings.apiKey && act) slot.append(fitButton(() => activityFit(settings, act.id), fitName(act.date, act.name), 'pl-fit cal-rm'));
-          else if (settings.apiKey && ev?.category === 'WORKOUT') slot.append(fitButton(() => eventFit(settings, ev.id), fitName(ev.date, ev.name), 'pl-fit cal-rm'));
+          } else if (loggedIn() && act) slot.append(fitButton(() => activityFit(settings, act.id), fitName(act.date, act.name), 'pl-fit cal-rm'));
+          else if (loggedIn() && ev?.category === 'WORKOUT') slot.append(fitButton(() => eventFit(settings, ev.id), fitName(ev.date, ev.name), 'pl-fit cal-rm'));
           const det = document.createElement('button');
           det.className = 'pl-fit pl-det cal-rm'; det.textContent = 'Dettagli';
           det.onclick = e => {
@@ -1609,7 +1683,7 @@ async function render() {
     acts, p, events, dayLoads, settings, curve90: icuCurve, chart, resample, openDetail, R,
     // Curve di potenza per periodo: i mesi passati non cambiano, si salvano sul dispositivo
     getCurve: async (key, persist) => {
-      if (!settings.apiKey) return null;
+      if (!loggedIn()) return null;
       if (persist) { const all = (await kvGet('curves')) || {}; if (all[key]?._act) return all[key]; } // senza _act: salvata prima delle date, si riscarica una volta
       if (!curveCache.has(key)) curveCache.set(key, fetchPowerCurve(settings, key).catch(() => ({})));
       const c = await curveCache.get(key);
@@ -1851,18 +1925,18 @@ function drawCalendar(acts, events) {
     const menu = document.createElement('div');
     menu.className = 'cal-menu';
     // Elimina: solo il cestino, sotto la data a sinistra (finché l'allenamento è selezionato)
-    if (ev && settings.apiKey) b.closest('.cal-day')?.querySelector('.cal-date')?.append(btn('cal-trash', '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg>', 'Elimina dal calendario',
+    if (ev && loggedIn()) b.closest('.cal-day')?.querySelector('.cal-date')?.append(btn('cal-trash', '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg>', 'Elimina dal calendario',
       async x => { x.disabled = true; if (!(await removeEvent(ev))) x.disabled = false; }));
     // allenamento già fatto: due FIT, quello del workout e quello dell'uscita registrata
     const doneAct = ev && b.dataset.act != null ? acts.find(a => String(a.id) === b.dataset.act) : null;
-    if (settings.apiKey && ev?.category === 'WORKOUT' && doneAct) { // "⬇ FIT" una volta sola: workout · uscita
+    if (loggedIn() && ev?.category === 'WORKOUT' && doneAct) { // "⬇ FIT" una volta sola: workout · uscita
       const grp = document.createElement('span');
       grp.className = 'fit-grp'; grp.textContent = '⬇ FIT';
       grp.append(fitButton(() => eventFit(settings, ev.id), fitName(ev.date, ev.name), 'pl-fit cal-rm', 'workout'),
         fitButton(() => activityFit(settings, doneAct.id), fitName(doneAct.date, doneAct.name), 'pl-fit cal-rm', 'uscita'));
       menu.append(grp);
-    } else if (settings.apiKey && ev?.category === 'WORKOUT') menu.append(fitButton(() => eventFit(settings, ev.id), fitName(ev.date, ev.name), 'pl-fit cal-rm'));
-    if (settings.apiKey && act?.id && !act.planned) menu.append(fitButton(() => activityFit(settings, act.id), fitName(act.date, act.name), 'pl-fit cal-rm'));
+    } else if (loggedIn() && ev?.category === 'WORKOUT') menu.append(fitButton(() => eventFit(settings, ev.id), fitName(ev.date, ev.name), 'pl-fit cal-rm'));
+    if (loggedIn() && act?.id && !act.planned) menu.append(fitButton(() => activityFit(settings, act.id), fitName(act.date, act.name), 'pl-fit cal-rm'));
     menu.append(btn('pl-fit pl-det cal-rm', 'Dettagli', 'Mostra i dettagli', x => {
       if (act) return openDetail(act);
       if (doneAct) return openDetail(doneAct); // allenamento fatto: il dettaglio dell'uscita registrata
@@ -1928,7 +2002,7 @@ async function removeEvent(ev) {
 // ---------- Modifica di un workout già in calendario (− Troppo / + Poco / ✎ testo) ----------
 // Si aggiorna lo stesso evento su intervals.icu; l'originale resta salvato qui per tornare indietro (↺).
 const wkOrig = () => { try { return JSON.parse(localStorage.getItem('wkOrig')) || {}; } catch { return {}; } };
-const canEditWk = ev => !!settings.apiKey && ev?.category === 'WORKOUT' && ev.id != null && startOfDay(ev.date) >= startOfDay(Date.now());
+const canEditWk = ev => loggedIn() && ev?.category === 'WORKOUT' && ev.id != null && startOfDay(ev.date) >= startOfDay(Date.now());
 // pulsanti nel menu del giorno; openBox() restituisce il riquadro dove mostrare le scelte
 function wkButtons(menu, ev, openBox) {
   if (!canEditWk(ev)) return;
@@ -2184,7 +2258,7 @@ async function openDetail(a) {
   dName.className = 'd-name'; dSub.className = 'd-sub';
   dName.textContent = String(a.name ?? '').replace(/^(MyWhoosh\s*-\s*)?\d{4}-\d{2}-\d{2}\s*-?\s*/, (x, p) => (p ? 'MyWhoosh · ' : '')) || 'Uscita';
   dSub.textContent = fmtDate(a.date);
-  if (settings.apiKey && a.id && !a.planned) dSub.append(' ', fitButton(() => activityFit(settings, a.id), fitName(a.date, a.name), 'pl-fit d-fit'));
+  if (loggedIn() && a.id && !a.planned) dSub.append(' ', fitButton(() => activityFit(settings, a.id), fitName(a.date, a.name), 'pl-fit d-fit'));
   $('dTitle').replaceChildren(dName, dSub);
   $('dBest').innerHTML = '<p class="hint">Caricamento…</p>';
   $('dFuel').hidden = true;
@@ -2426,7 +2500,12 @@ document.addEventListener('click', e => {
 });
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
+const justLogged = await oauthReturn();
 fillSettings();
+drawLogin();
+drawPrefState();
 render();
+if (justLogged) { document.querySelector('[data-tab=dash]').click(); sync(); }
+else if (loggedIn()) prefs.sync();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 kvGet('lastSync').then(t => t && status('Ultima sincronizzazione: ' + new Date(t).toLocaleString('it-IT'))).then(autoSync);

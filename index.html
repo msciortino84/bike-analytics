@@ -140,12 +140,26 @@
            (iCloud o Google) e li compilano da soli su ogni dispositivo. -->
       <form class="card" id="loginForm" action="#" autocomplete="on">
         <h2>intervals.icu</h2>
-        <p class="hint">Genera la chiave in intervals.icu → Settings → Developer Settings. L'ID atleta (es. i12345) è nella stessa pagina.
-          Premendo <b>Accedi</b> il browser ti propone di salvarli come password: accetta, e sugli altri dispositivi li compila da solo.</p>
-        <label>ID atleta <input id="athleteId" name="username" autocomplete="username" placeholder="i12345" autocapitalize="off" autocorrect="off"></label>
-        <label>Chiave API <input id="apiKey" name="password" type="password" autocomplete="current-password"></label>
-        <label>Proxy (opzionale) <input id="proxyUrl" autocomplete="off" placeholder="https://...workers.dev/api/v1"></label>
-        <button id="saveSettings" type="submit" class="primary">Accedi e sincronizza</button>
+        <div id="oauthBox" hidden>
+          <div id="oauthOut">
+            <button type="button" id="oauthLogin" class="primary oauth-btn">Accedi con intervals.icu</button>
+            <p class="hint">Si apre intervals.icu: entri con il tuo account e autorizzi KAIROS. Nessuna chiave da copiare, e su ogni dispositivo basta farlo una volta.</p>
+          </div>
+          <div id="oauthIn" hidden>
+            <p class="oauth-on">✓ Collegato come <b id="oauthName"></b></p>
+            <button type="button" id="oauthLogout" class="linkbtn">Esci da questo dispositivo</button>
+          </div>
+          <button type="button" id="apiKeyToggle" class="linkbtn" hidden>Oppure usa la chiave API</button>
+        </div>
+        <div id="apiKeyFields">
+          <p class="hint">Genera la chiave in intervals.icu → Settings → Developer Settings. L'ID atleta (es. i12345) è nella stessa pagina.
+            Premendo <b>Accedi</b> il browser ti propone di salvarli come password: accetta, e sugli altri dispositivi li compila da solo.</p>
+          <label>ID atleta <input id="athleteId" name="username" autocomplete="username" placeholder="i12345" autocapitalize="off" autocorrect="off"></label>
+          <label>Chiave API <input id="apiKey" name="password" type="password" autocomplete="current-password"></label>
+          <label>Proxy (opzionale) <input id="proxyUrl" autocomplete="off" placeholder="https://...workers.dev/api/v1"></label>
+          <button id="saveSettings" type="submit" class="primary">Accedi e sincronizza</button>
+        </div>
+        <p class="hint" id="prefSyncState"></p>
         <p class="hint" style="margin-top:10px">Alla prima sincronizzazione KAIROS scarica tutto il tuo storico (anche gli anni vecchi), poi solo le novità.
           <button type="button" id="reloadHistory" class="linkbtn">Riscarica tutto lo storico</button></p>
       </form>

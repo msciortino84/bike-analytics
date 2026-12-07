@@ -1,6 +1,8 @@
 // Client API intervals.icu (https://intervals.icu/api/v1/docs)
-// Autenticazione: Basic con utente "API_KEY" e password = la chiave personale.
+// Autenticazione: accesso OAuth ("Accedi con intervals.icu", token Bearer) oppure
+// Basic con utente "API_KEY" e password = la chiave personale.
 const BASE = 'https://intervals.icu/api/v1';
+const ICU = 'https://intervals.icu';
 
 function iso(d) { const x = new Date(d); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; } // data locale, non UTC
 
@@ -8,12 +10,16 @@ function call(settings, path, opts) {
   return callRaw(settings, `/athlete/${settings.athleteId || '0'}${path}`, opts);
 }
 
-async function fetchRaw(settings, path, { method = 'GET', body } = {}) {
+async function fetchRaw(settings, path, { method = 'GET', body, keepalive } = {}) {
   const base = settings.proxyUrl ? settings.proxyUrl.replace(/\/$/, '') : BASE;
-  const headers = { Authorization: 'Basic ' + btoa('API_KEY:' + settings.apiKey) };
+  const headers = { Authorization: settings.token ? 'Bearer ' + settings.token : 'Basic ' + btoa('API_KEY:' + settings.apiKey) };
   if (body) headers['Content-Type'] = 'application/json';
-  const res = await fetch(`${base}${path}`, { method, headers, body: body && JSON.stringify(body) });
-  if (res.status === 401 || res.status === 403) throw new Error('Chiave API o ID atleta non validi');
+  const res = await fetch(`${base}${path}`, { method, headers, body: body && JSON.stringify(body), keepalive: !!keepalive });
+  if (res.status === 401 || res.status === 403) {
+    const e = new Error(settings.token ? 'Accesso a intervals revocato o scaduto: accedi di nuovo in Impostazioni' : 'Chiave API o ID atleta non validi');
+    e.status = res.status; throw e;
+  }
+  if (res.status === 404) { const e = new Error('intervals.icu: non trovato'); e.status = 404; throw e; }
   if (!res.ok) throw new Error(`intervals.icu: errore ${res.status}`);
   return res;
 }
@@ -168,3 +174,27 @@ export async function activityFit(settings, id) {
     return b;
   }
 }
+
+// ---------- Accesso con intervals.icu (OAuth, client pubblico con PKCE: nessun segreto nell'app) ----------
+const b64url = bytes => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+export async function oauthUrl({ clientId, redirect, scope }) {
+  const verifier = b64url(crypto.getRandomValues(new Uint8Array(32)));
+  const state = b64url(crypto.getRandomValues(new Uint8Array(16)));
+  const challenge = b64url(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))));
+  const q = new URLSearchParams({ client_id: clientId, redirect_uri: redirect, response_type: 'code', scope, state,
+    code_challenge: challenge, code_challenge_method: 'S256' });
+  return { url: `${ICU}/oauth/authorize?${q}`, verifier, state };
+}
+// Scambia il codice ricevuto al ritorno da intervals con il token (entro 2 minuti)
+export async function oauthToken({ clientId, code, verifier }) {
+  const res = await fetch(`${ICU}/api/oauth/token`, { method: 'POST', body: new URLSearchParams({ client_id: clientId, code, code_verifier: verifier }) });
+  const j = await res.json().catch(() => ({}));
+  if (!res.ok || !j.access_token) throw new Error('Accesso a intervals non riuscito' + (j.error ? `: ${j.error}` : ''));
+  return { token: j.access_token, scope: j.scope || '', athleteId: j.athlete?.id ? String(j.athlete.id) : '', name: j.athlete?.name || '' };
+}
+
+// ---------- Elementi personalizzati (dove KAIROS tiene le personalizzazioni, privati) ----------
+export const listCustomItems = settings => call(settings, '/custom-item');
+export const getCustomItem = (settings, id) => call(settings, `/custom-item/${id}`);
+export const createCustomItem = (settings, item) => call(settings, '/custom-item', { method: 'POST', body: item });
+export const putCustomItem = (settings, id, item, keepalive) => call(settings, `/custom-item/${id}`, { method: 'PUT', body: item, keepalive });

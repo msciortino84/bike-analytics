@@ -948,3 +948,14 @@ button.pmc-box { font: inherit; color: inherit; cursor: pointer; text-align: lef
   body.fixed-head header .head-actions { grid-area: acts; padding-right: 16px; }
   body.fixed-head header nav { grid-area: nav; position: static; border-bottom: 0; margin-top: 4px; }
 }
+
+/* Accedi con intervals.icu e stato della sincronizzazione delle personalizzazioni */
+#oauthBox { margin-bottom: 10px; }
+.oauth-btn { width: 100%; padding: 12px 14px; font-size: 16px; font-weight: 600; }
+#oauthBox .hint { margin-top: 6px; }
+.oauth-on { margin: 0 0 4px; font-size: 16px; }
+.oauth-on b { font-weight: 700; }
+#oauthBox .linkbtn { margin-left: 0; }
+#apiKeyToggle { margin-top: 6px; }
+#prefSyncState { margin-top: 10px; }
+#prefSyncState:empty { display: none; }
