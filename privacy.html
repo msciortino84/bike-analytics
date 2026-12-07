@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Privacy · Kairos</title>
+  <link rel="icon" href="icon.svg">
+  <style>
+    :root { --bg: #f4f5f7; --card: #fff; --text: #1d2330; --muted: #5d6675; --line: #e3e6eb; --accent: #2f6fde; }
+    @media (prefers-color-scheme: dark) { :root { --bg: #111418; --card: #1a1e24; --text: #e8eaed; --muted: #9aa3ad; --line: #2a3038; --accent: #5b8ff0; } }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    main { max-width: 760px; margin: 0 auto; padding: calc(20px + env(safe-area-inset-top)) 16px 40px; }
+    .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 18px 20px; margin: 14px 0; }
+    h1 { font-size: 24px; margin: 0 0 4px; } h2 { font-size: 17px; margin: 0 0 8px; } p, li { color: var(--text); } small, .muted { color: var(--muted); }
+    ul { padding-left: 20px; margin: 6px 0; } li { margin: 4px 0; } a { color: var(--accent); }
+  </style>
+</head>
+<body>
+<main>
+  <h1>Privacy · Kairos</h1>
+  <p class="muted">Come KAIROS usa i tuoi dati. In breve: legge i tuoi dati da intervals.icu, li tiene sul tuo dispositivo e non li manda a nessun altro.</p>
+
+  <div class="card">
+    <h2>Cosa legge</h2>
+    <p>Con la tua autorizzazione, KAIROS legge dal tuo account intervals.icu:</p>
+    <ul>
+      <li><b>attività</b>: uscite, potenza, battito, percorso, carico di allenamento;</li>
+      <li><b>benessere</b>: HRV, frequenza cardiaca a riposo, sonno, peso;</li>
+      <li><b>calendario</b>: allenamenti pianificati, gare, note;</li>
+      <li><b>impostazioni sportive</b>: FTP, soglie, zone.</li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <h2>Cosa scrive su intervals.icu</h2>
+    <p>Solo quando lo chiedi tu: i valori di benessere che inserisci a mano (sonno, HRV, FC a riposo) e gli allenamenti del piano che aggiungi, modifichi o togli dal calendario.</p>
+  </div>
+
+  <div class="card">
+    <h2>Dove restano i dati</h2>
+    <ul>
+      <li>I dati scaricati sono salvati <b>solo sul tuo dispositivo</b>, nella memoria del browser o dell'app installata. Non esiste un server di KAIROS che li raccolga.</li>
+      <li>Il collegamento a intervals.icu (o la chiave API, se la usi) resta salvato sul tuo dispositivo.</li>
+      <li>Le richieste partono dal tuo dispositivo direttamente verso intervals.icu, oppure verso il proxy che hai impostato tu, se ne usi uno.</li>
+      <li>KAIROS non usa pubblicità, statistiche di utilizzo, profilazione o cookie di terze parti, e non vende né cede dati.</li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <h2>Servizi esterni</h2>
+    <ul>
+      <li><b>intervals.icu</b>: la fonte dei dati, con le sue condizioni e la sua privacy.</li>
+      <li><b>GitHub Pages</b>: ospita i file dell'app.</li>
+      <li><b>cdnjs (Cloudflare)</b>: fornisce le librerie per grafici e mappe.</li>
+      <li><b>OpenStreetMap</b>: fornisce le mappe; per disegnare il percorso il dispositivo scarica i riquadri della zona.</li>
+    </ul>
+    <p class="muted">Questi servizi ricevono le normali informazioni tecniche di ogni richiesta web (per esempio l'indirizzo IP).</p>
+  </div>
+
+  <div class="card">
+    <h2>Come togliere l'accesso e cancellare i dati</h2>
+    <ul>
+      <li>Puoi revocare l'accesso in qualsiasi momento da intervals.icu: Impostazioni → App.</li>
+      <li>Per cancellare i dati salvati sul dispositivo: cancella i dati del sito nel browser, oppure rimuovi l'app dalla schermata Home.</li>
+    </ul>
+    <p class="muted">Per domande rivolgiti a chi ti ha invitato a usare KAIROS.</p>
+  </div>
+
+  <div class="card">
+    <h2>In English</h2>
+    <p>KAIROS reads your intervals.icu activities, wellness, calendar and sport settings with your permission, and writes wellness values and planned workouts only when you ask it to. All data stays on your device: there is no KAIROS server, no analytics, no ads, and nothing is sold or shared. You can revoke access at any time in intervals.icu (Settings → Apps).</p>
+  </div>
+  <p class="muted"><a href="./">← Torna a KAIROS</a></p>
+</main>
+</body>
+</html>
