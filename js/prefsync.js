@@ -81,11 +81,16 @@ export function initPrefSync({ getSettings, setSettings, onApply, onState }) {
         if (!lt && MAPS.includes(k) && v != null && local[k] != null) { v = union(local[k], v); if (v !== rd[k]) { t = Date.now(); push = true; } }
         if (v !== (local[k] ?? null)) { applying = true; applyRemote(k, v); applying = false; changed.push(k); }
         meta.base[k] = v; meta.t[k] = t;
+      } else if (!lt && !r && !(k in rd) && local[k] != null && item) {
+        // voce mai scelta altrove: sugli altri dispositivi vale il predefinito
+        if (MAPS.includes(k)) { meta.t[k] = Date.now(); push = true; } // elenchi: si tengono e si condividono
+        else { applying = true; applyRemote(k, null); applying = false; changed.push(k); meta.base[k] = null; }
       } else if (lt > r || (lt === r && (rd[k] ?? null) !== (local[k] ?? null) && lt)) push = true;
     }
     saveMeta();
     if (push) {
-      if (!item) { const now = Date.now(); for (const k in meta.base) if (meta.base[k] != null && !meta.t[k]) meta.t[k] = now; saveMeta(); }
+      // chi crea l'elemento fissa tutte le sue scelte, anche quelle lasciate al predefinito
+      if (!item) { const now = Date.now(); for (const k in meta.base) if (!meta.t[k]) meta.t[k] = now; saveMeta(); }
       const d = {}, t = {};
       for (const k of Object.keys(meta.base)) if (meta.base[k] != null || meta.t[k]) { d[k] = meta.base[k]; t[k] = meta.t[k] || 0; }
       if (item) await putCustomItem(s, item.id, body(d, t), keepalive);

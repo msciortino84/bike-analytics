@@ -11,7 +11,7 @@ import { fuelPlan, fuelHtml } from './fuel.js';
 import { renderAnalysis, goalCard } from './analysis.js';
 import { habits, renderHabits, buildPlan, renderPlan, dayKey } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v204';
+const APP_VERSION = 'v205';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -263,6 +263,7 @@ const prefs = initPrefSync({
     if (keys.includes('theme')) { const t = localStorage.getItem('theme') || 'auto'; applyTheme(t); document.querySelectorAll('input[name=theme]').forEach(r => { r.checked = r.value === t; }); }
     if (keys.includes('range')) { try { range = JSON.parse(localStorage.getItem('range')) || { preset: '3m' }; } catch { range = { preset: '3m' }; } syncRangeUi(); }
     if (keys.includes('collapsed')) { collapsedSet.clear(); try { (JSON.parse(localStorage.getItem('collapsed')) || []).forEach(k => collapsedSet.add(k)); } catch { /* ok */ } document.querySelectorAll('.card.collapsed').forEach(c => c.classList.remove('collapsed')); }
+    if (keys.some(k => ['dashCards', 'cardOrder', 'cardWidth'].includes(k))) { applyLayout(); if (BETA) fillLayoutList(); }
     if (keys.includes('settings.calOrder')) document.querySelectorAll('input[name=calOrder]').forEach(r => { r.checked = r.value === (settings.calOrder || 'asc'); });
     document.querySelectorAll('canvas').forEach(c => seenCharts.add(c.id)); // niente animazioni d'entrata per un aggiornamento
     render();
