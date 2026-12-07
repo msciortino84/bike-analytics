@@ -32,7 +32,23 @@ Stato: **in discussione, non implementare ancora**.
 - Costruzione: periodo di ~13 settimane = blocchi del mesociclo (2+1: 4 blocchi; 3+1: 3 blocchi) + 1 settimana di passaggio.
   L'intensità cambia all'inizio del blocco più vicino al cambio di mese. Racing guidato dalle gare
   (gara, recupero, richiamo, scarico); Transizione libera, senza scarichi programmati.
-- Da decidere: schema per atleta (ognuno il suo) o modello comune della rete (serve il server).
+- Deciso: **lo schema lo tiene ogni atleta** (sincronizzato tra i suoi dispositivi); KAIROS propone uno schema base.
+- **Schema base** (volume = % delle ore abituali dell'atleta, dal suo storico; mesociclo di partenza 3+1):
+  | Mese | Periodo | Lavoro | Intensità | Volume |
+  |---|---|---|---|---|
+  | Nov | Base | Forza (rapporti duri) | 70% | 80% |
+  | Dic | Base | Forza | 80% | 90% |
+  | Gen | Base | Forza | 90% | 100% |
+  | Feb | Build | Soglia | 100% | 105% |
+  | Mar | Build | Soglia | 105% | 110% |
+  | Apr | Build | Fuori soglia (VO2) | 115% | 110% |
+  | Mag | Racing | Gare | — | 100% |
+  | Giu | Racing | Gare | — | 100% |
+  | Lug | Racing | Gare | — | 95% |
+  | Ago | Racing | Mantenimento + gare (richiami 105%) | — | 105% |
+  | Set | Transizione | A sensazione (attiva) | — | 75% |
+  | Ott | Transizione | A sensazione | — | 60% |
+  Con una gara obiettivo fuori dal Racing, KAIROS propone di far scorrere i periodi.
 
 ## Altre idee in sospeso
 - Confronto tra atleti visibile a tutta la rete KAIROS: serve un piccolo server (Cloudflare Worker + KV),
