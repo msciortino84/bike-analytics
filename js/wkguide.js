@@ -72,7 +72,10 @@ export function draftGet() { try { const d = JSON.parse(localStorage.getItem(DKE
 export function draftSet(d) { try { localStorage.setItem(DKEY, JSON.stringify({ ...d, t: Date.now() })); } catch { /* ok */ } }
 export function draftDrop() { try { localStorage.removeItem(DKEY); } catch { /* ok */ } }
 
-export function guidedEditor(box, { text, ftp, title = '', saveLabel = 'Salva', origText = null, onSave, onText, onUndo, onClose, onChange }) {
+// limits: { tss, secs, maxTss, maxSecs, ctl } dai dati dell'atleta (seduta più pesante e uscita più lunga delle
+// ultime 8 settimane): oltre, un avviso sotto i totali e la conferma al salvataggio
+const MAX_REP = 20;
+export function guidedEditor(box, { text, ftp, title = '', saveLabel = 'Salva', origText = null, onSave, onText, onUndo, onClose, onChange, limits = null }) {
   let items = toItems(text), sel = null, adding = false;
   const base = stats(text);
   const get = ref => { const [i, j] = String(ref).split('.').map(Number); return j == null ? items[i] : items[i].list[j]; };
@@ -81,12 +84,18 @@ export function guidedEditor(box, { text, ftp, title = '', saveLabel = 'Salva', 
     const p = (l.from + l.to) / 2, zn = zoneOf(p), pct = l.from !== l.to ? `${Math.round(l.from)}→${Math.round(l.to)}` : `${Math.round(l.from)}%`;
     const extra = (l.after || '').trim();
     return `<div class="wg-row${sel === ref ? ' sel' : ''}" data-ref="${ref}"><span class="wg-z" style="background:${colorOf(p)}"></span>
-      <div class="wg-nm"><b>${esc(nameOf(l, ctx))}${l.inl ? ` <em>${l.inl}×</em>` : ''}</b><small>${zn.z}${l.from === l.to ? watts(p) : ''}${extra ? ' · ' + esc(extra) : ''}</small></div>
+      <div class="wg-nm"><b>${esc(nameOf(l, ctx))}${l.inl ? ` <em>${l.inl}×</em>` : ''}</b><small>${zoneOf(Math.min(l.from, l.to)) !== zoneOf(Math.max(l.from, l.to)) ? `${zoneOf(l.from).z}→${zoneOf(l.to).z}` : zn.z}${l.from === l.to ? watts(p) : ''}${extra ? ' · ' + esc(extra) : ''}</small></div>
       <div class="wg-ctl wg-d"><button data-a="dur" data-d="-1" aria-label="Più corto">−</button><span>${durLbl(l.secs)}</span><button data-a="dur" data-d="1" aria-label="Più lungo">+</button></div>
       <div class="wg-ctl wg-p"><button data-a="pct" data-d="-1" aria-label="Meno intenso">−</button><span>${pct}</span><button data-a="pct" data-d="1" aria-label="Più intenso">+</button></div></div>`;
   }
+  function warnings(st) {
+    const w = [];
+    if (limits?.tss && st.tss > limits.tss) w.push(`circa ${st.tss} TSS: oltre il carico che reggi ora (seduta più pesante delle ultime 8 settimane: ${limits.maxTss} TSS${limits.ctl && 3 * limits.ctl > limits.maxTss ? `; con la forma attuale circa ${Math.round(3 * limits.ctl)}` : ''})`);
+    if (limits?.secs && st.secs > limits.secs) w.push(`${fmtDur(st.secs)}: molto più della tua uscita più lunga delle ultime 8 settimane (${fmtDur(limits.maxSecs)})`);
+    return w;
+  }
   function draw() {
-    const txt = toText(items), st = stats(txt), blocks = expand(items);
+    const txt = toText(items), st = stats(txt), blocks = expand(items), warn = warnings(st);
     const steps = []; items.forEach((it, i) => { if (it.kind === 'group') it.list.forEach((l, j) => l.type === 'step' && steps.push(`${i}.${j}`)); else if (it.type === 'step') steps.push(`${i}`); });
     const firstRef = steps[0], lastRef = steps[steps.length - 1];
     const dd = st.secs - base.secs, dt = st.tss - base.tss;
@@ -95,7 +104,7 @@ export function guidedEditor(box, { text, ftp, title = '', saveLabel = 'Salva', 
     items.forEach((it, i) => {
       if (it.kind === 'group') {
         let prevWork = false;
-        body += `<div class="wg-grp"><div class="wg-gh"><span>Ripeti</span><div class="wg-ctl"><button data-a="rep" data-g="${i}" data-d="-1" aria-label="Una ripetizione in meno">−</button><span>${it.n}×</span><button data-a="rep" data-g="${i}" data-d="1" aria-label="Una ripetizione in più">+</button></div></div>`;
+        body += `<div class="wg-grp"><div class="wg-gh"><span>Ripeti</span><div class="wg-ctl"><button data-a="rep" data-g="${i}" data-d="-1" aria-label="Una ripetizione in meno">−</button><span>${it.n}×</span><button data-a="rep" data-g="${i}" data-d="1" aria-label="Una ripetizione in più"${it.n >= MAX_REP ? ' disabled' : ''}>+</button></div></div>`;
         it.list.forEach((l, j) => {
           if (l.type !== 'step') return;
           const ref = `${i}.${j}`;
@@ -110,6 +119,7 @@ export function guidedEditor(box, { text, ftp, title = '', saveLabel = 'Salva', 
       <div class="wk-h">✎ Modifica il workout${title ? ` <small>${esc(title)}</small>` : ''}</div>
       <div class="wg-svg">${workoutSvg(blocks.map(({ secs, from, to }) => ({ secs, from, to })), 46)}</div>
       <div class="wg-tot"><span>Durata <b>${fmtDur(st.secs)}</b> ${sgn(dd, fmtDur)}</span><span>circa <b>${st.tss} TSS</b> ${sgn(dt, v => v)}</span></div>
+      ${warn.map(w => `<div class="wg-warn">⚠ ${esc(w)}</div>`).join('')}
       <div class="wg-hd"><span>Blocco</span><span>Durata</span><span>% FTP</span></div>
       ${body || '<small class="wk-warn">Nessun blocco con durata e % FTP: usa ✎ Scrivi a mano.</small>'}
       ${adding ? `<div class="wg-zones"><small>Aggiungi ${!sel ? 'prima del defaticamento' : String(sel).includes('.') ? 'dentro la serie, dopo il blocco selezionato' : 'dopo il blocco selezionato'}: scegli la zona</small><div>${ZONES.slice(0, 6).map((z, k) => `<button data-a="addz" data-k="${k}" style="--zc:${COLORS[k]}"><b>${z.z}</b>${z.name}</button>`).join('')}<button data-a="addg" class="wg-ser"><b>⟳</b>Serie di ripetute</button></div>${String(sel).includes('.') ? '<small>La nuova serie va dopo quella selezionata.</small>' : ''}</div>` : ''}
@@ -161,7 +171,7 @@ export function guidedEditor(box, { text, ftp, title = '', saveLabel = 'Salva', 
       if (lo + sh >= 30 && Math.max(l.from, l.to) + sh <= 250) { l.from += sh; l.to += sh; }
       sel = ref;
     }
-    else if (a === 'rep') { const g = items[+b.dataset.g]; g.n = Math.max(1, g.n + d); }
+    else if (a === 'rep') { const g = items[+b.dataset.g]; g.n = Math.max(1, Math.min(MAX_REP, g.n + d)); }
     else if (a === 'add') adding = !adding;
     else if (a === 'addz') { insert(+b.dataset.k); adding = false; }
     else if (a === 'addg') { insertGroup(); adding = false; }
@@ -170,7 +180,12 @@ export function guidedEditor(box, { text, ftp, title = '', saveLabel = 'Salva', 
       if (j == null) items.splice(i, 1); else { items[i].list.splice(j, 1); if (!items[i].list.some(l => l.type === 'step')) items.splice(i, 1); }
       sel = null;
     }
-    else if (a === 'save') { const t = toText(items); if (!stats(t).secs) return; onSave(t, b); return; }
+    else if (a === 'save') {
+      const t = toText(items), st = stats(t); if (!st.secs) return;
+      const w = warnings(st);
+      if (w.length && !confirm(`Attenzione:\n• ${w.join('\n• ')}\n\nSalvo lo stesso?`)) return;
+      onSave(t, b); return;
+    }
     else if (a === 'undo') { onUndo(b); return; }
     else if (a === 'close') { onClose?.(); return; }
     else if (a === 'text') { onText(toText(items)); return; }

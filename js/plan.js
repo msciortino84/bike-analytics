@@ -1293,7 +1293,7 @@ export function adjustOptions(d, dir, ftp, ctl = 0) {
 
 // ---------- Scheda "Prossimi 7 giorni" ----------
 const WD = ['Lun', 'Mar', 'Mer', 'Gio', 'Ven', 'Sab', 'Dom'];
-export function renderPlan(el, plan, { svg = () => '', blocksOf = () => [], ftp = null, onEdit = null, onUpload = null, onGoal = null, onDeleteEvent = null, onWeek = null, offset = 0, onMenu = null } = {}) {
+export function renderPlan(el, plan, { svg = () => '', blocksOf = () => [], ftp = null, onEdit = null, onUpload = null, onGoal = null, onDeleteEvent = null, onWeek = null, offset = 0, onMenu = null, limits = null } = {}) {
   const P = plan.phaseInfo || PHASES[plan.phase];
   const today = sod(Date.now());
   const dayLbl = d => d.date === today ? 'Oggi' : d.date === addDays(today, 1) ? 'Domani' : `${WD[d.wd]} ${new Date(d.date).getDate()}`;
@@ -1403,7 +1403,7 @@ export function renderPlan(el, plan, { svg = () => '', blocksOf = () => [], ftp 
   if (wbox) {
     const k = wbox.dataset.wbox, d = plan.days.find(x => dayKey(x.date) === k);
     guidedEditor(wbox, { text: dr?.kind === 'plan' && dr.key === k && dr.mode === 'write' ? dr.text : d.description || '', ftp, title: `${KIND_NAME[d.kind] || ''} · ${fmtDur(d.secs)}`,
-      onChange: t => draftSet({ kind: 'plan', key: k, mode: 'write', text: t }),
+      onChange: t => draftSet({ kind: 'plan', key: k, mode: 'write', text: t }), limits,
       onSave: text => { draftDrop(); const cur = d.edit || {}; el._open = {}; onEdit(k, { ...cur, ...freeze(plan, k), text, mod: true, ok: true }); },
       onText: t => { el._draft = t; draftSet({ kind: 'plan', key: k, mode: 'wtext', text: t }); el._open = { key: k, dir: 'wtext' }; onEdit(null, undefined); },
       onClose: () => { draftDrop(); el._open = {}; onEdit(null, undefined); } });

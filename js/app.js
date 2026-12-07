@@ -1631,7 +1631,7 @@ async function render() {
       const dr = draftGet();
       if (dr?.kind === 'ev' && dr.tab === 'plan' && $('planBody')._sel !== dr.day) { if ($('planBody')._restored) draftDrop(); else $('planBody')._sel = dr.day; }
       renderPlan($('planBody'), plan, {
-        svg: workoutSvg, blocksOf: workoutBlocks /* come nel calendario: prima i passi di intervals, poi il testo */, ftp: settings.ftp, offset: off,
+        svg: workoutSvg, blocksOf: workoutBlocks /* come nel calendario: prima i passi di intervals, poi il testo */, ftp: settings.ftp, offset: off, limits: wkLimits(),
         onWeek: step => { planWeek = step ? Math.max(-52, Math.min(26, planWeek + step)) : 0; drawPlan(); },
         // key nullo = solo ridisegno (apertura/chiusura delle opzioni); edit nullo = torna alla proposta
         onEdit: (key, edit) => {
@@ -2044,6 +2044,15 @@ function restoreWk(tab, root) {
   wkRestore = null;
   root.querySelector('.wk-ed')?.scrollIntoView({ block: 'nearest' });
 }
+// Limiti per l'avviso dell'editor guidato, dai dati dell'atleta: seduta più pesante e uscita più lunga
+// delle ultime 8 settimane (TSS almeno 3 × fitness, durata con un margine del 25%)
+function wkLimits() {
+  const since = Date.now() - 56 * 864e5, rec = (aiCtx?.acts || []).filter(a => a.date >= since && !a.planned);
+  if (!rec.length) return null;
+  const maxTss = Math.round(Math.max(0, ...rec.map(a => a.tss || 0))), maxSecs = Math.max(0, ...rec.map(a => a.movingTime || 0));
+  const ctl = aiCtx?.p?.[aiCtx.p.length - 1]?.ctl || 0;
+  return { tss: Math.max(maxTss, Math.round(3 * ctl)), secs: Math.round(maxSecs * 1.25), maxTss, maxSecs, ctl };
+}
 function wkPanel(box, ev, mode, draft) {
   if (wkRestore && String(wkRestore.id) === String(ev.id)) { mode = wkRestore.mode; draft = wkRestore.text; wkRestore = null; }
   const tab = box.closest('.tab')?.id.replace('tab-', '');
@@ -2069,7 +2078,7 @@ function wkPanel(box, ev, mode, draft) {
   };
   if (mode === 'edit') { // editor guidato: blocchi con − / +, ripetizioni, aggiungi blocco scegliendo la zona
     guidedEditor(box, { text: draft ?? ev.description ?? '', ftp: settings.ftp, saveLabel: 'Salva su intervals', origText: orig,
-      onChange: t => keep('edit', t),
+      onChange: t => keep('edit', t), limits: wkLimits(),
       onSave: (t, btn) => save(t, btn), onUndo: btn => save(orig, btn), onClose: () => { draftDrop(); box.remove(); },
       onText: t => wkPanel(box, ev, 'text', t) });
     return;
