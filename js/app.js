@@ -11,7 +11,7 @@ import { fuelPlan, fuelHtml } from './fuel.js';
 import { renderAnalysis, goalCard } from './analysis.js';
 import { habits, renderHabits, buildPlan, renderPlan, dayKey } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v211';
+const APP_VERSION = 'v212';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -201,9 +201,10 @@ for (const k of ['athleteId', 'apiKey', 'proxyUrl']) $(k).addEventListener('chan
 
 // ---------- Accedi con intervals.icu (OAuth) ----------
 // Il Client ID è pubblico (è nell'indirizzo di accesso); finché è vuoto resta solo la chiave API.
-const OAUTH_ID = '';
+const OAUTH_ID = '2245';
 const OAUTH_SCOPE = 'ACTIVITY:READ,WELLNESS:WRITE,CALENDAR:WRITE,SETTINGS:WRITE';
-const OAUTH_BACK = location.origin + location.pathname;
+// indirizzo di ritorno registrato su intervals: la cartella dell'app, senza index.html
+const OAUTH_BACK = location.origin + location.pathname.replace(/index\.html$/, '');
 function drawLogin() {
   const on = !!OAUTH_ID, tok = !!settings.token;
   $('oauthBox').hidden = !on;
