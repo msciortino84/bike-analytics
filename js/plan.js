@@ -1,6 +1,7 @@
 // Pagina "Piano": abitudini ricavate dallo storico (questo file), obiettivo (analysis.js → goalCard)
 // e, nei passi successivi, il piano dei prossimi giorni legato all'obiettivo.
 import { stats as wkStats } from './wkedit.js';
+import { guidedEditor } from './wkguide.js';
 const D = 864e5;
 const $ = id => document.getElementById(id);
 const sod = t => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); };
@@ -1317,7 +1318,7 @@ export function renderPlan(el, plan, { svg = () => '', blocksOf = () => [], ftp 
       body = `<div class="pl-n"><span class="pl-k k-${d.kind}">${KIND_NAME[d.kind]}</span> ${esc(d.short)}${ed?.sent ? ' <span class="pl-sent">inviato</span>' : ''}</div>
         ${d.kind === 'strength' ? `<ul class="pl-ex">${d.exercises.map(e => `<li>${esc(e.name)} <b>${esc(e.reps)}</b></li>`).join('')}<li class="pl-rec">Recupero ${d.rec} tra le serie</li></ul>` : svg(d.blocks)}<div class="pl-s">${fmtDur(d.secs)} · ${d.tss} TSS${tag(d)}${ed?.ok ? ' · <b class="pl-tag ok">✓ ok</b>' : ''}${ed?.mod && !ed.sent ? ' · <em>modificato</em>' : ''}</div>${sel && d.why ? `<div class="pl-why">${esc(d.why)}</div>` : ''}`;
       if (onEdit && !ed?.sent && sel) {
-        acts = `<button data-dir="less" data-k="${key}">− Troppo</button><button data-dir="more" data-k="${key}">+ Poco</button>${d.kind !== 'strength' ? `<button data-dir="write" data-k="${key}">✎ Scrivi</button>` : ''}<button data-skip="${key}">✕ Non posso</button>${ed?.mod ? `<button data-undo="${key}" title="Torna alla proposta" aria-label="Torna alla proposta">↺</button>` : ''}`;
+        acts = `<button data-dir="less" data-k="${key}">− Troppo</button><button data-dir="more" data-k="${key}">+ Poco</button>${d.kind !== 'strength' ? `<button data-dir="write" data-k="${key}">✎ Modifica</button>` : ''}<button data-skip="${key}">✕ Non posso</button>${ed?.mod ? `<button data-undo="${key}" title="Torna alla proposta" aria-label="Torna alla proposta">↺</button>` : ''}`;
         okBtn = `<button class="pl-okbtn${ed?.ok ? ' on' : ''}" data-ok="${key}" aria-pressed="${!!ed?.ok}" title="${ed?.ok ? 'Confermato: tocca per togliere' : 'Va bene così'}">${ed?.ok ? '✓ OK' : 'OK'}</button>`;
       }
     }
@@ -1334,9 +1335,10 @@ export function renderPlan(el, plan, { svg = () => '', blocksOf = () => [], ftp 
       warn = `<div class="ana-note ${strong ? 'warn' : ''} pl-warn">${txt}${d.state === 'fixed' && btn ? ' L’allenamento viene tolto dal calendario e il piano ne propone uno adatto.' : ''} ${btn}</div>`;
     }
     let panel = '';
-    if (open.key === key && open.dir === 'write') {
+    if (open.key === key && open.dir === 'write') panel = `<div class="pl-opts pl-write" data-wbox="${key}"></div>`; // editor guidato, montato dopo
+    else if (open.key === key && open.dir === 'wtext') {
       panel = `<div class="pl-opts pl-write"><div class="wk-h">✎ Scrivi il workout <small>formato intervals.icu</small></div>
-        <textarea class="wk-ta" rows="9" spellcheck="false" autocapitalize="off" autocomplete="off" data-wta>${esc(d.description || '')}</textarea>
+        <textarea class="wk-ta" rows="9" spellcheck="false" autocapitalize="off" autocomplete="off" data-wta>${esc(el._draft ?? d.description ?? '')}</textarea>
         <div class="wk-prev" data-wprev></div>
         <details class="wk-help"><summary>Come si scrive</summary><pre>- 10m ramp 50-75%   riscaldamento in salita
 - 20m 88-94% 90rpm  passo: durata, % FTP, cadenza
@@ -1388,6 +1390,15 @@ export function renderPlan(el, plan, { svg = () => '', blocksOf = () => [], ftp 
     ${notes.length ? `<div class="pl-notes${el._notes ? ' open' : ''}"><button class="pl-notes-btn" data-notes>ⓘ ${notes.length === 1 ? '1 nota' : `${notes.length} note`} sulla settimana${hasWarn ? ' <i class="pl-dot"></i>' : ''} <span>${el._notes ? '▴' : '▾'}</span></button>${el._notes ? `<div class="pl-notes-body"><p class="hint">${esc(P.text)}</p>${notes.map(n => `<div class="ana-note ${n.level}">${n.text}</div>`).join('')}</div>` : ''}</div>` : ''}
     ${onUpload && toSend.length ? `<button class="primary pl-send" data-send>Carica su intervals (${toSend.length})</button>` : ''}
     ${onUpload && proposed.length && !toSend.length ? `<p class="hint pl-send-hint">Conferma con <b>OK</b> i giorni da caricare su intervals.</p>` : ''}`;
+  // editor guidato: blocchi con − / +, ripetizioni, aggiungi blocco scegliendo la zona
+  const wbox = el.querySelector('[data-wbox]');
+  if (wbox) {
+    const k = wbox.dataset.wbox, d = plan.days.find(x => dayKey(x.date) === k);
+    guidedEditor(wbox, { text: d.description || '', ftp, title: `${KIND_NAME[d.kind] || ''} · ${fmtDur(d.secs)}`,
+      onSave: text => { const cur = d.edit || {}; el._open = {}; onEdit(k, { ...cur, ...freeze(plan, k), text, mod: true, ok: true }); },
+      onText: t => { el._draft = t; el._open = { key: k, dir: 'wtext' }; onEdit(null, undefined); },
+      onClose: () => { el._open = {}; onEdit(null, undefined); } });
+  }
   // anteprima del workout scritto a mano, mentre scrivi
   const wta = el.querySelector('[data-wta]');
   if (wta) {
@@ -1433,7 +1444,7 @@ export function renderPlan(el, plan, { svg = () => '', blocksOf = () => [], ftp 
       const k = b.dataset.wsave, text = el.querySelector('[data-wta]')?.value || '';
       if (!wkStats(text).secs) { alert('Non riconosco nessun passo con durata e % (es. "- 20m 88-94%"): controlla il testo.'); return; }
       const cur = plan.days.find(d => dayKey(d.date) === k)?.edit || {};
-      el._open = {}; onEdit(k, { ...cur, ...freeze(plan, k), text, mod: true, ok: true });
+      el._open = {}; el._draft = null; onEdit(k, { ...cur, ...freeze(plan, k), text, mod: true, ok: true });
     }
     else if (b.dataset.ok) {
       el._open = {};

@@ -960,3 +960,54 @@ button.pmc-box { font: inherit; color: inherit; cursor: pointer; text-align: lef
 #apiKeyToggle { margin-top: 6px; }
 #prefSyncState { margin-top: 10px; }
 #prefSyncState:empty { display: none; }
+
+/* Editor guidato del workout (✎ Modifica): blocchi con − / +, ripetizioni, aggiungi blocco per zona */
+.wg { gap: 6px; }
+.wg-svg .wo-svg { height: 46px; margin: 2px 0; cursor: pointer; }
+.wg-tot { display: flex; justify-content: space-between; font-size: 13px; }
+.wg-tot b { font-size: 15px; }
+.wg-tot .up { color: var(--good); font-weight: 600; }
+.wg-tot .dn { color: var(--bad); font-weight: 600; }
+.wg-hd { display: grid; grid-template-columns: minmax(0, 1fr) 92px 92px; gap: 6px; font-size: 10.5px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; padding: 2px 6px 0 18px; }
+.wg-hd span:not(:first-child) { text-align: center; }
+.wg-row { display: grid; grid-template-columns: 5px minmax(0, 1fr) 92px 92px; gap: 6px; align-items: center; padding: 6px; border-radius: 9px; background: color-mix(in srgb, var(--muted) 7%, transparent); cursor: pointer; }
+.wg-row.sel { outline: 2px solid var(--accent); background: color-mix(in srgb, var(--accent) 9%, transparent); }
+.wg-z { width: 5px; height: 28px; border-radius: 3px; }
+.wg-nm { min-width: 0; }
+.wg-nm b { display: block; font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wg-nm b em { font-style: normal; color: var(--muted); font-weight: 600; }
+.wg-nm small { display: block; font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wg-ctl { display: flex; align-items: center; justify-content: space-between; height: 32px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); }
+.wg-ctl button { border: 0; background: none; margin: 0; padding: 0; width: 26px; height: 30px; font-size: 18px; font-weight: 600; color: var(--accent); cursor: pointer; }
+.wg-ctl span { font-weight: 600; font-size: 13px; text-align: center; white-space: nowrap; }
+.wg-grp { display: grid; gap: 6px; border: 1px dashed color-mix(in srgb, var(--muted) 45%, transparent); border-radius: 10px; padding: 6px; }
+.wg-grp .wg-row { background: var(--card); }
+.wg-gh { display: flex; justify-content: space-between; align-items: center; font-size: 12.5px; color: var(--muted); padding-left: 4px; }
+.wg-gh .wg-ctl { width: 92px; height: 28px; }
+.wg-gh .wg-ctl button { height: 26px; }
+.wg-txt { font-size: 12px; color: var(--muted); padding: 2px 6px; }
+.wg-add { display: flex; gap: 6px; }
+.wg-add button { flex: 1; margin: 0; font: inherit; font-size: 13px; padding: 8px 6px; border-radius: 9px; border: 1px dashed var(--accent); background: none; color: var(--accent); cursor: pointer; }
+.wg-add button.on { background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.wg-add button:disabled { opacity: .4; cursor: default; }
+.wg-zones small { font-size: 12px; color: var(--muted); }
+.wg-zones div { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 4px; }
+.wg-zones button { margin: 0; font: inherit; font-size: 12px; padding: 6px 4px; border-radius: 8px; border: 1px solid var(--line); border-left: 4px solid var(--zc); background: var(--card); color: var(--text); cursor: pointer; text-align: left; }
+.wg-zones button b { margin-right: 4px; }
+.wg-lk { font-size: 12px; color: var(--muted); text-align: center; }
+.pl-write { display: block; }
+.wg button { flex-direction: row; align-items: center; justify-content: center; text-align: center; }
+.wg .wk-foot button { display: inline-flex; padding: 5px 14px; }
+.wg-lk .linkbtn { display: inline; padding: 0; }
+/* riquadro stretto (telefono, dentro il Piano): nome sopra, comandi sotto */
+.wg { container-type: inline-size; }
+@container (max-width: 380px) {
+  .wg-hd { display: none; }
+  .wg-row { grid-template-columns: 5px 1fr 1fr; grid-template-areas: "z nm nm" "z d p"; row-gap: 5px; }
+  .wg-row .wg-z { grid-area: z; height: 100%; min-height: 28px; }
+  .wg-row .wg-nm { grid-area: nm; }
+  .wg-row .wg-nm b, .wg-row .wg-nm small { display: inline; }
+  .wg-row .wg-nm small { margin-left: 6px; }
+  .wg-row .wg-d { grid-area: d; }
+  .wg-row .wg-p { grid-area: p; }
+}

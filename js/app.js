@@ -3,6 +3,7 @@ import { analyzeRecords, pmc, CURVE_DURATIONS, POWER_ZONES, startOfDay, bestEffo
 import { SPORT, fetchAthlete, fetchActivities, fetchActivitiesRange, fetchEvents, fetchPowerCurve, fetchWellness, fetchStreams, createWorkout, putWellness, deleteEvent, eventFit, activityFit, updateWorkout, oauthUrl, oauthToken } from './intervals.js';
 import { initPrefSync } from './prefsync.js';
 import { workoutOptions, stats as wkStats } from './wkedit.js';
+import { guidedEditor } from './wkguide.js';
 import { wellnessStatus, suggestWorkout } from './advice.js';
 import { structuredAdvice } from './coach.js';
 import { computeReadiness, readinessHistory, PILLARS, FEEL } from './readiness.js';
@@ -11,7 +12,7 @@ import { fuelPlan, fuelHtml } from './fuel.js';
 import { renderAnalysis, goalCard } from './analysis.js';
 import { habits, renderHabits, buildPlan, renderPlan, dayKey } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v212';
+const APP_VERSION = 'v213';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -2019,10 +2020,10 @@ function wkButtons(menu, ev, openBox) {
   const has = wkStats(ev.description).secs > 0, row = document.createElement('div');
   row.className = 'wk-row'; // riga a parte: sul telefono non si mescola con ⬇ FIT e Dettagli
   if (has) row.append(mk('− Troppo', 'Rendilo più leggero', 'less'), mk('+ Poco', 'Rendilo più impegnativo', 'more'));
-  row.append(mk('✎ Scrivi', 'Modifica il testo del workout', 'edit'));
+  row.append(mk('✎ Modifica', 'Modifica i blocchi del workout', 'edit'));
   menu.append(row);
 }
-function wkPanel(box, ev, mode) {
+function wkPanel(box, ev, mode, draft) {
   const esc = t => String(t ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const cur = wkStats(ev.description), orig = wkOrig()[ev.id];
   const ctl = aiCtx?.p?.[aiCtx.p.length - 1]?.ctl;
@@ -2041,10 +2042,16 @@ function wkPanel(box, ev, mode) {
     status(`Workout aggiornato: ${fmtDur(st.secs)} · circa ${st.tss} TSS.`);
     render();
   };
-  const foot = `<div class="wk-foot">${mode !== 'edit' ? '<button class="wk-edit">✎ Scrivi tu</button>' : ''}${orig != null ? '<button class="wk-undo" title="Torna al workout originale">↺ Originale</button>' : ''}<button class="wk-close">Chiudi</button></div>`;
-  if (mode === 'edit') {
-    box.innerHTML = `<div class="wk-ed"><div class="wk-h">✎ Modifica il workout <small>formato intervals.icu</small></div>
-      <textarea class="wk-ta" rows="10" spellcheck="false" autocapitalize="off" autocomplete="off">${esc(ev.description)}</textarea>
+  if (mode === 'edit') { // editor guidato: blocchi con − / +, ripetizioni, aggiungi blocco scegliendo la zona
+    guidedEditor(box, { text: ev.description || '', ftp: settings.ftp, saveLabel: 'Salva su intervals', origText: orig,
+      onSave: (t, btn) => save(t, btn), onUndo: btn => save(orig, btn), onClose: () => box.remove(),
+      onText: t => wkPanel(box, ev, 'text', t) });
+    return;
+  }
+  const foot = `<div class="wk-foot">${mode !== 'text' ? '<button class="wk-edit">✎ Modifica</button>' : ''}${orig != null ? '<button class="wk-undo" title="Torna al workout originale">↺ Originale</button>' : ''}<button class="wk-close">Chiudi</button></div>`;
+  if (mode === 'text') {
+    box.innerHTML = `<div class="wk-ed"><div class="wk-h">✎ Scrivi il workout <small>formato intervals.icu</small></div>
+      <textarea class="wk-ta" rows="10" spellcheck="false" autocapitalize="off" autocomplete="off">${esc(draft ?? ev.description)}</textarea>
       <div class="wk-prev"></div>
       <details class="wk-help"><summary>Come si scrive</summary><pre>- 10m ramp 50-75%   riscaldamento in salita
 - 20m 88-94% 90rpm  passo: durata, % FTP, cadenza

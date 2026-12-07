@@ -15,7 +15,7 @@ const pctTxt = v => String(Math.round(v * 10) / 10);
 const WORK = 76; // da Z3 in su è "lavoro"; sotto è fondo o recupero
 
 // Righe del testo: testo libero, intestazione di ripetute ("2x"), passo ("- 20m 79-85% 90rpm")
-function parse(text) {
+export function parse(text) {
   const lines = String(text || '').split('\n').map(raw => {
     const t = raw.trim();
     if (!t) return { type: 'blank', raw };
@@ -36,7 +36,7 @@ function parse(text) {
   lines.forEach((l, i) => { if (l.type === 'rep') g = i; else if (l.type === 'blank') g = null; else if (l.type === 'step') l.group = g; });
   return lines;
 }
-function stringify(lines) {
+export function stringify(lines) {
   return lines.map(l => {
     if (l.type === 'rep') return `${l.head}${l.n}x`;
     if (l.type !== 'step') return l.raw;

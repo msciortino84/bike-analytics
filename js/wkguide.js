@@ -1,0 +1,159 @@
+// Editor guidato di un workout: blocchi con [− durata +] e [− % +], ripetizioni, aggiungi blocco
+// scegliendo la zona, togli blocco. Lavora sul testo nel formato di intervals.icu (lo stesso di ✎ Scrivi).
+import { parse, stringify, stats } from './wkedit.js';
+import { workoutSvg } from './calendar.js';
+
+const ZONES = [ // limite superiore in % FTP, nome corto, % proposta per un blocco nuovo
+  { max: 56, z: 'Z1', name: 'Recupero', add: 50 }, { max: 76, z: 'Z2', name: 'Fondo', add: 68 },
+  { max: 91, z: 'Z3', name: 'Tempo', add: 83 }, { max: 106, z: 'Z4', name: 'Soglia', add: 98 },
+  { max: 121, z: 'Z5', name: 'Fuori soglia', add: 113 }, { max: 151, z: 'Z6', name: 'Anaerobico', add: 130 },
+  { max: 1e9, z: 'Z7', name: 'Sprint', add: 160 },
+];
+const zoneOf = p => ZONES.find(z => p < z.max);
+const COLORS = ['#8891a0', '#2f6fde', '#1f9d55', '#d98a00', '#e0662b', '#d64545', '#7b3fbf'];
+const colorOf = p => COLORS[ZONES.indexOf(zoneOf(p))];
+const fmtDur = s => { const h = Math.floor(s / 3600), m = Math.round((s % 3600) / 60); return h ? `${h}h${String(m).padStart(2, '0')}` : `${m}′`; };
+const durLbl = s => (s >= 3600 ? fmtDur(s) : s >= 60 ? `${Math.floor(s / 60)}′${s % 60 ? String(s % 60).padStart(2, '0') + '″' : ''}` : `${s}″`);
+const esc = t => String(t ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+// passi sensati: 5′ sopra i 10′, 1′ sopra i 2′, 15″ sotto
+function stepDur(s, dir) {
+  const st = s > 600 || (s === 600 && dir > 0) ? 300 : s > 120 || (s === 120 && dir > 0) ? 60 : 15;
+  const n = Math.round((s + dir * st) / st) * st;
+  return Math.max(15, n);
+}
+
+// Dal testo a una lista di elementi: passo, gruppo di ripetute (con i suoi passi) o riga di testo
+function toItems(text) {
+  const lines = parse(text), items = [];
+  let grp = null;
+  lines.forEach((l, i) => {
+    if (l.type === 'rep') { grp = { kind: 'group', head: l.head, n: l.n, list: [] }; items.push(grp); return; }
+    if (l.type === 'blank') { grp = null; return; }
+    if (grp && l.group != null) { grp.list.push(l); return; }
+    grp = null;
+    items.push(l.type === 'step' ? l : { ...l, type: 'text' });
+  });
+  return items;
+}
+function toText(items) {
+  const out = [];
+  const blank = () => { if (out.length && out[out.length - 1].type !== 'blank') out.push({ type: 'blank', raw: '' }); };
+  for (const it of items) {
+    if (it.kind === 'group') {
+      if (!it.list.some(l => l.type === 'step')) continue;
+      blank(); out.push({ type: 'rep', head: it.head, n: it.n }, ...it.list); out.push({ type: 'blank', raw: '' });
+    } else out.push(it);
+  }
+  while (out.length && out[out.length - 1].type === 'blank') out.pop();
+  return stringify(out);
+}
+// Blocchi espansi per il profilo, con il riferimento al passo (per toccare il grafico)
+function expand(items) {
+  const b = [];
+  items.forEach((it, i) => {
+    if (it.kind === 'group') { for (let r = 0; r < it.n; r++) it.list.forEach((l, j) => { if (l.type === 'step') for (let k = 0; k < (l.inl || 1); k++) b.push({ secs: l.secs, from: l.from, to: l.to, ref: `${i}.${j}` }); }); }
+    else if (it.type === 'step') for (let k = 0; k < (it.inl || 1); k++) b.push({ secs: it.secs, from: it.from, to: it.to, ref: `${i}` });
+  });
+  return b;
+}
+// Nome del blocco: riscaldamento e defaticamento dalla posizione, recupero tra le ripetute, altrimenti la zona
+function nameOf(l, { first, last, inGroup, prevWork }) {
+  const p = (l.from + l.to) / 2;
+  if (first && (l.ramp || p < 76)) return 'Riscaldamento';
+  if (last && p < 60) return 'Defaticamento';
+  if (inGroup && prevWork && p < 66) return 'Recupero';
+  return zoneOf(p).name;
+}
+
+export function guidedEditor(box, { text, ftp, title = '', saveLabel = 'Salva', origText = null, onSave, onText, onUndo, onClose }) {
+  let items = toItems(text), sel = null, adding = false;
+  const base = stats(text);
+  const get = ref => { const [i, j] = String(ref).split('.').map(Number); return j == null ? items[i] : items[i].list[j]; };
+  const watts = p => (ftp ? ` · ${Math.round(ftp * p / 100)} W` : '');
+  function row(l, ref, ctx) {
+    const p = (l.from + l.to) / 2, zn = zoneOf(p), pct = l.from !== l.to ? `${Math.round(l.from)}→${Math.round(l.to)}` : `${Math.round(l.from)}%`;
+    const extra = (l.after || '').trim();
+    return `<div class="wg-row${sel === ref ? ' sel' : ''}" data-ref="${ref}"><span class="wg-z" style="background:${colorOf(p)}"></span>
+      <div class="wg-nm"><b>${esc(nameOf(l, ctx))}${l.inl ? ` <em>${l.inl}×</em>` : ''}</b><small>${zn.z}${l.from === l.to ? watts(p) : ''}${extra ? ' · ' + esc(extra) : ''}</small></div>
+      <div class="wg-ctl wg-d"><button data-a="dur" data-d="-1" aria-label="Più corto">−</button><span>${durLbl(l.secs)}</span><button data-a="dur" data-d="1" aria-label="Più lungo">+</button></div>
+      <div class="wg-ctl wg-p"><button data-a="pct" data-d="-1" aria-label="Meno intenso">−</button><span>${pct}</span><button data-a="pct" data-d="1" aria-label="Più intenso">+</button></div></div>`;
+  }
+  function draw() {
+    const txt = toText(items), st = stats(txt), blocks = expand(items);
+    const steps = []; items.forEach((it, i) => { if (it.kind === 'group') it.list.forEach((l, j) => l.type === 'step' && steps.push(`${i}.${j}`)); else if (it.type === 'step') steps.push(`${i}`); });
+    const firstRef = steps[0], lastRef = steps[steps.length - 1];
+    const dd = st.secs - base.secs, dt = st.tss - base.tss;
+    const sgn = (v, f) => (v ? `<span class="${v > 0 ? 'up' : 'dn'}">${v > 0 ? '+' : '−'}${f(Math.abs(v))}</span>` : '');
+    let body = '';
+    items.forEach((it, i) => {
+      if (it.kind === 'group') {
+        let prevWork = false;
+        body += `<div class="wg-grp"><div class="wg-gh"><span>Ripeti</span><div class="wg-ctl"><button data-a="rep" data-g="${i}" data-d="-1" aria-label="Una ripetizione in meno">−</button><span>${it.n}×</span><button data-a="rep" data-g="${i}" data-d="1" aria-label="Una ripetizione in più">+</button></div></div>`;
+        it.list.forEach((l, j) => {
+          if (l.type !== 'step') return;
+          const ref = `${i}.${j}`;
+          body += row(l, ref, { first: ref === firstRef, last: ref === lastRef, inGroup: true, prevWork });
+          prevWork = (l.from + l.to) / 2 >= 76;
+        });
+        body += '</div>';
+      } else if (it.type === 'step') body += row(it, `${i}`, { first: `${i}` === firstRef, last: `${i}` === lastRef });
+      else if (it.raw.trim()) body += `<div class="wg-txt">${esc(it.raw.trim())}</div>`;
+    });
+    box.innerHTML = `<div class="wk-ed wg">
+      <div class="wk-h">✎ Modifica il workout${title ? ` <small>${esc(title)}</small>` : ''}</div>
+      <div class="wg-svg">${workoutSvg(blocks.map(({ secs, from, to }) => ({ secs, from, to })), 46)}</div>
+      <div class="wg-tot"><span>Durata <b>${fmtDur(st.secs)}</b> ${sgn(dd, fmtDur)}</span><span>circa <b>${st.tss} TSS</b> ${sgn(dt, v => v)}</span></div>
+      <div class="wg-hd"><span>Blocco</span><span>Durata</span><span>% FTP</span></div>
+      ${body || '<small class="wk-warn">Nessun blocco con durata e % FTP: usa ✎ Scrivi a mano.</small>'}
+      ${adding ? `<div class="wg-zones"><small>Aggiungi ${sel ? 'dopo il blocco selezionato' : 'prima del defaticamento'}: scegli la zona</small><div>${ZONES.slice(0, 6).map((z, k) => `<button data-a="addz" data-k="${k}" style="--zc:${COLORS[k]}"><b>${z.z}</b>${z.name}</button>`).join('')}</div></div>` : ''}
+      <div class="wg-add"><button data-a="add" class="${adding ? 'on' : ''}">+ Aggiungi blocco</button><button data-a="del"${sel ? '' : ' disabled'}>✕ Togli blocco</button></div>
+      <div class="wk-foot"><button class="wk-save" data-a="save">${esc(saveLabel)}</button>${origText != null && onUndo ? '<button data-a="undo">↺ Originale</button>' : ''}<button class="wk-close" data-a="close">Annulla</button></div>
+      ${onText ? '<div class="wg-lk">Preferisci il testo? <button class="linkbtn" data-a="text">✎ Scrivi a mano</button></div>' : ''}
+    </div>`;
+    // tocco sul profilo: seleziona il blocco corrispondente
+    const svg = box.querySelector('.wg-svg svg');
+    if (svg) svg.onclick = e => {
+      e.stopPropagation();
+      const r = svg.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * st.secs;
+      let acc = 0; for (const b of blocks) { acc += b.secs; if (x <= acc) { sel = b.ref; adding = false; draw(); box.querySelector('.wg-row.sel')?.scrollIntoView({ block: 'nearest' }); return; } }
+    };
+  }
+  function insert(zk) {
+    const z = ZONES[zk], step = { ...parse(`- 10m ${z.add}%`)[0] };
+    let at;
+    if (sel) at = +String(sel).split('.')[0] + 1; // dopo il blocco (o dopo la serie che lo contiene)
+    else {
+      const lastStep = items.map((it, i) => (it.type === 'step' ? i : -1)).filter(i => i >= 0).pop();
+      const last = items[lastStep];
+      at = last && (last.from + last.to) / 2 < 60 ? lastStep : items.length; // prima del defaticamento
+    }
+    items.splice(at, 0, step);
+    sel = `${at}`;
+  }
+  box.onclick = e => {
+    e.stopPropagation();
+    const b = e.target.closest('button');
+    if (!b) { const r = e.target.closest('.wg-row'); if (r) { sel = sel === r.dataset.ref ? null : r.dataset.ref; adding = false; draw(); } return; }
+    const a = b.dataset.a, d = +b.dataset.d || 0, ref = b.closest('.wg-row')?.dataset.ref;
+    if (a === 'dur') { const l = get(ref); l.secs = stepDur(l.secs, d); sel = ref; }
+    else if (a === 'pct') {
+      const l = get(ref), lo = Math.min(l.from, l.to), sh = d * 5;
+      if (lo + sh >= 30 && Math.max(l.from, l.to) + sh <= 250) { l.from += sh; l.to += sh; }
+      sel = ref;
+    }
+    else if (a === 'rep') { const g = items[+b.dataset.g]; g.n = Math.max(1, g.n + d); }
+    else if (a === 'add') adding = !adding;
+    else if (a === 'addz') { insert(+b.dataset.k); adding = false; }
+    else if (a === 'del' && sel) {
+      const [i, j] = String(sel).split('.').map(Number);
+      if (j == null) items.splice(i, 1); else { items[i].list.splice(j, 1); if (!items[i].list.some(l => l.type === 'step')) items.splice(i, 1); }
+      sel = null;
+    }
+    else if (a === 'save') { const t = toText(items); if (!stats(t).secs) return; onSave(t, b); return; }
+    else if (a === 'undo') { onUndo(b); return; }
+    else if (a === 'close') { onClose?.(); return; }
+    else if (a === 'text') { onText(toText(items)); return; }
+    draw();
+  };
+  draw();
+}
