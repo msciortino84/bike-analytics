@@ -5,7 +5,7 @@ import { listCustomItems, getCustomItem, createCustomItem, putCustomItem, delete
 
 const NAME = 'KAIROS – impostazioni (non modificare)';
 const TYPE = 'FITNESS_CHART';
-const DESC = 'Personalizzazioni dell\'app KAIROS (ordine delle schede, obiettivo, sensazioni…), sincronizzate tra i tuoi dispositivi. Non modificare né cancellare.';
+const DESC = 'Personalizzazioni dell\'app KAIROS, uguali su tutti i tuoi dispositivi. Non modificare né cancellare.';
 // Voci del dispositivo da sincronizzare (in localStorage)
 const KEYS = ['goal', 'feel', 'planEdits', 'wkOrig', 'dashCards', 'cardOrder', 'cardWidth', 'collapsed', 'theme', 'range', 'monthUnit',
   'pmcWk', 'wellBand', 'readyDet', 'actKind', 'efMode', 'tripFrom', 'tripTo', 'wellHide', 'pmcHide'];
@@ -21,15 +21,55 @@ const META = 'syncMeta', ITEM = 'syncItem';
 const MARK = '\n\n#KAIROS#';
 const b64 = u8 => { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode(...u8.subarray(i, i + 0x8000)); return btoa(s); };
 const pipe = async (data, stream) => new Uint8Array(await new Response(new Blob([data]).stream().pipeThrough(stream)).arrayBuffer());
+// Forma compatta (senza perdere nulla, prima della compressione): ogni voce è [codice, ora, valore].
+// Codice = posizione nell'elenco delle voci; ora = millisecondi dalla prima modifica, in base 36;
+// valore = il JSON già "aperto" (niente virgolette ripetute) e le schede come numeri di posizione.
+const CODES = [...KEYS, ...SET_FIELDS.map(f => 'settings.' + f)];
+const CARDS = ['kpis', 'workout', 'pmc', 'advice', 'year', 'radarPower', 'radarHr', 'well', 'week', 'month', 'curve', 'zones', 'cp', 'ef', 'dur', 'climb', 'trip', 'heat', 'rec'];
+const cardIn = x => (CARDS.includes(x) ? CARDS.indexOf(x) : x), cardOut = x => (typeof x === 'number' ? CARDS[x] : x);
+const SHAPE = { // voci con le schede: elenco di nomi, o nome → larghezza
+  dashCards: [v => v.map(cardIn), v => v.map(cardOut)],
+  cardOrder: [v => v.map(cardIn), v => v.map(cardOut)],
+  cardWidth: [v => Object.entries(v).map(([k, w]) => [cardIn(k), w === 'half' ? 1 : w === 'full' ? 0 : w]), v => Object.fromEntries(v.map(([k, w]) => [cardOut(k), w === 1 ? 'half' : w === 0 ? 'full' : w]))],
+};
+function encVal(k, str) {
+  if (str == null) return [null];
+  try {
+    const v = JSON.parse(str);
+    if (JSON.stringify(v) !== str) return [str, 1]; // non è JSON "normale": si tiene il testo com'è
+    const sh = SHAPE[k];
+    if (sh) { const e = sh[0](v); if (JSON.stringify(sh[1](e)) === str) return [e, 2]; }
+    return [v];
+  } catch { return [str, 1]; }
+}
+function decVal(k, val, how) {
+  if (how === 1) return val;
+  if (val === null) return null;
+  return JSON.stringify(how === 2 ? SHAPE[k][1](val) : val);
+}
+function compact({ d, t }) {
+  const ks = Object.keys(t), base = Math.min(...ks.map(k => t[k]));
+  return [2, base.toString(36), ...ks.map(k => { const c = CODES.indexOf(k); return [c >= 0 ? c : k, (t[k] - base).toString(36), ...encVal(k, d[k] ?? null)]; })];
+}
+function expand(a) {
+  const base = parseInt(a[1], 36), d = {}, t = {};
+  for (const [c, dt, val, how] of a.slice(2)) { const k = typeof c === 'number' ? CODES[c] : c; t[k] = base + parseInt(dt, 36); d[k] = decVal(k, val, how); }
+  return { v: 1, d, t };
+}
 async function pack(o) {
-  const json = JSON.stringify(o);
+  const json = JSON.stringify(Object.keys(o.t).length ? compact(o) : o);
   if (typeof CompressionStream === 'undefined') return json; // browser vecchio: in chiaro
-  try { return 'z:' + b64(await pipe(new TextEncoder().encode(json), new CompressionStream('deflate-raw'))); } catch { return json; }
+  try { return 'z:' + b64(await pipe(new TextEncoder().encode(json), new CompressionStream('deflate-raw'))).replace(/=+$/, ''); } catch { return json; }
 }
 async function unpack(txt) {
-  if (!txt.startsWith('z:')) return JSON.parse(txt);
-  const bin = Uint8Array.from(atob(txt.slice(2)), c => c.charCodeAt(0));
-  return JSON.parse(new TextDecoder().decode(await pipe(bin, new DecompressionStream('deflate-raw'))));
+  let o;
+  if (!txt.startsWith('z:')) o = JSON.parse(txt);
+  else {
+    let b = txt.slice(2); b += '='.repeat((4 - b.length % 4) % 4);
+    const bin = Uint8Array.from(atob(b), c => c.charCodeAt(0));
+    o = JSON.parse(new TextDecoder().decode(await pipe(bin, new DecompressionStream('deflate-raw'))));
+  }
+  return Array.isArray(o) && o[0] === 2 ? expand(o) : o;
 }
 async function readItem(it) {
   if (it?.content?.kairos?.t) return it.content.kairos;
@@ -111,7 +151,7 @@ export function initPrefSync({ getSettings, setSettings, onApply, onState }) {
     const rd = rem.d || {}, rt = rem.t || {};
     let changed = [], push = !item || !!item._merged;
     // elemento ancora con i dati in chiaro (versione precedente): si riscrive compresso, così la descrizione si accorcia
-    if (item && typeof CompressionStream !== 'undefined' && !(item.description || '').includes(MARK.trim() + 'z:')) push = true;
+    if (item && typeof CompressionStream !== 'undefined' && !(item.description || '').startsWith(DESC + MARK)) push = true; // formato vecchio: si riscrive compatto
     for (const k of new Set([...Object.keys(local), ...Object.keys(rd)])) {
       const lt = meta.t[k] || 0, r = rt[k] || 0;
       if (r > lt) { // più nuova sull'altro dispositivo
