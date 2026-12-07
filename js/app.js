@@ -10,7 +10,7 @@ import { fuelPlan, fuelHtml } from './fuel.js';
 import { renderAnalysis, goalCard } from './analysis.js';
 import { habits, renderHabits, buildPlan, renderPlan, dayKey } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v200';
+const APP_VERSION = 'v201';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -1065,9 +1065,22 @@ for (const id of ['rangeFrom', 'rangeTo']) $(id).addEventListener('change', () =
 
 // Menu e barra date restano attaccati in alto mentre si scorre. Il menu, quando è attaccato, si sposta sotto
 // la barra di stato dell'iPhone; la barra date si ferma sotto il menu e diventa compatta (solo telefono, via CSS)
-const navEl = $('mainNav');
-const navH = () => navEl.getBoundingClientRect().height;
-new ResizeObserver(() => document.documentElement.style.setProperty('--nav-h', navH() + 'px')).observe(navEl);
+const navEl = $('mainNav'), headEl = document.querySelector('header'), headActs = document.querySelector('.head-actions');
+// Schermo largo: logo, menu e pulsanti su una riga sola (il menu entra nell'intestazione, che resta fissa in alto).
+// Telefono e tablet stretto: il menu sta sotto l'intestazione e resta fisso lui.
+const WIDE = matchMedia('(min-width: 900px)');
+const stickyEl = () => (WIDE.matches ? headEl : navEl);
+const navH = () => stickyEl().getBoundingClientRect().height;
+function placeNav() {
+  if (WIDE.matches) { if (navEl.parentNode !== headEl) headEl.insertBefore(navEl, headActs); }
+  else if (navEl.parentNode === headEl) $('navSentinel').after(navEl);
+  document.body.classList.toggle('wide-head', WIDE.matches);
+  document.documentElement.style.setProperty('--nav-h', navH() + 'px');
+}
+WIDE.addEventListener('change', () => { placeNav(); onStick(); });
+placeNav();
+const ro = new ResizeObserver(() => document.documentElement.style.setProperty('--nav-h', navH() + 'px'));
+ro.observe(navEl); ro.observe(headEl);
 function onStick() {
   navEl.classList.toggle('stuck', $('navSentinel').getBoundingClientRect().top < 0);
   const stuck = !$('rangeBar').hidden && $('rangeSentinel').getBoundingClientRect().top < navH();
