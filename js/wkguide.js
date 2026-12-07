@@ -105,7 +105,7 @@ export function guidedEditor(box, { text, ftp, title = '', saveLabel = 'Salva', 
       <div class="wg-tot"><span>Durata <b>${fmtDur(st.secs)}</b> ${sgn(dd, fmtDur)}</span><span>circa <b>${st.tss} TSS</b> ${sgn(dt, v => v)}</span></div>
       <div class="wg-hd"><span>Blocco</span><span>Durata</span><span>% FTP</span></div>
       ${body || '<small class="wk-warn">Nessun blocco con durata e % FTP: usa ✎ Scrivi a mano.</small>'}
-      ${adding ? `<div class="wg-zones"><small>Aggiungi ${sel ? 'dopo il blocco selezionato' : 'prima del defaticamento'}: scegli la zona</small><div>${ZONES.slice(0, 6).map((z, k) => `<button data-a="addz" data-k="${k}" style="--zc:${COLORS[k]}"><b>${z.z}</b>${z.name}</button>`).join('')}</div></div>` : ''}
+      ${adding ? `<div class="wg-zones"><small>Aggiungi ${!sel ? 'prima del defaticamento' : String(sel).includes('.') ? 'dentro la serie, dopo il blocco selezionato' : 'dopo il blocco selezionato'}: scegli la zona</small><div>${ZONES.slice(0, 6).map((z, k) => `<button data-a="addz" data-k="${k}" style="--zc:${COLORS[k]}"><b>${z.z}</b>${z.name}</button>`).join('')}<button data-a="addg" class="wg-ser"><b>⟳</b>Serie di ripetute</button></div>${String(sel).includes('.') ? '<small>La nuova serie va dopo quella selezionata.</small>' : ''}</div>` : ''}
       <div class="wg-add"><button data-a="add" class="${adding ? 'on' : ''}">+ Aggiungi blocco</button><button data-a="del"${sel ? '' : ' disabled'}>✕ Togli blocco</button></div>
       <div class="wk-foot"><button class="wk-save" data-a="save">${esc(saveLabel)}</button>${origText != null && onUndo ? '<button data-a="undo">↺ Originale</button>' : ''}<button class="wk-close" data-a="close">Annulla</button></div>
       ${onText ? '<div class="wg-lk">Preferisci il testo? <button class="linkbtn" data-a="text">✎ Scrivi a mano</button></div>' : ''}
@@ -119,7 +119,19 @@ export function guidedEditor(box, { text, ftp, title = '', saveLabel = 'Salva', 
     };
   }
   function insert(zk) {
-    const z = ZONES[zk], step = { ...parse(`- 10m ${z.add}%`)[0] };
+    const z = ZONES[zk], [gi, gj] = sel ? String(sel).split('.').map(Number) : [];
+    if (gj != null) { // dentro la serie, dopo il blocco selezionato
+      const step = { ...parse(`- ${items[gi].list[gj].secs <= 600 ? '3m' : '10m'} ${z.add}%`)[0] };
+      items[gi].list.splice(gj + 1, 0, step); sel = `${gi}.${gj + 1}`; return;
+    }
+    place({ ...parse(`- 10m ${z.add}%`)[0] });
+  }
+  // nuova serie: 4 × (4′ fuori soglia + 4′ recupero), poi si sistema con + e −
+  function insertGroup() {
+    place({ kind: 'group', head: '', n: 4, list: parse(`- 4m ${ZONES[4].add}%\n- 4m ${ZONES[0].add}%`) });
+    sel = `${sel}.0`;
+  }
+  function place(it) {
     let at;
     if (sel) at = +String(sel).split('.')[0] + 1; // dopo il blocco (o dopo la serie che lo contiene)
     else {
@@ -127,7 +139,7 @@ export function guidedEditor(box, { text, ftp, title = '', saveLabel = 'Salva', 
       const last = items[lastStep];
       at = last && (last.from + last.to) / 2 < 60 ? lastStep : items.length; // prima del defaticamento
     }
-    items.splice(at, 0, step);
+    items.splice(at, 0, it);
     sel = `${at}`;
   }
   box.onclick = e => {
@@ -144,6 +156,7 @@ export function guidedEditor(box, { text, ftp, title = '', saveLabel = 'Salva', 
     else if (a === 'rep') { const g = items[+b.dataset.g]; g.n = Math.max(1, g.n + d); }
     else if (a === 'add') adding = !adding;
     else if (a === 'addz') { insert(+b.dataset.k); adding = false; }
+    else if (a === 'addg') { insertGroup(); adding = false; }
     else if (a === 'del' && sel) {
       const [i, j] = String(sel).split('.').map(Number);
       if (j == null) items.splice(i, 1); else { items[i].list.splice(j, 1); if (!items[i].list.some(l => l.type === 'step')) items.splice(i, 1); }

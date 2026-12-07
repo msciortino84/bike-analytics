@@ -995,6 +995,8 @@ button.pmc-box { font: inherit; color: inherit; cursor: pointer; text-align: lef
 .wg-zones div { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 4px; }
 .wg-zones button { margin: 0; font: inherit; font-size: 12px; padding: 6px 4px; border-radius: 8px; border: 1px solid var(--line); border-left: 4px solid var(--zc); background: var(--card); color: var(--text); cursor: pointer; text-align: left; }
 .wg-zones button b { margin-right: 4px; }
+.wg-zones button.wg-ser { grid-column: 1 / -1; border-left-color: var(--accent); text-align: center; }
+.wg-zones div + small { display: block; margin-top: 4px; }
 .wg-lk { font-size: 12px; color: var(--muted); text-align: center; }
 .pl-write { display: block; }
 .wg button { flex-direction: row; align-items: center; justify-content: center; text-align: center; }
