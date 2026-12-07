@@ -16,6 +16,15 @@ const union = (a, b) => { try { return JSON.stringify({ ...JSON.parse(a), ...JSO
 // Campi dentro "settings" (chiave API, proxy, token e soglie lette da intervals restano sul dispositivo)
 const SET_FIELDS = ['calOrder', 'yearGoal'];
 const META = 'syncMeta', ITEM = 'syncItem';
+// I dati vanno sia nel contenuto sia in fondo alla descrizione (dopo questo segno): se intervals
+// non conserva il contenuto, la descrizione resta comunque.
+const MARK = '\n\n#KAIROS#';
+function readItem(it) {
+  if (it?.content?.kairos?.t) return it.content.kairos;
+  const i = (it?.description || '').indexOf(MARK.trim());
+  if (i >= 0) try { const o = JSON.parse(it.description.slice(i + MARK.trim().length)); if (o?.t) return o; } catch { /* rovinata */ }
+  return null;
+}
 
 const ls = {
   get: k => { try { return localStorage.getItem(k); } catch { return null; } },
@@ -66,7 +75,7 @@ export function initPrefSync({ getSettings, setSettings, onApply, onState }) {
     const main = await getCustomItem(s, all[0].id);
     for (const x of all.slice(1)) {
       try {
-        const o = (await getCustomItem(s, x.id))?.content?.kairos, m = (main.content ??= {}).kairos ??= { v: 1, d: {}, t: {} };
+        const o = readItem(await getCustomItem(s, x.id)), m = (main.content ??= {}).kairos = readItem(main) || { v: 1, d: {}, t: {} };
         // dal doppione si prende solo ciò che manca nel principale (gli elenchi si uniscono)
         for (const [k, t] of Object.entries(o?.t || {})) {
           if (!t || o.d[k] == null) continue;
@@ -78,7 +87,7 @@ export function initPrefSync({ getSettings, setSettings, onApply, onState }) {
     }
     return main;
   }
-  const body = (d, t) => ({ name: NAME, description: DESC, type: TYPE, visibility: 'PRIVATE', hide_script: true, content: { kairos: { v: 1, d, t } } });
+  const body = (d, t) => ({ name: NAME, description: DESC + MARK + JSON.stringify({ v: 1, d, t }), type: TYPE, visibility: 'PRIVATE', hide_script: true, content: { kairos: { v: 1, d, t } } });
 
   // Confronta con intervals: scarica le voci più nuove, carica le proprie
   async function run({ keepalive = false } = {}) {
@@ -86,7 +95,7 @@ export function initPrefSync({ getSettings, setSettings, onApply, onState }) {
     const s = getSettings();
     const local = markLocal();
     const item = await findItem(s);
-    const rem = item?.content?.kairos || { d: {}, t: {} };
+    const rem = readItem(item) || { d: {}, t: {} };
     const rd = rem.d || {}, rt = rem.t || {};
     let changed = [], push = !item || !!item._merged;
     for (const k of new Set([...Object.keys(local), ...Object.keys(rd)])) {
@@ -113,8 +122,15 @@ export function initPrefSync({ getSettings, setSettings, onApply, onState }) {
       if (!item) { const now = Date.now(); for (const k in meta.base) if (!meta.t[k]) meta.t[k] = now; saveMeta(); }
       const d = {}, t = {};
       for (const k of Object.keys(meta.base)) if (meta.t[k]) { d[k] = meta.base[k]; t[k] = meta.t[k]; } // solo voci con un'ora
-      if (item) await putCustomItem(s, item.id, body(d, t), keepalive);
-      else { const c = await createCustomItem(s, body(d, t)); if (c?.id) ls.set(ITEM, String(c.id)); }
+      let saved;
+      if (item) saved = await putCustomItem(s, item.id, body(d, t), keepalive);
+      else { saved = await createCustomItem(s, body(d, t)); if (saved?.id) ls.set(ITEM, String(saved.id)); }
+      // controllo: intervals deve aver conservato i dati, altrimenti non si dice "sincronizzato"
+      if (!keepalive) {
+        let back = readItem(saved);
+        if (!back && saved?.id) back = readItem(await getCustomItem(s, saved.id));
+        if (!back || Object.keys(t).some(k => back.t?.[k] !== t[k])) throw new Error('intervals non ha conservato le personalizzazioni');
+      }
     }
     if (changed.length) onApply(changed);
     onState?.({ ok: true, at: Date.now() });
