@@ -1,7 +1,7 @@
 // Pagina "Piano": abitudini ricavate dallo storico (questo file), obiettivo (analysis.js → goalCard)
 // e, nei passi successivi, il piano dei prossimi giorni legato all'obiettivo.
 import { stats as wkStats } from './wkedit.js';
-import { guidedEditor } from './wkguide.js';
+import { guidedEditor, draftGet, draftSet, draftDrop } from './wkguide.js';
 const D = 864e5;
 const $ = id => document.getElementById(id);
 const sod = t => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); };
@@ -1297,6 +1297,14 @@ export function renderPlan(el, plan, { svg = () => '', blocksOf = () => [], ftp 
   const P = plan.phaseInfo || PHASES[plan.phase];
   const today = sod(Date.now());
   const dayLbl = d => d.date === today ? 'Oggi' : d.date === addDays(today, 1) ? 'Domani' : `${WD[d.wd]} ${new Date(d.date).getDate()}`;
+  // editor lasciato aperto (l'app è stata chiusa da iOS): si riapre sullo stesso giorno con le modifiche
+  const dr = draftGet();
+  if (!el._restored) {
+    el._restored = true;
+    if (dr?.kind === 'plan' && !el._open?.key && plan.days.some(d => dayKey(d.date) === dr.key && d.state === 'free')) {
+      el._open = { key: dr.key, dir: dr.mode }; el._sel = dr.key; if (dr.mode === 'wtext') el._draft = dr.text;
+    }
+  }
   const open = el._open || {}; // pannello di opzioni aperto: { key, dir }
   // etichetta breve sempre visibile (il perché completo si legge toccando il giorno)
   const tag = d => d.recall ? ' · <span class="pl-tag">richiamo</span>' : d.lowCap || /^Readiness/.test(d.why || '') ? ' · <span class="pl-tag warn">Readiness</span>' : /aggiunta/.test(d.why || '') ? ' · <span class="pl-tag">aggiunta</span>' : '';
@@ -1394,19 +1402,21 @@ export function renderPlan(el, plan, { svg = () => '', blocksOf = () => [], ftp 
   const wbox = el.querySelector('[data-wbox]');
   if (wbox) {
     const k = wbox.dataset.wbox, d = plan.days.find(x => dayKey(x.date) === k);
-    guidedEditor(wbox, { text: d.description || '', ftp, title: `${KIND_NAME[d.kind] || ''} · ${fmtDur(d.secs)}`,
-      onSave: text => { const cur = d.edit || {}; el._open = {}; onEdit(k, { ...cur, ...freeze(plan, k), text, mod: true, ok: true }); },
-      onText: t => { el._draft = t; el._open = { key: k, dir: 'wtext' }; onEdit(null, undefined); },
-      onClose: () => { el._open = {}; onEdit(null, undefined); } });
+    guidedEditor(wbox, { text: dr?.kind === 'plan' && dr.key === k && dr.mode === 'write' ? dr.text : d.description || '', ftp, title: `${KIND_NAME[d.kind] || ''} · ${fmtDur(d.secs)}`,
+      onChange: t => draftSet({ kind: 'plan', key: k, mode: 'write', text: t }),
+      onSave: text => { draftDrop(); const cur = d.edit || {}; el._open = {}; onEdit(k, { ...cur, ...freeze(plan, k), text, mod: true, ok: true }); },
+      onText: t => { el._draft = t; draftSet({ kind: 'plan', key: k, mode: 'wtext', text: t }); el._open = { key: k, dir: 'wtext' }; onEdit(null, undefined); },
+      onClose: () => { draftDrop(); el._open = {}; onEdit(null, undefined); } });
   }
   // anteprima del workout scritto a mano, mentre scrivi
   const wta = el.querySelector('[data-wta]');
   if (wta) {
     const pv = el.querySelector('[data-wprev]');
     const upd = () => { const st = wkStats(wta.value); pv.innerHTML = st.secs ? `${svg(st.blocks)}<small>${fmtDur(st.secs)} · circa ${st.tss} TSS</small>` : '<small class="wk-warn">Non riconosco ancora nessun passo con durata e % FTP.</small>'; };
-    wta.oninput = upd; upd();
+    wta.oninput = () => { el._draft = wta.value; draftSet({ kind: 'plan', key: open.key, mode: 'wtext', text: wta.value }); upd(); }; upd();
     wta.onclick = e => e.stopPropagation();
   }
+  if (!wbox && !wta && dr?.kind === 'plan') draftDrop(); // editor chiuso
   // pulsanti del giorno selezionato (fatto o in calendario): li mette l'app, gli stessi del calendario
   const slot = el.querySelector('[data-menu]');
   if (slot && onMenu) onMenu(slot, plan.days.find(d => dayKey(d.date) === slot.dataset.menu));
@@ -1444,7 +1454,7 @@ export function renderPlan(el, plan, { svg = () => '', blocksOf = () => [], ftp 
       const k = b.dataset.wsave, text = el.querySelector('[data-wta]')?.value || '';
       if (!wkStats(text).secs) { alert('Non riconosco nessun passo con durata e % (es. "- 20m 88-94%"): controlla il testo.'); return; }
       const cur = plan.days.find(d => dayKey(d.date) === k)?.edit || {};
-      el._open = {}; el._draft = null; onEdit(k, { ...cur, ...freeze(plan, k), text, mod: true, ok: true });
+      el._open = {}; el._draft = null; draftDrop(); onEdit(k, { ...cur, ...freeze(plan, k), text, mod: true, ok: true });
     }
     else if (b.dataset.ok) {
       el._open = {};

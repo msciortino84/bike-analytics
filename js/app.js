@@ -3,7 +3,7 @@ import { analyzeRecords, pmc, CURVE_DURATIONS, POWER_ZONES, startOfDay, bestEffo
 import { SPORT, fetchAthlete, fetchActivities, fetchActivitiesRange, fetchEvents, fetchPowerCurve, fetchWellness, fetchStreams, createWorkout, putWellness, deleteEvent, eventFit, activityFit, updateWorkout, oauthUrl, oauthToken } from './intervals.js';
 import { initPrefSync } from './prefsync.js';
 import { workoutOptions, stats as wkStats } from './wkedit.js';
-import { guidedEditor } from './wkguide.js';
+import { guidedEditor, draftGet, draftSet, draftDrop } from './wkguide.js';
 import { wellnessStatus, suggestWorkout } from './advice.js';
 import { structuredAdvice } from './coach.js';
 import { computeReadiness, readinessHistory, PILLARS, FEEL } from './readiness.js';
@@ -1184,7 +1184,10 @@ async function curveForRange(R) {
 // ---------- Rendering ----------
 let renderSeq = 0;
 let actsShown = 300; // uscite mostrate in Attività ("Mostra altre" ne aggiunge 300)
+let wkBooted = false;
 async function render() {
+  if (wkBooted && !document.querySelector('#tab-cal .wk-ed, #tab-plan .wk-ed, #tab-plan .wk-ta')) draftDrop();
+  wkBooted = true;
   const seq = ++renderSeq;
   const all0 = await getAll();
   const icuTimes = all0.filter(a => a.source === 'intervals').map(a => a.date).sort((x, y) => x - y);
@@ -1625,6 +1628,8 @@ async function render() {
         plan = buildPlan({ ...base, acts: extActs, pmc: ext, now: ws, weekStart: ws });
       }
       if (off < 0) plan.notes = [];
+      const dr = draftGet();
+      if (dr?.kind === 'ev' && dr.tab === 'plan' && $('planBody')._sel !== dr.day) { if ($('planBody')._restored) draftDrop(); else $('planBody')._sel = dr.day; }
       renderPlan($('planBody'), plan, {
         svg: workoutSvg, blocksOf: workoutBlocks /* come nel calendario: prima i passi di intervals, poi il testo */, ftp: settings.ftp, offset: off,
         onWeek: step => { planWeek = step ? Math.max(-52, Math.min(26, planWeek + step)) : 0; drawPlan(); },
@@ -1674,6 +1679,7 @@ async function render() {
           drawPlan();
         },
       });
+      restoreWk('plan', $('planBody'));
     } catch (e) { console.error('plan', e); }
   };
   // cambiando l'obiettivo il piano si ricalcola subito
@@ -1913,6 +1919,7 @@ function drawCalendar(acts, events) {
   // Tocco su un allenamento o un'uscita: si evidenzia e compaiono i pulsanti (Elimina, ⬇ FIT, Dettagli);
   // il dettaglio si apre solo con "Dettagli". Ritoccando si chiude.
   const closeSel = () => {
+    if (draftGet()?.kind === 'ev') draftDrop();
     $('calView').querySelectorAll('.cal-inline, .cal-menu, .cal-trash').forEach(x => x.remove());
     $('calView').querySelectorAll('.cal-ev.sel, .cal-act.sel').forEach(x => x.classList.remove('sel'));
     if ($('calDetail')) $('calDetail').innerHTML = '';
@@ -1962,6 +1969,7 @@ function drawCalendar(acts, events) {
     });
     b.appendChild(menu);
   });
+  restoreWk('cal', $('tab-cal'));
 }
 // ⬇ FIT: scarica il file e lo apre nel foglio di condivisione (iPhone: Salva in File, Garmin Connect…), altrimenti download.
 // Su iPhone la condivisione vuole un tocco "fresco": se scaricare ha richiesto troppo, il pulsante diventa "Salva FIT".
@@ -2023,7 +2031,23 @@ function wkButtons(menu, ev, openBox) {
   row.append(mk('✎ Modifica', 'Modifica i blocchi del workout', 'edit'));
   menu.append(row);
 }
+// Editor lasciato aperto: dopo un ridisegno (sincronizzazione al ritorno sull'app) o se iOS ha chiuso l'app,
+// si riapre sullo stesso allenamento con le modifiche non ancora salvate.
+let wkRestore = null;
+function restoreWk(tab, root) {
+  const dr = draftGet();
+  if (dr?.kind !== 'ev' || dr.tab !== tab || !root || root.querySelector('.wk-ed')) return;
+  wkRestore = dr;
+  if (tab === 'cal') root.querySelector(`[data-ev="${CSS.escape(String(dr.id))}"]`)?.click();
+  const btn = [...root.querySelectorAll('.wk-b')].find(x => x.textContent.includes('Modifica'));
+  if (btn) btn.click(); else draftDrop();
+  wkRestore = null;
+  root.querySelector('.wk-ed')?.scrollIntoView({ block: 'nearest' });
+}
 function wkPanel(box, ev, mode, draft) {
+  if (wkRestore && String(wkRestore.id) === String(ev.id)) { mode = wkRestore.mode; draft = wkRestore.text; wkRestore = null; }
+  const tab = box.closest('.tab')?.id.replace('tab-', '');
+  const keep = (m, text) => draftSet({ kind: 'ev', tab, id: ev.id, day: dayKey(ev.date), mode: m, text });
   const esc = t => String(t ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const cur = wkStats(ev.description), orig = wkOrig()[ev.id];
   const ctl = aiCtx?.p?.[aiCtx.p.length - 1]?.ctl;
@@ -2037,14 +2061,16 @@ function wkPanel(box, ev, mode, draft) {
     if (o[ev.id] == null) o[ev.id] = ev.description; // la prima versione, per ↺
     if (o[ev.id] === desc) delete o[ev.id]; // tornato all'originale
     try { localStorage.setItem('wkOrig', JSON.stringify(o)); } catch { /* ok */ }
+    draftDrop();
     const st = wkStats(desc), nev = upd || { ...ev, description: desc, steps: null, duration: st.secs, load: st.tss };
     await kvSet('events', ((await kvGet('events')) || []).map(x => (String(x.id) === String(ev.id) ? { ...x, ...nev } : x)));
     status(`Workout aggiornato: ${fmtDur(st.secs)} · circa ${st.tss} TSS.`);
     render();
   };
   if (mode === 'edit') { // editor guidato: blocchi con − / +, ripetizioni, aggiungi blocco scegliendo la zona
-    guidedEditor(box, { text: ev.description || '', ftp: settings.ftp, saveLabel: 'Salva su intervals', origText: orig,
-      onSave: (t, btn) => save(t, btn), onUndo: btn => save(orig, btn), onClose: () => box.remove(),
+    guidedEditor(box, { text: draft ?? ev.description ?? '', ftp: settings.ftp, saveLabel: 'Salva su intervals', origText: orig,
+      onChange: t => keep('edit', t),
+      onSave: (t, btn) => save(t, btn), onUndo: btn => save(orig, btn), onClose: () => { draftDrop(); box.remove(); },
       onText: t => wkPanel(box, ev, 'text', t) });
     return;
   }
@@ -2063,12 +2089,13 @@ function wkPanel(box, ev, mode, draft) {
       <div class="wk-foot"><button class="wk-save">Salva su intervals</button>${orig != null ? '<button class="wk-undo">↺ Originale</button>' : ''}<button class="wk-close">Annulla</button></div></div>`;
     const ta = box.querySelector('.wk-ta'), pv = box.querySelector('.wk-prev');
     const upd = () => { const st = wkStats(ta.value); pv.innerHTML = st.secs ? `${workoutSvg(st.blocks)}<small>${fmtDur(st.secs)} · circa ${st.tss} TSS <span class="muted">(ora ${fmtDur(cur.secs)} · ${cur.tss})</span></small>` : '<small class="wk-warn">Non riconosco nessun passo: scrivi righe come "- 20m 88%".</small>'; };
-    ta.oninput = upd; upd();
+    ta.oninput = () => { keep('text', ta.value); upd(); }; upd(); keep('text', ta.value);
     box.querySelector('.wk-save').onclick = e => {
       if (!wkStats(ta.value).secs && !confirm('Non riconosco nessun passo con durata e %: salvo lo stesso?')) return;
       save(ta.value, e.currentTarget);
     };
   } else {
+    draftDrop();
     const { list, blocked } = workoutOptions(ev.description, mode, { maxTss: ctl ? Math.max(60, 3 * ctl) : Infinity });
     box.innerHTML = `<div class="wk-ed"><div class="wk-h">${mode === 'less' ? '− Più leggero' : '+ Più impegnativo'} <small>ora ${fmtDur(cur.secs)} · ${cur.tss} TSS</small></div>
       ${list.map((o, i) => `<button class="wk-opt" data-i="${i}"><span><b>${esc(o.label)}</b><small>${fmtDur(o.secs)} · ${o.tss} TSS</small></span>${workoutSvg(o.blocks)}</button>`).join('') || '<small>Nessuna modifica possibile per questo workout: usa ✎ Scrivi tu.</small>'}
@@ -2078,7 +2105,7 @@ function wkPanel(box, ev, mode, draft) {
     box.querySelector('.wk-edit').onclick = e => { e.stopPropagation(); wkPanel(box, ev, 'edit'); };
   }
   box.querySelector('.wk-undo')?.addEventListener('click', e => { e.stopPropagation(); save(orig, e.currentTarget); });
-  box.querySelectorAll('.wk-close').forEach(b => b.onclick = e => { e.stopPropagation(); box.remove(); });
+  box.querySelectorAll('.wk-close').forEach(b => b.onclick = e => { e.stopPropagation(); draftDrop(); box.remove(); });
   box.onclick = e => e.stopPropagation();
 }
 // ---------- Dettaglio uscita ----------
@@ -2511,6 +2538,8 @@ document.addEventListener('click', e => {
 });
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
+const wkLeft = draftGet(); // editor lasciato aperto: si torna sulla sua scheda
+if (wkLeft) document.querySelector(`[data-tab=${wkLeft.kind === 'plan' ? 'plan' : wkLeft.tab}]`)?.click();
 const justLogged = await oauthReturn();
 fillSettings();
 drawLogin();

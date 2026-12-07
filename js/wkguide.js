@@ -65,7 +65,14 @@ function nameOf(l, { first, last, inGroup, prevWork }) {
   return zoneOf(p).name;
 }
 
-export function guidedEditor(box, { text, ftp, title = '', saveLabel = 'Salva', origText = null, onSave, onText, onUndo, onClose }) {
+// Modifica in corso, salvata a ogni tocco: tornando sull'app (o se iOS l'ha chiusa) l'editor si riapre com'era.
+// Non si sincronizza tra i dispositivi; vale 12 ore.
+const DKEY = 'wkDraft';
+export function draftGet() { try { const d = JSON.parse(localStorage.getItem(DKEY)); return d && Date.now() - d.t < 12 * 3600e3 ? d : null; } catch { return null; } }
+export function draftSet(d) { try { localStorage.setItem(DKEY, JSON.stringify({ ...d, t: Date.now() })); } catch { /* ok */ } }
+export function draftDrop() { try { localStorage.removeItem(DKEY); } catch { /* ok */ } }
+
+export function guidedEditor(box, { text, ftp, title = '', saveLabel = 'Salva', origText = null, onSave, onText, onUndo, onClose, onChange }) {
   let items = toItems(text), sel = null, adding = false;
   const base = stats(text);
   const get = ref => { const [i, j] = String(ref).split('.').map(Number); return j == null ? items[i] : items[i].list[j]; };
@@ -110,6 +117,7 @@ export function guidedEditor(box, { text, ftp, title = '', saveLabel = 'Salva', 
       <div class="wk-foot"><button class="wk-save" data-a="save">${esc(saveLabel)}</button>${origText != null && onUndo ? '<button data-a="undo">↺ Originale</button>' : ''}<button class="wk-close" data-a="close">Annulla</button></div>
       ${onText ? '<div class="wg-lk">Preferisci il testo? <button class="linkbtn" data-a="text">✎ Scrivi a mano</button></div>' : ''}
     </div>`;
+    onChange?.(txt);
     // tocco sul profilo: seleziona il blocco corrispondente
     const svg = box.querySelector('.wg-svg svg');
     if (svg) svg.onclick = e => {
