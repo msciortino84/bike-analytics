@@ -8,7 +8,9 @@ const TYPE = 'FITNESS_CHART';
 const DESC = 'Personalizzazioni dell\'app KAIROS, uguali su tutti i tuoi dispositivi. Non modificare né cancellare.';
 // Voci del dispositivo da sincronizzare (in localStorage)
 const KEYS = ['goal', 'feel', 'planEdits', 'wkOrig', 'dashCards', 'cardOrder', 'cardWidth', 'collapsed', 'theme', 'range', 'monthUnit',
-  'pmcWk', 'wellBand', 'readyDet', 'actKind', 'efMode', 'tripFrom', 'tripTo', 'wellHide', 'pmcHide'];
+  'pmcWk', 'wellBand', 'readyDet', 'actKind', 'efMode', 'tripFrom', 'tripTo', 'wellHide', 'pmcHide',
+  'deloads'];
+const ADDED = 1; // voci aggiunte in fondo dopo i campi di "settings": i codici già salvati non cambiano
 const isKey = k => KEYS.includes(k) || /^dPwHide/.test(k);
 // Elenchi per uscita o per giorno: al primo collegamento di un dispositivo si uniscono a quelli già salvati
 const MAPS = ['feel', 'planEdits', 'wkOrig'];
@@ -24,7 +26,7 @@ const pipe = async (data, stream) => new Uint8Array(await new Response(new Blob(
 // Forma compatta (senza perdere nulla, prima della compressione): ogni voce è [codice, ora, valore].
 // Codice = posizione nell'elenco delle voci; ora = millisecondi dalla prima modifica, in base 36;
 // valore = il JSON già "aperto" (niente virgolette ripetute) e le schede come numeri di posizione.
-const CODES = [...KEYS, ...SET_FIELDS.map(f => 'settings.' + f)];
+const CODES = [...KEYS.slice(0, KEYS.length - ADDED), ...SET_FIELDS.map(f => 'settings.' + f), ...KEYS.slice(KEYS.length - ADDED)];
 const CARDS = ['kpis', 'workout', 'pmc', 'advice', 'year', 'radarPower', 'radarHr', 'well', 'week', 'month', 'curve', 'zones', 'cp', 'ef', 'dur', 'climb', 'trip', 'heat', 'rec'];
 const cardIn = x => (CARDS.includes(x) ? CARDS.indexOf(x) : x), cardOut = x => (typeof x === 'number' ? CARDS[x] : x);
 const SHAPE = { // voci con le schede: elenco di nomi, o nome → larghezza

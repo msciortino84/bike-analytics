@@ -10,9 +10,9 @@ import { computeReadiness, readinessHistory, PILLARS, FEEL } from './readiness.j
 import { renderCalendar, renderEventDetail, mondayOf, addWeeks, workoutSvg, workoutBlocks } from './calendar.js';
 import { fuelPlan, fuelHtml } from './fuel.js';
 import { renderAnalysis, goalCard } from './analysis.js';
-import { habits, renderHabits, buildPlan, renderPlan, dayKey } from './plan.js';
+import { habits, renderHabits, buildPlan, renderPlan, dayKey, deloadSignals, setDeloads } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v215';
+const APP_VERSION = 'v216';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -1184,8 +1184,11 @@ async function curveForRange(R) {
 // ---------- Rendering ----------
 let renderSeq = 0;
 let actsShown = 300; // uscite mostrate in Attività ("Mostra altre" ne aggiunge 300)
+// Scarichi anticipati dall'atleta (lunedì delle settimane): valgono per Piano, scheda Obiettivo e calendario
+const readDeloads = () => { try { const v = JSON.parse(localStorage.getItem('deloads')); return Array.isArray(v) ? v : []; } catch { return []; } };
 let wkBooted = false;
 async function render() {
+  setDeloads(readDeloads());
   if (wkBooted && !document.querySelector('#tab-cal .wk-ed, #tab-plan .wk-ed, #tab-plan .wk-ta')) draftDrop();
   wkBooted = true;
   const seq = ++renderSeq;
@@ -1238,6 +1241,8 @@ async function render() {
   const rArgs = { pmc: p, wellness, activities: acts, feel: FEEL_BETA ? feelMap(wellness) : undefined, goal: goalNow };
   const ready = acts.length ? computeReadiness(rArgs) : null;
   aiCtx = { p, ready, wellness, events, acts };
+  // segnali di fatica per lo scarico anticipato (nota nel Piano, solo per la settimana di oggi)
+  const dlSignals = deloadSignals({ pmc: p, wellness, feel: FEEL_BETA ? feelMap(wellness) : {} });
   drawReadiness(ready, ready ? readinessHistory(rArgs, 30) : []);
   const wo = suggestWorkout(p, acts, events, wstat, ready);
   const plannedToday = events.find(e => e.category === 'WORKOUT' && startOfDay(e.date) === startOfDay(Date.now()));
@@ -1616,7 +1621,7 @@ async function render() {
     if (changed) savePlanEdits(edits);
     try {
       // settimane successive: si parte dalla forma prevista seguendo il piano settimana dopo settimana
-      const base = { habits: hab, pmc: p, events, acts, others, goal, ftp: settings.ftp, edits };
+      const base = { habits: hab, pmc: p, events, acts, others, goal, ftp: settings.ftp, edits, signals: dlSignals };
       let plan = buildPlan({ ...base, ready });
       if (off < 0) plan = buildPlan({ ...base, weekStart: addDays(plan.wkStart, 7 * off) });
       else for (let k = 1, ext = p, extActs = acts; k <= off; k++) {
@@ -1631,6 +1636,15 @@ async function render() {
       const dr = draftGet();
       if (dr?.kind === 'ev' && dr.tab === 'plan' && $('planBody')._sel !== dr.day) { if ($('planBody')._restored) draftDrop(); else $('planBody')._sel = dr.day; }
       renderPlan($('planBody'), plan, {
+        onDeload: on => { // anticipa lo scarico questa settimana (o torna al piano): Piano, Obiettivo e calendario
+          const wk = dayKey(mondayOf(Date.now())), cut = dayKey(addDays(sod(Date.now()), -365));
+          const list = readDeloads().filter(k => k !== wk && k >= cut);
+          if (on) list.push(wk);
+          try { localStorage.setItem('deloads', JSON.stringify(list)); } catch { /* ok */ }
+          setDeloads(list);
+          status(on ? 'Scarico anticipato: questa settimana è di scarico.' : 'Scarico anticipato tolto: torna il piano di prima.');
+          render();
+        },
         svg: workoutSvg, blocksOf: workoutBlocks /* come nel calendario: prima i passi di intervals, poi il testo */, ftp: settings.ftp, offset: off, limits: wkLimits(),
         onWeek: step => { planWeek = step ? Math.max(-52, Math.min(26, planWeek + step)) : 0; drawPlan(); },
         // key nullo = solo ridisegno (apertura/chiusura delle opzioni); edit nullo = torna alla proposta

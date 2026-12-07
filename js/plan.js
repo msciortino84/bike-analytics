@@ -229,25 +229,97 @@ function monthLens(gStart, N) {
 // La stagione: dalla settimana in cui hai fissato l'obiettivo, blocchi a mese di carico e scarico, poi lo scarico finale e
 // una settimana di transizione dopo l'obiettivo. Le fasi seguono i blocchi: l'ultimo è Specifica, prima la
 // Costruzione (circa il 40% dei blocchi, da 1 a 3), il resto Base.
+// Scarichi anticipati dall'atleta (lunedì delle settimane, 'AAAA-MM-GG'): la settimana diventa di scarico e il
+// mesociclo riparte dalla settimana dopo. Li imposta l'app (sincronizzati come le altre personalizzazioni).
+let DELOADS = [];
+export function setDeloads(list) { DELOADS = (Array.isArray(list) ? list : []).filter(x => /^\d{4}-\d{2}-\d{2}$/.test(x)); }
+export const forcedDeload = ws => DELOADS.some(k => mondayOf(new Date(k + 'T12:00:00').getTime()) === ws);
+// settimane da start a taperFrom: carico (j di L) e scarico alla fine di ogni blocco tranne l'ultimo
+function runWeeks(start, taperFrom) {
+  const lens = monthLens(start, Math.max(0, Math.round((taperFrom - start) / (7 * D)))), out = [];
+  lens.forEach((L, b) => { for (let j = 0; j < L; j++) out.push({ type: 'load', j, L }); if (b < lens.length - 1) out.push({ type: 'deload', j: L, L }); });
+  return out;
+}
 export function season(goal, now = Date.now()) {
   if (!goal?.date) return null;
   const gd = sod(new Date(goal.date + 'T00:00:00').getTime());
   const taperFrom = taperFromOf(gd), wk = mondayOf(now);
   const gStart = Math.min(goal.start ? mondayOf(new Date(goal.start + 'T12:00:00').getTime()) : wk, taperFrom);
   const N = Math.max(0, Math.round((taperFrom - gStart) / (7 * D)));
-  const lens = monthLens(gStart, N), last = lens.length - 1;
+  // scarichi anticipati: fino a lì i blocchi come erano, poi lo scarico, poi i blocchi ripartono dalla settimana dopo
+  const forced = [...new Set(DELOADS.map(k => mondayOf(new Date(k + 'T12:00:00').getTime())))].filter(t => t >= gStart && t < taperFrom).sort((a, b) => a - b);
+  const seq = [];
+  let s0 = gStart;
+  for (const f of forced) {
+    const k = Math.round((f - s0) / (7 * D)), pre = runWeeks(s0, taperFrom).slice(0, k);
+    let run = 0; for (let i = pre.length - 1; i >= 0 && pre[i].type === 'load'; i--) run++;
+    seq.push(...pre, { type: 'deload', j: run, L: Math.max(1, run), forced: true });
+    s0 = addDays(f, 7);
+  }
+  seq.push(...runWeeks(s0, taperFrom));
+  const lens = [];
+  seq.forEach((e, i) => { if (e.type === 'load') { if (i === 0 || seq[i - 1].type !== 'load') lens.push(0); lens[lens.length - 1]++; } });
+  const last = lens.length - 1;
   const nBuild = last >= 1 ? Math.max(1, Math.min(3, Math.round(0.4 * last))) : 0;
   const weeks = [], mis = {};
-  let ws = gStart;
-  lens.forEach((L, b) => {
-    const phase = b === last ? 'specific' : b >= last - nBuild ? 'build' : 'base', mi = mis[phase] = (mis[phase] ?? -1) + 1;
-    for (let j = 0; j < L; j++, ws = addDays(ws, 7)) weeks.push({ ws, type: 'load', phase, block: b, j, L, mi, factor: BLOCK_F[L][j], posQ: BLOCK_Q[L][j] });
-    if (b < last) { weeks.push({ ws, type: 'deload', phase, block: b, j: L, L, mi, factor: DL, posQ: null }); ws = addDays(ws, 7); }
+  let ws = gStart, b = -1, phase = 'base', mi = 0;
+  seq.forEach((e, i) => {
+    if (e.type === 'load' && (i === 0 || seq[i - 1].type !== 'load')) {
+      b++; phase = b === last ? 'specific' : b >= last - nBuild ? 'build' : 'base'; mi = mis[phase] = (mis[phase] ?? -1) + 1;
+    }
+    if (e.type === 'load') weeks.push({ ws, type: 'load', phase, block: b, j: e.j, L: e.L, mi, factor: BLOCK_F[e.L][e.j], posQ: BLOCK_Q[e.L][e.j] });
+    else weeks.push({ ws, type: 'deload', phase, block: Math.max(0, b), j: e.j, L: e.L, mi, factor: DL, posQ: null, ...(e.forced ? { forced: true } : {}) });
+    ws = addDays(ws, 7);
   });
   for (let t = taperFrom; t <= gd; t = addDays(t, 7)) weeks.push({ ws: t, type: 'taper', phase: 'taper', L: lens[last] || 1, factor: TAPER });
   weeks.push({ ws: addDays(mondayOf(gd), 7), type: 'transition', phase: 'transition', factor: 0.5 });
   const byWs = new Map(weeks.map(w => [w.ws, w]));
   return { gd, taperFrom, gStart, N, lens, weeks, at: t => byWs.get(mondayOf(t)) || null };
+}
+
+// ---------- Scarico anticipato dai segnali ----------
+// Quattro segnali, sempre rispetto ai valori abituali dell'atleta: FC a riposo (media di 3 mattine contro le 7–60
+// mattine prima), Forma (TSB), sensazioni del mattino, HRV (media 7 notti) sotto la sua fascia normale. Ognuno è un segnale o un segnale
+// grave. Due segnali o uno grave: scarico consigliato; due gravi, o FC alta con sensazioni scarse: scarico da fare.
+// Chi non ha FC a riposo, HRV o sensazioni conta solo i segnali che ha.
+export function deloadSignals({ pmc = [], wellness = [], feel = {}, now = Date.now() } = {}) {
+  const today = sod(now), list = [];
+  const byDay = new Map(); for (const w of wellness || []) byDay.set(sod(w.date), w);
+  const vals = (from, to, f) => { const out = []; for (let t = addDays(today, -to); t <= addDays(today, -from); t = addDays(t, 1)) { const v = f(byDay.get(t)); if (v != null) out.push(v); } return out; };
+  const avg = a => a.reduce((x, y) => x + y, 0) / a.length;
+  // FC a riposo
+  const rhr = w => (w?.restingHR >= 30 && w.restingHR <= 90 ? w.restingHR : null);
+  const rBase = vals(7, 60, rhr), r3 = vals(0, 2, rhr);
+  if (rBase.length >= 10 && r3.length >= 2) {
+    const base = avg(rBase), m3 = avg(r3), d = m3 - base;
+    if (d > 4) list.push({ key: 'rhr', grave: true, text: `FC a riposo ${Math.round(m3)} bpm (media di 3 mattine), +${Math.round(d)} sul tuo solito (${Math.round(base)})${r3.length >= 3 && r3.every(v => v > base + 4) ? ': da più giorni, può essere l’inizio di un malanno' : ''}` });
+    else if (d >= 2) list.push({ key: 'rhr', grave: false, text: `FC a riposo ${Math.round(m3)} bpm (media di 3 mattine), +${Math.round(d)} sul tuo solito (${Math.round(base)})` });
+  }
+  // Forma (TSB) del mattino
+  const pt = [...(pmc || [])].reverse().find(x => x.date <= today);
+  const tsb = pt ? (pt.tsb ?? (pt.ctl - pt.atl)) : null;
+  if (tsb != null && tsb < -30) list.push({ key: 'tsb', grave: true, text: `Forma ${Math.round(tsb)}: fatica molto accumulata (sotto −30)` });
+  else if (tsb != null && tsb <= -20) list.push({ key: 'tsb', grave: false, text: `Forma ${Math.round(tsb)}: fatica accumulata (da −20 a −30)` });
+  // Sensazioni: le ultime 3 mattine indicate (negli ultimi 4 giorni)
+  const fl = []; for (let i = 0; i <= 3 && fl.length < 3; i++) { const v = feel?.[isoD(addDays(today, -i))]; if (v) fl.push(v); }
+  if (fl.length >= 2 && fl.filter(v => v <= 1).length >= 2) list.push({ key: 'feel', grave: true, text: 'Sensazioni «scarsa» in 2 delle ultime 3 mattine' });
+  else if (fl.length === 3 && fl.every(v => v <= 2)) list.push({ key: 'feel', grave: false, text: 'Sensazioni «così così» o peggio nelle ultime 3 mattine' });
+  // HRV: giorni di fila con la media di 7 notti sotto la fascia normale (come nel grafico del benessere: media e
+  // deviazione dei logaritmi delle 60 notti prima, fascia ±0,5 deviazioni). La notte singola oscilla troppo.
+  const lnv = w => (w?.hrv > 0 ? Math.log(w.hrv) : null);
+  const ln = vals(1, 60, lnv);
+  if (ln.length >= 14) {
+    const m = avg(ln), sd = Math.sqrt(avg(ln.map(x => (x - m) ** 2))) || 0.1, low = Math.exp(m - 0.5 * sd);
+    const m7 = i => { const v = vals(i, i + 6, lnv); return v.length >= 3 ? Math.exp(avg(v)) : null; };
+    let n = 0, i = byDay.get(today)?.hrv > 0 ? 0 : 1;
+    for (; i <= 14; i++) { const v = m7(i); if (v == null || v >= low) break; n++; }
+    if (n >= 3) list.push({ key: 'hrv', grave: true, text: `HRV (media 7 giorni) sotto la tua fascia normale da ${n} giorni (sotto ${Math.round(low)} ms)` });
+    else if (n === 2) list.push({ key: 'hrv', grave: false, text: `HRV (media 7 giorni) sotto la tua fascia normale da 2 giorni (sotto ${Math.round(low)} ms)` });
+  }
+  const graves = list.filter(x => x.grave).length;
+  const must = graves >= 2 || (list.some(x => x.key === 'rhr') && list.some(x => x.key === 'feel' && x.grave));
+  const level = must ? 'must' : list.length >= 2 || graves >= 1 ? 'advice' : null;
+  return { level, list };
 }
 
 // ---------- Feste (giorni singoli) ----------
@@ -798,7 +870,7 @@ const cleanName = n => String(n ?? '').replace(/^(MyWhoosh\s*-\s*)?\d{4}-\d{2}-\
 // ---------- Il piano ----------
 // ctx: { habits, pmc, events, acts, goal, ready, ftp, now }
 // edits: modifiche dell'utente per giorno ({ 'AAAA-MM-GG': { skip, add, kind, secs, sets, work, pct, ok, sent } })
-export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = null, ready = null, ftp = null, now = Date.now(), edits = {}, noAlt = false, weekStart = null, others = [] } = {}) {
+export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = null, ready = null, ftp = null, now = Date.now(), edits = {}, noAlt = false, weekStart = null, others = [], signals = null } = {}) {
   const args = arguments[0];
   const today = sod(now);
   // La settimana del piano: quella in corso (lunedì–domenica); di domenica si guarda già la prossima
@@ -811,7 +883,11 @@ export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = 
   const S = goal?.date ? season(goal, now) : null;
   const wk = S ? S.at(wkStart) : null;
   const trans = !g && wk?.type === 'transition';
-  const inDeload = !!g && wk?.type === 'deload', loadWk = !!g && wk?.type === 'load', taperWk = !!g && wk?.type === 'taper';
+  const taperWk = !!g && wk?.type === 'taper';
+  // scarico: quello della stagione, o anticipato da te (anche senza obiettivo)
+  const forced = !taperWk && !trans && (wk?.type === 'deload' ? !!wk.forced : forcedDeload(wkStart));
+  const inDeload = (!!g && wk?.type === 'deload') || forced, loadWk = !!g && wk?.type === 'load' && !forced;
+  const dlL = wk?.type === 'deload' ? wk.L : 3;
   // all'inizio della settimana: fitness e carico delle 4 settimane prima (per la crescita graduale)
   const st = weekState(pmc, wkStart);
   // l'anno scorso negli stessi mesi, TSS orario e ore (scelte nell'obiettivo, altrimenti automatiche): come la scheda Obiettivo
@@ -835,7 +911,7 @@ export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = 
   // Carico della settimana: la stessa simulazione della scheda Obiettivo (blocchi, ore, rampa, crescita graduale)
   let target, unreachable = false;
   if (taperWk) target = TAPER * (mean(weekState(pmc, S.taperFrom).recent.slice(-Math.max(1, Math.min(4, wk.L)))) || 7 * C0);
-  else if (inDeload) target = DL * (mean(st.recent.slice(-wk.L)) || 7 * C0);
+  else if (inDeload) target = DL * (mean(st.recent.slice(-dlL)) || 7 * C0);
   else if (trans) target = 0.5 * 7 * st.c;
   else if (loadWk) {
     const r = weekPlanTarget(goal, st, { rate, hoursOf: t => Math.min(hoursOf(t), capH), maxH: capH, lostH: ref?.lostH, now });
@@ -914,7 +990,14 @@ export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = 
   }
   use.sort((a, b) => a.date - b.date);
   // Weekend all'aperto, lunga, 2 specifici (mai attaccati tra loro né alla lunga), 1 recupero, poi fondo
-  if (inDeload) notes.push({ level: 'good', text: 'Settimana di scarico: circa il 60% delle settimane di carico, con le stesse uscite ma più corte e solo richiami leggeri, così la fitness costruita si assorbe.' });
+  if (inDeload) notes.push({ level: 'good', text: `${forced ? 'Scarico anticipato da te' : 'Settimana di scarico'}: circa il 60% delle settimane di carico, con le stesse uscite ma più corte e solo richiami leggeri, così la fitness costruita si assorbe.${forced && g ? ' Dalla settimana prossima i blocchi ripartono.' : ''}` });
+  // segnali di fatica (solo per la settimana di oggi, se non è già scarico o scarico finale)
+  let deloadAlert = null;
+  if (forced && wkStart === mondayOf(Date.now())) deloadAlert = { forced: true };
+  else if (signals?.level && wkStart === mondayOf(Date.now()) && !inDeload && !taperWk && !trans) {
+    const nxt = S?.at(addDays(wkStart, 7));
+    deloadAlert = { level: signals.level, list: signals.list, nextDeload: !!nxt && ['deload', 'taper'].includes(nxt.type) };
+  }
   if (trans) notes.push({ level: 'good', text: 'Settimana di transizione dopo l’obiettivo: solo uscite facili e corte per recuperare, poi si riparte.' });
   const raceWeek = d => (g && d.date < g.date && daysBetween(g.date, d.date) <= 6) || afterGoal(d); // settimana dell'obiettivo: niente lunga
   // Giri all'aperto del weekend: tengono almeno la durata delle tue uscite e crescono un po' alla volta
@@ -1223,7 +1306,7 @@ export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = 
     notes.push({ level: Math.round(atGoal) >= g.ctl - 1 ? 'good' : '', text: `Tenendo questo ritmo arrivi ${g.name ? `a ${esc(g.name)} ` : ''}con fitness circa <b>${Math.round(atGoal)}</b> al picco (obiettivo ${g.ctl}).` });
   }
   const wkName = inDeload ? `${P.name} · scarico` : loadWk ? `${P.name} · settimana ${wk.j + 1} di ${wk.L}` : P.name;
-  return { days: plan, wkStart, deload: inDeload, ready: ready ? { score: ready.score, layoff: !!ready.layoff } : null, target: Math.round(target), total: Math.round(total), phase: phaseKey, themeName: themeKey ? THEMES[themeKey].name : null, phaseInfo: { name: wkName, text: inDeload ? 'settimana di scarico: stesse uscite, più corte' : trans ? 'dopo l’obiettivo: uscite facili' : `${themeKey ? `tema del blocco: ${THEMES[themeKey].name} · ` : ''}${phaseText(P, plan)}` }, goal: g, ctl0: C0, ctlEnd: end.ctl, tsbEnd: end.tsb, notes };
+  return { days: plan, wkStart, deload: inDeload, deloadAlert, ready: ready ? { score: ready.score, layoff: !!ready.layoff } : null, target: Math.round(target), total: Math.round(total), phase: phaseKey, themeName: themeKey ? THEMES[themeKey].name : null, phaseInfo: { name: wkName, text: inDeload ? 'settimana di scarico: stesse uscite, più corte' : trans ? 'dopo l’obiettivo: uscite facili' : `${themeKey ? `tema del blocco: ${THEMES[themeKey].name} · ` : ''}${phaseText(P, plan)}` }, goal: g, ctl0: C0, ctlEnd: end.ctl, tsbEnd: end.tsb, notes };
 }
 export const dayKey = t => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -1293,7 +1376,7 @@ export function adjustOptions(d, dir, ftp, ctl = 0) {
 
 // ---------- Scheda "Prossimi 7 giorni" ----------
 const WD = ['Lun', 'Mar', 'Mer', 'Gio', 'Ven', 'Sab', 'Dom'];
-export function renderPlan(el, plan, { svg = () => '', blocksOf = () => [], ftp = null, onEdit = null, onUpload = null, onGoal = null, onDeleteEvent = null, onWeek = null, offset = 0, onMenu = null, limits = null } = {}) {
+export function renderPlan(el, plan, { svg = () => '', blocksOf = () => [], ftp = null, onEdit = null, onUpload = null, onGoal = null, onDeleteEvent = null, onWeek = null, offset = 0, onMenu = null, limits = null, onDeload = null } = {}) {
   const P = plan.phaseInfo || PHASES[plan.phase];
   const today = sod(Date.now());
   const dayLbl = d => d.date === today ? 'Oggi' : d.date === addDays(today, 1) ? 'Domani' : `${WD[d.wd]} ${new Date(d.date).getDate()}`;
@@ -1376,6 +1459,14 @@ export function renderPlan(el, plan, { svg = () => '', blocksOf = () => [], ftp 
   // si caricano su intervals solo i giorni confermati con OK
   const proposed = plan.days.filter(d => d.state === 'free' && d.kind && d.kind !== 'rest' && !d.edit?.sent);
   const toSend = proposed.filter(d => d.edit?.ok);
+  // segnali di fatica: scarico consigliato o da fare, con il perché; oppure lo scarico anticipato (si può tornare indietro)
+  const da = plan.deloadAlert;
+  const dlHtml = !da || !onDeload ? '' : da.forced
+    ? `<div class="ana-note good pl-dl"><span>Questa settimana è di <b>scarico anticipato</b>.</span><button class="pl-dl-b undo" data-dl="undo">↺ Torna al piano</button></div>`
+    : `<div class="ana-note ${da.level === 'must' ? 'bad' : 'warn'} pl-dl"><b>${da.level === 'must' ? 'Scarico da fare' : 'Scarico consigliato'}</b>
+      <ul>${da.list.map(x => `<li>${x.grave ? '<b>' : ''}${esc(x.text)}${x.grave ? '</b>' : ''}</li>`).join('')}</ul>
+      <span class="hint">${da.nextDeload ? 'La settimana prossima è già di scarico: puoi anticiparlo da oggi.' : `Anticipando, questa settimana diventa di scarico (uscite più corte, solo richiami leggeri)${plan.goal ? ' e i blocchi ripartono dalla settimana prossima' : ''}.`}</span>
+      <button class="pl-dl-b" data-dl="now">Anticipa lo scarico</button></div>`;
   const urgent = pct > 115 ? `<div class="ana-note bad">Settimana del ${pct - 100}% sopra il carico giusto: rischio di sovraccarico. Tocca un giorno e riducilo con <b>Troppo</b>.</div>` : '';
   const notes = plan.notes.filter(n => n.text);
   const hasWarn = notes.some(n => n.level === 'warn');
@@ -1392,7 +1483,7 @@ export function renderPlan(el, plan, { svg = () => '', blocksOf = () => [], ftp 
       <div><b>${P.name}${plan.themeName && !plan.deload ? ` · ${plan.themeName}` : ''}</b><span>${nw(`Fitness ${Math.round(plan.ctl0)} → ${Math.round(plan.ctlEnd)}`)} · ${nw(`forma ${plan.tsbEnd >= 0 ? '+' : ''}${Math.round(plan.tsbEnd)}`)}${plan.goal ? ` · ${nw(`${plan.goal.days} gg all'obiettivo`)}` : ''}</span></div>
       ${tot ? '' : totHtml}
     </div>
-    ${urgent}
+    ${dlHtml}${urgent}
     ${onWeek ? `<div class="pl-nav"><button data-wk="-1" aria-label="Settimana precedente">‹</button><div class="pl-nav-mid"><b>${dates}</b>${wkTag}</div><button data-wk="1" aria-label="Settimana successiva">›</button><button data-wk="0" class="pl-today"${offset ? '' : ' disabled'}>Oggi</button></div>` : ''}
     <div class="pl-list">${rows}</div>
     ${notes.length ? `<div class="pl-notes${el._notes ? ' open' : ''}"><button class="pl-notes-btn" data-notes>ⓘ ${notes.length === 1 ? '1 nota' : `${notes.length} note`} sulla settimana${hasWarn ? ' <i class="pl-dot"></i>' : ''} <span>${el._notes ? '▴' : '▾'}</span></button>${el._notes ? `<div class="pl-notes-body"><p class="hint">${esc(P.text)}</p>${notes.map(n => `<div class="ana-note ${n.level}">${n.text}</div>`).join('')}</div>` : ''}</div>` : ''}
@@ -1450,6 +1541,7 @@ export function renderPlan(el, plan, { svg = () => '', blocksOf = () => [], ftp 
     if (b.dataset.dir) { el._open = open.key === b.dataset.k && open.dir === b.dataset.dir ? {} : { key: b.dataset.k, dir: b.dataset.dir }; redraw(); }
     else if (b.dataset.opt != null) { const o = el._opts[+b.dataset.opt]; const k = open.key; el._open = {}; onEdit(k, { ...o.edit, mod: true }); }
     else if (b.dataset.close != null) { el._open = {}; redraw(); }
+    else if (b.dataset.dl) { el._open = {}; onDeload?.(b.dataset.dl === 'now'); }
     else if (b.dataset.wsave) { // testo scritto a mano: sostituisce la proposta e il giorno resta confermato
       const k = b.dataset.wsave, text = el.querySelector('[data-wta]')?.value || '';
       if (!wkStats(text).secs) { alert('Non riconosco nessun passo con durata e % (es. "- 20m 88-94%"): controlla il testo.'); return; }
