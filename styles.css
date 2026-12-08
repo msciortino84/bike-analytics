@@ -1072,3 +1072,7 @@ button.pmc-box { font: inherit; color: inherit; cursor: pointer; text-align: lef
 button.linklike { background: none; border: 0; padding: 0; margin: 0; color: var(--accent); font: inherit; text-decoration: underline; cursor: pointer; }
 .goal-form label[hidden], .goal-str[hidden] { display: none !important; }
 .goal-form:not(:has(label:not([hidden]):not(.goal-wide))) { grid-template-columns: 1fr; }
+.yr-goal { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 4px 0 8px; }
+.yr-gl { flex-basis: 100%; font-size: 12px; color: var(--muted); }
+.yr-goal input { flex: 1 1 120px; min-width: 0; font: inherit; padding: 7px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--text); }
+.yr-goal button { margin: 0; padding: 7px 10px; color: var(--bad); }

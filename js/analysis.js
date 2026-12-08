@@ -1,5 +1,5 @@
 import { decEval, DEC_VI, DEC_COAST } from './metrics.js';
-import { GOAL_TYPES, GOAL_STYLES, goalCheck, goalRef, hoursLoad, lastYearRef, HOURS_RAMP, HOURS_FULL, SAFE_RAMP, EASY_RAMP, cycleAvgOf, autoCycleInfo, noteCycleChange, yearMode, yearRows, seasonYear, YEAR_P, YEAR_W, YEAR_PCT, YEAR_BASE } from './plan.js';
+import { GOAL_TYPES, GOAL_STYLES, goalCheck, goalRef, hoursLoad, lastYearRef, HOURS_RAMP, HOURS_FULL, SAFE_RAMP, EASY_RAMP, cycleAvgOf, autoCycleInfo, noteCycleChange, yearMode, yearRows, seasonYear, yearProjection, YEAR_P, YEAR_W, YEAR_PCT, YEAR_BASE } from './plan.js';
 // Analisi avanzate (scheda "Analisi"; ogni scheda si può portare in Dashboard dalle Impostazioni).
 // CP e W′, efficienza aerobica, durabilità, pianificatore obiettivo (mostrato nella pagina Piano), anno a quadretti, record.
 const D = 864e5;
@@ -480,7 +480,8 @@ const MESI_L = ['Gennaio', 'Febbraio', 'Marzo', 'Aprile', 'Maggio', 'Giugno', 'L
 const YEAR_STEPS = { forza: [60, 65, 70, 75, 80, 85, 90, 95, 100], soglia: [91, 95, 98, 100, 102, 105], vo2: [105, 110, 115, 120, 125], mant: [91, 95, 100, 105, 110], gare: [null, 91, 95, 100, 105] };
 // lavori adatti a ogni periodo (il primo è quello proposto quando cambi periodo)
 const YEAR_WORK = { base: ['forza', 'soglia', 'free'], build: ['soglia', 'vo2', 'forza'], race: ['gare', 'mant', 'soglia', 'vo2'], tr: ['free', 'forza'] };
-function yearTable(ctx, g, hours, redraw) {
+const YEAR_COL = { base: '#2f6fde', build: '#d98a00', race: '#d64545', tr: '#1f9d55', taper: '#7a5af5' };
+function yearTable(ctx, g, hours, rate, capH, redraw) {
   const rows = yearRows(g), ftp = ctx.ftp, m0 = new Date().getMonth();
   const S = seasonYear(g), wk = S.at(Date.now()), r0 = wk?.row || rows[m0];
   const W = p => (ftp && p ? `${Math.round(p * ftp / 100 / 5) * 5}` : '—');
@@ -496,11 +497,24 @@ function yearTable(ctx, g, hours, redraw) {
       <td class="n">${steps ? sel('pct', i, r.pct, [...new Set([...steps, r.pct])].sort((a, b) => (a ?? 0) - (b ?? 0)).map(v => [v, v ? v + '%' : '—'])) : '—'}</td>
       <td class="n">${W(r.pct)}</td>
       <td class="n">${sel('vol', i, r.vol, Array.from({ length: 25 }, (_, k) => 30 + 5 * k).map(v => [v, v + '%']))}</td></tr>`; }).join('');
+  // gara obiettivo (facoltativa) e, se cade fuori dal Racing, la proposta di far scorrere lo schema
+  const yg = S.goal, gm = yg ? new Date(yg.gd).getMonth() : null;
+  let shift = 0;
+  if (yg && rows[gm].p !== 'race') for (const k of [1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6, -6]) if (rows[(gm - k + 12) % 12].p === 'race') { shift = k; break; }
+  const dLongY = t => new Date(t).toLocaleDateString('it-IT', { day: 'numeric', month: 'long' });
+  const nM = k => `${Math.abs(k)} ${Math.abs(k) === 1 ? 'mese' : 'mesi'}`;
+  const shiftTxt = !shift ? '' : `<div class="ana-note warn">La gara del <b>${dLongY(yg.gd)}</b> cade in <b>${YEAR_P[rows[gm].p]}</b>. Facendo scorrere lo schema ${shift > 0 ? 'in avanti' : 'indietro'} di ${nM(shift)} cade in Racing (${MESI_L[gm]}: ${YEAR_W[rows[(gm - shift + 12) % 12].w].toLowerCase()}). <button type="button" id="yrShift">Sposta di ${nM(shift)}</button></div>`;
   const wkTxt = !wk ? '' : wk.type === 'deload' ? ' · questa settimana scarico' : wk.type === 'load' ? ` · settimana ${wk.j + 1} di ${wk.L} di carico` : '';
   const what = r0.w === 'free' ? 'uscite libere e facili, a sensazione'
     : `${YEAR_W[r0.w]}${r0.pct ? ` ${/^8/.test(r0.pct) ? 'all’' : 'al '}<b>${r0.pct}%</b>${ftp ? ` = <b>${W(r0.pct)} W</b>` : ''}` : ''}${r0.w === 'forza' ? ' a 50–60 rpm' : ''}`;
-  $('goalOut').innerHTML = `<div class="yr-now">Ora: <b>${MESI_L[m0]} · ${YEAR_P[r0.p]}</b> · ${what} · <b>${fH(hours * r0.vol / 100)} h</b> a settimana (${r0.vol}% delle tue ${fH(hours)} h)${r0.p === 'tr' ? '' : ` · mesociclo ${S.cycle}${wkTxt}`}</div>
-    <div class="yr-wrap"><table class="yr"><thead><tr><th>Mese</th><th>Periodo</th><th>Lavoro</th><th class="n">%FTP</th><th class="n">Watt</th><th class="n">Vol.</th></tr></thead><tbody>${body}</tbody></table></div>
+  // fitness prevista sull'anno
+  const pr = yearProjection(g, { pmc: ctx.p, rate, hours, capH });
+  const pk = pr.out.reduce((b, x) => (!b || x.c > b.c ? x : b), null), atG = yg ? pr.out.find(x => x.t === yg.gd) : null;
+  const fitTxt = pk ? `<div class="hint">📈 Fitness prevista: oggi <b>${Math.round(ctx.p[ctx.p.length - 1]?.ctl || 0)}</b> → picco circa <b>${Math.round(pk.c)}</b> ${/^[AO]/.test(MESI_L[new Date(pk.t).getMonth()]) ? 'ad' : 'a'} ${MESI_L[new Date(pk.t).getMonth()].toLowerCase()}${atG ? ` · il giorno della gara circa <b>${Math.round(atG.c)}</b>` : ''} (seguendo il Piano).</div>` : '';
+  $('goalOut').innerHTML = `<div class="yr-goal"><span class="yr-gl">Gara obiettivo (facoltativa)</span><input id="yrGName" placeholder="es. Granfondo" value="${(g.yGoal?.name || '').replace(/"/g, '&quot;')}" aria-label="Nome della gara obiettivo"><input type="date" id="yrGDate" value="${g.yGoal?.date || ''}" aria-label="Data della gara obiettivo">${g.yGoal?.date ? '<button type="button" id="yrGDel" aria-label="Togli la gara obiettivo">✕</button>' : ''}</div>
+    ${yg && yg.gd >= sod(Date.now()) ? `<div class="hint">🏁 ${yg.name ? `<b>${yg.name.replace(/</g, '&lt;')}</b> il` : 'Gara il'} ${dLongY(yg.gd)}: scarico finale dal ${dLongY(yg.taperFrom)}, attivazione il giorno prima, poi una settimana di recupero.</div>` : ''}${shiftTxt}
+    <div class="yr-now">Ora: <b>${MESI_L[m0]} · ${YEAR_P[r0.p]}</b> · ${what} · <b>${fH(hours * r0.vol / 100)} h</b> a settimana (${r0.vol}% delle tue ${fH(hours)} h)${r0.p === 'tr' ? '' : ` · mesociclo ${S.cycle}${wkTxt}`}</div>
+    ${fitTxt}<div class="yr-wrap"><table class="yr"><thead><tr><th>Mese</th><th>Periodo</th><th>Lavoro</th><th class="n">%FTP</th><th class="n">Watt</th><th class="n">Vol.</th></tr></thead><tbody>${body}</tbody></table></div>
     <small class="yr-h">Tocca una cella per cambiarla · i watt seguono la tua FTP${ftp ? ` (${ftp} W)` : ' (impostala per vederli)'} · volume = % delle ore a settimana (sopra) · <button type="button" class="linklike" id="yrReset">Ripristina lo schema base</button></small>`;
   const store = rs => {
     let cur = {}; try { cur = JSON.parse(localStorage.getItem('goal')) || {}; } catch { /* nuovo */ }
@@ -519,6 +533,27 @@ function yearTable(ctx, g, hours, redraw) {
     if (k === 'w' || k === 'p') r.pct = !L ? null : r.pct != null && r.pct >= L[0] && r.pct <= L[1] ? r.pct : YEAR_BASE[i].w === r.w ? YEAR_BASE[i].pct : r.w === 'gare' ? null : YEAR_STEPS[r.w][Math.floor(YEAR_STEPS[r.w].length / 2)];
     store(rs);
   });
+  const saveG = yGoal => { let cur = {}; try { cur = JSON.parse(localStorage.getItem('goal')) || {}; } catch { /* nuovo */ }
+    const ng = { ...g, ...cur, season: 'year', yGoal }; if (!yGoal) delete ng.yGoal;
+    try { localStorage.setItem('goal', JSON.stringify(ng)); } catch { /* ok */ } redraw(); };
+  const gChange = () => { const date = $('yrGDate').value, name = $('yrGName').value.trim(); saveG(date ? { name, date } : name ? { name, date: '' } : null); };
+  $('yrGDate').addEventListener('change', gChange); $('yrGName').addEventListener('change', gChange);
+  if ($('yrGDel')) $('yrGDel').onclick = () => saveG(null);
+  if ($('yrShift')) $('yrShift').onclick = () => { if (!confirm(`Far scorrere tutto lo schema ${shift > 0 ? 'in avanti' : 'indietro'} di ${nM(shift)}?`)) return;
+    store(rows.map((_, m) => { const r = rows[(m - shift + 12) % 12]; return { p: r.p, w: r.w, pct: r.pct, vol: r.vol }; })); };
+  // grafico: la fitness prevista, colorata per periodo, con la gara
+  const chartBox = $('goalChart')?.closest('.chart');
+  if (chartBox) chartBox.hidden = !pr.out.length;
+  if (pr.out.length) {
+    const labels = pr.out.map(x => new Date(x.t + D / 2).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' }));
+    ctx.chart('goalChart', { type: 'line', data: { labels, datasets: [
+      { label: 'Fitness prevista', data: pr.out.map(x => +x.c.toFixed(1)), borderColor: '#2f6fde', backgroundColor: '#2f6fde14', fill: true, pointRadius: 0, tension: .3, borderWidth: 2.5,
+        segment: { borderColor: c => YEAR_COL[pr.out[c.p1DataIndex]?.p] || '#2f6fde' } },
+      ...(atG ? [{ label: yg.name || 'Gara', data: pr.out.map(x => (x.t === yg.gd ? +x.c.toFixed(1) : null)), borderColor: '#1f9d55', backgroundColor: '#1f9d55', pointRadius: 6, showLine: false }] : []),
+    ] }, options: { interaction: { mode: 'index', intersect: false }, plugins: { legend: { display: false },
+      tooltip: { callbacks: { afterLabel: c => (c.datasetIndex ? '' : { base: 'Base', build: 'Build', race: 'Racing', tr: 'Transizione', taper: 'Scarico finale' }[pr.out[c.dataIndex].p]) } } },
+      scales: { x: { ticks: { maxTicksLimit: 7 } } } } });
+  }
   $('yrReset').onclick = () => { if (confirm('Rimettere lo schema base dell’anno? Le tue modifiche alla tabella si perdono.')) store(null); };
 }
 
@@ -630,8 +665,8 @@ export function goalCard(ctx) {
     try { localStorage.setItem('goal', JSON.stringify(ng)); } catch { /* ok */ }
     goalCard(ctx); ctx.onChange?.(); };
   const chartBox = $('goalChart')?.closest('.chart');
-  if (chartBox) chartBox.hidden = Y;
-  if (Y) { yearTable(ctx, g, hoursOf(g.hours), () => { goalCard(ctx); ctx.onChange?.(); }); return; }
+  if (chartBox) chartBox.hidden = false;
+  if (Y) { yearTable(ctx, g, hoursOf(g.hours), tph, capH, () => { goalCard(ctx); ctx.onChange?.(); }); return; }
 
   const today = sod(Date.now());
   const out = $('goalOut');
