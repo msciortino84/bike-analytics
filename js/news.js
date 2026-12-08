@@ -2,6 +2,7 @@
 // "È disponibile una nuova versione" se l'app è aperta mentre esce un aggiornamento.
 // A ogni versione con novità per gli atleti si aggiunge una voce in cima a NEWS (2–3 punti brevi).
 export const NEWS = [
+  { v: 'v221', items: ['<b>Anno a periodi</b>: nella scheda Obiettivo puoi costruire la stagione con una tabella mese per mese (Base, Build, Racing, Transizione) con lavoro, intensità in % FTP e volume. Il Piano la segue settimana per settimana.'] },
   { v: 'v220', items: ['<b>Mesociclo automatico più preciso</b>: ora guarda se nella settimana di scarico FC a riposo, HRV e sensazioni tornano ai tuoi valori da riposato. Se in 2 degli ultimi 4 scarichi non succede, passa al 2+1.'] },
   { v: 'v219', items: ['<b>Novità a ogni aggiornamento</b>: come questa, alla prima apertura dopo una nuova versione.', '<b>Avviso di aggiornamento</b>: se l\'app è aperta quando esce una versione nuova, una barra ti propone di caricarla con un tocco.'] },
   { v: 'v218', items: ['<b>Mesociclo a scelta</b> nella scheda Obiettivo: 3+1, 2+1 o automatico (lo sceglie KAIROS dai tuoi dati e ti dice perché).'] },

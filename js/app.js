@@ -13,7 +13,7 @@ import { fuelPlan, fuelHtml } from './fuel.js';
 import { renderAnalysis, goalCard } from './analysis.js';
 import { habits, renderHabits, buildPlan, renderPlan, dayKey, deloadSignals, setDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v220';
+const APP_VERSION = 'v221';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -1608,7 +1608,7 @@ async function render() {
     }
     return cuts;
   };
-  const drawGoal = () => { try { goalCard({ p, events, acts, chart, habits: hab, onChange: drawPlan, wkCut: weekCuts() }); } catch (e) { console.error('goalCard', e); } };
+  const drawGoal = () => { try { goalCard({ p, events, acts, chart, habits: hab, onChange: drawPlan, wkCut: weekCuts(), ftp: settings.ftp }); } catch (e) { console.error('goalCard', e); } };
   const drawPlan = () => {
     const off = planWeek;
     let goal = null;

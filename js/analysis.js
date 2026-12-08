@@ -1,5 +1,5 @@
 import { decEval, DEC_VI, DEC_COAST } from './metrics.js';
-import { GOAL_TYPES, GOAL_STYLES, goalCheck, goalRef, hoursLoad, lastYearRef, HOURS_RAMP, HOURS_FULL, SAFE_RAMP, EASY_RAMP, cycleAvgOf, autoCycleInfo, noteCycleChange } from './plan.js';
+import { GOAL_TYPES, GOAL_STYLES, goalCheck, goalRef, hoursLoad, lastYearRef, HOURS_RAMP, HOURS_FULL, SAFE_RAMP, EASY_RAMP, cycleAvgOf, autoCycleInfo, noteCycleChange, yearMode, yearRows, seasonYear, YEAR_P, YEAR_W, YEAR_PCT, YEAR_BASE } from './plan.js';
 // Analisi avanzate (scheda "Analisi"; ogni scheda si può portare in Dashboard dalle Impostazioni).
 // CP e W′, efficienza aerobica, durabilità, pianificatore obiettivo (mostrato nella pagina Piano), anno a quadretti, record.
 const D = 864e5;
@@ -474,6 +474,54 @@ function tripCard(ctx) {
   io.observe(el);
 }
 
+// ---------- Anno a periodi: tabella dei mesi (periodo, lavoro, intensità, volume) ----------
+const MESI = ['Gen', 'Feb', 'Mar', 'Apr', 'Mag', 'Giu', 'Lug', 'Ago', 'Set', 'Ott', 'Nov', 'Dic'];
+const MESI_L = ['Gennaio', 'Febbraio', 'Marzo', 'Aprile', 'Maggio', 'Giugno', 'Luglio', 'Agosto', 'Settembre', 'Ottobre', 'Novembre', 'Dicembre'];
+const YEAR_STEPS = { forza: [60, 65, 70, 75, 80, 85, 90, 95, 100], soglia: [91, 95, 98, 100, 102, 105], vo2: [105, 110, 115, 120, 125], mant: [91, 95, 100, 105, 110], gare: [null, 91, 95, 100, 105] };
+// lavori adatti a ogni periodo (il primo è quello proposto quando cambi periodo)
+const YEAR_WORK = { base: ['forza', 'soglia', 'free'], build: ['soglia', 'vo2', 'forza'], race: ['gare', 'mant', 'soglia', 'vo2'], tr: ['free', 'forza'] };
+function yearTable(ctx, g, hours, redraw) {
+  const rows = yearRows(g), ftp = ctx.ftp, m0 = new Date().getMonth();
+  const S = seasonYear(g), wk = S.at(Date.now()), r0 = wk?.row || rows[m0];
+  const W = p => (ftp && p ? `${Math.round(p * ftp / 100 / 5) * 5}` : '—');
+  const fH = v => String(Math.round(v * 2) / 2).replace('.', ',');
+  // cella modificabile: si vede il testo, sopra c'è il menu trasparente (si apre toccando)
+  const sel = (k, i, val, opts, short = {}) => `<span class="yc"><span>${short[val] || (opts.find(([v]) => (v ?? '') === (val ?? '')) || opts[0])[1]}</span><select class="yr-sel" data-k="${k}" data-i="${i}" aria-label="${MESI_L[i]}: ${{ p: 'periodo', w: 'lavoro', pct: 'intensità', vol: 'volume' }[k]}">${opts.map(([v, t]) => `<option value="${v ?? ''}"${(v ?? '') === (val ?? '') ? ' selected' : ''}>${t}</option>`).join('')}</select></span>`;
+  const order = [10, 11, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
+  const body = order.map(i => { const r = rows[i], steps = YEAR_STEPS[r.w];
+    const works = [...new Set([...YEAR_WORK[r.p], r.w])];
+    return `<tr class="${i === m0 ? 'now' : ''}"><td>${MESI[i]}</td>
+      <td><span class="pc p-${r.p}">${sel('p', i, r.p, Object.entries(YEAR_P), { tr: 'Transiz.' })}</span></td>
+      <td>${sel('w', i, r.w, works.map(w => [w, YEAR_W[w]]), { mant: 'Manten.', free: 'Libero' })}</td>
+      <td class="n">${steps ? sel('pct', i, r.pct, [...new Set([...steps, r.pct])].sort((a, b) => (a ?? 0) - (b ?? 0)).map(v => [v, v ? v + '%' : '—'])) : '—'}</td>
+      <td class="n">${W(r.pct)}</td>
+      <td class="n">${sel('vol', i, r.vol, Array.from({ length: 25 }, (_, k) => 30 + 5 * k).map(v => [v, v + '%']))}</td></tr>`; }).join('');
+  const wkTxt = !wk ? '' : wk.type === 'deload' ? ' · questa settimana scarico' : wk.type === 'load' ? ` · settimana ${wk.j + 1} di ${wk.L} di carico` : '';
+  const what = r0.w === 'free' ? 'uscite libere e facili, a sensazione'
+    : `${YEAR_W[r0.w]}${r0.pct ? ` ${/^8/.test(r0.pct) ? 'all’' : 'al '}<b>${r0.pct}%</b>${ftp ? ` = <b>${W(r0.pct)} W</b>` : ''}` : ''}${r0.w === 'forza' ? ' a 50–60 rpm' : ''}`;
+  $('goalOut').innerHTML = `<div class="yr-now">Ora: <b>${MESI_L[m0]} · ${YEAR_P[r0.p]}</b> · ${what} · <b>${fH(hours * r0.vol / 100)} h</b> a settimana (${r0.vol}% delle tue ${fH(hours)} h)${r0.p === 'tr' ? '' : ` · mesociclo ${S.cycle}${wkTxt}`}</div>
+    <div class="yr-wrap"><table class="yr"><thead><tr><th>Mese</th><th>Periodo</th><th>Lavoro</th><th class="n">%FTP</th><th class="n">Watt</th><th class="n">Vol.</th></tr></thead><tbody>${body}</tbody></table></div>
+    <small class="yr-h">Tocca una cella per cambiarla · i watt seguono la tua FTP${ftp ? ` (${ftp} W)` : ' (impostala per vederli)'} · volume = % delle ore a settimana (sopra) · <button type="button" class="linklike" id="yrReset">Ripristina lo schema base</button></small>`;
+  const store = rs => {
+    let cur = {}; try { cur = JSON.parse(localStorage.getItem('goal')) || {}; } catch { /* nuovo */ }
+    try { localStorage.setItem('goal', JSON.stringify({ ...g, ...cur, season: 'year', year: rs })); } catch { /* ok */ }
+    redraw();
+  };
+  $('goalOut').querySelector('.yr').addEventListener('change', e => {
+    const el = e.target.closest('.yr-sel'); if (!el) return;
+    const i = +el.dataset.i, k = el.dataset.k, rs = rows.map(r => ({ p: r.p, w: r.w, pct: r.pct, vol: r.vol })), r = rs[i];
+    if (k === 'p') { r.p = el.value; if (!YEAR_WORK[r.p].includes(r.w)) { r.w = YEAR_WORK[r.p][0]; r.pct = null; } }
+    else if (k === 'w') r.w = el.value;
+    else if (k === 'pct') r.pct = el.value === '' ? null : +el.value;
+    else r.vol = +el.value;
+    // lavoro cambiato: intensità dentro i limiti del lavoro nuovo (quella dello schema base se è lo stesso lavoro)
+    const L = YEAR_PCT[r.w];
+    if (k === 'w' || k === 'p') r.pct = !L ? null : r.pct != null && r.pct >= L[0] && r.pct <= L[1] ? r.pct : YEAR_BASE[i].w === r.w ? YEAR_BASE[i].pct : r.w === 'gare' ? null : YEAR_STEPS[r.w][Math.floor(YEAR_STEPS[r.w].length / 2)];
+    store(rs);
+  });
+  $('yrReset').onclick = () => { if (confirm('Rimettere lo schema base dell’anno? Le tue modifiche alla tabella si perdono.')) store(null); };
+}
+
 // ---------- Pianificatore: carico settimanale per arrivare alla fitness voluta in una data ----------
 export function goalCard(ctx) {
   let g = null;
@@ -503,18 +551,21 @@ export function goalCard(ctx) {
   const DN = ['Lunedì', 'Martedì', 'Mercoledì', 'Giovedì', 'Venerdì', 'Sabato', 'Domenica'];
   const gdBtn = (l, i) => { const on = selDays.includes(i), md = modeOf(i);
     return `<button type="button" class="gd${on ? ' on ' + md : ''}" data-i="${i}" data-m="${on ? md : ''}" aria-label="${DN[i]}: ${on ? (md === 'in' ? 'rulli' : 'fuori') : 'riposo'}">${l}${on ? `<i>${md === 'in' ? '🏠' : '🌳'}</i>` : ''}</button>`; };
-  $('goalBody').innerHTML = `<div class="goal-days" id="goalDays"><span class="gd-lbl">Giorni in cui ti alleni${Array.isArray(g.days) && g.days.length ? '' : ' (dalle tue abitudini)'} · tocca: 🏠 rulli → 🌳 fuori → riposo</span>${['L', 'M', 'M', 'G', 'V', 'S', 'D'].map(gdBtn).join('')}</div>
+  const Y = yearMode(g);
+  $('goalBody').innerHTML = `<div class="yr-mode-l">Come costruire la stagione</div>
+    <div class="yr-mode" id="goalSeason"><button type="button" data-s=""${Y ? '' : ' class="on"'}>Dalla gara</button><button type="button" data-s="year"${Y ? ' class="on"' : ''}>Anno a periodi</button></div>
+    <div class="goal-days" id="goalDays"><span class="gd-lbl">Giorni in cui ti alleni${Array.isArray(g.days) && g.days.length ? '' : ' (dalle tue abitudini)'} · tocca: 🏠 rulli → 🌳 fuori → riposo</span>${['L', 'M', 'M', 'G', 'V', 'S', 'D'].map(gdBtn).join('')}</div>
     <div class="goal-hours"><label for="goalHours">Ore a settimana</label><b id="goalHoursLbl"></b>
       <input type="range" id="goalHours" min="0" max="20" step="0.5" value="${g.hours || 0}"><small id="goalHoursInfo"></small></div>
-    <label class="goal-str"><input type="checkbox" id="goalMore"${plus0 ? ' checked' : ''}> Più ore negli ultimi 3 mesi</label>
-    <div class="goal-plus" id="goalPlus"${plus0 ? '' : ' hidden'}>${[1, 2, 3, 4, 5, 6].map(n => `<button type="button" class="gp${n === (plus0 || 2) ? ' on' : ''}" data-n="${n}">+${n} h</button>`).join('')}<small id="goalHoursEndInfo"></small></div>
+    <label class="goal-str"${Y ? ' hidden' : ''}><input type="checkbox" id="goalMore"${plus0 ? ' checked' : ''}> Più ore negli ultimi 3 mesi</label>
+    <div class="goal-plus" id="goalPlus"${plus0 && !Y ? '' : ' hidden'}>${[1, 2, 3, 4, 5, 6].map(n => `<button type="button" class="gp${n === (plus0 || 2) ? ' on' : ''}" data-n="${n}">+${n} h</button>`).join('')}<small id="goalHoursEndInfo"></small></div>
     <label class="goal-str"><input type="checkbox" id="goalStr"${g.strength !== false ? ' checked' : ''}> Corpo libero nei giorni di riposo</label>
     <div class="goal-form">
-      <label>Evento <input id="goalName" placeholder="es. Granfondo" value="${(g.name || '').replace(/"/g, '&quot;')}"></label>
-      <label>Data <input type="date" id="goalDate" value="${g.date}"></label>
-      <label>Fitness voluta <input type="number" id="goalCtl" min="10" max="150" value="${g.ctl}"></label>
-      <label class="goal-wide">Tipo di evento <select id="goalType">${Object.entries(GOAL_TYPES).map(([k, v]) => `<option value="${k}"${(g.type || '') === k ? ' selected' : ''}>${v}</option>`).join('')}</select></label>
-      <label class="goal-wide">Come ci arrivo <select id="goalStyle">${Object.entries(GOAL_STYLES).map(([k, v]) => `<option value="${k}"${(g.style || 'balanced') === k ? ' selected' : ''}>${v}</option>`).join('')}</select></label>
+      <label${Y ? ' hidden' : ''}>Evento <input id="goalName" placeholder="es. Granfondo" value="${(g.name || '').replace(/"/g, '&quot;')}"></label>
+      <label${Y ? ' hidden' : ''}>Data <input type="date" id="goalDate" value="${g.date}"></label>
+      <label${Y ? ' hidden' : ''}>Fitness voluta <input type="number" id="goalCtl" min="10" max="150" value="${g.ctl}"></label>
+      <label class="goal-wide"${Y ? ' hidden' : ''}>Tipo di evento <select id="goalType">${Object.entries(GOAL_TYPES).map(([k, v]) => `<option value="${k}"${(g.type || '') === k ? ' selected' : ''}>${v}</option>`).join('')}</select></label>
+      <label class="goal-wide"${Y ? ' hidden' : ''}>Come ci arrivo <select id="goalStyle">${Object.entries(GOAL_STYLES).map(([k, v]) => `<option value="${k}"${(g.style || 'balanced') === k ? ' selected' : ''}>${v}</option>`).join('')}</select></label>
       <label class="goal-wide">Mesociclo <select id="goalCycle">${[['3+1', '3+1'], ['2+1', '2+1'], ['auto', 'Automatico']].map(([k, v]) => `<option value="${k}"${(g.cycle || '3+1') === k ? ' selected' : ''}>${v}</option>`).join('')}</select>
         <small class="goal-cyc">${g.cycle === 'auto' ? `Automatico: <b>${autoCycleInfo().cycle}</b>, perché ${autoCycleInfo().why}.` : g.cycle === '2+1' ? '2 settimane di carico e 1 di scarico.' : '3 settimane di carico e 1 di scarico, a mese (4+1 nei mesi da 5 settimane).'}</small></label>
     </div><div id="goalOut"></div>`;
@@ -531,7 +582,7 @@ export function goalCard(ctx) {
       days: sel.length && !asHab ? sel : null, mode, strength: $('goalStr').checked, hours, hoursEnd: null,
       // inizio del ciclo 3+1: resta lo stesso finché non cambi data dell'evento
       start: saved && g.start && g.date === date ? g.start : iso(Date.now() - ((new Date().getDay() + 6) % 7) * D),
-      cycle: $('goalCycle').value };
+      cycle: $('goalCycle').value, ...(g.season ? { season: g.season } : {}), ...(Array.isArray(g.year) ? { year: g.year } : {}) };
     // mesociclo cambiato a stagione iniziata: vale da questa settimana, prima resta quello di allora
     if (saved && g.start && g.date === date) {
       const h = noteCycleChange(g, ng);
@@ -569,6 +620,18 @@ export function goalCard(ctx) {
   // tondini: rulli → fuori → riposo → rulli
   $('goalDays').onclick = e => { const b = e.target.closest('.gd'); if (!b) return;
     b.dataset.m = { '': 'in', in: 'out', out: '' }[b.dataset.m || '']; save(); };
+
+  // Dalla gara / Anno a periodi
+  $('goalSeason').onclick = e => { const b = e.target.closest('button'); if (!b || b.classList.contains('on')) return;
+    let cur = {}; try { cur = JSON.parse(localStorage.getItem('goal')) || {}; } catch { /* nuovo */ }
+    const ng = { ...g, ...cur, season: b.dataset.s || undefined };
+    if (!ng.season) delete ng.season;
+    if (!ng.start) ng.start = iso(Date.now() - ((new Date().getDay() + 6) % 7) * D);
+    try { localStorage.setItem('goal', JSON.stringify(ng)); } catch { /* ok */ }
+    goalCard(ctx); ctx.onChange?.(); };
+  const chartBox = $('goalChart')?.closest('.chart');
+  if (chartBox) chartBox.hidden = Y;
+  if (Y) { yearTable(ctx, g, hoursOf(g.hours), () => { goalCard(ctx); ctx.onChange?.(); }); return; }
 
   const today = sod(Date.now());
   const out = $('goalOut');

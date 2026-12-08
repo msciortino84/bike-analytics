@@ -1048,3 +1048,27 @@ button.pmc-box { font: inherit; color: inherit; cursor: pointer; text-align: lef
   width: max-content; max-width: calc(100% - 32px); box-sizing: border-box; padding: 10px 10px 10px 14px; border-radius: 12px; background: var(--text); color: var(--bg); font-size: 14px; box-shadow: 0 6px 24px rgba(0, 0, 0, .25); }
 .upd-bar span { line-height: 1.3; }
 .upd-bar button { margin: 0; padding: 7px 14px; border: 0; border-radius: 8px; background: var(--accent); color: #fff; font: inherit; font-weight: 600; white-space: nowrap; cursor: pointer; }
+
+/* Anno a periodi (scheda Obiettivo) */
+.yr-mode-l { font-size: 13px; color: var(--muted); margin-bottom: 4px; }
+.yr-mode { display: flex; gap: 6px; margin: 0 0 12px; }
+.yr-mode button { flex: 1; margin: 0; }
+.yr-mode button.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+.yr-now { margin: 10px 0 8px; padding: 8px 10px; border-left: 4px solid var(--accent); background: var(--bg); border-radius: 6px; font-size: 14px; }
+.yr-wrap { overflow-x: auto; }
+.yr { width: 100%; border-collapse: collapse; font-size: 13px; }
+.yr th { font-weight: 600; color: var(--muted); text-align: left; padding: 4px 3px; font-size: 12px; white-space: nowrap; }
+.yr td { padding: 6px 3px; border-top: 1px solid var(--line); white-space: nowrap; }
+.yr .n { text-align: right; font-variant-numeric: tabular-nums; }
+.yr tr.now td { background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.yr tr.now td:first-child { box-shadow: inset 3px 0 var(--accent); }
+.yc { position: relative; display: inline-block; border-bottom: 1px dashed var(--muted); line-height: 1.3; }
+.yc > select.yr-sel { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; margin: 0; padding: 0; border: 0; font-size: 16px; cursor: pointer; }
+.yc:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 2px; }
+.yr .pc { display: inline-block; padding: 1px 7px; border-radius: 10px; font-size: 12px; font-weight: 600; color: #fff; }
+.yr .pc .yc { border-bottom: 0; }
+.pc.p-base { background: #2f6fde; } .pc.p-build { background: #d98a00; } .pc.p-race { background: #d64545; } .pc.p-tr { background: #1f9d55; }
+.yr-h { color: var(--muted); display: block; margin-top: 8px; font-size: 12.5px; }
+button.linklike { background: none; border: 0; padding: 0; margin: 0; color: var(--accent); font: inherit; text-decoration: underline; cursor: pointer; }
+.goal-form label[hidden], .goal-str[hidden] { display: none !important; }
+.goal-form:not(:has(label:not([hidden]):not(.goal-wide))) { grid-template-columns: 1fr; }
