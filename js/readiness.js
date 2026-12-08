@@ -121,6 +121,13 @@ export function computeReadiness({ pmc, wellness, activities, day, feel, goal })
     bodyNotes.push(`FC riposo 7 gg ${Math.round(avg(r7))} (${d >= 0 ? '+' : ''}${d.toFixed(1)})`);
   }
   res.body = parts.length ? avg(parts) : null;
+  // Con poche misure non c'è ancora una tua media con cui confrontarle: si dice quante ne servono ancora
+  if (!parts.length) {
+    const nH = hb.length, nR = rb.length, n7 = Math.max(h7.length, r7.length), n = Math.max(nH, nR);
+    if (n > 0) bodyNotes.push(n < 7
+      ? `${n} ${n === 1 ? 'giorno' : 'giorni'} su 7 per avere la tua media`
+      : `ultimi 7 giorni: ${n7} ${n7 === 1 ? 'misura' : 'misure'} su 3`);
+  }
   notes.body = bodyNotes.join(' · ') || 'Nessun dato di HRV o FC a riposo recente';
 
   // ---------- 😴 Sonno: stanotte e media delle ultime 3 notti ----------
