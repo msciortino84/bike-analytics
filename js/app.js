@@ -13,7 +13,7 @@ import { fuelPlan, fuelHtml } from './fuel.js';
 import { renderAnalysis, goalCard } from './analysis.js';
 import { habits, renderHabits, buildPlan, renderPlan, dayKey, deloadSignals, setDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v222';
+const APP_VERSION = 'v223';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro

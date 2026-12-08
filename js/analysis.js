@@ -508,9 +508,9 @@ function yearTable(ctx, g, hours, rate, capH, redraw) {
   const what = r0.w === 'free' ? 'uscite libere e facili, a sensazione'
     : `${YEAR_W[r0.w]}${r0.pct ? ` ${/^8/.test(r0.pct) ? 'all’' : 'al '}<b>${r0.pct}%</b>${ftp ? ` = <b>${W(r0.pct)} W</b>` : ''}` : ''}${r0.w === 'forza' ? ' a 50–60 rpm' : ''}`;
   // fitness prevista sull'anno
-  const pr = yearProjection(g, { pmc: ctx.p, rate, hours, capH });
+  const pr = yearProjection(g, { pmc: ctx.p, rate, hours, capH, events: ctx.events });
   const pk = pr.out.reduce((b, x) => (!b || x.c > b.c ? x : b), null), atG = yg ? pr.out.find(x => x.t === yg.gd) : null;
-  const fitTxt = pk ? `<div class="hint">📈 Fitness prevista: oggi <b>${Math.round(ctx.p[ctx.p.length - 1]?.ctl || 0)}</b> → picco circa <b>${Math.round(pk.c)}</b> ${/^[AO]/.test(MESI_L[new Date(pk.t).getMonth()]) ? 'ad' : 'a'} ${MESI_L[new Date(pk.t).getMonth()].toLowerCase()}${atG ? ` · il giorno della gara circa <b>${Math.round(atG.c)}</b>` : ''} (seguendo il Piano).</div>` : '';
+  const fitTxt = pk ? `<div class="hint">📈 Fitness prevista: oggi <b>${Math.round(ctx.p[ctx.p.length - 1]?.ctl || 0)}</b> → picco circa <b>${Math.round(pk.c)}</b> ${/^[AO]/.test(MESI_L[new Date(pk.t).getMonth()]) ? 'ad' : 'a'} ${MESI_L[new Date(pk.t).getMonth()].toLowerCase()}${atG ? ` · il giorno della gara circa <b>${Math.round(atG.c)}</b>` : ''} (seguendo il Piano${pr.races.length ? `, con ${pr.races.length === 1 ? 'la gara' : `le ${pr.races.length} gare`} in calendario` : ''}).</div>` : '';
   $('goalOut').innerHTML = `<div class="yr-goal"><span class="yr-gl">Gara obiettivo (facoltativa)</span><input id="yrGName" placeholder="es. Granfondo" value="${(g.yGoal?.name || '').replace(/"/g, '&quot;')}" aria-label="Nome della gara obiettivo"><input type="date" id="yrGDate" value="${g.yGoal?.date || ''}" aria-label="Data della gara obiettivo">${g.yGoal?.date ? '<button type="button" id="yrGDel" aria-label="Togli la gara obiettivo">✕</button>' : ''}</div>
     ${yg && yg.gd >= sod(Date.now()) ? `<div class="hint">🏁 ${yg.name ? `<b>${yg.name.replace(/</g, '&lt;')}</b> il` : 'Gara il'} ${dLongY(yg.gd)}: scarico finale dal ${dLongY(yg.taperFrom)}, attivazione il giorno prima, poi una settimana di recupero.</div>` : ''}${shiftTxt}
     <div class="yr-now">Ora: <b>${MESI_L[m0]} · ${YEAR_P[r0.p]}</b> · ${what} · <b>${fH(hours * r0.vol / 100)} h</b> a settimana (${r0.vol}% delle tue ${fH(hours)} h)${r0.p === 'tr' ? '' : ` · mesociclo ${S.cycle}${wkTxt}`}</div>
@@ -549,9 +549,10 @@ function yearTable(ctx, g, hours, rate, capH, redraw) {
     ctx.chart('goalChart', { type: 'line', data: { labels, datasets: [
       { label: 'Fitness prevista', data: pr.out.map(x => +x.c.toFixed(1)), borderColor: '#2f6fde', backgroundColor: '#2f6fde14', fill: true, pointRadius: 0, tension: .3, borderWidth: 2.5,
         segment: { borderColor: c => YEAR_COL[pr.out[c.p1DataIndex]?.p] || '#2f6fde' } },
+      ...(pr.races.length ? [{ label: 'Gare in calendario', data: pr.out.map(x => (pr.races.some(r => r.t === x.t) ? +x.c.toFixed(1) : null)), borderColor: '#d64545', backgroundColor: '#fff', pointRadius: 4, pointBorderWidth: 2, showLine: false }] : []),
       ...(atG ? [{ label: yg.name || 'Gara', data: pr.out.map(x => (x.t === yg.gd ? +x.c.toFixed(1) : null)), borderColor: '#1f9d55', backgroundColor: '#1f9d55', pointRadius: 6, showLine: false }] : []),
     ] }, options: { interaction: { mode: 'index', intersect: false }, plugins: { legend: { display: false },
-      tooltip: { callbacks: { afterLabel: c => (c.datasetIndex ? '' : { base: 'Base', build: 'Build', race: 'Racing', tr: 'Transizione', taper: 'Scarico finale' }[pr.out[c.dataIndex].p]) } } },
+      tooltip: { callbacks: { afterLabel: c => (c.datasetIndex ? (pr.races.filter(r => r.t === pr.out[c.dataIndex].t).map(r => `${r.name}${r.a ? ' (A)' : ''}`).join(', ')) : { base: 'Base', build: 'Build', race: 'Racing', tr: 'Transizione', taper: 'Scarico finale' }[pr.out[c.dataIndex].p]) } } },
       scales: { x: { ticks: { maxTicksLimit: 7 } } } } });
   }
   $('yrReset').onclick = () => { if (confirm('Rimettere lo schema base dell’anno? Le tue modifiche alla tabella si perdono.')) store(null); };

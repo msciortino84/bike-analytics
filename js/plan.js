@@ -452,11 +452,15 @@ export function seasonYear(goal, now = Date.now()) {
 // Fitness prevista sull'anno (scheda Obiettivo): settimana per settimana con le stesse regole del Piano (volume del mese
 // in ore, blocchi al 90–110%, scarico al 60%, transizione facile, scarico finale prima della gara), dentro la rampa e la
 // crescita graduale. Parte da questo lunedì: i giorni già passati con il carico vero.
-export function yearProjection(goal, { pmc = [], rate, hours, capH = Infinity, weeks = 52, now = Date.now() }) {
+// Le gare in calendario contano come nel Piano: con la gara la settimana arriva almeno al carico della gara più circa
+// metà di quello previsto (le altre uscite si accorciano), e con una gara A il previsto scende di un terzo.
+export function yearProjection(goal, { pmc = [], rate, hours, capH = Infinity, weeks = 52, now = Date.now(), events = [] }) {
   const S = seasonYear(goal, now), today = sod(now), ws0 = mondayOf(now);
   const st = weekState(pmc, ws0), act = new Map((pmc || []).map(x => [sod(x.date), x.load || 0]));
   let c = st.c, hist = st.recent.slice(), block = [], prev = [];
-  const out = [], wk = [];
+  const out = [], wk = [], races = [];
+  const raceEv = (events || []).filter(e => /RACE/.test(e.category || '') && sod(e.date) >= today && sod(e.date) !== S.goal?.gd);
+  const loadOf = e => e.load > 0 ? e.load : e.duration > 0 ? Math.round(e.duration / 3600 * 70) : 120;
   for (let k = 0; k < weeks; k++) {
     const ws = addDays(ws0, 7 * k), w = S.at(ws);
     if (!w) break;
@@ -466,6 +470,12 @@ export function yearProjection(goal, { pmc = [], rate, hours, capH = Infinity, w
     else if (w.type === 'deload') { T = DL * (block.length ? mean(block) : mean(hist.slice(-(w.L || 3))) || 7 * c); if (block.length) prev = block; block = []; }
     else if (w.type === 'taper') T = TAPER * (block.length ? mean(block) : prev.length ? mean(prev) : mean(hist) || 7 * c);
     else T = Math.min(h * (rate.z2 || 45), relCap(hist, c));
+    const rw = raceEv.filter(e => sod(e.date) >= ws && sod(e.date) < addDays(ws, 7));
+    if (rw.length) {
+      if (w.type === 'load' && rw.some(e => /RACE_A/.test(e.category || ''))) { T *= 0.7; if (block.length) block[block.length - 1] = T; }
+      T = Math.max(T, rw.reduce((x, e) => x + loadOf(e), 0) + 0.55 * T);
+      for (const e of rw) races.push({ t: sod(e.date), name: e.name || 'Gara', a: /RACE_A/.test(e.category || '') });
+    }
     let done = 0, left = 0;
     for (let i = 0; i < 7; i++) { const t = addDays(ws, i); if (t < today) done += act.get(t) || 0; else left++; }
     const per = left ? Math.max(0, T - done) / left : 0;
@@ -473,7 +483,7 @@ export function yearProjection(goal, { pmc = [], rate, hours, capH = Infinity, w
     wk.push({ ws, type: w.type, T, p: w.row.p });
     hist = [...hist.slice(1), T];
   }
-  return { out, weeks: wk, goal: S.goal };
+  return { out, weeks: wk, goal: S.goal, races };
 }
 const gDateOf = S => S?.goal?.gd ?? null;
 // I due specifici della settimana dal lavoro del mese: [tipo, variante, { % FTP, in salita }]

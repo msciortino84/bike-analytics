@@ -85,7 +85,7 @@ export async function fetchActivitiesRange(settings, from, to) {
   return rides;
 }
 
-export async function fetchEvents(settings, daysBack = 70, daysAhead = 70) {
+export async function fetchEvents(settings, daysBack = 70, daysAhead = 380) { // un anno avanti: le gare in calendario entrano nella previsione dell'anno
   const list = await call(settings, `/events?oldest=${iso(Date.now() - daysBack * 864e5)}&newest=${iso(Date.now() + daysAhead * 864e5)}`);
   return list.map(mapEvent);
 }
