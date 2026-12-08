@@ -1031,3 +1031,4 @@ button.pmc-box { font: inherit; color: inherit; cursor: pointer; text-align: lef
 .pl-dl-b.undo { align-self: center; margin: 0; background: none; color: var(--accent); border: 1px solid var(--accent); font-weight: 500; white-space: nowrap; }
 /* KPI Forma: zona sotto l'etichetta, nel colore della zona (come nel grafico Fitness · Fatica · Forma) */
 .kpi .l .kz { display: block; font-size: 11.5px; font-weight: 600; color: var(--c); }
+.goal-cyc { display: block; margin-top: 4px; font-size: 12px; color: var(--muted); font-weight: 400; }

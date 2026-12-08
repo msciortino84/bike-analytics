@@ -101,7 +101,7 @@ export const offWeight = (hours, ly) => (ly?.hours > 0 ? Math.max(0, Math.min(1,
 // Con un obiettivo sono le ore delle settimane di carico: con le settimane di scarico la media resta quella di adesso.
 export function autoHours(h, ly, cycle = false) {
   const hc = (h?.weeklySecs || 0) / 3600 || 4, w = offWeight(hc, ly);
-  const v = (w * (ly?.hours || 0) + (1 - w) * hc) / (cycle ? CYCLE_AVG : 1);
+  const v = (w * (ly?.hours || 0) + (1 - w) * hc) / (cycle === true ? CYCLE_AVG : cycle || 1); // cycle: true (3+1) o la media del ciclo
   return Math.max(2, cycle ? v : Math.round(v * 2) / 2);
 }
 // L'anno scorso negli stessi 3 mesi prima della data dell'obiettivo: ore e TSS a settimana davvero fatti, TSS orario
@@ -197,6 +197,23 @@ const A42 = Math.exp(-1 / 42), A7 = Math.exp(-1 / 7);
 export const DL = 0.6, TAPER = 0.6;
 // ciclo 3+1 di riferimento (per convertire le ore della settimana tipo in carico medio)
 export const CYCLE = [0.9, 1, 1.1, DL], CYCLE_AVG = CYCLE.reduce((a, b) => a + b, 0) / 4;
+// Mesociclo: '3+1' (blocchi a mese, come sempre), '2+1' (blocchi di 3 settimane), 'auto' (dallo storico dell'atleta:
+// lo calcola l'app con autoCycle e lo imposta con setAutoCycle). Media del ciclo per le ore delle settimane di carico.
+const CYCLE21_AVG = (0.95 + 1.05 + DL) / 3;
+let AUTO_CYCLE = { cycle: '3+1', why: '' };
+export function setAutoCycle(a) { AUTO_CYCLE = a?.cycle ? a : { cycle: '3+1', why: '' }; }
+export const autoCycleInfo = () => AUTO_CYCLE;
+export const cycleOf = goal => (goal?.cycle === '2+1' ? '2+1' : goal?.cycle === 'auto' ? AUTO_CYCLE.cycle : '3+1');
+// Cambio di mesociclo a stagione iniziata (scelto da te o dall'automatico): vale da questa settimana. Si annota il ciclo
+// che valeva fino a qui; più cambi nella stessa settimana contano come uno solo (e tornando al ciclo di prima si annulla).
+export function noteCycleChange(oldGoal, newGoal, now = Date.now()) {
+  const thisMon = isoD(mondayOf(now)), hist = (Array.isArray(oldGoal?.cycleHist) ? oldGoal.cycleHist : []).filter(h => h.until < thisMon);
+  if (!oldGoal?.start || thisMon <= oldGoal.start) return [];
+  const wasThisWeek = (oldGoal.cycleHist || []).find(h => h.until === thisMon);
+  const before = wasThisWeek ? wasThisWeek.cycle : cycleOf(oldGoal);
+  return before !== cycleOf(newGoal) ? [...hist, { until: thisMon, cycle: before }] : hist;
+}
+export const cycleAvgOf = goal => (cycleOf(goal) === '2+1' ? CYCLE21_AVG : CYCLE_AVG);
 // carico delle settimane di un blocco rispetto al livello (settimana al 100%) e progressione dei lavori (0–2),
 // per blocchi di 1, 2, 3 o 4 settimane di carico
 const BLOCK_F = { 1: [1], 2: [0.95, 1.05], 3: [0.9, 1, 1.1], 4: [0.9, 0.97, 1.03, 1.1] };
@@ -234,9 +251,30 @@ function monthLens(gStart, N) {
 let DELOADS = [];
 export function setDeloads(list) { DELOADS = (Array.isArray(list) ? list : []).filter(x => /^\d{4}-\d{2}-\d{2}$/.test(x)); }
 export const forcedDeload = ws => DELOADS.some(k => mondayOf(new Date(k + 'T12:00:00').getTime()) === ws);
-// settimane da start a taperFrom: carico (j di L) e scarico alla fine di ogni blocco tranne l'ultimo
-function runWeeks(start, taperFrom) {
-  const lens = monthLens(start, Math.max(0, Math.round((taperFrom - start) / (7 * D)))), out = [];
+// 2+1: blocchi di 2 settimane di carico e 1 di scarico; l'ultimo tratto (verso lo scarico finale) ha 2 o 3 settimane
+// di carico. Se le settimane non tornano, il primo blocco ha 3 settimane di carico (mai più di 4 di fila).
+function lens21(N) {
+  if (N <= 0) return [];
+  if (N <= 3) return [N];
+  if (N % 3 === 2) return [...Array((N - 2) / 3).fill(2), 2];
+  if (N % 3 === 0) return [...Array((N - 3) / 3).fill(2), 3];
+  return N === 4 ? [4] : [3, ...Array((N - 7) / 3).fill(2), 3];
+}
+// settimane da start a taperFrom: carico (j di L) e scarico alla fine di ogni blocco tranne l'ultimo.
+// carry: settimane di carico già fatte nel blocco in corso (cambio di mesociclo a metà blocco): il primo blocco le conta
+function runWeeks(start, taperFrom, cyc = '3+1', carry = 0) {
+  const N = Math.max(0, Math.round((taperFrom - start) / (7 * D)));
+  if (carry > 0 && N > 0) { // si finisce il blocco in corso con il nuovo ciclo (o si scarica subito), poi si riparte
+    const L = cyc === '2+1' ? 2 : 3, out = [];
+    for (let j = carry; j < L; j++) out.push({ type: 'load', j, L });
+    if (N - out.length <= 1) { // vicino allo scarico finale: carico fino a lì, senza scarico in mezzo
+      const Lt = Math.min(4, carry + N);
+      return Array.from({ length: N }, (_, i) => ({ type: 'load', j: Math.min(carry + i, Lt - 1), L: Lt }));
+    }
+    out.push({ type: 'deload', j: Math.max(L, carry), L: Math.max(L, carry) });
+    return [...out, ...runWeeks(addDays(start, 7 * out.length), taperFrom, cyc)];
+  }
+  const lens = cyc === '2+1' ? lens21(N) : monthLens(start, N), out = [];
   lens.forEach((L, b) => { for (let j = 0; j < L; j++) out.push({ type: 'load', j, L }); if (b < lens.length - 1) out.push({ type: 'deload', j: L, L }); });
   return out;
 }
@@ -246,21 +284,39 @@ export function season(goal, now = Date.now()) {
   const taperFrom = taperFromOf(gd), wk = mondayOf(now);
   const gStart = Math.min(goal.start ? mondayOf(new Date(goal.start + 'T12:00:00').getTime()) : wk, taperFrom);
   const N = Math.max(0, Math.round((taperFrom - gStart) / (7 * D)));
+  const mon = k => mondayOf(new Date(k + 'T12:00:00').getTime());
+  // mesociclo: quello scelto; se l'hai cambiato a stagione iniziata, prima di ogni cambio vale quello di allora
+  // (cycleHist: [{ until: lunedì del cambio, cycle: il ciclo fino a lì }])
+  const cycNow = cycleOf(goal);
+  const hist = (Array.isArray(goal.cycleHist) ? goal.cycleHist : []).map(h => ({ t: mon(h.until), cycle: h.cycle === '2+1' ? '2+1' : '3+1' }))
+    .filter(h => h.t > gStart).sort((a, b) => a.t - b.t);
+  let cyc = hist.length ? hist[0].cycle : cycNow;
   // scarichi anticipati: fino a lì i blocchi come erano, poi lo scarico, poi i blocchi ripartono dalla settimana dopo
-  const forced = [...new Set(DELOADS.map(k => mondayOf(new Date(k + 'T12:00:00').getTime())))].filter(t => t >= gStart && t < taperFrom).sort((a, b) => a - b);
+  const events = [...new Set(DELOADS.map(mon))].filter(t => t >= gStart && t < taperFrom).map(t => ({ t, dl: true }));
+  hist.forEach((h, i) => { if (h.t < taperFrom) events.push({ t: h.t, cyc: hist[i + 1]?.cycle ?? cycNow }); });
+  events.sort((a, b) => a.t - b.t || (a.cyc ? -1 : 1));
   const seq = [];
-  let s0 = gStart;
-  for (const f of forced) {
-    const k = Math.round((f - s0) / (7 * D)), pre = runWeeks(s0, taperFrom).slice(0, k);
-    let run = 0; for (let i = pre.length - 1; i >= 0 && pre[i].type === 'load'; i--) run++;
-    seq.push(...pre, { type: 'deload', j: run, L: Math.max(1, run), forced: true });
-    s0 = addDays(f, 7);
+  let s0 = gStart, carry = 0;
+  const trail = () => { let r = 0; for (let i = seq.length - 1; i >= 0 && seq[i].type === 'load'; i--) r++; return r; };
+  for (const ev of events) {
+    if (ev.t < s0) continue;
+    const k = Math.round((ev.t - s0) / (7 * D));
+    seq.push(...runWeeks(s0, taperFrom, cyc, carry).slice(0, k));
+    if (ev.dl) { const run = trail(); seq.push({ type: 'deload', j: run, L: Math.max(1, run), forced: true }); s0 = addDays(ev.t, 7); carry = 0; }
+    else { carry = trail(); s0 = ev.t; cyc = ev.cyc; }
   }
-  seq.push(...runWeeks(s0, taperFrom));
+  seq.push(...runWeeks(s0, taperFrom, cyc, carry));
   const lens = [];
   seq.forEach((e, i) => { if (e.type === 'load') { if (i === 0 || seq[i - 1].type !== 'load') lens.push(0); lens[lens.length - 1]++; } });
   const last = lens.length - 1;
-  const nBuild = last >= 1 ? Math.max(1, Math.min(3, Math.round(0.4 * last))) : 0;
+  let nBuild = last >= 1 ? Math.max(1, Math.min(3, Math.round(0.4 * last))) : 0;
+  if (cycNow === '2+1' && last >= 1) { // Costruzione: circa le stesse settimane che avrebbe con il 3+1, a blocchi interi
+    const l31 = monthLens(gStart, N), last31 = l31.length - 1, nb31 = last31 >= 1 ? Math.max(1, Math.min(3, Math.round(0.4 * last31))) : 0;
+    const wB = l31.slice(last31 - nb31, last31).reduce((x, L) => x + L + 1, 0);
+    let acc = 0; nBuild = 0;
+    for (let b = last - 1; b >= 0 && acc < wB - 1; b--) { acc += lens[b] + 1; nBuild++; }
+    nBuild = Math.max(1, Math.min(last, nBuild));
+  }
   const weeks = [], mis = {};
   let ws = gStart, b = -1, phase = 'base', mi = 0;
   seq.forEach((e, i) => {
@@ -274,7 +330,35 @@ export function season(goal, now = Date.now()) {
   for (let t = taperFrom; t <= gd; t = addDays(t, 7)) weeks.push({ ws: t, type: 'taper', phase: 'taper', L: lens[last] || 1, factor: TAPER });
   weeks.push({ ws: addDays(mondayOf(gd), 7), type: 'transition', phase: 'transition', factor: 0.5 });
   const byWs = new Map(weeks.map(w => [w.ws, w]));
-  return { gd, taperFrom, gStart, N, lens, weeks, at: t => byWs.get(mondayOf(t)) || null };
+  return { gd, taperFrom, gStart, N, lens, weeks, cycle: cycNow, at: t => byWs.get(mondayOf(t)) || null };
+}
+
+// Mesociclo automatico, dallo storico dell'atleta (ultimi 6 mesi): negli scarichi fatti davvero (settimana con almeno il
+// 30% di carico in meno della media delle 3 prima, dentro un periodo di allenamento) guarda la forma a fine settimana.
+// Con almeno 2 scarichi e la forma rimasta in mediana sotto −10 recupera lentamente: 2+1. Anche con 2 o più scarichi
+// anticipati negli ultimi 90 giorni: 2+1. Altrimenti (anche con pochi dati) 3+1.
+export function autoCycle({ pmc = [], deloads = [], now = Date.now() } = {}) {
+  const today = sod(now), wk0 = mondayOf(today);
+  const recentForced = (deloads || []).filter(k => /^\d{4}-\d{2}-\d{2}$/.test(k) && mondayOf(new Date(k + 'T12:00:00').getTime()) > addDays(wk0, -91)).length;
+  if (recentForced >= 2) return { cycle: '2+1', why: `negli ultimi 3 mesi hai anticipato lo scarico ${recentForced} volte` };
+  const byDay = new Map((pmc || []).map(x => [sod(x.date), x]));
+  const weeks = [];
+  for (let k = 26 + 3; k >= 1; k--) {
+    const ws = addDays(wk0, -7 * k);
+    let load = 0, end = null;
+    for (let i = 0; i < 7; i++) { const x = byDay.get(addDays(ws, i)); if (x) { load += x.load || 0; end = x; } }
+    weeks.push({ ws, load, tsbEnd: end ? end.ctl - end.atl : null });
+  }
+  const ends = [];
+  for (let i = 3; i < weeks.length; i++) {
+    const prev = (weeks[i - 1].load + weeks[i - 2].load + weeks[i - 3].load) / 3, w = weeks[i];
+    if (prev >= 150 && w.load <= 0.7 * prev && w.tsbEnd != null) ends.push(w.tsbEnd);
+  }
+  if (ends.length < 2) return { cycle: '3+1', why: ends.length ? 'un solo scarico negli ultimi 6 mesi: si parte dal 3+1' : 'nessuno scarico negli ultimi 6 mesi: si parte dal 3+1' };
+  const med = median(ends);
+  return med < -10
+    ? { cycle: '2+1', why: `nei tuoi ultimi ${ends.length} scarichi la forma è risalita solo a ${Math.round(med)} (in mediana): recuperi meglio con blocchi più corti` }
+    : { cycle: '3+1', why: `nei tuoi ultimi ${ends.length} scarichi la forma è risalita a ${Math.round(med) > 0 ? '+' : ''}${Math.round(med)} (in mediana): recuperi bene in una settimana` };
 }
 
 // ---------- Scarico anticipato dai segnali ----------
@@ -374,7 +458,7 @@ export const relCap = (recent, c) => Math.max(1.15 * Math.max(0, ...recent), 7.7
 // Ore a settimana → carico medio che ci sta (le ore sono la settimana tipo; con il ciclo 3+1 la media è più bassa)
 export function hoursLoad(hours, tph, cycle = true) {
   const cap = weekTss(hours, tph);
-  return { cap, avg: cycle ? cap * CYCLE_AVG : cap };
+  return { cap, avg: cycle ? cap * (cycle === true ? CYCLE_AVG : cycle) : cap }; // cycle: true (3+1) o la media del ciclo
 }
 // Ore disponibili in un certo giorno: "adesso" fino a 3 mesi prima dell'obiettivo, poi salgono gradualmente
 // fino alle ore finali, raggiunte un mese prima (e tenute fino all'obiettivo)
@@ -421,7 +505,7 @@ export function goalRef(h, acts, ly, goal) {
   let h0 = h;
   if (goal?.start && acts?.length) { const x = habits(acts, { now: new Date(goal.start + 'T12:00:00').getTime() }); if (x.enough) h0 = x; }
   const ph = planHabits(h0, acts, ly), hol = holidayHabits(acts);
-  return { h: h0, ph, hol, lostH: lostHoursFn(ph, goal, hol), rate: tssRate(h0, ly), hours: autoHours(h0, ly, true), capH: daysHours(ph, goal),
+  return { h: h0, ph, hol, lostH: lostHoursFn(ph, goal, hol), rate: tssRate(h0, ly), hours: autoHours(h0, ly, cycleAvgOf(goal)), capH: daysHours(ph, goal),
     long: Math.max(0, ...ph.days.filter(d => d.rides > 0).map(d => d.secs || 0)) };
 }
 // Stato all'inizio di una settimana: fitness della domenica prima e carico (TSS) delle 4 settimane precedenti

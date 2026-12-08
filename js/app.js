@@ -10,9 +10,9 @@ import { computeReadiness, readinessHistory, PILLARS, FEEL } from './readiness.j
 import { renderCalendar, renderEventDetail, mondayOf, addWeeks, workoutSvg, workoutBlocks } from './calendar.js';
 import { fuelPlan, fuelHtml } from './fuel.js';
 import { renderAnalysis, goalCard } from './analysis.js';
-import { habits, renderHabits, buildPlan, renderPlan, dayKey, deloadSignals, setDeloads } from './plan.js';
+import { habits, renderHabits, buildPlan, renderPlan, dayKey, deloadSignals, setDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v217';
+const APP_VERSION = 'v218';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -1243,6 +1243,8 @@ async function render() {
   aiCtx = { p, ready, wellness, events, acts };
   // segnali di fatica per lo scarico anticipato (nota nel Piano, solo per la settimana di oggi)
   const dlSignals = deloadSignals({ pmc: p, wellness, feel: FEEL_BETA ? feelMap(wellness) : {} });
+  // mesociclo automatico (se l'hai scelto nell'obiettivo): dallo storico degli scarichi e dagli scarichi anticipati
+  setAutoCycle(autoCycle({ pmc: p, deloads: readDeloads() }));
   drawReadiness(ready, ready ? readinessHistory(rArgs, 30) : []);
   const wo = suggestWorkout(p, acts, events, wstat, ready);
   const plannedToday = events.find(e => e.category === 'WORKOUT' && startOfDay(e.date) === startOfDay(Date.now()));
@@ -1612,6 +1614,13 @@ async function render() {
     try { goal = JSON.parse(localStorage.getItem('goal')); } catch { /* nessun obiettivo */ }
     // obiettivo salvato prima del ciclo 3+1 in avanti: il ciclo parte da questa settimana
     if (goal && !goal.start) { goal.start = dayKey(addDays(sod(Date.now()), -((new Date().getDay() + 6) % 7))); try { localStorage.setItem('goal', JSON.stringify(goal)); } catch { /* ok */ } }
+    // mesociclo automatico cambiato (es. dopo due scarichi anticipati): il nuovo vale da questa settimana, le passate restano
+    if (goal?.date && goal.cycle === 'auto' && goal.autoNow !== autoCycleInfo().cycle) {
+      const before = { ...goal, cycle: goal.autoNow || autoCycleInfo().cycle }, h = noteCycleChange(before, goal);
+      if (h.length) goal.cycleHist = h; else delete goal.cycleHist;
+      goal.autoNow = autoCycleInfo().cycle;
+      try { localStorage.setItem('goal', JSON.stringify(goal)); } catch { /* ok */ }
+    }
     const edits = planEdits();
     // un allenamento caricato e poi cancellato direttamente su intervals torna una proposta modificabile
     // (solo se dopo il caricamento c'è stata una sincronizzazione riuscita, che l'avrebbe riportato)

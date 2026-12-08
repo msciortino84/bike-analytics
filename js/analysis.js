@@ -1,5 +1,5 @@
 import { decEval, DEC_VI, DEC_COAST } from './metrics.js';
-import { GOAL_TYPES, GOAL_STYLES, goalCheck, goalRef, hoursLoad, lastYearRef, HOURS_RAMP, HOURS_FULL, SAFE_RAMP, EASY_RAMP } from './plan.js';
+import { GOAL_TYPES, GOAL_STYLES, goalCheck, goalRef, hoursLoad, lastYearRef, HOURS_RAMP, HOURS_FULL, SAFE_RAMP, EASY_RAMP, cycleAvgOf, autoCycleInfo, noteCycleChange } from './plan.js';
 // Analisi avanzate (scheda "Analisi"; ogni scheda si può portare in Dashboard dalle Impostazioni).
 // CP e W′, efficienza aerobica, durabilità, pianificatore obiettivo (mostrato nella pagina Piano), anno a quadretti, record.
 const D = 864e5;
@@ -515,6 +515,8 @@ export function goalCard(ctx) {
       <label>Fitness voluta <input type="number" id="goalCtl" min="10" max="150" value="${g.ctl}"></label>
       <label class="goal-wide">Tipo di evento <select id="goalType">${Object.entries(GOAL_TYPES).map(([k, v]) => `<option value="${k}"${(g.type || '') === k ? ' selected' : ''}>${v}</option>`).join('')}</select></label>
       <label class="goal-wide">Come ci arrivo <select id="goalStyle">${Object.entries(GOAL_STYLES).map(([k, v]) => `<option value="${k}"${(g.style || 'balanced') === k ? ' selected' : ''}>${v}</option>`).join('')}</select></label>
+      <label class="goal-wide">Mesociclo <select id="goalCycle">${[['3+1', '3+1'], ['2+1', '2+1'], ['auto', 'Automatico']].map(([k, v]) => `<option value="${k}"${(g.cycle || '3+1') === k ? ' selected' : ''}>${v}</option>`).join('')}</select>
+        <small class="goal-cyc">${g.cycle === 'auto' ? `Automatico: <b>${autoCycleInfo().cycle}</b>, perché ${autoCycleInfo().why}.` : g.cycle === '2+1' ? '2 settimane di carico e 1 di scarico.' : '3 settimane di carico e 1 di scarico, a mese (4+1 nei mesi da 5 settimane).'}</small></label>
     </div><div id="goalOut"></div>`;
   const save = e => {
     const btns = [...$('goalDays').querySelectorAll('.gd')];
@@ -528,7 +530,14 @@ export function goalCard(ctx) {
     const ng = { name: $('goalName').value.trim(), date, ctl: +$('goalCtl').value, type: $('goalType').value, style: $('goalStyle').value,
       days: sel.length && !asHab ? sel : null, mode, strength: $('goalStr').checked, hours, hoursEnd: null,
       // inizio del ciclo 3+1: resta lo stesso finché non cambi data dell'evento
-      start: saved && g.start && g.date === date ? g.start : iso(Date.now() - ((new Date().getDay() + 6) % 7) * D) };
+      start: saved && g.start && g.date === date ? g.start : iso(Date.now() - ((new Date().getDay() + 6) % 7) * D),
+      cycle: $('goalCycle').value };
+    // mesociclo cambiato a stagione iniziata: vale da questa settimana, prima resta quello di allora
+    if (saved && g.start && g.date === date) {
+      const h = noteCycleChange(g, ng);
+      if (h.length) ng.cycleHist = h;
+      if (ng.cycle === 'auto') ng.autoNow = autoCycleInfo().cycle;
+    }
     // riferimento del nuovo obiettivo (giorni, data e inizio come li salvi): lo stesso che userà la scheda dopo
     const r = goalRef(ctx.habits, ctx.acts, lastYearRef(ng, ctx.acts, ctx.p), ng);
     ng.hoursEnd = plus ? Math.round(((hours || r.hours) + plus) * 2) / 2 : null;
@@ -541,13 +550,13 @@ export function goalCard(ctx) {
     goalCard(ctx);
     ctx.onChange?.();
   };
-  ['goalName', 'goalDate', 'goalCtl', 'goalType', 'goalStyle', 'goalStr', 'goalHours', 'goalMore'].forEach(id => $(id).addEventListener('change', save));
+  ['goalName', 'goalDate', 'goalCtl', 'goalType', 'goalStyle', 'goalCycle', 'goalStr', 'goalHours', 'goalMore'].forEach(id => $(id).addEventListener('change', save));
   // slider a mezz'ore: 0 = automatico (dalle tue abitudini). Accanto: carico e fitness che quelle ore reggono
   const fH = v => String(v).replace('.', ',');
   const hm = v => `${Math.floor(v)}h${v % 1 ? '30' : '00'}`;
   const dShortG = t => new Date(t).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' });
   const hLbl = () => { const v = +$('goalHours').value, plus = $('goalMore').checked ? +($('goalPlus').querySelector('.gp.on')?.dataset.n || 2) : 0, v1 = plus ? hoursOf(v) + plus : 0;
-    const hl = hoursLoad(hoursOf(v), tph);
+    const hl = hoursLoad(hoursOf(v), tph, cycleAvgOf(g));
     $('goalHoursLbl').textContent = v ? hm(v) : `automatico: ~${fH(Math.round(fb * 2) / 2)} h nelle settimane di carico${habH ? ` (di solito ne fai ~${fH(habH)}${tph.season ? ', in stagione di più' : ''})` : ''}`;
     $('goalHoursInfo').textContent = `≈ ${Math.round(hl.cap)} TSS a settimana con le sedute del Piano (2 specifici, il resto fondo a ~${tph.z2} TSS l'ora) · fitness a regime ~${Math.round(hl.avg / 7)}${capH < hoursOf(v) - 0.25 ? ` · con i tuoi giorni ci stanno al massimo ~${fH(Math.round(capH * 2) / 2)} h` : ''}`;
     const gd = new Date($('goalDate').value + 'T00:00:00').getTime();
@@ -611,7 +620,7 @@ export function goalCard(ctx) {
     const last = segs[segs.length - 1];
     if (last?.phase === w.phase) { last.to = w.ws; if (w.type === 'load' && w.j === 0) last.n++; } else segs.push({ phase: w.phase, from: w.ws, to: w.ws, n: w.type === 'load' ? 1 : 0 });
   }
-  const phases = segs.length ? `<div class="hint">📆 ${segs.map(x => `<b>${PH[x.phase]}</b> ${x.from <= today ? 'fino al' : `dal ${dS(x.from)} al`} ${dS(x.to + 6 * D)}${x.n > 1 ? ` (${x.n} blocchi)` : ''}`).join(' · ')} · <b>scarico finale</b> dal ${dS(ck.season.taperFrom)}.</div>` : '';
+  const phases = segs.length ? `<div class="hint">📆 Mesociclo <b>${ck.season.cycle}</b> · ${segs.map(x => `<b>${PH[x.phase]}</b> ${x.from <= today ? 'fino al' : `dal ${dS(x.from)} al`} ${dS(x.to + 6 * D)}${x.n > 1 ? ` (${x.n} blocchi)` : ''}`).join(' · ')} · <b>scarico finale</b> dal ${dS(ck.season.taperFrom)}.</div>` : '';
   out.innerHTML = `${saved ? '' : '<p class="ana-note">Obiettivo non ancora salvato: cambia un campo per salvarlo e il Piano lo userà.</p>'}<div class="ana-nums">
       <div><b>${Math.round(weekly)}</b><span>TSS a settimana adesso (media)</span></div>
       <div><b>${Math.round(loads4)}</b><span>Media ultime 4 settimane</span></div>
