@@ -333,32 +333,72 @@ export function season(goal, now = Date.now()) {
   return { gd, taperFrom, gStart, N, lens, weeks, cycle: cycNow, at: t => byWs.get(mondayOf(t)) || null };
 }
 
-// Mesociclo automatico, dallo storico dell'atleta (ultimi 6 mesi): negli scarichi fatti davvero (settimana con almeno il
-// 30% di carico in meno della media delle 3 prima, dentro un periodo di allenamento) guarda la forma a fine settimana.
-// Con almeno 2 scarichi e la forma rimasta in mediana sotto −10 recupera lentamente: 2+1. Anche con 2 o più scarichi
-// anticipati negli ultimi 90 giorni: 2+1. Altrimenti (anche con pochi dati) 3+1.
-export function autoCycle({ pmc = [], deloads = [], now = Date.now() } = {}) {
+// Mesociclo automatico, dallo storico dell'atleta. Per ogni scarico fatto davvero negli ultimi 6 mesi (settimana con
+// almeno il 30% di carico in meno della media delle 2 prima, che deve essere di almeno 150 TSS) guarda se a fine
+// settimana l'atleta è tornato ai suoi valori «da riposato», cioè le sue settimane migliori dei 6 mesi prima:
+//   FC a riposo: media di ven–dom non oltre 3 bpm sopra il 10% più basso delle sue medie di 7 giorni;
+//   HRV: media (geometrica) di mer–dom non sotto il 10% più alto delle sue medie di 7 giorni, meno 0,75 deviazioni;
+//   sensazioni di ven–dom non «così così» o peggio in media.
+// Basta un segnale non rientrato e lo scarico conta come «non recuperato». Contano gli ultimi 4 scarichi con i dati.
+// 2+1 se: 2 o più scarichi anticipati negli ultimi 90 giorni; oppure 2 dei 4 scarichi dopo almeno 3 settimane di carico
+// non recuperati; oppure 2 dei 4 non recuperati già dopo 2 settimane. Altrimenti 3+1. Gli scarichi dopo 2 settimane
+// recuperati non riportano al 3+1 finché restano quelli falliti dopo 3 settimane (niente altalena); usciti quelli dai
+// 6 mesi, si riprova il 3+1. Limite: chi non è mai stato riposato in 6 mesi non ha un riferimento (restano gli scarichi
+// anticipati dai segnali di fatica).
+export function autoCycle({ pmc = [], deloads = [], wellness = [], feel = {}, now = Date.now() } = {}) {
   const today = sod(now), wk0 = mondayOf(today);
   const recentForced = (deloads || []).filter(k => /^\d{4}-\d{2}-\d{2}$/.test(k) && mondayOf(new Date(k + 'T12:00:00').getTime()) > addDays(wk0, -91)).length;
   if (recentForced >= 2) return { cycle: '2+1', why: `negli ultimi 3 mesi hai anticipato lo scarico ${recentForced} volte` };
   const byDay = new Map((pmc || []).map(x => [sod(x.date), x]));
+  const wDay = new Map(); for (const w of wellness || []) wDay.set(sod(w.date), w);
+  const vals = (from, to, f) => { const out = []; for (let t = from; t <= to; t = addDays(t, 1)) { const v = f(wDay.get(t), t); if (v != null) out.push(v); } return out; };
+  const avg = a => a.reduce((x, y) => x + y, 0) / a.length;
+  const rhr = w => (w?.restingHR >= 30 && w.restingHR <= 90 ? w.restingHR : null);
+  const lnv = w => (w?.hrv > 0 ? Math.log(w.hrv) : null);
+  const fv = (w, t) => feel?.[isoD(t)] || null;
   const weeks = [];
-  for (let k = 26 + 3; k >= 1; k--) {
+  for (let k = 26 + 6; k >= 1; k--) {
     const ws = addDays(wk0, -7 * k);
-    let load = 0, end = null;
-    for (let i = 0; i < 7; i++) { const x = byDay.get(addDays(ws, i)); if (x) { load += x.load || 0; end = x; } }
-    weeks.push({ ws, load, tsbEnd: end ? end.ctl - end.atl : null });
+    let load = 0; for (let i = 0; i < 7; i++) load += byDay.get(addDays(ws, i))?.load || 0;
+    weeks.push({ ws, load });
   }
-  const ends = [];
-  for (let i = 3; i < weeks.length; i++) {
-    const prev = (weeks[i - 1].load + weeks[i - 2].load + weeks[i - 3].load) / 3, w = weeks[i];
-    if (prev >= 150 && w.load <= 0.7 * prev && w.tsbEnd != null) ends.push(w.tsbEnd);
+  // esito di uno scarico: true recuperato, false no, null senza dati
+  const recovered = (ws) => {
+    // riferimento «da riposato»: le tue settimane migliori dei 6 mesi prima (10% più basso delle medie di 7 giorni di
+    // FC a riposo, 10% più alto per l'HRV)
+    const r0 = addDays(ws, -182), r1 = addDays(ws, -1), out = [];
+    const roll = f => { const m = []; for (let t = r0; t <= addDays(r1, -6); t = addDays(t, 1)) { const v = vals(t, addDays(t, 6), f); if (v.length >= 4) m.push(avg(v)); } return m.sort((a, b) => a - b); };
+    const q = (a, p) => a[Math.min(a.length - 1, Math.max(0, Math.round(p * (a.length - 1))))];
+    const rR = roll(rhr), rE = vals(addDays(ws, 4), addDays(ws, 6), rhr);
+    if (rR.length >= 30 && rE.length >= 2) out.push(avg(rE) <= q(rR, 0.1) + 3 ? null : 'FC a riposo');
+    const lR = roll(lnv), lAll = vals(r0, r1, lnv), lE = vals(addDays(ws, 2), addDays(ws, 6), lnv);
+    if (lR.length >= 30 && lE.length >= 3) { const m = avg(lAll), sd = Math.sqrt(avg(lAll.map(x => (x - m) ** 2))) || 0.1; out.push(avg(lE) >= q(lR, 0.9) - 0.75 * sd ? null : 'HRV'); }
+    const fE = vals(addDays(ws, 4), addDays(ws, 6), fv);
+    if (fE.length >= 2) out.push(avg(fE) > 2 ? null : 'sensazioni');
+    if (!out.length) return null;
+    const bad = out.filter(Boolean);
+    return bad.length ? { ok: false, bad } : { ok: true };
+  };
+  const res = [];
+  for (let i = 6; i < weeks.length; i++) {
+    if (i < weeks.length - 26) continue;
+    const ref = (weeks[i - 1].load + weeks[i - 2].load) / 2, w = weeks[i];
+    if (ref < 150 || w.load > 0.7 * ref) continue;
+    let n = 0; for (let j = i - 1; j >= 0 && weeks[j].load >= 0.75 * ref && n < 6; j--) n++;
+    if (n < 2) continue;
+    res.push({ n, r: recovered(w.ws) });
   }
-  if (ends.length < 2) return { cycle: '3+1', why: ends.length ? 'un solo scarico negli ultimi 6 mesi: si parte dal 3+1' : 'nessuno scarico negli ultimi 6 mesi: si parte dal 3+1' };
-  const med = median(ends);
-  return med < -10
-    ? { cycle: '2+1', why: `nei tuoi ultimi ${ends.length} scarichi la forma è risalita solo a ${Math.round(med)} (in mediana): recuperi meglio con blocchi più corti` }
-    : { cycle: '3+1', why: `nei tuoi ultimi ${ends.length} scarichi la forma è risalita a ${Math.round(med) > 0 ? '+' : ''}${Math.round(med)} (in mediana): recuperi bene in una settimana` };
+  const ev3 = res.filter(x => x.n >= 3 && x.r).slice(-4), bad3 = ev3.filter(x => !x.r.ok);
+  const bad2 = res.filter(x => x.n === 2 && x.r).slice(-4).filter(x => !x.r.ok);
+  const which = list => { const c = {}; for (const x of list) for (const k of x.r.bad) c[k] = (c[k] || 0) + 1; return Object.keys(c).sort((a, b) => c[b] - c[a]).join(' e ').replace(/ e (?=.* e )/g, ', '); };
+  const verb = w => (/ e |sensazioni/.test(w) ? 'sono tornate' : 'è tornata');
+  if (bad3.length >= 2 && bad3.length * 2 >= ev3.length) { const w = which(bad3);
+    return { cycle: '2+1', why: `in ${bad3.length} dei tuoi ultimi ${ev3.length} scarichi dopo 3 settimane di carico ${w} non ${verb(w)} ai tuoi valori: recuperi meglio con blocchi più corti` }; }
+  if (bad2.length >= 2) { const w = which(bad2);
+    return { cycle: '2+1', why: `anche dopo sole 2 settimane di carico, in ${bad2.length} scarichi ${w} non ${verb(w)} ai tuoi valori: recuperi meglio con blocchi più corti` }; }
+  if (ev3.length >= 2) return { cycle: '3+1', why: `nella settimana di scarico i tuoi valori (FC a riposo, HRV, sensazioni) sono rientrati in ${ev3.length - bad3.length} scarichi su ${ev3.length}: recuperi bene in una settimana` };
+  if (res.length && !res.some(x => x.r)) return { cycle: '3+1', why: 'per scegliere servono FC a riposo, HRV o sensazioni del mattino nelle settimane di scarico: si parte dal 3+1' };
+  return { cycle: '3+1', why: res.length ? 'pochi scarichi con i dati di recupero negli ultimi 6 mesi: si parte dal 3+1' : 'nessuno scarico negli ultimi 6 mesi: si parte dal 3+1' };
 }
 
 // ---------- Scarico anticipato dai segnali ----------

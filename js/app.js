@@ -13,7 +13,7 @@ import { fuelPlan, fuelHtml } from './fuel.js';
 import { renderAnalysis, goalCard } from './analysis.js';
 import { habits, renderHabits, buildPlan, renderPlan, dayKey, deloadSignals, setDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v219';
+const APP_VERSION = 'v220';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -1244,8 +1244,8 @@ async function render() {
   aiCtx = { p, ready, wellness, events, acts };
   // segnali di fatica per lo scarico anticipato (nota nel Piano, solo per la settimana di oggi)
   const dlSignals = deloadSignals({ pmc: p, wellness, feel: FEEL_BETA ? feelMap(wellness) : {} });
-  // mesociclo automatico (se l'hai scelto nell'obiettivo): dallo storico degli scarichi e dagli scarichi anticipati
-  setAutoCycle(autoCycle({ pmc: p, deloads: readDeloads() }));
+  // mesociclo automatico (se l'hai scelto nell'obiettivo): dal recupero negli scarichi (FC a riposo, HRV, sensazioni) e dagli scarichi anticipati
+  setAutoCycle(autoCycle({ pmc: p, deloads: readDeloads(), wellness, feel: FEEL_BETA ? feelMap(wellness) : {} }));
   drawReadiness(ready, ready ? readinessHistory(rArgs, 30) : []);
   const wo = suggestWorkout(p, acts, events, wstat, ready);
   const plannedToday = events.find(e => e.category === 'WORKOUT' && startOfDay(e.date) === startOfDay(Date.now()));
