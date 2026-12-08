@@ -135,6 +135,12 @@ export async function createWorkout(settings, { date, name, description, type = 
   return call(settings, '/events', { method: 'POST', body: { category: 'WORKOUT', type, start_date_local: local, name, description, ...(secs ? { moving_time: secs } : {}), ...(load ? { icu_training_load: load } : {}) } });
 }
 
+// Gara aggiunta dalla scheda Obiettivo: evento "Gara A/B/C" nel calendario di intervals
+export async function createRace(settings, { date, name, cat, secs }) {
+  const e = await call(settings, '/events', { method: 'POST', body: { category: cat, type: 'Ride', start_date_local: `${date}T00:00:00`, name, ...(secs ? { moving_time: secs } : {}) } });
+  return e?.id != null ? mapEvent(e) : null;
+}
+
 // Modifica i passi di un allenamento già in calendario (stesso evento: arriva aggiornato anche a MyWhoosh/Garmin).
 // Durata e carico li ricalcola intervals dai passi; risponde con l'evento aggiornato.
 export async function updateWorkout(settings, id, { description }) {

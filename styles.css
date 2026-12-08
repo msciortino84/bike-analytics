@@ -1076,3 +1076,19 @@ button.linklike { background: none; border: 0; padding: 0; margin: 0; color: var
 .yr-gl { flex-basis: 100%; font-size: 12px; color: var(--muted); }
 .yr-goal input { flex: 1 1 120px; min-width: 0; font: inherit; padding: 7px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--text); }
 .yr-goal button { margin: 0; padding: 7px 10px; color: var(--bad); }
+/* altre gare nella scheda Obiettivo (anno a periodi) */
+.yr-races select { flex: 1 1 110px; min-width: 0; font: inherit; padding: 7px 6px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--text); }
+.yr-goal .yr-add { flex: 1 1 100%; color: var(--accent, #2f6fde); font-weight: 600; }
+.yr-rl { flex-basis: 100%; list-style: none; margin: 0; padding: 0; }
+.yr-rl li { display: flex; align-items: center; gap: 8px; padding: 4px 0; border-bottom: 1px solid var(--line); }
+.yr-rl li:last-child { border-bottom: 0; }
+.yr-rc { flex: none; width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; font-weight: 700; color: #fff; background: #d64545; }
+.yr-rc.rc-B { background: #e0874a; } .yr-rc.rc-C { background: #8891a0; }
+.yr-rn { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.yr-rd { flex: none; color: var(--muted); font-size: 13px; }
+.yr-goal .yr-rdel { padding: 2px 8px; }
+.yr-leg { display: flex; gap: 14px; justify-content: center; margin-top: 8px; color: var(--muted); font-size: 12px; }
+.yr-leg span { display: inline-flex; align-items: center; gap: 5px; }
+.yr-leg i { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+.yr-leg .lg-g { background: #1f9d55; box-shadow: 0 0 0 2px #fff, 0 0 0 3px #1f9d55; }
+.yr-leg .lg-r { border: 2.5px solid #d64545; width: 7px; height: 7px; background: #fff; }

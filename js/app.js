@@ -1,6 +1,6 @@
 import { parseFit } from './fit.js';
 import { analyzeRecords, pmc, CURVE_DURATIONS, POWER_ZONES, startOfDay, bestEfforts, normalizedPower, powerZones, decEval } from './metrics.js';
-import { SPORT, fetchAthlete, fetchActivities, fetchActivitiesRange, fetchEvents, fetchPowerCurve, fetchWellness, fetchStreams, createWorkout, putWellness, deleteEvent, eventFit, activityFit, updateWorkout, oauthUrl, oauthToken } from './intervals.js';
+import { SPORT, fetchAthlete, fetchActivities, fetchActivitiesRange, fetchEvents, fetchPowerCurve, fetchWellness, fetchStreams, createWorkout, createRace, putWellness, deleteEvent, eventFit, activityFit, updateWorkout, oauthUrl, oauthToken } from './intervals.js';
 import { initPrefSync } from './prefsync.js';
 import { workoutOptions, stats as wkStats } from './wkedit.js';
 import { guidedEditor, draftGet, draftSet, draftDrop } from './wkguide.js';
@@ -13,7 +13,7 @@ import { fuelPlan, fuelHtml } from './fuel.js';
 import { renderAnalysis, goalCard } from './analysis.js';
 import { habits, renderHabits, buildPlan, renderPlan, dayKey, deloadSignals, setDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v223';
+const APP_VERSION = 'v224';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -1201,8 +1201,8 @@ async function render() {
   const acts = all0.filter(a => Number.isFinite(a.date) && !dupOfIcu(a)).sort((a, b) => b.date - a.date);
   firstActDate = acts.length ? startOfDay(acts[acts.length - 1].date) : null;
   syncRangeUi();
-  const events = (await kvGet('events')) || [];
   const lastSyncAt = (await kvGet('lastSync')) || 0;
+  const events = withRaces((await kvGet('events')) || [], lastSyncAt);
   const icuCurve = (await kvGet('curve')) || {};
   // Se ci sono i valori ufficiali di intervals (che includono tutti gli sport) usiamo quelli,
   // altrimenti li calcoliamo dalle uscite salvate.
@@ -1608,7 +1608,7 @@ async function render() {
     }
     return cuts;
   };
-  const drawGoal = () => { try { goalCard({ p, events, acts, chart, habits: hab, onChange: drawPlan, wkCut: weekCuts(), ftp: settings.ftp }); } catch (e) { console.error('goalCard', e); } };
+  const drawGoal = () => { try { goalCard({ p, events, acts, chart, habits: hab, onChange: drawPlan, wkCut: weekCuts(), ftp: settings.ftp, races: { add: addRace, del: delRace } }); } catch (e) { console.error('goalCard', e); } };
   const drawPlan = () => {
     const off = planWeek;
     let goal = null;
@@ -2025,12 +2025,56 @@ function fitButton(load, name, cls, label = '⬇ FIT') {
   return bt;
 }
 // Elimina un evento: su intervals.icu e qui (calendario, piano). Un allenamento caricato dal Piano torna proposta modificabile.
+// ---------- Gare aggiunte dalla scheda Obiettivo ----------
+// Si salvano nell'obiettivo (quindi anche senza intervals e su tutti i dispositivi collegati); se sei collegato
+// si creano anche nel calendario di intervals. Si uniscono agli eventi: una gara già su intervals quel giorno conta una volta.
+const goalGet = () => { try { return JSON.parse(localStorage.getItem('goal')) || {}; } catch { return {}; } };
+const racesSet = rs => { const g = goalGet(); if (rs.length) g.races = rs; else delete g.races; try { localStorage.setItem('goal', JSON.stringify(g)); } catch { /* ok */ } };
+function withRaces(evs, lastSync) {
+  const rs = Array.isArray(goalGet().races) ? goalGet().races : [];
+  if (!rs.length) return evs;
+  // creata su intervals e poi cancellata lì (dopo una sincronizzazione riuscita): si toglie anche qui
+  const keep = rs.filter(r => !(r.icuId != null && lastSync > (r.at || 0) && !evs.some(e => String(e.id) === String(r.icuId))));
+  if (keep.length !== rs.length) racesSet(keep);
+  const day = r => new Date(r.date + 'T00:00:00').getTime();
+  const add = keep.filter(r => !evs.some(e => (r.icuId != null && String(e.id) === String(r.icuId)) || (/RACE/.test(e.category || '') && startOfDay(e.date) === day(r))))
+    .map(r => ({ id: 'loc-' + r.id, local: r.id, date: day(r), name: r.name || 'Gara', category: r.cat, type: 'Ride', load: null, duration: r.h ? r.h * 3600 : null, description: '' }));
+  return add.length ? evs.concat(add).sort((a, b) => a.date - b.date) : evs;
+}
+async function addRace({ name, date, cat, h }) {
+  const r = { id: Date.now().toString(36), name, date, cat, ...(h ? { h } : {}), at: Date.now() };
+  if (loggedIn()) {
+    try {
+      const ev = await createRace(settings, { date, name: name || 'Gara', cat, secs: h ? h * 3600 : 0 });
+      if (ev) { r.icuId = ev.id; await kvSet('events', ((await kvGet('events')) || []).concat(ev).sort((a, b) => a.date - b.date)); }
+      status('Gara aggiunta anche al calendario di intervals.icu.');
+    } catch (e) { status(`Gara salvata qui, ma non riesco a crearla su intervals: ${e.message}`); }
+  }
+  racesSet([...(goalGet().races || []), r]);
+  render();
+}
+async function delRace(ev) {
+  const nm = String(ev.name || 'la gara'), dl = new Date(ev.date).toLocaleDateString('it-IT', { day: 'numeric', month: 'long' });
+  const loc = (goalGet().races || []).find(r => (ev.local && r.id === ev.local) || (r.icuId != null && String(r.icuId) === String(ev.id)));
+  const onIcu = loc ? loc.icuId : ev.local ? null : ev.id;
+  if (onIcu != null && !loggedIn()) { alert('Questa gara è nel calendario di intervals.icu: per toglierla collegati o cancellala lì.'); return; }
+  if (!confirm(`Togliere "${nm}" del ${dl}?${onIcu != null ? '\nViene tolta anche dal calendario di intervals.icu.' : ''}`)) return;
+  if (onIcu != null) {
+    try { await deleteEvent(settings, onIcu); } catch (e) { status(`Non riesco a toglierla da intervals: ${e.message}`); return; }
+    await kvSet('events', ((await kvGet('events')) || []).filter(x => String(x.id) !== String(onIcu)));
+  }
+  if (loc) racesSet((goalGet().races || []).filter(r => r !== loc && r.id !== loc.id));
+  status('Gara tolta.');
+  render();
+}
 async function removeEvent(ev) {
+  if (ev.local) { await delRace(ev); return true; } // gara aggiunta da KAIROS, non ancora su intervals
   if (!confirm(`Eliminare "${String(ev.name || '').replace(/^\d{4}-\d{2}-\d{2}\s*-?\s*/, '')}" del ${new Date(ev.date).toLocaleDateString('it-IT', { day: 'numeric', month: 'long' })}?\nViene tolto anche dal calendario di intervals.icu (e da Garmin, se collegato lì).`)) return false;
   try {
     await deleteEvent(settings, ev.id);
   } catch (e) { status(`Non riesco a eliminarlo: ${e.message}`); return false; }
   await kvSet('events', ((await kvGet('events')) || []).filter(x => String(x.id) !== String(ev.id)));
+  const rs = goalGet().races || []; if (rs.some(r => String(r.icuId) === String(ev.id))) racesSet(rs.filter(r => String(r.icuId) !== String(ev.id)));
   const all = planEdits(), k = dayKey(ev.date);
   if (all[k]?.sent) { delete all[k]; savePlanEdits(all); }
   if ($('calDetail')) $('calDetail').innerHTML = '';

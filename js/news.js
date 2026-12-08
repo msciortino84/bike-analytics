@@ -2,6 +2,7 @@
 // "È disponibile una nuova versione" se l'app è aperta mentre esce un aggiornamento.
 // A ogni versione con novità per gli atleti si aggiunge una voce in cima a NEWS (2–3 punti brevi).
 export const NEWS = [
+  { v: 'v224', items: ['<b>Più gare nell\'anno</b>: nella scheda Obiettivo, sotto la gara obiettivo, puoi aggiungere le altre gare (nome, data, A/B/C, durata). Se sei collegato a intervals si creano anche lì.', '<b>Grafico più chiaro</b>: pallino verde grande per la gara obiettivo, rossi per le altre, con la legenda.', 'Corretto: cambiando ore o mesociclo nella scheda si perdeva la gara obiettivo dell\'anno.'] },
   { v: 'v223', items: ['<b>Fitness prevista sull\'anno con le gare</b>: le gare in calendario entrano nella previsione e compaiono come pallini rossi sul grafico. Da intervals ora arrivano gli eventi dei prossimi 12 mesi (prima 70 giorni).'] },
   { v: 'v222', items: ['<b>Anno a periodi con la gara obiettivo</b>: scarico finale, attivazione e recupero; se la gara cade fuori dal Racing KAIROS propone di spostare lo schema.', '<b>Gare in calendario</b>: attivazione il giorno prima e recupero il giorno dopo; con una gara A la settimana si alleggerisce.', '<b>Grafico della fitness</b> sui prossimi 12 mesi, colorato per periodo.'] },
   { v: 'v221', items: ['<b>Anno a periodi</b>: nella scheda Obiettivo puoi costruire la stagione con una tabella mese per mese (Base, Build, Racing, Transizione) con lavoro, intensità in % FTP e volume. Il Piano la segue settimana per settimana.'] },

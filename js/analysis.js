@@ -511,11 +511,21 @@ function yearTable(ctx, g, hours, rate, capH, redraw) {
   const pr = yearProjection(g, { pmc: ctx.p, rate, hours, capH, events: ctx.events });
   const pk = pr.out.reduce((b, x) => (!b || x.c > b.c ? x : b), null), atG = yg ? pr.out.find(x => x.t === yg.gd) : null;
   const fitTxt = pk ? `<div class="hint">📈 Fitness prevista: oggi <b>${Math.round(ctx.p[ctx.p.length - 1]?.ctl || 0)}</b> → picco circa <b>${Math.round(pk.c)}</b> ${/^[AO]/.test(MESI_L[new Date(pk.t).getMonth()]) ? 'ad' : 'a'} ${MESI_L[new Date(pk.t).getMonth()].toLowerCase()}${atG ? ` · il giorno della gara circa <b>${Math.round(atG.c)}</b>` : ''} (seguendo il Piano${pr.races.length ? `, con ${pr.races.length === 1 ? 'la gara' : `le ${pr.races.length} gare`} in calendario` : ''}).</div>` : '';
-  $('goalOut').innerHTML = `<div class="yr-goal"><span class="yr-gl">Gara obiettivo (facoltativa)</span><input id="yrGName" placeholder="es. Granfondo" value="${(g.yGoal?.name || '').replace(/"/g, '&quot;')}" aria-label="Nome della gara obiettivo"><input type="date" id="yrGDate" value="${g.yGoal?.date || ''}" aria-label="Data della gara obiettivo">${g.yGoal?.date ? '<button type="button" id="yrGDel" aria-label="Togli la gara obiettivo">✕</button>' : ''}</div>
+  // altre gare: quelle in calendario (intervals o aggiunte qui) nei prossimi 12 mesi, e il modulo per aggiungerne
+  const esc = v => String(v || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+  const t0 = sod(Date.now()), dShort = t => new Date(t).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' });
+  const others = (ctx.events || []).filter(e => /RACE/.test(e.category || '') && sod(e.date) >= t0 && sod(e.date) < t0 + 380 * D && sod(e.date) !== yg?.gd).sort((a, b) => a.date - b.date);
+  const racesTxt = !ctx.races ? '' : `<div class="yr-goal yr-races"><span class="yr-gl">Altre gare (facoltative)${others.length ? '' : ': aggiungile qui o nel calendario di intervals'}</span>
+    ${others.length ? `<ul class="yr-rl">${others.map(e => { const c = (e.category || '').slice(-1); return `<li><span class="yr-rc rc-${c}">${c}</span><span class="yr-rn">${esc(e.name || 'Gara')}</span><span class="yr-rd">${dShort(e.date)}</span><button type="button" class="yr-rdel" data-ev="${esc(e.id)}" aria-label="Togli ${esc(e.name || 'la gara')}">✕</button></li>`; }).join('')}</ul>` : ''}
+    <input id="yrRName" placeholder="es. GF dei Colli" aria-label="Nome della gara"><input type="date" id="yrRDate" min="${iso(Date.now())}" aria-label="Data della gara">
+    <select id="yrRCat" aria-label="Importanza della gara"><option value="RACE_A">A · obiettivo</option><option value="RACE_B" selected>B · importante</option><option value="RACE_C">C · allenamento</option></select>
+    <select id="yrRH" aria-label="Durata della gara"><option value="">durata?</option>${[1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5, 6, 7, 8].map(h => `<option value="${h}">${String(h).replace('.', ',')} h</option>`).join('')}</select>
+    <button type="button" class="yr-add" id="yrRAdd">+ Aggiungi gara</button></div>`;
+  $('goalOut').innerHTML = `<div class="yr-goal"><span class="yr-gl">Gara obiettivo (facoltativa)</span><input id="yrGName" placeholder="es. Granfondo" value="${(g.yGoal?.name || '').replace(/"/g, '&quot;')}" aria-label="Nome della gara obiettivo"><input type="date" id="yrGDate" value="${g.yGoal?.date || ''}" aria-label="Data della gara obiettivo">${g.yGoal?.date ? '<button type="button" id="yrGDel" aria-label="Togli la gara obiettivo">✕</button>' : ''}</div>${racesTxt}
     ${yg && yg.gd >= sod(Date.now()) ? `<div class="hint">🏁 ${yg.name ? `<b>${yg.name.replace(/</g, '&lt;')}</b> il` : 'Gara il'} ${dLongY(yg.gd)}: scarico finale dal ${dLongY(yg.taperFrom)}, attivazione il giorno prima, poi una settimana di recupero.</div>` : ''}${shiftTxt}
     <div class="yr-now">Ora: <b>${MESI_L[m0]} · ${YEAR_P[r0.p]}</b> · ${what} · <b>${fH(hours * r0.vol / 100)} h</b> a settimana (${r0.vol}% delle tue ${fH(hours)} h)${r0.p === 'tr' ? '' : ` · mesociclo ${S.cycle}${wkTxt}`}</div>
     ${fitTxt}<div class="yr-wrap"><table class="yr"><thead><tr><th>Mese</th><th>Periodo</th><th>Lavoro</th><th class="n">%FTP</th><th class="n">Watt</th><th class="n">Vol.</th></tr></thead><tbody>${body}</tbody></table></div>
-    <small class="yr-h">Tocca una cella per cambiarla · i watt seguono la tua FTP${ftp ? ` (${ftp} W)` : ' (impostala per vederli)'} · volume = % delle ore a settimana (sopra) · <button type="button" class="linklike" id="yrReset">Ripristina lo schema base</button></small>`;
+    <small class="yr-h">Tocca una cella per cambiarla · i watt seguono la tua FTP${ftp ? ` (${ftp} W)` : ' (impostala per vederli)'} · volume = % delle ore a settimana (sopra) · <button type="button" class="linklike" id="yrReset">Ripristina lo schema base</button></small>${pr.out.length && (atG || pr.races.length) ? `<small class="yr-leg">${atG ? '<span><i class="lg-g"></i>gara obiettivo</span>' : ''}${pr.races.length ? '<span><i class="lg-r"></i>altre gare</span>' : ''}</small>` : ''}`;
   const store = rs => {
     let cur = {}; try { cur = JSON.parse(localStorage.getItem('goal')) || {}; } catch { /* nuovo */ }
     try { localStorage.setItem('goal', JSON.stringify({ ...g, ...cur, season: 'year', year: rs })); } catch { /* ok */ }
@@ -539,6 +549,15 @@ function yearTable(ctx, g, hours, rate, capH, redraw) {
   const gChange = () => { const date = $('yrGDate').value, name = $('yrGName').value.trim(); saveG(date ? { name, date } : name ? { name, date: '' } : null); };
   $('yrGDate').addEventListener('change', gChange); $('yrGName').addEventListener('change', gChange);
   if ($('yrGDel')) $('yrGDel').onclick = () => saveG(null);
+  if (ctx.races) {
+    $('yrRAdd').onclick = async () => {
+      const date = $('yrRDate').value, name = $('yrRName').value.trim();
+      if (!date || sod(new Date(date + 'T00:00:00').getTime()) < sod(Date.now())) { $('yrRDate').focus(); return; }
+      $('yrRAdd').disabled = true;
+      await ctx.races.add({ name, date, cat: $('yrRCat').value, h: +$('yrRH').value || 0 });
+    };
+    $('goalOut').querySelectorAll('.yr-rdel').forEach(b => b.onclick = () => { const ev = others.find(e => String(e.id) === b.dataset.ev); if (ev) ctx.races.del(ev); });
+  }
   if ($('yrShift')) $('yrShift').onclick = () => { if (!confirm(`Far scorrere tutto lo schema ${shift > 0 ? 'in avanti' : 'indietro'} di ${nM(shift)}?`)) return;
     store(rows.map((_, m) => { const r = rows[(m - shift + 12) % 12]; return { p: r.p, w: r.w, pct: r.pct, vol: r.vol }; })); };
   // grafico: la fitness prevista, colorata per periodo, con la gara
@@ -549,8 +568,8 @@ function yearTable(ctx, g, hours, rate, capH, redraw) {
     ctx.chart('goalChart', { type: 'line', data: { labels, datasets: [
       { label: 'Fitness prevista', data: pr.out.map(x => +x.c.toFixed(1)), borderColor: '#2f6fde', backgroundColor: '#2f6fde14', fill: true, pointRadius: 0, tension: .3, borderWidth: 2.5,
         segment: { borderColor: c => YEAR_COL[pr.out[c.p1DataIndex]?.p] || '#2f6fde' } },
-      ...(pr.races.length ? [{ label: 'Gare in calendario', data: pr.out.map(x => (pr.races.some(r => r.t === x.t) ? +x.c.toFixed(1) : null)), borderColor: '#d64545', backgroundColor: '#fff', pointRadius: 4, pointBorderWidth: 2, showLine: false }] : []),
-      ...(atG ? [{ label: yg.name || 'Gara', data: pr.out.map(x => (x.t === yg.gd ? +x.c.toFixed(1) : null)), borderColor: '#1f9d55', backgroundColor: '#1f9d55', pointRadius: 6, showLine: false }] : []),
+      ...(pr.races.length ? [{ label: 'Gare in calendario', data: pr.out.map(x => (pr.races.some(r => r.t === x.t) ? +x.c.toFixed(1) : null)), borderColor: '#d64545', backgroundColor: '#fff', pointRadius: 5, pointHoverRadius: 6, pointBorderWidth: 2.5, showLine: false }] : []),
+      ...(atG ? [{ label: yg.name || 'Gara', data: pr.out.map(x => (x.t === yg.gd ? +x.c.toFixed(1) : null)), borderColor: '#fff', backgroundColor: '#1f9d55', pointRadius: 8, pointHoverRadius: 9, pointBorderWidth: 2.5, showLine: false, order: -1 }] : []),
     ] }, options: { interaction: { mode: 'index', intersect: false }, plugins: { legend: { display: false },
       tooltip: { callbacks: { afterLabel: c => (c.datasetIndex ? (pr.races.filter(r => r.t === pr.out[c.dataIndex].t).map(r => `${r.name}${r.a ? ' (A)' : ''}`).join(', ')) : { base: 'Base', build: 'Build', race: 'Racing', tr: 'Transizione', taper: 'Scarico finale' }[pr.out[c.dataIndex].p]) } } },
       scales: { x: { ticks: { maxTicksLimit: 7 } } } } });
@@ -618,7 +637,8 @@ export function goalCard(ctx) {
       days: sel.length && !asHab ? sel : null, mode, strength: $('goalStr').checked, hours, hoursEnd: null,
       // inizio del ciclo 3+1: resta lo stesso finché non cambi data dell'evento
       start: saved && g.start && g.date === date ? g.start : iso(Date.now() - ((new Date().getDay() + 6) % 7) * D),
-      cycle: $('goalCycle').value, ...(g.season ? { season: g.season } : {}), ...(Array.isArray(g.year) ? { year: g.year } : {}) };
+      cycle: $('goalCycle').value, ...(g.season ? { season: g.season } : {}), ...(Array.isArray(g.year) ? { year: g.year } : {}),
+      ...(g.yGoal ? { yGoal: g.yGoal } : {}), ...(Array.isArray(g.races) && g.races.length ? { races: g.races } : {}) };
     // mesociclo cambiato a stagione iniziata: vale da questa settimana, prima resta quello di allora
     if (saved && g.start && g.date === date) {
       const h = noteCycleChange(g, ng);
