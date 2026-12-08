@@ -1028,3 +1028,5 @@ button.pmc-box { font: inherit; color: inherit; cursor: pointer; text-align: lef
 .pl-dl.good { flex-direction: row; align-items: center; justify-content: space-between; gap: 8px; }
 .pl-dl-b { align-self: flex-start; margin: 2px 0 0; font: inherit; font-size: 13px; font-weight: 600; padding: 6px 12px; border-radius: 8px; border: none; background: var(--accent); color: #fff; cursor: pointer; }
 .pl-dl-b.undo { align-self: center; margin: 0; background: none; color: var(--accent); border: 1px solid var(--accent); font-weight: 500; white-space: nowrap; }
+/* KPI Forma: zona sotto l'etichetta, nel colore della zona (come nel grafico Fitness · Fatica · Forma) */
+.kpi .l .kz { display: block; font-size: 11.5px; font-weight: 600; color: var(--c); }

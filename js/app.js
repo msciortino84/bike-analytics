@@ -12,7 +12,7 @@ import { fuelPlan, fuelHtml } from './fuel.js';
 import { renderAnalysis, goalCard } from './analysis.js';
 import { habits, renderHabits, buildPlan, renderPlan, dayKey, deloadSignals, setDeloads } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v216';
+const APP_VERSION = 'v217';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -1350,18 +1350,23 @@ async function render() {
     wCv.onmouseleave = wOut; wCv.ontouchend = wOut; wCv.ontouchcancel = wOut;
   }
 
+  // Zone della forma (come intervals.icu): la linea cambia colore secondo dove cade il valore
+  const FORM_Z = [[-Infinity, '#d64545', 'Alto rischio'], [-30, '#3fae49', 'Ottimale'], [-10, '#9aa0a8', 'Zona grigia'], [5, '#4a9fe0', 'Fresco'], [20, '#e0b020', 'Transizione']];
+  const formZone = v => FORM_Z.reduce((z, x) => (v >= x[0] ? x : z), FORM_Z[0]);
   // KPI: fitness/fatica/forma alla fine del periodo, totali del periodo
+  const endForm = Math.round(end.tsb ?? (end.ctl - end.atl)); // la stessa forma del grafico (e dello stesso colore)
   const sum = (arr, k) => arr.reduce((s, a) => s + (a[k] || 0), 0);
   const wkg = settings.ftp && settings.weight ? (settings.ftp / settings.weight).toFixed(2) : null;
   const endLbl = R.to >= startOfDay(Date.now()) ? '' : ` al ${new Date(R.to).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' })}`;
   $('kpis').innerHTML = [
     // etichette corte: i totali sono del periodo scelto sopra
     ['Fitness' + endLbl, Math.round(end.ctl), 'fit'], ['Fatica' + endLbl, Math.round(end.atl), 'fat'],
-    ['Forma' + endLbl, Math.round(end.ctl - end.atl), 'form'], ['TSS', sum(ra, 'tss').toFixed(0), 'load'],
+    [`Forma${endLbl}<small class="kz">${formZone(endForm)[2]}</small>`, endForm, 'form'], ['TSS', sum(ra, 'tss').toFixed(0), 'load'],
     ['Ore', fmtDur(sum(ra, 'movingTime')), 'time'], ['Km', (sum(ra, 'distance') / 1000).toFixed(0), 'time'],
     ['Dislivello', `${Math.round(sum(ra, 'ascent')).toLocaleString('it-IT')} m`, 'time'],
     [wkg ? `FTP · ${wkg} W/kg` : 'FTP', settings.ftp ? `${settings.ftp} W` : '–', 'power'],
   ].map(kpi).join('');
+  $('kpis').querySelector('.c-form')?.style.setProperty('--c', formZone(endForm)[1]); // colore della zona, come nel grafico
   const weekStart = startOfDay(R.to) - ((new Date(R.to).getDay() + 6) % 7) * 864e5;
 
   // Consigli
@@ -1375,9 +1380,6 @@ async function render() {
   // la data e il TSS del giorno nell'angolo; senza tocco si vede l'ultimo giorno
   const pmcLbl = pR.map(d => new Date(d.date).toLocaleDateString('it-IT', { day: 'numeric', month: 'short', ...(R.to - R.from > 300 * 864e5 ? { year: '2-digit' } : {}) }));
   const PMC_S = [['Fitness', 'ctl', '#2f6fde'], ['Fatica', 'atl', '#c2185b'], ['Forma', 'tsb', '#d98a00']];
-  // Zone della forma (come intervals.icu): la linea cambia colore secondo dove cade il valore
-  const FORM_Z = [[-Infinity, '#d64545', 'Alto rischio'], [-30, '#3fae49', 'Ottimale'], [-10, '#9aa0a8', 'Zona grigia'], [5, '#4a9fe0', 'Fresco'], [20, '#e0b020', 'Transizione']];
-  const formZone = v => FORM_Z.reduce((z, x) => (v >= x[0] ? x : z), FORM_Z[0]);
   const formStroke = c => {
     const { chart } = c, a = chart.chartArea, y = chart.scales?.y;
     if (!a || !y) return '#d98a00';
