@@ -4,6 +4,7 @@ import { SPORT, fetchAthlete, fetchActivities, fetchActivitiesRange, fetchEvents
 import { initPrefSync } from './prefsync.js';
 import { workoutOptions, stats as wkStats } from './wkedit.js';
 import { guidedEditor, draftGet, draftSet, draftDrop } from './wkguide.js';
+import { showNews, watchUpdates } from './news.js';
 import { wellnessStatus, suggestWorkout } from './advice.js';
 import { structuredAdvice } from './coach.js';
 import { computeReadiness, readinessHistory, PILLARS, FEEL } from './readiness.js';
@@ -12,7 +13,7 @@ import { fuelPlan, fuelHtml } from './fuel.js';
 import { renderAnalysis, goalCard } from './analysis.js';
 import { habits, renderHabits, buildPlan, renderPlan, dayKey, deloadSignals, setDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v218';
+const APP_VERSION = 'v219';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -2581,5 +2582,7 @@ drawPrefState();
 render();
 if (justLogged) { document.querySelector('[data-tab=dash]').click(); sync(); }
 else if (loggedIn()) prefs.sync();
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').then(watchUpdates).catch(() => {});
+// novità della versione (una volta per dispositivo); chi usava già l'app ha le impostazioni salvate
+showNews(APP_VERSION, { existingUser: (() => { try { return !!localStorage.getItem('settings'); } catch { return false; } })() });
 kvGet('lastSync').then(t => t && status('Ultima sincronizzazione: ' + new Date(t).toLocaleString('it-IT'))).then(autoSync);

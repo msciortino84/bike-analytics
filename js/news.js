@@ -1,0 +1,53 @@
+// Novità dopo un aggiornamento (riquadro in sovraimpressione, una volta per versione su ogni dispositivo) e barra
+// "È disponibile una nuova versione" se l'app è aperta mentre esce un aggiornamento.
+// A ogni versione con novità per gli atleti si aggiunge una voce in cima a NEWS (2–3 punti brevi).
+export const NEWS = [
+  { v: 'v219', items: ['<b>Novità a ogni aggiornamento</b>: come questa, alla prima apertura dopo una nuova versione.', '<b>Avviso di aggiornamento</b>: se l\'app è aperta quando esce una versione nuova, una barra ti propone di caricarla con un tocco.'] },
+  { v: 'v218', items: ['<b>Mesociclo a scelta</b> nella scheda Obiettivo: 3+1, 2+1 o automatico (lo sceglie KAIROS dai tuoi dati e ti dice perché).'] },
+  { v: 'v217', items: ['<b>Forma a colori</b> anche nel riquadro della Dashboard, con il nome della zona (Ottimale, Zona grigia…).', '<b>iPad</b>: in orizzontale il menu in alto si vede di nuovo bene.'] },
+  { v: 'v216', items: ['<b>Scarico intelligente</b>: con segnali di fatica (FC a riposo, forma, sensazioni, HRV) il Piano ti propone di anticipare lo scarico.'] },
+];
+const num = v => parseInt(String(v || '').replace(/\D/g, ''), 10) || 0;
+const KEY = 'newsSeen';
+const get = () => { try { return localStorage.getItem(KEY); } catch { return null; } };
+const set = v => { try { localStorage.setItem(KEY, v); } catch { /* ok */ } };
+
+// Alla partenza: le novità delle versioni non ancora viste (al massimo le ultime 4). Chi installa adesso non vede
+// nulla (è tutto nuovo); chi usava già l'app prima di questo riquadro vede le ultime novità.
+export function showNews(appVersion, { existingUser = false } = {}) {
+  let seen = get();
+  if (!seen) {
+    if (!existingUser) { set(appVersion); return; }
+    seen = 'v215';
+  }
+  const list = NEWS.filter(n => num(n.v) > num(seen) && num(n.v) <= num(appVersion)).slice(0, 4);
+  set(appVersion);
+  if (!list.length) return;
+  const ov = document.createElement('div');
+  ov.className = 'news-ov';
+  ov.innerHTML = `<div class="news" role="dialog" aria-modal="true" aria-labelledby="newsTitle">
+    <h3 id="newsTitle">🎉 Novità della ${list[0].v}</h3><div class="news-s">KAIROS si è aggiornata${list.length > 1 ? `: ecco le ultime novità` : ''}</div>
+    <ul>${list.flatMap(n => n.items).map(t => `<li>${t}</li>`).join('')}</ul>
+    <button class="primary news-ok">Ho capito</button></div>`;
+  const close = () => { ov.classList.add('out'); setTimeout(() => ov.remove(), 180); document.removeEventListener('keydown', esc); };
+  const esc = e => { if (e.key === 'Escape') close(); };
+  ov.onclick = e => { if (e.target === ov || e.target.closest('.news-ok')) close(); };
+  document.addEventListener('keydown', esc);
+  document.body.append(ov);
+}
+
+// Barra di aggiornamento: quando il service worker nuovo prende il controllo mentre l'app è aperta
+export function watchUpdates(reg) {
+  if (!('serviceWorker' in navigator)) return;
+  const hadController = !!navigator.serviceWorker.controller; // alla prima installazione non è un aggiornamento
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadController || document.querySelector('.upd-bar')) return;
+    const bar = document.createElement('div');
+    bar.className = 'upd-bar';
+    bar.innerHTML = '<span>È disponibile una nuova versione di KAIROS</span><button>Aggiorna</button>';
+    bar.querySelector('button').onclick = () => location.reload();
+    document.body.append(bar);
+  });
+  // tornando sull'app (es. iPhone) si controlla se è uscita una versione nuova
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') reg?.update?.().catch(() => {}); });
+}
