@@ -1,6 +1,7 @@
 // Pagina "Piano": abitudini ricavate dallo storico (questo file), obiettivo (analysis.js → goalCard)
 // e, nei passi successivi, il piano dei prossimi giorni legato all'obiettivo.
 import { stats as wkStats } from './wkedit.js';
+import { todayTss } from './readiness.js';
 import { guidedEditor, draftGet, draftSet, draftDrop } from './wkguide.js';
 const D = 864e5;
 const $ = id => document.getElementById(id);
@@ -1638,7 +1639,7 @@ export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = 
   }
   const wkName = inDeload ? `${P.name} · scarico` : loadWk ? `${P.name} · settimana ${wk.j + 1} di ${wk.L}` : P.name;
   const yName = yRow && yRow.w !== 'free' && !taperWk ? `${YEAR_W[yRow.w].toLowerCase()}${yRow.pct ? ` ${yRow.pct}%` : ''}` : null;
-  return { days: plan, wkStart, deload: inDeload, deloadAlert, ready: ready ? { score: ready.score, layoff: !!ready.layoff } : null, target: Math.round(target), total: Math.round(total), phase: phaseKey, themeName: themeKey ? THEMES[themeKey].name : yName, phaseInfo: { name: wkName, text: inDeload ? 'settimana di scarico: stesse uscite, più corte' : trans ? 'dopo l’obiettivo: uscite facili' : `${themeKey ? `tema del blocco: ${THEMES[themeKey].name} · ` : yName ? `lavoro del mese: ${yName} · ` : ''}${phaseText(P, plan)}` }, year: Y ? { row: yRow, hours: yH } : null, goal: g, ctl0: C0, ctlEnd: end.ctl, tsbEnd: end.tsb, notes };
+  return { days: plan, wkStart, deload: inDeload, deloadAlert, ready: ready ? { score: ready.score, layoff: !!ready.layoff, tss: todayTss(ready.score, ready.layoff, pmc[pmc.length - 1]?.ctl).tss } : null, target: Math.round(target), total: Math.round(total), phase: phaseKey, themeName: themeKey ? THEMES[themeKey].name : yName, phaseInfo: { name: wkName, text: inDeload ? 'settimana di scarico: stesse uscite, più corte' : trans ? 'dopo l’obiettivo: uscite facili' : `${themeKey ? `tema del blocco: ${THEMES[themeKey].name} · ` : yName ? `lavoro del mese: ${yName} · ` : ''}${phaseText(P, plan)}` }, year: Y ? { row: yRow, hours: yH } : null, goal: g, ctl0: C0, ctlEnd: end.ctl, tsbEnd: end.tsb, notes };
 }
 export const dayKey = t => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -1751,7 +1752,9 @@ export function renderPlan(el, plan, { svg = () => '', blocksOf = () => [], ftp 
     const heavy = d.state === 'fixed' ? (d.hard || d.fk === 'long') : d.state === 'free' && ed && (isQuality(d.kind) || d.kind === 'long');
     if (d.date === today && rd && heavy && (rd.score < 70 || rd.layoff)) {
       const strong = rd.score < 60 || rd.layoff;
-      const txt = strong ? `La tua Readiness di oggi (${rd.score}${rd.layoff ? ', rientro da un fermo' : ''}) non si sposa bene con questo allenamento: ti propongo di rigenerare il giorno con un lavoro più leggero.`
+      // sotto 60 il limite è il tipo di lavoro, non il volume: lo si dice, con i TSS facili della Dashboard
+      const what = d.kind === 'long' || d.fk === 'long' ? 'la lunga è un carico pesante' : d.state === 'fixed' && d.event && /RACE/.test(d.event.category || '') ? 'una gara è uno sforzo intenso' : `${{ tempo: 'il Tempo', sweetspot: 'lo Sweet spot', threshold: 'la Soglia', vo2: 'il VO2max' }[d.kind] || 'questo allenamento'} è un lavoro di qualità`;
+      const txt = strong ? `Oggi la Readiness (${rd.score}${rd.layoff ? ', rientro da un fermo' : ''}) consiglia solo lavoro facile: ${what}.${rd.tss ? (d.tss <= rd.tss ? ` Il volume va bene: fino a circa <b>${rd.tss} TSS</b> in Z1–Z2.` : ` Oggi reggi circa <b>${rd.tss} TSS</b>, in Z1–Z2.`) : ''} Puoi rigenerare il giorno con un lavoro facile.`
         : `Readiness ${rd.score}: non sei al massimo. Puoi rigenerare il giorno con una serie in meno.`;
       const btn = d.state === 'fixed' ? (onDeleteEvent && d.event?.id != null ? `<button class="pl-regen" data-regen-ev="${key}">↻ Rigenera oggi</button>` : '')
         : `<button class="pl-regen" data-undo="${key}">↻ Rigenera oggi</button>`;

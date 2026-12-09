@@ -37,6 +37,12 @@ export const LEVELS = [
   { min: 0, name: 'Recupera', color: '#d64545', advice: 'riposo o Z1' },
 ];
 export const levelOf = s => LEVELS.find(l => s >= l.min);
+// TSS che puoi fare oggi: giornata piena ≈ 3,5 × fitness, usata in base alla Readiness.
+// easy = sotto 60 (o al rientro da un fermo) solo lavoro facile: quei TSS vanno fatti in Z1–Z2.
+export function todayTss(score, layoff, ctl) {
+  const full = Math.max(60, 3.5 * (ctl || 0)), f = layoff ? 0.6 : score >= 75 ? 1 : score >= 60 ? 0.8 : score >= 40 ? 0.6 : 0.35;
+  return { tss: Math.round(full * f / 5) * 5, full: Math.round(full), f, easy: !!layoff || score < 60 };
+}
 
 /**
  * pmc: giorni { date, load, ctl, atl } (date = inizio giornata), fino a oggi
