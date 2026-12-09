@@ -181,6 +181,14 @@ export function guidedEditor(box, { text, ftp, title = '', saveLabel = 'Salva', 
     inp.onkeydown = ev => { if (ev.key === 'Enter') { ev.preventDefault(); apply(true); } else if (ev.key === 'Escape') apply(false); };
     inp.onblur = () => apply(true);
   }
+  // − / +: la pagina resta ferma sul pulsante premuto (su iPhone il ridisegno la faceva scorrere fino all'Obiettivo)
+  function holdScroll(b) {
+    const sel = b.closest('.wg-row') ? `.wg-row[data-ref="${b.closest('.wg-row').dataset.ref}"] .${b.parentElement.classList[1]} [data-d="${b.dataset.d}"]` : `[data-a="rep"][data-g="${b.dataset.g}"][data-d="${b.dataset.d}"]`;
+    const top = b.getBoundingClientRect().top, y0 = scrollY;
+    b.blur();
+    const fix = () => { const nb = box.querySelector(sel); if (nb) { const dy = nb.getBoundingClientRect().top - top; if (Math.abs(dy) > 1) scrollBy(0, dy); } else if (Math.abs(scrollY - y0) > 1) scrollTo(0, y0); };
+    queueMicrotask(fix); requestAnimationFrame(() => { fix(); setTimeout(fix, 60); });
+  }
   box.onclick = e => {
     e.stopPropagation();
     if (e.target.closest('.wg-pinp')) return;
@@ -189,6 +197,7 @@ export function guidedEditor(box, { text, ftp, title = '', saveLabel = 'Salva', 
     const b = e.target.closest('button');
     if (!b) { const r = e.target.closest('.wg-row'); if (r) { sel = sel === r.dataset.ref ? null : r.dataset.ref; adding = false; draw(); } return; }
     const a = b.dataset.a, d = +b.dataset.d || 0, ref = b.closest('.wg-row')?.dataset.ref;
+    if (['dur', 'pct', 'rep'].includes(a)) holdScroll(b);
     if (a === 'dur') { const l = get(ref); l.secs = stepDur(l.secs, d); sel = ref; }
     else if (a === 'pct') {
       const l = get(ref), lo = Math.min(l.from, l.to), sh = d * 5;
