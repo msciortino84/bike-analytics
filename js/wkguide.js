@@ -86,7 +86,7 @@ export function guidedEditor(box, { text, ftp, title = '', saveLabel = 'Salva', 
     return `<div class="wg-row${sel === ref ? ' sel' : ''}" data-ref="${ref}"><span class="wg-z" style="background:${colorOf(p)}"></span>
       <div class="wg-nm"><b>${esc(nameOf(l, ctx))}${l.inl ? ` <em>${l.inl}×</em>` : ''}</b><small>${zoneOf(Math.min(l.from, l.to)) !== zoneOf(Math.max(l.from, l.to)) ? `${zoneOf(l.from).z}→${zoneOf(l.to).z}` : zn.z}${l.from === l.to ? watts(p) : ''}${extra ? ' · ' + esc(extra) : ''}</small></div>
       <div class="wg-ctl wg-d"><button data-a="dur" data-d="-1" aria-label="Più corto">−</button><span>${durLbl(l.secs)}</span><button data-a="dur" data-d="1" aria-label="Più lungo">+</button></div>
-      <div class="wg-ctl wg-p"><button data-a="pct" data-d="-1" aria-label="Meno intenso">−</button><span>${pct}</span><button data-a="pct" data-d="1" aria-label="Più intenso">+</button></div></div>`;
+      <div class="wg-ctl wg-p"><button data-a="pct" data-d="-1" aria-label="Meno intenso">−</button><span class="wg-pin" data-a="pctin" role="button" tabindex="0" title="Tocca per scrivere la %">${pct}</span><button data-a="pct" data-d="1" aria-label="Più intenso">+</button></div></div>`;
   }
   function warnings(st) {
     const w = [];
@@ -161,8 +161,31 @@ export function guidedEditor(box, { text, ftp, title = '', saveLabel = 'Salva', 
     items.splice(at, 0, it);
     sel = `${at}`;
   }
+  // % scritta a mano: tocco sul numero → tastierino; Invio o tocco fuori applica, 30–250% (rampe: si sposta tutta, stessa ampiezza)
+  function editPct(sp, ref) {
+    const l = get(ref), inp = document.createElement('input');
+    Object.assign(inp, { type: 'number', inputMode: 'numeric', min: 30, max: 250, step: 1, value: Math.round(l.from), className: 'wg-pinp' });
+    inp.setAttribute('aria-label', '% FTP');
+    sp.replaceWith(inp); inp.focus(); inp.select();
+    let done = false;
+    const apply = ok => {
+      if (done) return; done = true;
+      const v = Math.round(parseFloat(String(inp.value).replace(',', '.')));
+      if (ok && Number.isFinite(v)) {
+        const lo = Math.min(l.from, l.to), hi = Math.max(l.from, l.to);
+        const sh = Math.max(30 - lo, Math.min(250 - hi, v - l.from));
+        l.from += sh; l.to += sh;
+      }
+      sel = ref; draw();
+    };
+    inp.onkeydown = ev => { if (ev.key === 'Enter') { ev.preventDefault(); apply(true); } else if (ev.key === 'Escape') apply(false); };
+    inp.onblur = () => apply(true);
+  }
   box.onclick = e => {
     e.stopPropagation();
+    if (e.target.closest('.wg-pinp')) return;
+    const pin = e.target.closest('.wg-pin');
+    if (pin) { editPct(pin, pin.closest('.wg-row').dataset.ref); return; }
     const b = e.target.closest('button');
     if (!b) { const r = e.target.closest('.wg-row'); if (r) { sel = sel === r.dataset.ref ? null : r.dataset.ref; adding = false; draw(); } return; }
     const a = b.dataset.a, d = +b.dataset.d || 0, ref = b.closest('.wg-row')?.dataset.ref;
