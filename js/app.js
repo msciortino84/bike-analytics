@@ -8,7 +8,7 @@ import { showNews, watchUpdates } from './news.js';
 import { wellnessStatus, suggestWorkout } from './advice.js';
 import { structuredAdvice } from './coach.js';
 import { computeReadiness, readinessHistory, PILLARS, FEEL, todayTss } from './readiness.js';
-import { renderCalendar, renderEventDetail, mondayOf, addWeeks, workoutSvg, workoutBlocks } from './calendar.js';
+import { renderCalendar, renderEventDetail, mondayOf, addWeeks, workoutSvg, workoutBlocks, stepsBlock } from './calendar.js';
 import { fuelPlan, fuelHtml, setStartHabits } from './fuel.js';
 import { renderAnalysis, goalCard } from './analysis.js';
 import { habits, renderHabits, buildPlan, renderPlan, dayKey, KIND_NAME, deloadSignals, setDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange } from './plan.js';
@@ -1270,7 +1270,7 @@ async function render() {
       <div class="wo-body">
         <div>${esc(wo.text)}</div>
         ${plannedToday ? `<div class="hint">In calendario oggi hai già: <b>${esc(cleanName(plannedToday.name))}</b>.</div>` : ''}
-        ${wo.description ? `<pre>${esc(wo.description)}</pre>` : ''}
+        ${wo.description ? stepsBlock({ description: wo.description }, settings.ftp) : ''}
         ${wo.description && loggedIn() ? `<button id="addWo" class="primary">Aggiungi al calendario di oggi su intervals</button>` : ''}
       </div>
     </details>`;

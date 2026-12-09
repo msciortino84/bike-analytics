@@ -81,6 +81,15 @@ function groupsFromText(text) {
 const zoneOf = p => (p < 56 ? 1 : p < 76 ? 2 : p < 91 ? 3 : p < 106 ? 4 : p < 121 ? 5 : p < 151 ? 6 : 7);
 const fmtStep = s => { const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60;
   return h ? `${h}h${m ? String(m).padStart(2, '0') + '′' : ''}` : m ? `${m}′${x ? String(x).padStart(2, '0') + '″' : ''}` : `${x}″`; };
+// Il workout come si mostra ovunque in KAIROS (calendario, Piano, Dashboard): elenco compatto dei passi; le righe di
+// testo libero restano come nota (non i titoli di sezione tipo "Warmup"); se non ci sono passi, il testo com'è.
+export function stepsBlock(ev, ftp) {
+  const groups = workoutGroups(ev);
+  if (!groups.length) return ev.description ? `<pre>${esc(ev.description)}</pre>` : '';
+  const notes = (ev.description || '').split('\n').map(x => x.trim())
+    .filter(x => x && !x.startsWith('-') && !/(?:^|\s)\d+\s*x\s*$/i.test(x) && !/^(warm ?up|main ?set|cool ?down|riscaldamento|parte centrale|defaticamento|recupero)$/i.test(x)).join(' · ');
+  return stepsHtml(groups, ftp) + (notes ? `<p class="hint ws-note">${esc(notes)}</p>` : '');
+}
 // Elenco compatto dei passi: durata, colore della zona, zona e %, cadenza, watt
 export function stepsHtml(groups, ftp) {
   const W = p => (ftp ? Math.round(ftp * p / 100 / 5) * 5 : null);
@@ -269,8 +278,6 @@ export function renderCalendar(el, { month, acts, events, reverse = false, weeks
 export function renderEventDetail(el, e, athlete = {}, { onDelete = null } = {}) {
   const blocks = workoutBlocks(e);
   // passi in elenco compatto (al posto del testo di intervals); le righe di testo libero restano come nota
-  const groups = workoutGroups(e);
-  const notes = (e.description || '').split('\n').map(x => x.trim()).filter(x => x && !x.startsWith('-') && !/^\d+\s*x$/i.test(x)).join(' · ');
   // Integrazione per l'allenamento previsto: intensità dal TSS pianificato (IF = √(TSS / ore / 100))
   const secs = e.duration || blocksDuration(blocks);
   const IF = e.load && secs ? Math.sqrt(e.load / (secs / 3600) / 100) : null;
@@ -281,7 +288,7 @@ export function renderEventDetail(el, e, athlete = {}, { onDelete = null } = {})
     <div class="name">${esc(clean(e.name))}</div>
     ${blocks.length ? workoutSvg(blocks, 60).replace('wo-svg', 'wo-svg big') : ''}
     <div class="hint">${e.duration || blocks.length ? fmtDur(e.duration || blocksDuration(blocks)) : ''}${e.load ? ` · ${e.load} TSS previsti` : ''}</div>
-    ${groups.length ? stepsHtml(groups, athlete.ftp) + (notes ? `<p class="hint ws-note">${esc(notes)}</p>` : '') : e.description ? `<pre>${esc(e.description)}</pre>` : ''}
+    ${stepsBlock(e, athlete.ftp)}
     ${fuel ? `<details class="fuel-box" open><summary>🍌 Integrazione consigliata</summary>${fuelHtml(fuel, { planned: true })}</details>` : ''}
     ${onDelete ? '<button class="cal-del" data-delev>🗑 Elimina dal calendario</button>' : ''}
   </div>`;
