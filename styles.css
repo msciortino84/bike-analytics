@@ -1148,3 +1148,17 @@ button.linklike { background: none; border: 0; padding: 0; margin: 0; color: var
 .sw-it input { width: 20px; height: 20px; margin: 1px 0 0; flex: none; accent-color: var(--accent); }
 .sw-b { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14px; }
 .sw-b button { margin: 0; }
+/* messaggio della Readiness: livello in evidenza, punto debole su una riga sua */
+.ready-msg { margin-bottom: 10px; }
+.rm-h { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 8px; }
+.rm-h b { font-size: 19px; font-weight: 800; }
+.rm-h span { font-size: 15px; font-weight: 600; }
+.rm-x { display: flex; gap: 8px; align-items: flex-start; margin-top: 6px; padding: 6px 10px; border-radius: 10px; background: color-mix(in srgb, #d98a00 10%, var(--card)); font-size: 14px; }
+.rm-i { font-size: 17px; line-height: 1.2; }
+.rm-x small { color: var(--muted); font-size: 12px; }
+.rm-x em { display: block; font-style: normal; color: var(--muted); font-size: 13px; }
+.rm-x em b { color: var(--text); }
+.cd-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.cd-top .name { flex: 1; min-width: 0; }
+.cd-act:empty { display: none; }
+.cd-act .cd-fit { margin: 0; flex: none; white-space: nowrap; }

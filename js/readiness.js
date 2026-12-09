@@ -217,10 +217,15 @@ export function computeReadiness({ pmc, wellness, activities, day, feel, goal })
   if (layoff) sentence = `${lvl.name}: riposato ma fuori allenamento da ${layoff.days} giorni${layoff.ctlDrop >= 2 ? ` (fitness −${Math.round(layoff.ctlDrop)} in una settimana)` : ''}. Riparti con 1–2 uscite di fondo prima dei lavori intensi.`;
   else if (cap < raw) sentence += ` Limitato da ${caps.find(c => c.cap === cap).why}.`;
   else if (weakest && weakest.score < 60) sentence += ` Punto debole: ${weakest.name.toLowerCase()} (${weakest.note}).`;
+  // le stesse cose a pezzi, per mostrarle con le parole chiave in evidenza
+  const msg = { name: lvl.name, advice: lvl.advice, extra: null };
+  if (layoff) { msg.advice = 'riposato ma fuori allenamento'; msg.extra = { icon: '⏸', label: 'Fermo da', key: `${layoff.days} giorni`, text: `${layoff.ctlDrop >= 2 ? `fitness −${Math.round(layoff.ctlDrop)} in una settimana · ` : ''}riparti con 1–2 uscite di fondo prima dei lavori intensi` }; }
+  else if (cap < raw) msg.extra = { icon: '⚠️', label: 'Limitato da', key: caps.find(c => c.cap === cap).why, text: '' };
+  else if (weakest && weakest.score < 60) msg.extra = { icon: weakest.icon, label: 'Punto debole', key: weakest.name, text: weakest.note.replace(/^./, c => c.toLowerCase()) };
 
   // Contributo di ogni pilastro al punteggio (pesi ridistribuiti): la somma fa il punteggio prima dei limiti
   const contrib = Object.fromEntries(PL.map(p => [p.key, res[p.key] == null ? 0 : res[p.key] * p.weight / wsum]));
-  return { date: t, score, raw: Math.round(raw), level: lvl, pillars, caps, coverage: avail.length, sentence, contrib, layoff };
+  return { date: t, score, raw: Math.round(raw), level: lvl, pillars, caps, coverage: avail.length, sentence, msg, contrib, layoff };
 }
 
 // Andamento degli ultimi `days` giorni

@@ -13,7 +13,7 @@ import { fuelPlan, fuelHtml, setStartHabits } from './fuel.js';
 import { renderAnalysis, goalCard } from './analysis.js';
 import { habits, renderHabits, buildPlan, renderPlan, dayKey, KIND_NAME, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v238';
+const APP_VERSION = 'v239';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -713,7 +713,7 @@ function drawReadiness(r, hist) {
         </svg>${rb ? rb.right : ''}
       </div>
       <div class="ready-side">
-        <div class="ready-sentence">${esc(r.sentence)}</div>
+        ${readyMsg(r)}
         ${FEEL_BETA ? `<div class="feel-row"><span>Come ti senti oggi?</span><div class="feel-btns">${[1, 2, 3, 4, 5].map(l => `<button data-feel="${l}" class="${feelToday() === l ? 'on' : ''}" title="${l} · ${FEEL[l].t}" aria-label="${FEEL[l].t}">${FEEL[l].f}</button>`).join('')}</div></div>` : ''}
         <details class="ready-det" id="readyDet"${readyDetOpen() ? ' open' : ''}><summary>Dettagli dei pilastri <span class="rd-dots">${r.pillars.filter(pl => pl.score != null).map(pl => `<i style="background:${pcol(pl.score)}" title="${esc(pl.name)} ${pl.score}"></i>`).join('')}</span></summary>
         <div class="ready-pillars">${r.pillars.map(pl => { const ed = ['sleep', 'body'].includes(pl.key); return `
@@ -1770,7 +1770,6 @@ async function render() {
               fitButton(() => activityFit(settings, act.id), fitName(act.date, act.name), 'pl-fit cal-rm', 'uscita'));
             slot.append(grp);
           } else if (loggedIn() && act) slot.append(fitButton(() => activityFit(settings, act.id), fitName(act.date, act.name), 'pl-fit cal-rm'));
-          else if (loggedIn() && ev?.category === 'WORKOUT') slot.append(fitButton(() => eventFit(settings, ev.id), fitName(ev.date, ev.name), 'pl-fit cal-rm'));
           const det = document.createElement('button');
           det.className = 'pl-fit pl-det cal-rm'; det.textContent = 'Dettagli';
           det.onclick = e => {
@@ -1780,7 +1779,7 @@ async function render() {
             if (open) { row.nextElementSibling.remove(); det.classList.remove('on'); return; }
             det.classList.add('on');
             const box = document.createElement('div'); box.className = 'cal-inline';
-            row.after(box); renderEventDetail(box, ev, settings);
+            row.after(box); renderEventDetail(box, ev, settings, { actions: evFit(ev) });
           };
           slot.append(det);
           if (d.state === 'fixed') wkButtons(slot, ev, () => {
@@ -2065,19 +2064,19 @@ function drawCalendar(acts, events) {
       grp.append(fitButton(() => eventFit(settings, ev.id), fitName(ev.date, ev.name), 'pl-fit cal-rm', 'workout'),
         fitButton(() => activityFit(settings, doneAct.id), fitName(doneAct.date, doneAct.name), 'pl-fit cal-rm', 'uscita'));
       menu.append(grp);
-    } else if (loggedIn() && ev?.category === 'WORKOUT') menu.append(fitButton(() => eventFit(settings, ev.id), fitName(ev.date, ev.name), 'pl-fit cal-rm'));
+    } // il FIT dell'allenamento previsto sta nel dettaglio, accanto al nome
     if (loggedIn() && act?.id && !act.planned) menu.append(fitButton(() => activityFit(settings, act.id), fitName(act.date, act.name), 'pl-fit cal-rm'));
     menu.append(btn('pl-fit pl-det cal-rm', 'Dettagli', 'Mostra i dettagli', x => {
       if (act) return openDetail(act);
       if (doneAct) return openDetail(doneAct); // allenamento fatto: il dettaglio dell'uscita registrata
       if ($('calView').querySelector('.cal-inline')) { $('calView').querySelector('.cal-inline').remove(); x.classList.remove('on'); return; }
       x.classList.add('on');
-      if (!matchMedia('(max-width: 700px)').matches) return renderEventDetail($('calDetail'), ev, settings);
+      if (!matchMedia('(max-width: 700px)').matches) return renderEventDetail($('calDetail'), ev, settings, { actions: evFit(ev) });
       // Telefono: il dettaglio si apre sul posto, sotto l'allenamento toccato
       const box = document.createElement('div');
       box.className = 'cal-inline';
       b.after(box);
-      renderEventDetail(box, ev, settings);
+      renderEventDetail(box, ev, settings, { actions: evFit(ev) });
     }));
     if (!doneAct) wkButtons(menu, ev, () => {
       $('calView').querySelector('.cal-inline')?.remove();
@@ -2092,6 +2091,8 @@ function drawCalendar(acts, events) {
 // ⬇ FIT: scarica il file e lo apre nel foglio di condivisione (iPhone: Salva in File, Garmin Connect…), altrimenti download.
 // Su iPhone la condivisione vuole un tocco "fresco": se scaricare ha richiesto troppo, il pulsante diventa "Salva FIT".
 const fitName = (date, name) => `${dayKey(date)} ${String(name || 'attivita').replace(/^\d{4}-\d{2}-\d{2}\s*-?\s*/, '').replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 60)}.fit`;
+// ⬇ FIT dell'allenamento previsto, nel dettaglio (calendario e Piano)
+const evFit = ev => (loggedIn() && ev?.category === 'WORKOUT' && ev.id != null && !ev.local ? fitButton(() => eventFit(settings, ev.id), fitName(ev.date, ev.name), 'pl-fit cd-fit') : null);
 function fitButton(load, name, cls, label = '⬇ FIT') {
   const bt = document.createElement('button');
   bt.className = cls; bt.title = 'Scarica il file FIT'; bt.textContent = label;
@@ -2202,6 +2203,14 @@ function wkButtons(menu, ev, openBox) {
 }
 // Editor lasciato aperto: dopo un ridisegno (sincronizzazione al ritorno sull'app) o se iOS ha chiuso l'app,
 // si riapre sullo stesso allenamento con le modifiche non ancora salvate.
+// Messaggio della Readiness: livello in evidenza, poi il punto debole (o il limite) con i numeri in grassetto
+function readyMsg(r) {
+  const m = r.msg; if (!m) return `<div class="ready-sentence">${esc(r.sentence)}</div>`;
+  const nums = t => esc(t).replace(/([+−-]?\d+[.,]\d+\s?(?:h|%|bpm|ms)?|[+−-]?\d+\s?(?:h|%|bpm|ms|giorni)(?![a-z]))/g, '<b>$1</b>'); // numeri con unità o decimali, non "3 notti"
+  const x = m.extra;
+  return `<div class="ready-msg"><div class="rm-h"><b style="color:${r.level.color}">${esc(m.name)}</b><span>${esc(m.advice)}</span></div>${x ? `
+    <div class="rm-x"><span class="rm-i">${x.icon}</span><span><small>${esc(x.label)}</small> <b>${esc(x.key)}</b>${x.text ? `<em>${nums(x.text)}</em>` : ''}</span></div>` : ''}</div>`;
+}
 let wkRestore = null;
 // Finestra dell'app (non il confirm di sistema, che su iPhone dopo un ridisegno può non rispondere): allenamenti
 // già su intervals da sostituire, quelli di KAIROS già spuntati, gli altri da spuntare. Risponde con la scelta.
