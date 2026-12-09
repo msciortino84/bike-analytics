@@ -1123,10 +1123,10 @@ button.linklike { background: none; border: 0; padding: 0; margin: 0; color: var
 .wg-zones .wg-where button { border-left: 1px solid var(--line); text-align: center; font-weight: 600; }
 .wg-zones .wg-where button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
 /* Piano: scarico o carico deciso da te per la settimana mostrata */
-.pl-wm { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; margin: 6px 0 8px; }
-.pl-wm button { margin: 0; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--accent); background: var(--card); color: var(--accent); font: inherit; font-size: 14px; font-weight: 600; }
-.pl-wm span { font-size: 14px; font-weight: 600; }
-.pl-wm small { color: var(--muted); font-size: 12px; }
+.pl-sub { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 2px; }
+.pl-sub > span { font-size: 12.5px; color: var(--muted); }
+.pl-wm { margin: 0; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--accent); background: var(--card); color: var(--accent); font: inherit; font-size: 12.5px; font-weight: 600; white-space: nowrap; cursor: pointer; }
+.pl-wm.on { background: color-mix(in srgb, var(--accent) 12%, var(--card)); }
 .wg-pin { cursor: text; text-decoration: underline dotted; text-underline-offset: 3px; }
 .wg-pinp { width: 48px; height: 26px; margin: 0; padding: 0 2px; border: 1px solid var(--accent); border-radius: 6px; background: var(--bg); color: var(--text); font: 600 16px/1 inherit; text-align: center; -moz-appearance: textfield; }
 .wg-pinp::-webkit-inner-spin-button, .wg-pinp::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
