@@ -623,6 +623,8 @@ export function goalCard(ctx) {
       <label class="goal-wide"${Y ? ' hidden' : ''}>Come ci arrivo <select id="goalStyle">${Object.entries(GOAL_STYLES).map(([k, v]) => `<option value="${k}"${(g.style || 'balanced') === k ? ' selected' : ''}>${v}</option>`).join('')}</select></label>
       <label class="goal-wide">Mesociclo <select id="goalCycle">${[['3+1', '3+1'], ['2+1', '2+1'], ['auto', 'Automatico']].map(([k, v]) => `<option value="${k}"${(g.cycle || '3+1') === k ? ' selected' : ''}>${v}</option>`).join('')}</select>
         <small class="goal-cyc">${g.cycle === 'auto' ? `Automatico: <b>${autoCycleInfo().cycle}</b>, perché ${autoCycleInfo().why}.` : g.cycle === '2+1' ? '2 settimane di carico e 1 di scarico.' : '3 settimane di carico e 1 di scarico, a mese (4+1 nei mesi da 5 settimane).'}</small></label>
+      <label class="goal-wide">Settimana di scarico <select id="goalDl"><option value="recall"${g.dlEasy ? '' : ' selected'}>Con richiami leggeri</option><option value="easy"${g.dlEasy ? ' selected' : ''}>Tutto facile</option></select>
+        <small class="goal-cyc">${g.dlEasy ? 'Solo fondo e uscite facili in Z1–Z2, niente lavori.' : 'Uscite più corte con 2 richiami leggeri: 50′ facili con 2×5′ a ritmo, per non perdere brillantezza.'}</small></label>
     </div><div id="goalOut"></div>`;
   const save = e => {
     const btns = [...$('goalDays').querySelectorAll('.gd')];
@@ -637,7 +639,7 @@ export function goalCard(ctx) {
       days: sel.length && !asHab ? sel : null, mode, strength: $('goalStr').checked, hours, hoursEnd: null,
       // inizio del ciclo 3+1: resta lo stesso finché non cambi data dell'evento
       start: saved && g.start && g.date === date ? g.start : iso(Date.now() - ((new Date().getDay() + 6) % 7) * D),
-      cycle: $('goalCycle').value, ...(g.season ? { season: g.season } : {}), ...(Array.isArray(g.year) ? { year: g.year } : {}),
+      cycle: $('goalCycle').value, ...($('goalDl').value === 'easy' ? { dlEasy: true } : {}), ...(g.season ? { season: g.season } : {}), ...(Array.isArray(g.year) ? { year: g.year } : {}),
       ...(g.yGoal ? { yGoal: g.yGoal } : {}), ...(Array.isArray(g.races) && g.races.length ? { races: g.races } : {}) };
     // mesociclo cambiato a stagione iniziata: vale da questa settimana, prima resta quello di allora
     if (saved && g.start && g.date === date) {
@@ -657,7 +659,7 @@ export function goalCard(ctx) {
     goalCard(ctx);
     ctx.onChange?.();
   };
-  ['goalName', 'goalDate', 'goalCtl', 'goalType', 'goalStyle', 'goalCycle', 'goalStr', 'goalHours', 'goalMore'].forEach(id => $(id).addEventListener('change', save));
+  ['goalName', 'goalDate', 'goalCtl', 'goalType', 'goalStyle', 'goalCycle', 'goalDl', 'goalStr', 'goalHours', 'goalMore'].forEach(id => $(id).addEventListener('change', save));
   // slider a mezz'ore: 0 = automatico (dalle tue abitudini). Accanto: carico e fitness che quelle ore reggono
   const fH = v => String(v).replace('.', ',');
   const hm = v => `${Math.floor(v)}h${v % 1 ? '30' : '00'}`;

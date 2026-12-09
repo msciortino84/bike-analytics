@@ -2,6 +2,7 @@
 // "È disponibile una nuova versione" se l'app è aperta mentre esce un aggiornamento.
 // A ogni versione con novità per gli atleti si aggiunge una voce in cima a NEWS (2–3 punti brevi).
 export const NEWS = [
+  { v: 'v232', items: ['<b>Scarico a scelta</b>: nella scheda Obiettivo, «Settimana di scarico» con richiami leggeri (2×5′ a ritmo) o tutto facile.', 'Nel Piano i richiami si chiamano «Richiamo leggero», non più Sweet spot o Tempo.'] },
   { v: 'v231', items: ['Corretto: nella modifica guidata premendo − o + la pagina scorreva fino all\'Obiettivo. Ora resta ferma.'] },
   { v: 'v230', items: ['<b>Modifica guidata</b>: tocca la % di un blocco e scrivila a mano col tastierino; − e + restano per i passi di 5.'] },
   { v: 'v229', items: ['<b>Scarico e carico decisi da te</b>: nel Piano, su questa settimana o su una futura, «Fai scarico questa settimana» oppure, su uno scarico previsto, «Fai carico» (lo scarico passa alla settimana dopo). I blocchi dopo si riadattano.'] },

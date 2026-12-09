@@ -957,6 +957,7 @@ export function withinLimits(edit, wo, ctl = 0) {
   } else if ((edit.secs ?? wo.secs) / 60 > L.mins[1]) return `al massimo ${fmtDur(L.mins[1] * 60)}`;
   return null;
 }
+export const RECALL_NAME = 'Richiamo leggero';
 export const KIND_NAME = { rest: 'Riposo', recovery: 'Recupero', endurance: 'Fondo', long: 'Lunga', openers: 'Attivazione', strength: 'Corpo libero', tempo: 'Tempo', sweetspot: 'Sweet spot', threshold: 'Soglia', vo2: 'VO2max' };
 export const isQuality = k => ['tempo', 'sweetspot', 'threshold', 'vo2'].includes(k);
 
@@ -1064,7 +1065,7 @@ export function makeWorkout(kind, secs, ftp, opts = {}) {
   } else if (opts.recall) { // richiamo leggero (settimana di scarico): 50′ facili con 2×5′ a ritmo
     const pct = kind === 'tempo' ? 83 : 88;
     add(15, 50, 70); for (let i = 0; i < 2; i++) { add(5, pct); add(3, 55); } add(14, 65); add(5, 50);
-    short = `richiamo: 50′ facili con 2×5′ a ${W(pct)}`; params = { sets: 2, work: 5, pct, rec: 3, recall: true };
+    short = `50′ facili con 2×5′ a ${W(pct)}`; params = { sets: 2, work: 5, pct, rec: 3, recall: true };
   } else {
     const s = SETS[kind], pct = Math.max(opts.variant === 'torque' ? 60 : LIMITS[kind].pct[0], Math.min(LIMITS[kind].pct[1], opts.pct || s.pct)), total = Math.max(m(45), Math.min(m(240), secs));
     const room = total / 60 - 25; // 15′ riscaldamento + 10′ defaticamento
@@ -1152,7 +1153,7 @@ export function makeWorkout(kind, secs, ftp, opts = {}) {
   const T = B.reduce((x, b) => x + b.secs, 0);
   const np4 = B.reduce((x, b) => x + b.secs * ((b.from + b.to) / 200) ** 4, 0) / (T || 1);
   const IF = np4 ** 0.25;
-  return { kind, params, name: KIND_NAME[kind], short, blocks: B, description: desc.join('\n'), secs: T, tss: Math.round(T / 3600 * IF * IF * 100), IF: +IF.toFixed(2) };
+  return { kind, params, name: params?.recall ? RECALL_NAME : KIND_NAME[kind], short, blocks: B, description: desc.join('\n'), secs: T, tss: Math.round(T / 3600 * IF * IF * 100), IF: +IF.toFixed(2) };
 }
 
 // Corpo libero al posto della bici: circuito a casa, senza attrezzi (20, 30 o 45′)
@@ -1239,6 +1240,7 @@ export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = 
   const notes = [];
   const userDays = Array.isArray(goal?.days) && goal.days.length ? goal.days : null; // giorni scelti nell'obiettivo (0 = lunedì)
   const wantStrength = goal?.strength !== false;
+  const dlEasy = goal?.dlEasy === true; // scarico tutto facile, senza richiami (scheda Obiettivo)
   // rulli o fuori: come l'hai dichiarato nell'obiettivo, altrimenti come esci di solito quel giorno
   const modes = goal?.mode || {};
   const indoor = d => (modes[d.wd] ?? (d.habit.rides > 0 ? (d.habit.indoor >= 0.5 ? 'in' : 'out') : (d.wd >= 5 ? 'out' : 'in'))) === 'in';
@@ -1346,7 +1348,7 @@ export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = 
   if (loadWk && S) { let n = 0; for (let t = wkStart; S.at(t)?.type === 'load' && n < 12; t = addDays(t, -7)) n++;
     if (n > 4) notes.push({ level: 'warn', text: `<b>${n} settimane di carico di fila</b>: di solito si scarica dopo 3–4. Valuta uno scarico.` }); }
   if (inDeload && wk?.post) notes.push({ level: 'good', text: 'Settimana di recupero dopo la gara obiettivo: uscite facili e più corte, poi i blocchi ripartono.' });
-  else if (inDeload) notes.push({ level: 'good', text: `${forced ? (userDl && wkStart > mondayOf(sod(now)) ? 'Scarico deciso da te' : 'Scarico anticipato da te') : 'Settimana di scarico'}: circa il 60% delle settimane di carico, con le stesse uscite ma più corte e solo richiami leggeri, così la fitness costruita si assorbe.${forced && g ? ' Dalla settimana prossima i blocchi ripartono.' : ''}` });
+  else if (inDeload) notes.push({ level: 'good', text: `${forced ? (userDl && wkStart > mondayOf(sod(now)) ? 'Scarico deciso da te' : 'Scarico anticipato da te') : 'Settimana di scarico'}: circa il 60% delle settimane di carico, con le stesse uscite ma più corte e ${dlEasy ? 'tutte facili (scelta nella scheda Obiettivo)' : 'solo richiami leggeri (2×5′ a ritmo; tutto facile dalla scheda Obiettivo)'}, così la fitness costruita si assorbe.${forced && g ? ' Dalla settimana prossima i blocchi ripartono.' : ''}` });
   // segnali di fatica (solo per la settimana di oggi, se non è già scarico o scarico finale)
   let deloadAlert = null;
   if (forced && wkStart === mondayOf(Date.now())) deloadAlert = { forced: true };
@@ -1429,7 +1431,8 @@ export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = 
     chosen.add(kind);
   }
   for (const d of best.filter(x => x !== lightDay).sort((a, b) => a.date - b.date)) {
-    if (inDeload) { d.kind = ['sweetspot', 'tempo'][si++ % 2]; d.recall = true; d.why = 'richiamo leggero (scarico)'; continue; }
+    if (inDeload && dlEasy) { d.kind = 'endurance'; d.why = 'scarico tutto facile: fondo in Z2'; continue; } // scelta nella scheda Obiettivo
+    if (inDeload) { d.kind = ['sweetspot', 'tempo'][si++ % 2]; d.recall = true; d.why = 'richiamo leggero (scarico): 2×5′ a ritmo per non perdere brillantezza'; continue; }
     const [kind, variant, extra] = sessions[si++ % sessions.length];
     d.kind = kind; chosen.add(kind);
     d.q = { variant, ...progression(kind, variant, posQ, P.type, rounds), ...(extra || {}) };
@@ -1667,7 +1670,7 @@ export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = 
   }
   const wkName = inDeload ? `${P.name} · scarico` : loadWk ? `${P.name} · settimana ${wk.j + 1} di ${wk.L}` : P.name;
   const yName = yRow && yRow.w !== 'free' && !taperWk ? `${YEAR_W[yRow.w].toLowerCase()}${yRow.pct ? ` ${yRow.pct}%` : ''}` : null;
-  return { days: plan, wkStart, deload: inDeload, deloadAlert, wkMode: { type: taperWk ? 'taper' : trans || yFree ? 'free' : inDeload ? 'deload' : 'load', user: userDl ? 'deload' : userLd ? 'load' : null, post: !!wk?.post, season: !!S }, ready: ready ? { score: ready.score, layoff: !!ready.layoff, tss: todayTss(ready.score, ready.layoff, pmc[pmc.length - 1]?.ctl).tss } : null, target: Math.round(target), total: Math.round(total), phase: phaseKey, themeName: themeKey ? THEMES[themeKey].name : yName, phaseInfo: { name: wkName, text: inDeload ? 'settimana di scarico: stesse uscite, più corte' : trans ? 'dopo l’obiettivo: uscite facili' : `${themeKey ? `tema del blocco: ${THEMES[themeKey].name} · ` : yName ? `lavoro del mese: ${yName} · ` : ''}${phaseText(P, plan)}` }, year: Y ? { row: yRow, hours: yH } : null, goal: g, ctl0: C0, ctlEnd: end.ctl, tsbEnd: end.tsb, notes };
+  return { days: plan, wkStart, deload: inDeload, dlEasy, deloadAlert, wkMode: { type: taperWk ? 'taper' : trans || yFree ? 'free' : inDeload ? 'deload' : 'load', user: userDl ? 'deload' : userLd ? 'load' : null, post: !!wk?.post, season: !!S }, ready: ready ? { score: ready.score, layoff: !!ready.layoff, tss: todayTss(ready.score, ready.layoff, pmc[pmc.length - 1]?.ctl).tss } : null, target: Math.round(target), total: Math.round(total), phase: phaseKey, themeName: themeKey ? THEMES[themeKey].name : yName, phaseInfo: { name: wkName, text: inDeload ? 'settimana di scarico: stesse uscite, più corte' : trans ? 'dopo l’obiettivo: uscite facili' : `${themeKey ? `tema del blocco: ${THEMES[themeKey].name} · ` : yName ? `lavoro del mese: ${yName} · ` : ''}${phaseText(P, plan)}` }, year: Y ? { row: yRow, hours: yH } : null, goal: g, ctl0: C0, ctlEnd: end.ctl, tsbEnd: end.tsb, notes };
 }
 export const dayKey = t => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -1751,7 +1754,7 @@ export function renderPlan(el, plan, { svg = () => '', blocksOf = () => [], ftp 
   }
   const open = el._open || {}; // pannello di opzioni aperto: { key, dir }
   // etichetta breve sempre visibile (il perché completo si legge toccando il giorno)
-  const tag = d => d.recall ? ' · <span class="pl-tag">richiamo</span>' : d.lowCap || /^Readiness/.test(d.why || '') ? ' · <span class="pl-tag warn">Readiness</span>' : /aggiunta/.test(d.why || '') ? ' · <span class="pl-tag">aggiunta</span>' : '';
+  const tag = d => d.lowCap || /^Readiness/.test(d.why || '') ? ' · <span class="pl-tag warn">Readiness</span>' : /aggiunta/.test(d.why || '') ? ' · <span class="pl-tag">aggiunta</span>' : '';
   // ↑ ↓ sposta l'allenamento al giorno prima/dopo (scambio): da oggi a domenica, giorni liberi o già in calendario
   const movable = d => !!onMove && d.date >= today && ((d.state === 'free' && !d.edit?.sent) || (d.state === 'fixed' && !!onDeleteEvent && d.event?.id != null && d.event.category === 'WORKOUT'));
   const nb = (d, k) => plan.days[plan.days.indexOf(d) + k];
@@ -1773,7 +1776,7 @@ export function renderPlan(el, plan, { svg = () => '', blocksOf = () => [], ftp 
       body = `<div class="pl-n muted">Riposo${ed?.skip ? ' · non puoi' : d.holiday ? ` · 🎉 ${esc(d.holiday)}` : ''}</div>`;
       if (onEdit && sel) acts = ed ? `<button data-undo="${key}">↺ annulla</button>` : `<button data-dir="add" data-k="${key}">+ Aggiungi</button>`;
     } else {
-      body = `<div class="pl-n"><span class="pl-k k-${d.kind}">${KIND_NAME[d.kind]}</span> ${esc(d.short)}${ed?.sent ? ' <span class="pl-sent">inviato</span>' : ''}</div>
+      body = `<div class="pl-n"><span class="pl-k k-${d.kind}">${d.recall ? RECALL_NAME : KIND_NAME[d.kind]}</span> ${esc(d.short)}${ed?.sent ? ' <span class="pl-sent">inviato</span>' : ''}</div>
         ${d.kind === 'strength' ? `<ul class="pl-ex">${d.exercises.map(e => `<li>${esc(e.name)} <b>${esc(e.reps)}</b></li>`).join('')}<li class="pl-rec">Recupero ${d.rec} tra le serie</li></ul>` : svg(d.blocks)}<div class="pl-s">${fmtDur(d.secs)} · ${d.tss} TSS${tag(d)}${ed?.ok ? ' · <b class="pl-tag ok">✓ ok</b>' : ''}${ed?.mod && !ed.sent ? ' · <em>modificato</em>' : ''}</div>${sel && d.why ? `<div class="pl-why">${esc(d.why)}</div>` : ''}`;
       if (onEdit && !ed?.sent && sel) {
         acts = `<button data-dir="less" data-k="${key}">− Troppo</button><button data-dir="more" data-k="${key}">+ Poco</button>${d.kind !== 'strength' ? `<button data-dir="write" data-k="${key}">✎ Modifica</button>` : ''}<button data-skip="${key}">✕ Non posso</button>${ed?.mod ? `<button data-undo="${key}" title="Torna alla proposta" aria-label="Torna alla proposta">↺</button>` : ''}`;
@@ -1834,7 +1837,7 @@ export function renderPlan(el, plan, { svg = () => '', blocksOf = () => [], ftp 
     ? `<div class="ana-note good pl-dl"><span>Questa settimana è di <b>scarico anticipato</b>.</span><button class="pl-dl-b undo" data-dl="undo">↺ Torna al piano</button></div>`
     : `<div class="ana-note ${da.level === 'must' ? 'bad' : 'warn'} pl-dl"><b>${da.level === 'must' ? 'Scarico da fare' : 'Scarico consigliato'}</b>
       <ul>${da.list.map(x => `<li>${x.grave ? '<b>' : ''}${esc(x.text)}${x.grave ? '</b>' : ''}</li>`).join('')}</ul>
-      <span class="hint">${da.nextDeload ? 'La settimana prossima è già di scarico: puoi anticiparlo da oggi.' : `Anticipando, questa settimana diventa di scarico (uscite più corte, solo richiami leggeri)${plan.goal ? ' e i blocchi ripartono dalla settimana prossima' : ''}.`}</span>
+      <span class="hint">${da.nextDeload ? 'La settimana prossima è già di scarico: puoi anticiparlo da oggi.' : `Anticipando, questa settimana diventa di scarico (uscite più corte, ${plan.dlEasy ? 'tutte facili' : 'solo richiami leggeri'})${plan.goal ? ' e i blocchi ripartono dalla settimana prossima' : ''}.`}</span>
       <button class="pl-dl-b" data-dl="now">Anticipa lo scarico</button></div>`;
   // "Fai scarico" / "Fai carico" su questa settimana o su una futura (con la stagione): i blocchi dopo si riadattano
   const wm = plan.wkMode, curWk = mondayOf(today);
@@ -1869,7 +1872,7 @@ export function renderPlan(el, plan, { svg = () => '', blocksOf = () => [], ftp 
   const wbox = el.querySelector('[data-wbox]');
   if (wbox) {
     const k = wbox.dataset.wbox, d = plan.days.find(x => dayKey(x.date) === k);
-    guidedEditor(wbox, { text: dr?.kind === 'plan' && dr.key === k && dr.mode === 'write' ? dr.text : d.description || '', ftp, title: `${KIND_NAME[d.kind] || ''} · ${fmtDur(d.secs)}`,
+    guidedEditor(wbox, { text: dr?.kind === 'plan' && dr.key === k && dr.mode === 'write' ? dr.text : d.description || '', ftp, title: `${d.recall ? RECALL_NAME : KIND_NAME[d.kind] || ''} · ${fmtDur(d.secs)}`,
       onChange: t => draftSet({ kind: 'plan', key: k, mode: 'write', text: t }), limits,
       onSave: text => { draftDrop(); const cur = d.edit || {}; el._open = {}; onEdit(k, { ...cur, ...freeze(plan, k), text, mod: true, ok: true }); },
       onText: t => { el._draft = t; draftSet({ kind: 'plan', key: k, mode: 'wtext', text: t }); el._open = { key: k, dir: 'wtext' }; onEdit(null, undefined); },
@@ -1955,7 +1958,7 @@ function moveSpec(plan, d) {
 // Dopo lo scambio: due lavori duri (qualità, lunga, intenso in calendario) attaccati? Si avvisa, senza bloccare
 function moveWarn(plan, A, B) {
   const hard = d => d && (d.state === 'fixed' ? !!(d.hard || d.fk === 'long') : d.state === 'free' && (isQuality(d.kind) || d.kind === 'long'));
-  const name = d => d.state === 'fixed' ? `«${String(d.name || 'allenamento').replace(/^\d{4}-\d{2}-\d{2}\s*-?\s*/, '')}»` : (KIND_NAME[d.kind] || '').toLowerCase();
+  const name = d => d.state === 'fixed' ? `«${String(d.name || 'allenamento').replace(/^\d{4}-\d{2}-\d{2}\s*-?\s*/, '')}»` : (d.recall ? RECALL_NAME : KIND_NAME[d.kind] || '').toLowerCase();
   const arr = plan.days.slice(), ia = arr.indexOf(A), ib = arr.indexOf(B);
   arr[ia] = B; arr[ib] = A;
   for (let k = 0; k < arr.length - 1; k++) {
