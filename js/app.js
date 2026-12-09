@@ -13,7 +13,7 @@ import { fuelPlan, fuelHtml, setStartHabits } from './fuel.js';
 import { renderAnalysis, goalCard } from './analysis.js';
 import { habits, renderHabits, buildPlan, renderPlan, dayKey, KIND_NAME, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v232';
+const APP_VERSION = 'v233';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -1639,10 +1639,10 @@ async function render() {
     try {
       // settimane successive: si parte dalla forma prevista seguendo il piano settimana dopo settimana
       const base = { habits: hab, pmc: p, events, acts, others, goal, ftp: settings.ftp, edits, signals: dlSignals };
-      let plan = buildPlan({ ...base, ready });
+      let plan = buildPlan({ ...base, ready }), src = p; // src: fitness giorno per giorno fino al lunedì (reale, poi prevista)
       if (off < 0) plan = buildPlan({ ...base, weekStart: addDays(plan.wkStart, 7 * off) });
       else for (let k = 1, ext = p, extActs = acts; k <= off; k++) {
-        ext = ext.concat(plan.days.filter(d => d.date >= sod(Date.now())).map(d => ({ date: d.date, ctl: d.ctl, atl: d.ctl - d.tsb, load: d.tss || 0 })));
+        src = ext = ext.concat(plan.days.filter(d => d.date >= sod(Date.now())).map(d => ({ date: d.date, ctl: d.ctl, atl: d.ctl - d.tsb, load: d.tss || 0 })));
         // le uscite proposte contano come fatte: la lunga e i giri all'aperto crescono settimana dopo settimana
         extActs = extActs.concat(plan.days.filter(d => d.state === 'free' && d.date >= sod(Date.now()) && d.secs > 0 && !['rest', 'strength'].includes(d.kind))
           .map(d => ({ date: d.date + 9 * 3600e3, movingTime: d.secs, tss: d.tss || 0, ifactor: d.IF || 0, name: d.name, planned: true })));
@@ -1738,6 +1738,7 @@ async function render() {
           drawPlan();
         },
       });
+      drawPlanPmc(plan, src);
       restoreWk('plan', $('planBody'));
     } catch (e) { console.error('plan', e); }
   };
@@ -2144,6 +2145,72 @@ function wkButtons(menu, ev, openBox) {
 // Editor lasciato aperto: dopo un ridisegno (sincronizzazione al ritorno sull'app) o se iOS ha chiuso l'app,
 // si riapre sullo stesso allenamento con le modifiche non ancora salvate.
 let wkRestore = null;
+// Piano: Fitness · Fatica · Forma giorno per giorno, gli ultimi 3 giorni e la settimana mostrata.
+// Prima di oggi linea piena (fatto), da oggi tratteggiata (col piano). Forma = fitness − fatica del giorno prima,
+// come nella Dashboard. Le caselle senza tocco mostrano la fine settimana (come l'intestazione); toccando, il giorno scelto.
+function drawPlanPmc(plan, src) {
+  const box = document.querySelector('#planBody [data-ppmc]');
+  if (!box || !plan?.days?.length) return;
+  const today = sod(Date.now()), ws = plan.wkStart, D1 = 864e5;
+  const pre = src.filter(x => x.date < ws).slice(-4); // 3 giorni mostrati + quello prima per la forma
+  if (!pre.length) { box.hidden = true; return; }
+  const pts = pre.map(x => ({ date: x.date, ctl: x.ctl, atl: x.atl ?? x.ctl - x.tsb, load: x.load || 0 }));
+  for (const d of plan.days) pts.push({ date: d.date, ctl: d.ctl, atl: d.ctl - d.tsb, load: d.tss || 0 });
+  pts.forEach((x, i) => { x.tsb = i ? pts[i - 1].ctl - pts[i - 1].atl : null; });
+  const S = pts.slice(1), iT = S.findIndex(x => x.date >= today); // primo giorno col piano
+  const cut = iT < 0 ? S.length : iT;
+  const lbl = S.map(x => new Date(x.date).toLocaleDateString('it-IT', { weekday: 'short', day: 'numeric' }).replace('.', ''));
+  const FZ = [[-Infinity, '#d64545', 'Alto rischio'], [-30, '#3fae49', 'Ottimale'], [-10, '#9aa0a8', 'Zona grigia'], [5, '#4a9fe0', 'Fresco'], [20, '#e0b020', 'Transizione']];
+  const zone = v => FZ.reduce((z, x) => (v >= x[0] ? x : z), FZ[0]);
+  const SER = [['Fitness', 'ctl', '#2f6fde'], ['Fatica', 'atl', '#c2185b'], ['Forma', 'tsb', '#d98a00']];
+  const leg = box.querySelector('.pmc-leg'), day = box.querySelector('.pp-day');
+  // senza tocco: fine settimana (dopo la domenica), gli stessi numeri dell'intestazione del Piano
+  const L = S[S.length - 1], endPt = { ctl: L.ctl, atl: L.atl, tsb: L.ctl - L.atl };
+  const show = i => {
+    const x = i < 0 ? endPt : S[i];
+    leg.innerHTML = SER.map(([l, k, c], j) => { const v = Math.round(x[k]); const z = j === 2 ? zone(v) : null;
+      return `<div class="pmc-box" style="--c:${z ? z[1] : c}"><span>${l}${z ? `<small class="fz">${z[2]}</small>` : ''}</span><b>${j === 2 && v > 0 ? '+' : ''}${v}</b></div>`; }).join('');
+    if (i < 0) { day.innerHTML = `<span>fine settimana · <b>${L.date < today ? 'fatto' : 'previsto'}</b></span><span>tocca un giorno</span>`; return; }
+    const nm = new Date(x.date).toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric' });
+    day.innerHTML = `<span>${nm} · <b>${i < cut ? 'fatto' : 'previsto'}</b></span><span><b>${Math.round(x.load)}</b> TSS</span>`;
+  };
+  const last = () => show(-1);
+  last();
+  const formStroke = c => {
+    const { chart: ch } = c, a = ch.chartArea, y = ch.scales?.y;
+    if (!a || !y || !(a.bottom > a.top)) return '#d98a00';
+    const g = ch.ctx.createLinearGradient(0, a.bottom, 0, a.top), H = a.bottom - a.top;
+    const off = v => { const r = (a.bottom - y.getPixelForValue(v)) / H; return Number.isFinite(r) ? Math.min(1, Math.max(0, r)) : 0; };
+    FZ.forEach(([f, col], n) => { const lo = n ? off(f) : 0, hi = n < FZ.length - 1 ? off(FZ[n + 1][0]) : 1; g.addColorStop(lo, col); g.addColorStop(hi, col); });
+    return g;
+  };
+  // il tratteggio parte dall'ultimo giorno fatto, così le due parti si toccano senza sovrapporsi
+  const part = (k, past) => S.map((x, i) => (past ? i < cut : i >= cut - 1) ? x[k] : null);
+  const ds = [];
+  SER.forEach(([label, k, c], j) => {
+    const col = j === 2 ? formStroke : c, w = j === 1 ? 1.6 : 2.2;
+    ds.push({ label, data: part(k, true), borderColor: col, borderWidth: w, pointRadius: 0, pointHoverRadius: 0, tension: 0.3, yAxisID: 'y' });
+    ds.push({ label, data: part(k, false), borderColor: col, borderWidth: w, borderDash: [5, 4], tension: 0.3, yAxisID: 'y', pointHoverRadius: 0,
+      pointRadius: x => (x.dataIndex === S.length - 1 ? 3.5 : 0), pointBackgroundColor: j === 2 ? zone(S[S.length - 1].tsb ?? 0)[1] : c, pointBorderWidth: 0 });
+  });
+  const maxL = Math.max(100, ...S.map(x => x.load));
+  ds.push({ type: 'bar', label: 'TSS', data: S.map(x => x.load), yAxisID: 't', barPercentage: 0.7, order: 9,
+    backgroundColor: S.map((_, i) => (i < cut ? 'rgba(136,145,160,.30)' : 'rgba(47,111,222,.20)')) });
+  const todayLine = { id: 'ppToday', afterDatasetsDraw(c) {
+    if (cut <= 0 || cut >= S.length) return;
+    const x = (c.scales.x.getPixelForValue(cut - 1) + c.scales.x.getPixelForValue(cut)) / 2, { top, bottom } = c.chartArea, ctx = c.ctx;
+    ctx.save(); ctx.strokeStyle = css('--muted'); ctx.globalAlpha = 0.7; ctx.setLineDash([2, 3]);
+    ctx.beginPath(); ctx.moveTo(x, top); ctx.lineTo(x, bottom); ctx.stroke();
+    ctx.globalAlpha = 1; ctx.fillStyle = css('--muted'); ctx.font = '10px system-ui, sans-serif'; ctx.fillText('oggi', x + 3, top + 9); ctx.restore();
+  } };
+  chart('planPmcChart', { type: 'line', data: { labels: lbl, datasets: ds }, plugins: [todayLine],
+    options: { interaction: { mode: 'index', intersect: false }, onHover: (e, els) => { if (els.length) show(els[0].index); },
+      plugins: { legend: { display: false }, tooltip: { enabled: false } },
+      scales: { x: { grid: { display: false }, ticks: { maxRotation: 0, autoSkip: true, maxTicksLimit: 6, font: { size: 10 } } },
+        y: { ticks: { font: { size: 10 } } }, t: { display: false, min: 0, max: maxL * 2.4 } } } });
+  const cv = $('planPmcChart');
+  cv.onmouseleave = cv.ontouchend = cv.ontouchcancel = () => { const c = charts.planPmcChart; if (c) { c.setActiveElements([]); c.update('none'); } last(); };
+}
 function restoreWk(tab, root) {
   const dr = draftGet();
   if (dr?.kind !== 'ev' || dr.tab !== tab || !root || root.querySelector('.wk-ed')) return;

@@ -1132,3 +1132,13 @@ button.linklike { background: none; border: 0; padding: 0; margin: 0; color: var
 .wg-pinp::-webkit-inner-spin-button, .wg-pinp::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
 .wg { overflow-anchor: none; }
 .wg-ctl button, .wg-pin { touch-action: manipulation; -webkit-user-select: none; user-select: none; }
+/* Piano: Fitness · Fatica · Forma della settimana */
+.pp-btn { width: 100%; display: flex; justify-content: space-between; align-items: center; border: 1px solid var(--line); background: var(--card); border-radius: 10px; padding: 8px 10px; margin: 10px 0 6px; font: inherit; font-weight: 600; font-size: 14px; color: var(--text); cursor: pointer; }
+.pp-btn span { color: var(--muted); font-weight: 400; }
+.pp-day { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin: 2px 2px 4px; }
+.pp-day b { color: var(--text); }
+.pp-c { height: 170px; position: relative; }
+.pp-k { display: flex; gap: 12px; justify-content: center; font-size: 11px; color: var(--muted); margin-top: 4px; }
+.pp-k i { display: inline-block; width: 16px; border-top: 2px solid var(--muted); vertical-align: middle; margin-right: 4px; }
+.pp-k i.d { border-top-style: dashed; }
+.pp-k i.b { width: 8px; height: 10px; border: 0; background: rgba(47,111,222,.25); vertical-align: -1px; }
