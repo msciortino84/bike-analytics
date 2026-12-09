@@ -1096,3 +1096,18 @@ button.linklike { background: none; border: 0; padding: 0; margin: 0; color: var
 .pl-mv { display: flex; gap: 4px; margin-top: 6px; }
 .pl-mvb { width: 26px; height: 26px; padding: 0; margin: 0; border-radius: 7px; border: 1px solid var(--line); background: var(--card); color: var(--accent); font-size: 15px; font-weight: 700; line-height: 1; }
 .pl-mvb:disabled { color: var(--muted); opacity: .4; }
+/* mappe Leaflet: i loro livelli (400–1000) restano dentro la mappa, sotto menu e barre fisse quando si scorre */
+.trip-map, #dMap, .leaflet-container { position: relative; z-index: 0; isolation: isolate; }
+/* dettaglio allenamento: elenco compatto dei passi (anche nella colonna stretta del calendario) */
+.wsteps { display: grid; grid-template-columns: 22px auto minmax(0, 1fr) auto; gap: 3px 6px; align-items: baseline; font-size: 14px; margin: 8px 0 4px; }
+.ws-d { grid-column: 2; font-weight: 700; font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+.ws-z { min-width: 0; line-height: 1.3; }
+.ws-z i { display: inline-block; width: 9px; height: 9px; border-radius: 3px; margin-right: 5px; vertical-align: 0; }
+.ws-z small, .ws-w { color: var(--muted); font-size: 12px; }
+.ws-z small { white-space: nowrap; }
+.ws-w { font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+.ws-rep { display: contents; }
+.ws-x { grid-column: 1; align-self: stretch; display: flex; align-items: center; color: var(--bad); font-size: 13px; border-left: 3px solid #d6454566; padding-left: 3px; }
+.ws-note { margin: 4px 0 0; }
+/* telefono in verticale: il grafico grande del dettaglio no, c'è già quello della casella */
+@media (max-width: 700px) and (orientation: portrait) { .cal-detail .wo-svg.big { display: none; } }

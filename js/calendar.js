@@ -33,6 +33,70 @@ function flattenDoc(steps) {
   return out;
 }
 
+// Passi con le ripetute raggruppate, per il dettaglio compatto: [{ reps, steps: [{ secs, from, to, ramp, cad }] }]
+// Dal testo (quello che KAIROS scrive su intervals); se non c'è, dalla struttura di intervals.
+export function workoutGroups(ev) {
+  const g = groupsFromText(ev.description || '');
+  if (g.length) return g;
+  const fromDoc = (steps, reps = 1) => {
+    const out = [];
+    for (const st of steps || []) {
+      if (st.reps && st.steps) { out.push({ reps: st.reps, steps: fromDoc(st.steps).flatMap(x => x.steps) }); continue; }
+      if (!st.duration) continue;
+      const p = st.power || {}, ok = !p.units || p.units === '%ftp';
+      const from = ok ? (p.start ?? p.value) : null, to = ok ? (p.end ?? p.value) : null;
+      const c = st.cadence || {};
+      out.push({ reps, steps: [{ secs: st.duration, from: from ?? 50, to: to ?? from ?? 50, ramp: !!st.ramp || (from != null && to != null && from !== to), cad: c.start != null ? `${c.start}${c.end && c.end !== c.start ? '–' + c.end : ''}` : c.value != null ? String(c.value) : null }] });
+    }
+    return out;
+  };
+  return fromDoc(ev.steps);
+}
+function groupsFromText(text) {
+  const out = [];
+  let reps = 1, block = [];
+  const flush = () => { if (block.length) out.push({ reps, steps: block }); block = []; reps = 1; };
+  const dur = x => { const m = x.match(/^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?$/); return m && m[0] ? (+m[1] || 0) * 3600 + (+m[2] || 0) * 60 + (+m[3] || 0) : 0; };
+  const num = v => +String(v).replace(',', '.');
+  for (const raw of text.split('\n')) {
+    const line = raw.trim();
+    if (!line) { flush(); continue; }
+    const rep = line.match(/(?:^|\s)(\d+)\s*x\s*$/i);
+    if (rep && !line.startsWith('-')) { flush(); reps = +rep[1]; continue; }
+    if (!line.startsWith('-')) continue;
+    const body = line.slice(1).trim(), inline = body.match(/^(\d+)x\s+(.*)$/i);
+    const re = /(\d+h)?(\d+m)?(\d+s)?\s+(ramp\s+)?(\d+(?:[.,]\d+)?)(?:-(\d+(?:[.,]\d+)?))?%(?:\s+(\d+(?:-\d+)?)\s*rpm)?/gi;
+    const steps = []; let m;
+    while ((m = re.exec(inline ? inline[2] : body))) {
+      const secs = dur((m[1] || '') + (m[2] || '') + (m[3] || ''));
+      if (secs) steps.push({ secs, from: num(m[5]), to: num(m[6] || m[5]), ramp: !!m[4], cad: m[7] ? m[7].replace('-', '–') : null });
+    }
+    if (inline) { flush(); out.push({ reps: +inline[1], steps }); }
+    else block.push(...steps);
+  }
+  flush();
+  // passi singoli di seguito: un gruppo ciascuno (le righe del dettaglio)
+  return out.flatMap(g => (g.reps > 1 ? [g] : g.steps.map(x => ({ reps: 1, steps: [x] }))));
+}
+const zoneOf = p => (p < 56 ? 1 : p < 76 ? 2 : p < 91 ? 3 : p < 106 ? 4 : p < 121 ? 5 : p < 151 ? 6 : 7);
+const fmtStep = s => { const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60;
+  return h ? `${h}h${m ? String(m).padStart(2, '0') + '′' : ''}` : m ? `${m}′${x ? String(x).padStart(2, '0') + '″' : ''}` : `${x}″`; };
+// Elenco compatto dei passi: durata, colore della zona, zona e %, cadenza, watt
+export function stepsHtml(groups, ftp) {
+  const W = p => (ftp ? Math.round(ftp * p / 100 / 5) * 5 : null);
+  const row = st => {
+    const mid = (st.from + st.to) / 2, ramp = st.ramp && st.from !== st.to;
+    const z = !ramp && mid >= 56 && mid < 106 ? `Z${zoneOf(mid)} ` : '';
+    const pct = ramp ? `${Math.round(st.from)}→${Math.round(st.to)}%` : `${Math.round(mid)}%`;
+    const w = ftp ? (ramp ? `${W(st.from)}–${W(st.to)} W` : `${W(mid)} W`) : '';
+    return `<span class="ws-z"><i style="background:${zoneColor(mid)}"></i>${z}${pct}${st.cad ? ` <small>${esc(st.cad)} rpm</small>` : ''}</span><span class="ws-w">${w}</span>`;
+  };
+  return `<div class="wsteps">${groups.map(g => {
+    if (g.reps > 1) return `<div class="ws-rep"><b class="ws-x" style="grid-row:span ${g.steps.length}">${g.reps}×</b>${g.steps.map(st => `<span class="ws-d">${fmtStep(st.secs)}</span>${row(st)}`).join('')}</div>`;
+    return `<span class="ws-d">${fmtStep(g.steps[0].secs)}</span>${row(g.steps[0])}`;
+  }).join('')}</div>`;
+}
+
 // Sintassi testuale di intervals: "- 10m 55%", "- 15m ramp 50-75%", righe "3x" per le ripetute,
 // oppure in linea "- 3x 1m 110% 1m 50%".
 export function parseDescription(text) {
@@ -204,17 +268,20 @@ export function renderCalendar(el, { month, acts, events, reverse = false, weeks
 
 export function renderEventDetail(el, e, athlete = {}, { onDelete = null } = {}) {
   const blocks = workoutBlocks(e);
+  // passi in elenco compatto (al posto del testo di intervals); le righe di testo libero restano come nota
+  const groups = workoutGroups(e);
+  const notes = (e.description || '').split('\n').map(x => x.trim()).filter(x => x && !x.startsWith('-') && !/^\d+\s*x$/i.test(x)).join(' · ');
   // Integrazione per l'allenamento previsto: intensità dal TSS pianificato (IF = √(TSS / ore / 100))
   const secs = e.duration || blocksDuration(blocks);
   const IF = e.load && secs ? Math.sqrt(e.load / (secs / 3600) / 100) : null;
   const fuel = /WORKOUT|RACE/.test(e.category || '') && secs
-    ? fuelPlan({ secs, ifactor: IF, weight: athlete.weight, kj: athlete.ftp && IF ? athlete.ftp * IF * secs / 1000 : null }) : null;
+    ? fuelPlan({ secs, ifactor: IF, weight: athlete.weight, kj: athlete.ftp && IF ? athlete.ftp * IF * secs / 1000 : null, date: e.date }) : null;
   el.innerHTML = `<div class="card cal-detail">
     <h2>${new Date(e.date).toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' })}</h2>
     <div class="name">${esc(clean(e.name))}</div>
     ${blocks.length ? workoutSvg(blocks, 60).replace('wo-svg', 'wo-svg big') : ''}
     <div class="hint">${e.duration || blocks.length ? fmtDur(e.duration || blocksDuration(blocks)) : ''}${e.load ? ` · ${e.load} TSS previsti` : ''}</div>
-    ${e.description ? `<pre>${esc(e.description)}</pre>` : ''}
+    ${groups.length ? stepsHtml(groups, athlete.ftp) + (notes ? `<p class="hint ws-note">${esc(notes)}</p>` : '') : e.description ? `<pre>${esc(e.description)}</pre>` : ''}
     ${fuel ? `<details class="fuel-box" open><summary>🍌 Integrazione consigliata</summary>${fuelHtml(fuel, { planned: true })}</details>` : ''}
     ${onDelete ? '<button class="cal-del" data-delev>🗑 Elimina dal calendario</button>' : ''}
   </div>`;

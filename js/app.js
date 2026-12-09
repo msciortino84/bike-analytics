@@ -9,11 +9,11 @@ import { wellnessStatus, suggestWorkout } from './advice.js';
 import { structuredAdvice } from './coach.js';
 import { computeReadiness, readinessHistory, PILLARS, FEEL, todayTss } from './readiness.js';
 import { renderCalendar, renderEventDetail, mondayOf, addWeeks, workoutSvg, workoutBlocks } from './calendar.js';
-import { fuelPlan, fuelHtml } from './fuel.js';
+import { fuelPlan, fuelHtml, setStartHabits } from './fuel.js';
 import { renderAnalysis, goalCard } from './analysis.js';
 import { habits, renderHabits, buildPlan, renderPlan, dayKey, KIND_NAME, deloadSignals, setDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v226';
+const APP_VERSION = 'v227';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -1209,7 +1209,10 @@ async function render() {
   const wellness = (await kvGet('wellness')) || [];
   let p = pmc(acts, Infinity);
   const dayLoads = await kvGet('dayLoads');
-  const others = (await kvGet('others')) || []; calOthers = others; // palestra, corsa, camminata
+  // palestra, corsa, camminata. Un'attività che si sovrappone a un'uscita in bici (partita da mezz'ora prima a fine giro)
+  // è quasi sempre lo stesso giro registrato da un altro dispositivo: non si mostra
+  const dupRide = o => acts.some(r => o.date >= r.date - 1800e3 && o.date <= r.date + Math.max(r.movingTime * 1.25, r.movingTime + 1800) * 1000);
+  const others = ((await kvGet('others')) || []).filter(o => !dupRide(o)); calOthers = others;
   if (wellness.length) {
     // Come intervals: carico giornaliero di tutti gli sport, decadimento esponenziale 42/7 giorni,
     // partendo da un valore ufficiale di intervals di ~120 giorni fa (lo scarto iniziale si azzera nel tempo).
@@ -1586,6 +1589,7 @@ async function render() {
 
   // Piano: obiettivo e abitudini
   const hab = habits(acts);
+  setStartHabits(acts); // orario abituale di partenza, per il consiglio di integrazione «prima»
   // Settimane con giorni tolti nel Piano ("Non posso"): quanto carico manca al previsto (lunedì → TSS).
   // La scheda Obiettivo lo usa nella linea della fitness; le settimane dopo possono recuperarlo.
   const weekCuts = () => {
@@ -2454,7 +2458,7 @@ async function openDetail(a) {
   $('dKpis').innerHTML = kpiList.map(kpi).join('');
 
   // Integrazione consigliata per durata e intensità di questa uscita
-  const fuel = fuelPlan({ secs: a.movingTime, ifactor: a.ifactor || (np && settings.ftp ? np / settings.ftp : null), weight: settings.weight, kj });
+  const fuel = fuelPlan({ secs: a.movingTime, ifactor: a.ifactor || (np && settings.ftp ? np / settings.ftp : null), weight: settings.weight, kj, date: a.date });
   $('dFuel').hidden = !fuel;
   $('dFuelBody').innerHTML = fuelHtml(fuel);
 
