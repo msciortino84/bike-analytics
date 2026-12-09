@@ -76,7 +76,7 @@ export function draftDrop() { try { localStorage.removeItem(DKEY); } catch { /* 
 // ultime 8 settimane): oltre, un avviso sotto i totali e la conferma al salvataggio
 const MAX_REP = 20;
 export function guidedEditor(box, { text, ftp, title = '', saveLabel = 'Salva', origText = null, onSave, onText, onUndo, onClose, onChange, limits = null }) {
-  let items = toItems(text), sel = null, adding = false;
+  let items = toItems(text), sel = null, adding = false, where = 'after'; // where: blocco nuovo dopo la serie o dentro
   const base = stats(text);
   const get = ref => { const [i, j] = String(ref).split('.').map(Number); return j == null ? items[i] : items[i].list[j]; };
   const watts = p => (ftp ? ` · ${Math.round(ftp * p / 100)} W` : '');
@@ -122,7 +122,7 @@ export function guidedEditor(box, { text, ftp, title = '', saveLabel = 'Salva', 
       ${warn.map(w => `<div class="wg-warn">⚠ ${esc(w)}</div>`).join('')}
       <div class="wg-hd"><span>Blocco</span><span>Durata</span><span>% FTP</span></div>
       ${body || '<small class="wk-warn">Nessun blocco con durata e % FTP: usa ✎ Scrivi a mano.</small>'}
-      ${adding ? `<div class="wg-zones"><small>Aggiungi ${!sel ? 'prima del defaticamento' : String(sel).includes('.') ? 'dentro la serie, dopo il blocco selezionato' : 'dopo il blocco selezionato'}: scegli la zona</small><div>${ZONES.slice(0, 6).map((z, k) => `<button data-a="addz" data-k="${k}" style="--zc:${COLORS[k]}"><b>${z.z}</b>${z.name}</button>`).join('')}<button data-a="addg" class="wg-ser"><b>⟳</b>Serie di ripetute</button></div>${String(sel).includes('.') ? '<small>La nuova serie va dopo quella selezionata.</small>' : ''}</div>` : ''}
+      ${adding ? `<div class="wg-zones">${String(sel).includes('.') ? `<div class="wg-where" role="group" aria-label="Dove aggiungere"><button data-a="where" data-w="after" class="${where === 'after' ? 'on' : ''}">⤵ Dopo la serie</button><button data-a="where" data-w="in" class="${where === 'in' ? 'on' : ''}">↳ Dentro la serie</button></div>` : ''}<small>Aggiungi ${!sel ? 'prima del defaticamento' : String(sel).includes('.') ? (where === 'in' ? 'dentro la serie, dopo il blocco selezionato' : 'dopo la serie') : 'dopo il blocco selezionato'}: scegli la zona</small><div>${ZONES.slice(0, 6).map((z, k) => `<button data-a="addz" data-k="${k}" style="--zc:${COLORS[k]}"><b>${z.z}</b>${z.name}</button>`).join('')}<button data-a="addg" class="wg-ser"><b>⟳</b>Serie di ripetute</button></div></div>` : ''}
       <div class="wg-add"><button data-a="add" class="${adding ? 'on' : ''}">+ Aggiungi blocco</button><button data-a="del"${sel ? '' : ' disabled'}>✕ Togli blocco</button></div>
       <div class="wk-foot"><button class="wk-save" data-a="save">${esc(saveLabel)}</button>${origText != null && onUndo ? '<button data-a="undo">↺ Originale</button>' : ''}<button class="wk-close" data-a="close">Annulla</button></div>
       ${onText ? '<div class="wg-lk">Preferisci il testo? <button class="linkbtn" data-a="text">✎ Scrivi a mano</button></div>' : ''}
@@ -138,7 +138,7 @@ export function guidedEditor(box, { text, ftp, title = '', saveLabel = 'Salva', 
   }
   function insert(zk) {
     const z = ZONES[zk], [gi, gj] = sel ? String(sel).split('.').map(Number) : [];
-    if (gj != null) { // dentro la serie, dopo il blocco selezionato
+    if (gj != null && where === 'in') { // dentro la serie, dopo il blocco selezionato
       const step = { ...parse(`- ${items[gi].list[gj].secs <= 600 ? '3m' : '10m'} ${z.add}%`)[0] };
       items[gi].list.splice(gj + 1, 0, step); sel = `${gi}.${gj + 1}`; return;
     }
@@ -155,7 +155,8 @@ export function guidedEditor(box, { text, ftp, title = '', saveLabel = 'Salva', 
     else {
       const lastStep = items.map((it, i) => (it.type === 'step' ? i : -1)).filter(i => i >= 0).pop();
       const last = items[lastStep];
-      at = last && (last.from + last.to) / 2 < 60 ? lastStep : items.length; // prima del defaticamento
+      // prima del defaticamento: solo se è davvero l'ultimo elemento (non il riscaldamento prima di una serie finale)
+      at = last && lastStep === items.length - 1 && (last.from + last.to) / 2 < 60 ? lastStep : items.length;
     }
     items.splice(at, 0, it);
     sel = `${at}`;
@@ -172,7 +173,8 @@ export function guidedEditor(box, { text, ftp, title = '', saveLabel = 'Salva', 
       sel = ref;
     }
     else if (a === 'rep') { const g = items[+b.dataset.g]; g.n = Math.max(1, Math.min(MAX_REP, g.n + d)); }
-    else if (a === 'add') adding = !adding;
+    else if (a === 'add') { adding = !adding; where = 'after'; }
+    else if (a === 'where') where = b.dataset.w;
     else if (a === 'addz') { insert(+b.dataset.k); adding = false; }
     else if (a === 'addg') { insertGroup(); adding = false; }
     else if (a === 'del' && sel) {

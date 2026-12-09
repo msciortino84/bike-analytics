@@ -1118,3 +1118,7 @@ button.linklike { background: none; border: 0; padding: 0; margin: 0; color: var
 .fu-l > b { font-size: 13px; }
 .fu-l ul { margin: 2px 0 4px; padding-left: 18px; }
 .fu-l li { margin: 1px 0; line-height: 1.35; }
+/* editor guidato: dove va il blocco nuovo quando è selezionato un blocco di una serie */
+.wg-zones .wg-where { grid-template-columns: 1fr 1fr; margin: 0 0 6px; }
+.wg-zones .wg-where button { border-left: 1px solid var(--line); text-align: center; font-weight: 600; }
+.wg-zones .wg-where button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
