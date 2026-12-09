@@ -149,8 +149,8 @@ export async function createRace(settings, { date, name, cat, secs }) {
 
 // Modifica i passi di un allenamento già in calendario (stesso evento: arriva aggiornato anche a MyWhoosh/Garmin).
 // Durata e carico li ricalcola intervals dai passi; risponde con l'evento aggiornato.
-export async function updateWorkout(settings, id, { description }) {
-  const e = await call(settings, `/events/${encodeURIComponent(id)}`, { method: 'PUT', body: { description } });
+export async function updateWorkout(settings, id, { description, name }) {
+  const e = await call(settings, `/events/${encodeURIComponent(id)}`, { method: 'PUT', body: { description, ...(name ? { name } : {}) } });
   return e?.id != null ? mapEvent(e) : null;
 }
 

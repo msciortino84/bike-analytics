@@ -13,7 +13,7 @@ import { fuelPlan, fuelHtml, setStartHabits } from './fuel.js';
 import { renderAnalysis, goalCard } from './analysis.js';
 import { habits, renderHabits, buildPlan, renderPlan, dayKey, KIND_NAME, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v235';
+const APP_VERSION = 'v236';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -1638,17 +1638,63 @@ async function render() {
     if (changed) savePlanEdits(edits);
     try {
       // settimane successive: si parte dalla forma prevista seguendo il piano settimana dopo settimana
-      const base = { habits: hab, pmc: p, events, acts, others, goal, ftp: settings.ftp, edits, signals: dlSignals };
-      let plan = buildPlan({ ...base, ready }), src = p; // src: fitness giorno per giorno fino al lunedì (reale, poi prevista)
-      if (off < 0) plan = buildPlan({ ...base, weekStart: addDays(plan.wkStart, 7 * off) });
-      else for (let k = 1, ext = p, extActs = acts; k <= off; k++) {
-        src = ext = ext.concat(plan.days.filter(d => d.date >= sod(Date.now())).map(d => ({ date: d.date, ctl: d.ctl, atl: d.ctl - d.tsb, load: d.tss || 0 })));
-        // le uscite proposte contano come fatte: la lunga e i giri all'aperto crescono settimana dopo settimana
-        extActs = extActs.concat(plan.days.filter(d => d.state === 'free' && d.date >= sod(Date.now()) && d.secs > 0 && !['rest', 'strength'].includes(d.kind))
-          .map(d => ({ date: d.date + 9 * 3600e3, movingTime: d.secs, tss: d.tss || 0, ifactor: d.IF || 0, name: d.name, planned: true })));
-        const ws = addDays(plan.wkStart, 7);
-        plan = buildPlan({ ...base, acts: extActs, pmc: ext, now: ws, weekStart: ws });
-      }
+      // ov: eventi e modifiche al posto di quelli salvati (per ricalcolare una settimana senza gli allenamenti già caricati)
+      const weekPlan = (off, ov = {}) => {
+        let goal2 = goal; try { goal2 = JSON.parse(localStorage.getItem('goal')) || goal; } catch { /* ok */ }
+        const base = { habits: hab, pmc: p, events, acts, others, goal: goal2, ftp: settings.ftp, edits, signals: dlSignals, ...ov };
+        let plan = buildPlan({ ...base, ready }), src = p; // src: fitness giorno per giorno fino al lunedì (reale, poi prevista)
+        if (off < 0) plan = buildPlan({ ...base, weekStart: addDays(plan.wkStart, 7 * off) });
+        else for (let k = 1, ext = p, extActs = acts; k <= off; k++) {
+          src = ext = ext.concat(plan.days.filter(d => d.date >= sod(Date.now())).map(d => ({ date: d.date, ctl: d.ctl, atl: d.ctl - d.tsb, load: d.tss || 0 })));
+          // le uscite proposte contano come fatte: la lunga e i giri all'aperto crescono settimana dopo settimana
+          extActs = extActs.concat(plan.days.filter(d => d.state === 'free' && d.date >= sod(Date.now()) && d.secs > 0 && !['rest', 'strength'].includes(d.kind))
+            .map(d => ({ date: d.date + 9 * 3600e3, movingTime: d.secs, tss: d.tss || 0, ifactor: d.IF || 0, name: d.name, planned: true })));
+          const ws = addDays(plan.wkStart, 7);
+          plan = buildPlan({ ...base, acts: extActs, pmc: ext, now: ws, weekStart: ws });
+        }
+        return { plan, src };
+      };
+      // Scarico o carico deciso da te: gli allenamenti della settimana già su intervals (da oggi, non fatti) si
+      // sostituiscono con la nuova proposta, aggiornando gli stessi eventi (arrivano cambiati anche a Garmin).
+      // Quelli caricati da KAIROS con una conferma; quelli creati fuori da KAIROS solo con una seconda conferma.
+      const swapWeek = async (off, label) => {
+        if (!loggedIn()) return false;
+        const today = sod(Date.now()), all = planEdits();
+        const fixed = weekPlan(off).plan.days.filter(d => d.state === 'fixed' && d.date >= today && d.event?.category === 'WORKOUT' && !d.event.local);
+        if (!fixed.length) return false;
+        const wd = t => new Date(t).toLocaleDateString('it-IT', { weekday: 'short' }).replace('.', '');
+        const line = d => `• ${wd(d.date)} ${cleanName(d.event.name || 'allenamento')} (${Math.round(d.tss || 0)} TSS)`;
+        const mine = fixed.filter(d => all[dayKey(d.date)]?.sent), other = fixed.filter(d => !all[dayKey(d.date)]?.sent);
+        let pick = [];
+        if (mine.length && confirm(`Ho trovato ${mine.length === 1 ? '1 allenamento caricato' : `${mine.length} allenamenti caricati`} da KAIROS su intervals:\n${mine.map(line).join('\n')}\n\nLi sostituisco con la versione di ${label === 'scarico' ? 'scarico' : 'carico'}?`)) pick = mine;
+        if (other.length && confirm(`${pick.length ? 'Anche questi' : 'Questi'} sono in calendario ma non li ha caricati KAIROS:\n${other.map(line).join('\n')}\n\nSostituisco anche questi con la versione di ${label === 'scarico' ? 'scarico' : 'carico'}?`)) pick = pick.concat(other);
+        if (!pick.length) return false;
+        const ids = new Set(pick.map(d => String(d.event.id))), keys = new Set(pick.map(d => dayKey(d.date)));
+        const ed2 = Object.fromEntries(Object.entries(all).filter(([k]) => !keys.has(k)));
+        const np = weekPlan(off, { events: events.filter(e => !ids.has(String(e.id))), edits: ed2 }).plan;
+        let n = 0, tssOld = 0, tssNew = 0, msg = '';
+        try {
+          for (const d of pick) {
+            const k = dayKey(d.date), nd = np.days.find(x => dayKey(x.date) === k), ev = d.event;
+            tssOld += d.tss || 0;
+            const ride = nd && nd.state === 'free' && nd.secs > 0 && nd.kind !== 'rest';
+            if (!ride) { await deleteEvent(settings, ev.id); delete ed2[k]; n++; continue; }
+            const str = nd.kind === 'strength', name = str ? `${nd.name} · ${Math.round(nd.secs / 60)}′` : `${nd.name} · ${nd.short}`;
+            if (str !== /weight|strength/i.test(ev.type || '')) { // cambia il tipo (bici ↔ corpo libero): evento nuovo
+              await deleteEvent(settings, ev.id);
+              await createWorkout(settings, str ? { date: nd.date, name, description: nd.description, type: 'WeightTraining', secs: nd.secs, load: nd.tss } : { date: nd.date, name, description: nd.description });
+            } else await updateWorkout(settings, ev.id, { name, description: nd.description });
+            ed2[k] = { kind: nd.kind, secs: nd.secs, ...nd.params, sent: true, sentAt: Date.now() };
+            tssNew += nd.tss || 0; n++;
+          }
+          msg = `${n === 1 ? '1 allenamento aggiornato' : `${n} allenamenti aggiornati`} su intervals per ${label === 'scarico' ? 'lo scarico' : 'la settimana di carico'}: circa ${Math.round(tssOld)} → ${Math.round(tssNew)} TSS.`;
+        } catch (e) { msg = `Aggiornati ${n} su ${pick.length}: ${e.message}`; }
+        savePlanEdits(ed2);
+        status(msg);
+        sync().finally(() => status(msg)); // tornano dal calendario come eventi aggiornati
+        return true;
+      };
+      let { plan, src } = weekPlan(off);
       if (off < 0) plan.notes = [];
       const dr = draftGet();
       if (dr?.kind === 'ev' && dr.tab === 'plan' && $('planBody')._sel !== dr.day) { if ($('planBody')._restored) draftDrop(); else $('planBody')._sel = dr.day; }
@@ -1661,6 +1707,7 @@ async function render() {
           setDeloads(list);
           status(on ? 'Scarico anticipato: questa settimana è di scarico.' : 'Scarico anticipato tolto: torna il piano di prima.');
           render();
+          swapWeek(0, on ? 'scarico' : 'settimana di carico').then(ok => ok && render());
         },
         // settimana di scarico o di carico decisa da te (anche futura); "undo" torna al piano
         onWeekMode: (ws, mode) => {
@@ -1672,6 +1719,8 @@ async function render() {
           const dd = new Date(ws).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' });
           status(mode === 'deload' ? `Settimana del ${dd}: scarico.` : mode === 'load' ? `Settimana del ${dd}: carico, lo scarico passa alla settimana dopo.` : `Settimana del ${dd}: torna al piano.`);
           render();
+          const wOff = Math.round((ws - mondayOf(Date.now())) / (7 * 864e5)), back = weekPlan(wOff).plan.deload;
+          swapWeek(wOff, back ? 'scarico' : 'settimana di carico').then(ok => ok && render());
         },
         svg: workoutSvg, blocksOf: workoutBlocks /* come nel calendario: prima i passi di intervals, poi il testo */, ftp: settings.ftp, offset: off, limits: wkLimits(),
         onWeek: step => { planWeek = step ? Math.max(-52, Math.min(26, planWeek + step)) : 0; drawPlan(); },
