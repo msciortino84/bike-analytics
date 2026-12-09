@@ -9,8 +9,8 @@ const DESC = 'Personalizzazioni dell\'app KAIROS, uguali su tutti i tuoi disposi
 // Voci del dispositivo da sincronizzare (in localStorage)
 const KEYS = ['goal', 'feel', 'planEdits', 'wkOrig', 'dashCards', 'cardOrder', 'cardWidth', 'collapsed', 'theme', 'range', 'monthUnit',
   'pmcWk', 'wellBand', 'readyDet', 'actKind', 'efMode', 'tripFrom', 'tripTo', 'wellHide', 'pmcHide',
-  'deloads'];
-const ADDED = 1; // voci aggiunte in fondo dopo i campi di "settings": i codici già salvati non cambiano
+  'deloads', 'noDeloads'];
+const ADDED = 2; // voci aggiunte in fondo dopo i campi di "settings": i codici già salvati non cambiano
 const isKey = k => KEYS.includes(k) || /^dPwHide/.test(k);
 // Elenchi per uscita o per giorno: al primo collegamento di un dispositivo si uniscono a quelli già salvati
 const MAPS = ['feel', 'planEdits', 'wkOrig'];

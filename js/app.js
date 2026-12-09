@@ -11,9 +11,9 @@ import { computeReadiness, readinessHistory, PILLARS, FEEL, todayTss } from './r
 import { renderCalendar, renderEventDetail, mondayOf, addWeeks, workoutSvg, workoutBlocks, stepsBlock } from './calendar.js';
 import { fuelPlan, fuelHtml, setStartHabits } from './fuel.js';
 import { renderAnalysis, goalCard } from './analysis.js';
-import { habits, renderHabits, buildPlan, renderPlan, dayKey, KIND_NAME, deloadSignals, setDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange } from './plan.js';
+import { habits, renderHabits, buildPlan, renderPlan, dayKey, KIND_NAME, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v228';
+const APP_VERSION = 'v229';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -1187,9 +1187,10 @@ let renderSeq = 0;
 let actsShown = 300; // uscite mostrate in Attività ("Mostra altre" ne aggiunge 300)
 // Scarichi anticipati dall'atleta (lunedì delle settimane): valgono per Piano, scheda Obiettivo e calendario
 const readDeloads = () => { try { const v = JSON.parse(localStorage.getItem('deloads')); return Array.isArray(v) ? v : []; } catch { return []; } };
+const readNoDeloads = () => { try { const v = JSON.parse(localStorage.getItem('noDeloads')); return Array.isArray(v) ? v : []; } catch { return []; } };
 let wkBooted = false;
 async function render() {
-  setDeloads(readDeloads());
+  setDeloads(readDeloads()); setNoDeloads(readNoDeloads());
   if (wkBooted && !document.querySelector('#tab-cal .wk-ed, #tab-plan .wk-ed, #tab-plan .wk-ta')) draftDrop();
   wkBooted = true;
   const seq = ++renderSeq;
@@ -1659,6 +1660,17 @@ async function render() {
           try { localStorage.setItem('deloads', JSON.stringify(list)); } catch { /* ok */ }
           setDeloads(list);
           status(on ? 'Scarico anticipato: questa settimana è di scarico.' : 'Scarico anticipato tolto: torna il piano di prima.');
+          render();
+        },
+        // settimana di scarico o di carico decisa da te (anche futura); "undo" torna al piano
+        onWeekMode: (ws, mode) => {
+          const key = dayKey(ws), cut = dayKey(addDays(sod(Date.now()), -365));
+          const dl = readDeloads().filter(k => k !== key && k >= cut), nd = readNoDeloads().filter(k => k !== key && k >= cut);
+          if (mode === 'deload') dl.push(key); else if (mode === 'load') nd.push(key);
+          try { localStorage.setItem('deloads', JSON.stringify(dl)); localStorage.setItem('noDeloads', JSON.stringify(nd)); } catch { /* ok */ }
+          setDeloads(dl); setNoDeloads(nd);
+          const dd = new Date(ws).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' });
+          status(mode === 'deload' ? `Settimana del ${dd}: scarico.` : mode === 'load' ? `Settimana del ${dd}: carico, lo scarico passa alla settimana dopo.` : `Settimana del ${dd}: torna al piano.`);
           render();
         },
         svg: workoutSvg, blocksOf: workoutBlocks /* come nel calendario: prima i passi di intervals, poi il testo */, ftp: settings.ftp, offset: off, limits: wkLimits(),
