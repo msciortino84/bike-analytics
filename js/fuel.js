@@ -58,47 +58,43 @@ export function fuelPlan({ secs, ifactor, weight, kj, hot = false, date = null }
 
   // Il "prima" segue l'orario di partenza: si guarda quando cadrebbe il pasto (dalle 6 in poi è fattibile).
   //  - pasto 2–3 ore prima solo se si parte dalle 8:30 in poi;
-  //  - partenza 7:30–8:30: colazione leggera 1–1,5 ore prima (e, se l'uscita è lunga o intensa, i carboidrati la sera prima);
+  //  - partenza 7:30–8:30: colazione leggera 1–1,5 ore prima (e, se l'uscita è lunga o intensa, carboidrati la sera prima);
   //  - prima delle 7:30: niente pasto, carboidrati la sera prima e qualcosa di veloce al risveglio.
+  // Testi in elenchi brevi, da leggere a colpo d'occhio.
   const st = startHourOf(date), big = h >= 1.5 || IF >= 0.8;
   const WD = ['la domenica', 'il lunedì', 'il martedì', 'il mercoledì', 'il giovedì', 'il venerdì', 'il sabato'];
-  const when = st ? `${st.real ? 'Parti alle' : `Di solito ${WD[new Date(date).getDay()]} parti alle`} ${hhmm(st.h)}: ` : '';
-  const dinner = `La sera prima cena ricca di carboidrati${big ? ` (circa ${r5(w * 1.5)}–${r5(w * 2)} g: pasta, riso, pane)` : ''}`;
+  const when = st ? `🕔 ${st.real ? 'partenza' : `${WD[new Date(date).getDay()].split(' ')[1]}: di solito`} ${hhmm(st.h)}` : null;
+  const dinner = `sera prima: cena con carbo${big ? ` (${r5(w * 1.5)}–${r5(w * 2)} g)` : ''}`;
   const early = !!st && st.h < 7.5, mid = !!st && !early && st.h < 8.5;
-  const cap = x => x.charAt(0).toUpperCase() + x.slice(1);
-  const pre = cap(h < 1 && IF < 0.85
-    ? `${when}non serve nulla di particolare${early ? ', a digiuno va bene' : ''}: parti idratato.`
-    : early ? `${when}niente pasto prima. ${dinner}; al risveglio, se li tolleri, 20–30 g di carboidrati veloci (banana, gel, succo) 15–30′ prima di partire.`
-    : mid ? `${when}colazione leggera 1–1,5 ore prima, con 40–60 g di carboidrati facili (fette biscottate e marmellata, pane, banana).${big ? ` ${dinner}.` : ''}`
-    : h >= 2 || IF >= 0.85
-      ? `${when}2–3 ore prima un pasto con circa ${r5(w * 1.5)}–${r5(w * 2)} g di carboidrati (pasta, riso, pane, frutta), poco grasso e fibre.`
-      : `${when}uno spuntino con 30–60 g di carboidrati 1–2 ore prima (es. banana e fette biscottate).`);
+  const pre = [when, ...(h < 1 && IF < 0.85 ? [early ? 'a digiuno va bene, solo acqua' : 'niente di particolare, parti idratato']
+    : early ? ['niente pasto prima', dinner, 'risveglio: 20–30 g veloci (banana, gel)']
+    : mid ? ['colazione leggera 1–1,5 h prima (40–60 g)', ...(big ? [dinner] : [])]
+    : h >= 2 || IF >= 0.85 ? [`pasto 2–3 h prima: ${r5(w * 1.5)}–${r5(w * 2)} g di carbo`]
+    : ['spuntino 1–2 h prima (30–60 g)'])].filter(Boolean);
+  const during = cho[1] === 0 ? ['acqua o bevanda con sali, basta così']
+    : [`${cho[0]}–${cho[1]} g/h → ${totCho[0]}–${totCho[1]} g`, `${bottles} borracc${bottles > 1 ? 'e' : 'ia'}${gels ? ` + ${gels} gel` : ''}`,
+      `${early && big ? 'dal 15°' : 'dal 20°'} minuto, ogni 15–20′`];
   const post = h >= 1.5 || IF >= 0.85
-    ? `Entro 1 ora: ${r5(w * 1)}–${r5(w * 1.2)} g di carboidrati e 20–30 g di proteine, più circa ${Math.round(Math.min(1500, 500 + Math.max(0, h - 1) * 250) / 100) * 100} ml di liquidi (di più se hai sudato molto).`
-    : 'Un pasto normale e acqua bastano.';
+    ? [`entro 1 h: ${r5(w * 1)}–${r5(w * 1.2)} g carbo + 20–30 g proteine`, `~${Math.round(Math.min(1500, 500 + Math.max(0, h - 1) * 250) / 100) / 10} L di liquidi`.replace('.', ',')]
+    : ['un pasto normale e acqua'];
 
-  return { h, IF, cho, fl, na, totCho, totFl, kcal, bottles, gels, pre, post, early: early && big };
+  return { h, IF, cho, fl, na, totCho, totFl, kcal, bottles, gels, pre, during, post };
 }
 
 export function fuelHtml(p, { planned = false } = {}) {
   if (!p) return '';
-  const during = p.cho[1] === 0
-    ? 'Durante: bastano acqua o una bevanda con sali; i carboidrati non sono necessari sotto l\'ora a bassa intensità.'
-    : `Durante: <b>${p.cho[0]}–${p.cho[1]} g/h</b> di carboidrati → <b>${p.totCho[0]}–${p.totCho[1]} g</b> in totale
-       (es. ${p.bottles} borracc${p.bottles > 1 ? 'e' : 'ia'} di bevanda energetica${p.gels ? ` + ${p.gels} gel o barrett${p.gels > 1 ? 'e' : 'a'}` : ''}).
-       ${p.early ? 'Partendo a digiuno, inizia già dal 15°–20° minuto' : 'Inizia entro i primi 20–30 minuti'} e poi a piccole dosi ogni 15–20 minuti.`;
+  // quattro valori su una riga (come i riquadri del Recupero), poi tre elenchi brevi
+  const mid5 = r => r5((r[0] + r[1]) / 2);
+  const box = (l, v, c, t) => `<div class="pmc-box" style="--c:${c}" title="${t}"><span>${l}</span><b>${v}</b></div>`;
+  const list = (t, a) => `<div class="fu-l"><b>${t}</b><ul>${a.map(x => `<li>${x}</li>`).join('')}</ul></div>`;
   return `<div class="fuel">
-    <div class="fuel-grid">
-      <div class="fz cho"><span>Carboidrati</span><b>${p.cho[1] ? `${p.totCho[0]}–${p.totCho[1]} g` : '—'}</b><small>${p.cho[1] ? `${p.cho[0]}–${p.cho[1]} g/h` : 'non necessari'}</small></div>
-      <div class="fz fl"><span>Liquidi</span><b>${(p.totFl[0] / 1000).toFixed(1)}–${(p.totFl[1] / 1000).toFixed(1)} L</b><small>${p.fl[0]}–${p.fl[1]} ml/h</small></div>
-      <div class="fz na"><span>Sodio</span><b>${p.na[0]}–${p.na[1]}</b><small>mg/h</small></div>
-      ${p.kcal ? `<div class="fz kc"><span>Energia ${planned ? 'stimata' : 'spesa'}</span><b>≈ ${p.kcal.toLocaleString('it-IT')}</b><small>kcal</small></div>` : ''}
+    <div class="pmc-leg well-leg fuel-leg">
+      ${box('Carbo', p.cho[1] ? `${mid5(p.totCho)} g` : '—', '#d98a00', p.cho[1] ? `${p.totCho[0]}–${p.totCho[1]} g (${p.cho[0]}–${p.cho[1]} g/h)` : 'non necessari')}
+      ${box('Liquidi', `${String(Math.round((p.totFl[0] + p.totFl[1]) / 200) / 10).replace('.', ',')} L`, '#2bb5c4', `${p.fl[0]}–${p.fl[1]} ml/h`)}
+      ${box('Sodio/h', `${mid5(p.na)}`, '#8891a0', `${p.na[0]}–${p.na[1]} mg/h`)}
+      ${p.kcal ? box('kcal', p.kcal.toLocaleString('it-IT'), '#d64545', `energia ${planned ? 'stimata' : 'spesa'}`) : ''}
     </div>
-    <ul>
-      <li><b>Prima</b> · ${p.pre}</li>
-      <li><b>${during.split(':')[0]}</b> ·${during.slice(during.indexOf(':') + 1)}</li>
-      <li><b>Dopo</b> · ${p.post}</li>
-    </ul>
-    <div class="hint">Indicazioni generali per durata e intensità (IF ${p.IF.toFixed(2)}); con il caldo aumenta liquidi e sodio.</div>
+    <div class="fu-lists">${list('Prima', p.pre)}${list('Durante', p.during)}${list('Dopo', p.post)}</div>
+    <div class="hint">Indicativo · IF ${p.IF.toFixed(2)} · col caldo più liquidi e sodio</div>
   </div>`;
 }

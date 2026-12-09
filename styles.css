@@ -1111,3 +1111,10 @@ button.linklike { background: none; border: 0; padding: 0; margin: 0; color: var
 .ws-note { margin: 4px 0 0; }
 /* telefono in verticale: il grafico grande del dettaglio no, c'è già quello della casella */
 @media (max-width: 700px) and (orientation: portrait) { .cal-detail .wo-svg.big { display: none; } }
+/* integrazione: 4 valori su una riga e tre elenchi brevi */
+.fuel-leg { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin: 4px 0 8px; }
+.fuel-leg .pmc-box b { font-size: 15px; white-space: nowrap; }
+.fu-lists { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 4px 14px; font-size: 14px; }
+.fu-l > b { font-size: 13px; }
+.fu-l ul { margin: 2px 0 4px; padding-left: 18px; }
+.fu-l li { margin: 1px 0; line-height: 1.35; }
