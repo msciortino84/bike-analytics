@@ -135,6 +135,12 @@ export async function createWorkout(settings, { date, name, description, type = 
   return call(settings, '/events', { method: 'POST', body: { category: 'WORKOUT', type, start_date_local: local, name, description, ...(secs ? { moving_time: secs } : {}), ...(load ? { icu_training_load: load } : {}) } });
 }
 
+// Sposta un evento del calendario a un altro giorno (stesso evento: arriva aggiornato anche a Garmin)
+export async function moveEventDate(settings, id, startLocal) {
+  const e = await call(settings, `/events/${encodeURIComponent(id)}`, { method: 'PUT', body: { start_date_local: startLocal } });
+  return e?.id != null ? mapEvent(e) : null;
+}
+
 // Gara aggiunta dalla scheda Obiettivo: evento "Gara A/B/C" nel calendario di intervals
 export async function createRace(settings, { date, name, cat, secs }) {
   const e = await call(settings, '/events', { method: 'POST', body: { category: cat, type: 'Ride', start_date_local: `${date}T00:00:00`, name, ...(secs ? { moving_time: secs } : {}) } });

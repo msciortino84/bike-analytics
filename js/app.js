@@ -1,6 +1,6 @@
 import { parseFit } from './fit.js';
 import { analyzeRecords, pmc, CURVE_DURATIONS, POWER_ZONES, startOfDay, bestEfforts, normalizedPower, powerZones, decEval } from './metrics.js';
-import { SPORT, fetchAthlete, fetchActivities, fetchActivitiesRange, fetchEvents, fetchPowerCurve, fetchWellness, fetchStreams, createWorkout, createRace, putWellness, deleteEvent, eventFit, activityFit, updateWorkout, oauthUrl, oauthToken } from './intervals.js';
+import { SPORT, fetchAthlete, fetchActivities, fetchActivitiesRange, fetchEvents, fetchPowerCurve, fetchWellness, fetchStreams, createWorkout, createRace, moveEventDate, putWellness, deleteEvent, eventFit, activityFit, updateWorkout, oauthUrl, oauthToken } from './intervals.js';
 import { initPrefSync } from './prefsync.js';
 import { workoutOptions, stats as wkStats } from './wkedit.js';
 import { guidedEditor, draftGet, draftSet, draftDrop } from './wkguide.js';
@@ -11,9 +11,9 @@ import { computeReadiness, readinessHistory, PILLARS, FEEL, todayTss } from './r
 import { renderCalendar, renderEventDetail, mondayOf, addWeeks, workoutSvg, workoutBlocks } from './calendar.js';
 import { fuelPlan, fuelHtml } from './fuel.js';
 import { renderAnalysis, goalCard } from './analysis.js';
-import { habits, renderHabits, buildPlan, renderPlan, dayKey, deloadSignals, setDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange } from './plan.js';
+import { habits, renderHabits, buildPlan, renderPlan, dayKey, KIND_NAME, deloadSignals, setDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v225';
+const APP_VERSION = 'v226';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -1666,6 +1666,23 @@ async function render() {
           if (skipChg) drawGoal(); // "non posso" (o il suo annullamento) cambia la linea dell'obiettivo
           drawPlan();
         },
+        // ↑ ↓: scambio di due giorni. Gli eventi già in calendario cambiano data anche su intervals (e Garmin);
+        // le proposte si salvano come modifiche del giorno di arrivo (stesso allenamento, anche il testo scritto da te)
+        onMove: async (A, B, sa, sb, warn) => {
+          const kA = dayKey(A.date), kB = dayKey(B.date);
+          let moved = false;
+          try {
+            for (const [s, to] of [[sa, B.date], [sb, A.date]]) if (s.event) { await moveEvent(s.event, to); moved = true; }
+          } catch (e) { status(`Non riesco a spostarlo su intervals: ${e.message}`); render(); return; }
+          const all = planEdits();
+          const put = (k, s) => { if (s.event) delete all[k]; else all[k] = s.kind === 'rest' ? { kind: 'rest', mod: true } : { ...s, mod: true }; };
+          put(kB, sa); put(kA, sb);
+          savePlanEdits(all);
+          const nm = s => s.event ? String(s.event.name || 'allenamento').replace(/^\d{4}-\d{2}-\d{2}\s*-?\s*/, '') : s.kind === 'rest' ? 'riposo' : (KIND_NAME[s.kind] || 'allenamento');
+          const wd = t => new Date(t).toLocaleDateString('it-IT', { weekday: 'long' });
+          status(`${nm(sa)} spostato a ${wd(B.date)}${moved ? ' (anche su intervals)' : ''}.${warn ? ` Attenzione: ${warn}.` : ''}`);
+          if (moved) render(); else { drawGoal(); drawPlan(); }
+        },
         onUpload: loggedIn() ? days => uploadPlan(days, drawPlan) : null,
         onDeleteEvent: loggedIn() ? removeEvent : null,
         // giorno fatto o già in calendario: ⬇ FIT e Dettagli, come nel calendario
@@ -2025,6 +2042,13 @@ function fitButton(load, name, cls, label = '⬇ FIT') {
   return bt;
 }
 // Elimina un evento: su intervals.icu e qui (calendario, piano). Un allenamento caricato dal Piano torna proposta modificabile.
+// Sposta un evento del calendario a un altro giorno, alla stessa ora (Piano: frecce ↑ ↓)
+async function moveEvent(ev, toDate) {
+  const t = new Date(ev.date), hm = `${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}:00`;
+  const nev = await moveEventDate(settings, ev.id, `${dayIso(toDate)}T${hm}`);
+  const date = nev?.date ?? new Date(`${dayIso(toDate)}T${hm}`).getTime();
+  await kvSet('events', ((await kvGet('events')) || []).map(x => (String(x.id) === String(ev.id) ? { ...x, ...(nev || {}), date } : x)));
+}
 // ---------- Gare aggiunte dalla scheda Obiettivo ----------
 // Si salvano nell'obiettivo (quindi anche senza intervals e su tutti i dispositivi collegati); se sei collegato
 // si creano anche nel calendario di intervals. Si uniscono agli eventi: una gara già su intervals quel giorno conta una volta.

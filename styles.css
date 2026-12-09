@@ -1092,3 +1092,7 @@ button.linklike { background: none; border: 0; padding: 0; margin: 0; color: var
 .yr-leg i { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
 .yr-leg .lg-g { background: #1f9d55; box-shadow: 0 0 0 2px #fff, 0 0 0 3px #1f9d55; }
 .yr-leg .lg-r { border: 2.5px solid #d64545; width: 7px; height: 7px; background: #fff; }
+/* Piano: frecce per spostare l'allenamento al giorno prima/dopo */
+.pl-mv { display: flex; gap: 4px; margin-top: 6px; }
+.pl-mvb { width: 26px; height: 26px; padding: 0; margin: 0; border-radius: 7px; border: 1px solid var(--line); background: var(--card); color: var(--accent); font-size: 15px; font-weight: 700; line-height: 1; }
+.pl-mvb:disabled { color: var(--muted); opacity: .4; }

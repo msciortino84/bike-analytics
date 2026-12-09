@@ -1709,7 +1709,7 @@ export function adjustOptions(d, dir, ftp, ctl = 0) {
 
 // ---------- Scheda "Prossimi 7 giorni" ----------
 const WD = ['Lun', 'Mar', 'Mer', 'Gio', 'Ven', 'Sab', 'Dom'];
-export function renderPlan(el, plan, { svg = () => '', blocksOf = () => [], ftp = null, onEdit = null, onUpload = null, onGoal = null, onDeleteEvent = null, onWeek = null, offset = 0, onMenu = null, limits = null, onDeload = null } = {}) {
+export function renderPlan(el, plan, { svg = () => '', blocksOf = () => [], ftp = null, onEdit = null, onUpload = null, onGoal = null, onDeleteEvent = null, onWeek = null, offset = 0, onMenu = null, limits = null, onDeload = null, onMove = null } = {}) {
   const P = plan.phaseInfo || PHASES[plan.phase];
   const today = sod(Date.now());
   const dayLbl = d => d.date === today ? 'Oggi' : d.date === addDays(today, 1) ? 'Domani' : `${WD[d.wd]} ${new Date(d.date).getDate()}`;
@@ -1724,6 +1724,12 @@ export function renderPlan(el, plan, { svg = () => '', blocksOf = () => [], ftp 
   const open = el._open || {}; // pannello di opzioni aperto: { key, dir }
   // etichetta breve sempre visibile (il perché completo si legge toccando il giorno)
   const tag = d => d.recall ? ' · <span class="pl-tag">richiamo</span>' : d.lowCap || /^Readiness/.test(d.why || '') ? ' · <span class="pl-tag warn">Readiness</span>' : /aggiunta/.test(d.why || '') ? ' · <span class="pl-tag">aggiunta</span>' : '';
+  // ↑ ↓ sposta l'allenamento al giorno prima/dopo (scambio): da oggi a domenica, giorni liberi o già in calendario
+  const movable = d => !!onMove && d.date >= today && ((d.state === 'free' && !d.edit?.sent) || (d.state === 'fixed' && !!onDeleteEvent && d.event?.id != null && d.event.category === 'WORKOUT'));
+  const nb = (d, k) => plan.days[plan.days.indexOf(d) + k];
+  const mvBtns = d => { if (!movable(d)) return ''; const up = nb(d, -1), dn = nb(d, 1), key = dayKey(d.date);
+    const b = (n, k, sym, lbl) => `<button class="pl-mvb" data-mv="${key}" data-to="${n && movable(n) ? dayKey(n.date) : ''}"${n && movable(n) ? '' : ' disabled'} aria-label="${lbl}" title="${lbl}">${sym}</button>`;
+    return `<div class="pl-mv">${b(up, -1, '↑', 'Sposta al giorno prima')}${b(dn, 1, '↓', 'Sposta al giorno dopo')}</div>`; };
   const rows = plan.days.map(d => {
     const key = dayKey(d.date), ed = d.edit, sel = el._sel === key;
     let body, acts = '', okBtn = '';
@@ -1788,7 +1794,7 @@ export function renderPlan(el, plan, { svg = () => '', blocksOf = () => [], ftp 
     const delEv = d.state === 'fixed' ? d.event : d.state === 'done' ? d.doneEvent : null; // fatto: si elimina il workout abbinato, come nel calendario
     const trash = sel && onDeleteEvent && delEv?.id != null ? `<button class="cal-trash" data-delev="${key}" title="Elimina dal calendario" aria-label="Elimina dal calendario"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg></button>` : '';
     const menu = sel && menuable ? `<div class="cal-menu pl-menu" data-menu="${key}"></div>` : '';
-    return `<div class="pl-day ${d.state}${d.date === today ? ' today' : ''}${d.date < today ? ' past-day' : ''} ${d.kind || ''}${ed?.ok ? ' ok' : ''}${selectable ? ' selectable' : ''}${selectable && sel ? ' sel' : ''}"${selectable ? ` data-day="${key}"` : ''}><div class="pl-d">${dayLbl(d)}</div><div class="pl-b">${body}</div>${okBtn || trash ? `<div class="pl-okc">${okBtn}${trash}</div>` : ''}${acts ? `<div class="pl-acts">${acts}</div>` : ''}${menu}${warn}${panel}</div>`;
+    return `<div class="pl-day ${d.state}${d.date === today ? ' today' : ''}${d.date < today ? ' past-day' : ''} ${d.kind || ''}${ed?.ok ? ' ok' : ''}${selectable ? ' selectable' : ''}${selectable && sel ? ' sel' : ''}"${selectable ? ` data-day="${key}"` : ''}><div class="pl-d">${dayLbl(d)}${sel ? mvBtns(d) : ''}</div><div class="pl-b">${body}</div>${okBtn || trash ? `<div class="pl-okc">${okBtn}${trash}</div>` : ''}${acts ? `<div class="pl-acts">${acts}</div>` : ''}${menu}${warn}${panel}</div>`;
   }).join('');
   const pct = plan.target ? Math.round(plan.total / plan.target * 100) : 0;
   // si caricano su intervals solo i giorni confermati con OK
@@ -1889,6 +1895,12 @@ export function renderPlan(el, plan, { svg = () => '', blocksOf = () => [], ftp 
       if (cur.ok) { const { ok, ...rest } = cur; onEdit(k, rest.mod ? rest : null); } // togli la conferma (le modifiche restano)
       else onEdit(k, { ...cur, ...freeze(plan, k), ok: true });
     }
+    else if (b.dataset.mv) {
+      const A = plan.days.find(x => dayKey(x.date) === b.dataset.mv), B = plan.days.find(x => dayKey(x.date) === b.dataset.to);
+      if (!A || !B) return;
+      el._open = {}; el._sel = b.dataset.to; // la selezione segue l'allenamento: si può premere di nuovo
+      onMove(A, B, moveSpec(plan, A), moveSpec(plan, B), moveWarn(plan, A, B));
+    }
     else if (b.dataset.skip) { el._open = {}; onEdit(b.dataset.skip, { skip: true }); }
     else if (b.dataset.undo) { el._open = {}; onEdit(b.dataset.undo, null); }
     else if (b.dataset.wk != null) { el._open = {}; el._sel = null; onWeek?.(+b.dataset.wk); }
@@ -1897,6 +1909,24 @@ export function renderPlan(el, plan, { svg = () => '', blocksOf = () => [], ftp 
     else if (b.dataset.regenEv) { const d = plan.days.find(x => dayKey(x.date) === b.dataset.regenEv); const ev = d?.state === 'done' ? d.doneEvent : d?.event; if (ev) onDeleteEvent(ev); }
     else if (b.dataset.delev) { el._open = {}; const d = plan.days.find(x => dayKey(x.date) === b.dataset.delev); const ev = d?.state === 'done' ? d.doneEvent : d?.event; if (ev) onDeleteEvent(ev); }
   };
+}
+// Contenuto di un giorno da spostare: l'evento del calendario, oppure la proposta congelata (come con OK)
+function moveSpec(plan, d) {
+  if (d.state === 'fixed') return { event: d.event };
+  if (d.kind === 'rest') return { kind: 'rest' };
+  return { ...freeze(plan, dayKey(d.date)), ...(d.edit?.text ? { text: d.edit.text } : {}), ...(d.edit?.ok ? { ok: true } : {}) };
+}
+// Dopo lo scambio: due lavori duri (qualità, lunga, intenso in calendario) attaccati? Si avvisa, senza bloccare
+function moveWarn(plan, A, B) {
+  const hard = d => d && (d.state === 'fixed' ? !!(d.hard || d.fk === 'long') : d.state === 'free' && (isQuality(d.kind) || d.kind === 'long'));
+  const name = d => d.state === 'fixed' ? `«${String(d.name || 'allenamento').replace(/^\d{4}-\d{2}-\d{2}\s*-?\s*/, '')}»` : (KIND_NAME[d.kind] || '').toLowerCase();
+  const arr = plan.days.slice(), ia = arr.indexOf(A), ib = arr.indexOf(B);
+  arr[ia] = B; arr[ib] = A;
+  for (let k = 0; k < arr.length - 1; k++) {
+    if (![k, k + 1].some(i => i === ia || i === ib)) continue; // solo le coppie toccate dallo spostamento
+    if (hard(arr[k]) && hard(arr[k + 1])) return `${name(arr[k])} e ${name(arr[k + 1])} sono in giorni attaccati`;
+  }
+  return null;
 }
 // "Va bene": il giorno resta com'è anche se domani il piano si ricalcola
 function freeze(plan, key) {

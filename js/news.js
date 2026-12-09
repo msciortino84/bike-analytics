@@ -2,6 +2,7 @@
 // "È disponibile una nuova versione" se l'app è aperta mentre esce un aggiornamento.
 // A ogni versione con novità per gli atleti si aggiunge una voce in cima a NEWS (2–3 punti brevi).
 export const NEWS = [
+  { v: 'v226', items: ['<b>Sposta un allenamento</b>: nel Piano tocca un giorno e usa ↑ ↓ per scambiarlo con il giorno prima o dopo. Quelli già nel calendario di intervals cambiano data anche lì.', 'Oggi non puoi? Seleziona il giorno di riposo e portalo a oggi con ↑: tutta la settimana slitta di un giorno.'] },
   { v: 'v225', items: ['<b>Readiness più chiara</b>: sotto 60 la Dashboard scrive «TSS facili oggi» e il Piano spiega che il limite è il tipo di lavoro (niente qualità), non il volume, con quanti TSS facili puoi fare.'] },
   { v: 'v224', items: ['<b>Più gare nell\'anno</b>: nella scheda Obiettivo, sotto la gara obiettivo, puoi aggiungere le altre gare (nome, data, A/B/C, durata). Se sei collegato a intervals si creano anche lì.', '<b>Grafico più chiaro</b>: pallino verde grande per la gara obiettivo, rossi per le altre, con la legenda.', 'Corretto: cambiando ore o mesociclo nella scheda si perdeva la gara obiettivo dell\'anno.'] },
   { v: 'v223', items: ['<b>Fitness prevista sull\'anno con le gare</b>: le gare in calendario entrano nella previsione e compaiono come pallini rossi sul grafico. Da intervals ora arrivano gli eventi dei prossimi 12 mesi (prima 70 giorni).'] },
