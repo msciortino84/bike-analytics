@@ -2,6 +2,7 @@
 // "È disponibile una nuova versione" se l'app è aperta mentre esce un aggiornamento.
 // A ogni versione con novità per gli atleti si aggiunge una voce in cima a NEWS (2–3 punti brevi).
 export const NEWS = [
+  { v: 'v235', items: ['Piano: le frecce delle settimane stanno in cima e non si spostano più; gli avvisi vanno sotto. Il grafico Fitness · Fatica · Forma è sempre visibile.'] },
   { v: 'v234', items: ['Grafico della forma nel Piano: mentre scorri col dito, linea verticale e pallini sul giorno toccato, come nella Dashboard.'] },
   { v: 'v233', items: ['<b>Fitness, fatica e forma nel Piano</b>: sotto i giorni un grafico con gli ultimi 3 giorni e la settimana prevista dal piano. Tocca un giorno per vedere i suoi valori; si aggiorna appena cambi qualcosa.'] },
   { v: 'v232', items: ['<b>Scarico a scelta</b>: nella scheda Obiettivo, «Settimana di scarico» con richiami leggeri (2×5′ a ritmo) o tutto facile.', 'Nel Piano i richiami si chiamano «Richiamo leggero», non più Sweet spot o Tempo.'] },

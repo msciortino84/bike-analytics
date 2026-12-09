@@ -1740,8 +1740,6 @@ export function adjustOptions(d, dir, ftp, ctl = 0) {
 
 // ---------- Scheda "Prossimi 7 giorni" ----------
 const WD = ['Lun', 'Mar', 'Mer', 'Gio', 'Ven', 'Sab', 'Dom'];
-// grafico Fitness · Fatica · Forma del Piano: aperto finché non lo chiudi
-const ppIsOpen = () => { try { return localStorage.getItem('planPmc') !== '0'; } catch { return true; } };
 export function renderPlan(el, plan, { svg = () => '', blocksOf = () => [], ftp = null, onEdit = null, onUpload = null, onGoal = null, onDeleteEvent = null, onWeek = null, offset = 0, onMenu = null, limits = null, onDeload = null, onMove = null, onWeekMode = null } = {}) {
   const P = plan.phaseInfo || PHASES[plan.phase];
   const today = sod(Date.now());
@@ -1763,7 +1761,6 @@ export function renderPlan(el, plan, { svg = () => '', blocksOf = () => [], ftp 
   const mvBtns = d => { if (!movable(d)) return ''; const up = nb(d, -1), dn = nb(d, 1), key = dayKey(d.date);
     const b = (n, k, sym, lbl) => `<button class="pl-mvb" data-mv="${key}" data-to="${n && movable(n) ? dayKey(n.date) : ''}"${n && movable(n) ? '' : ' disabled'} aria-label="${lbl}" title="${lbl}">${sym}</button>`;
     return `<div class="pl-mv">${b(up, -1, '↑', 'Sposta al giorno prima')}${b(dn, 1, '↓', 'Sposta al giorno dopo')}</div>`; };
-  const ppOpen = ppIsOpen();
   const rows = plan.days.map(d => {
     const key = dayKey(d.date), ed = d.edit, sel = el._sel === key;
     let body, acts = '', okBtn = '';
@@ -1860,16 +1857,16 @@ export function renderPlan(el, plan, { svg = () => '', blocksOf = () => [], ftp 
   const tot = el.parentElement?.querySelector('#planTot');
   if (tot) tot.innerHTML = totHtml;
   const nw = t => `<span class="nw">${t}</span>`;
-  el.innerHTML = `<div class="pl-head">
+  // frecce delle settimane in cima: restano ferme cambiando settimana, gli avvisi stanno sotto
+  el.innerHTML = `${onWeek ? `<div class="pl-nav"><button data-wk="-1" aria-label="Settimana precedente">‹</button><div class="pl-nav-mid"><b>${dates}</b>${wkTag}</div><button data-wk="1" aria-label="Settimana successiva">›</button><button data-wk="0" class="pl-today"${offset ? '' : ' disabled'}>Oggi</button></div>` : ''}
+    <div class="pl-head">
       <div><b>${P.name}${plan.themeName && !plan.deload ? ` · ${plan.themeName}` : ''}</b><span>${nw(`Fitness ${Math.round(plan.ctl0)} → ${Math.round(plan.ctlEnd)}`)} · ${nw(`forma ${plan.tsbEnd >= 0 ? '+' : ''}${Math.round(plan.tsbEnd)}`)}${plan.goal ? ` · ${nw(`${plan.goal.days} gg all'obiettivo`)}` : ''}</span></div>
       ${tot ? '' : totHtml}
     </div>
     ${dlHtml}${urgent}
-    ${onWeek ? `<div class="pl-nav"><button data-wk="-1" aria-label="Settimana precedente">‹</button><div class="pl-nav-mid"><b>${dates}</b>${wkTag}</div><button data-wk="1" aria-label="Settimana successiva">›</button><button data-wk="0" class="pl-today"${offset ? '' : ' disabled'}>Oggi</button></div>` : ''}
     ${wmHtml}
     <div class="pl-list">${rows}</div>
-    <button class="pp-btn" data-ppt aria-expanded="${ppOpen}">📈 Fitness · Fatica · Forma <span>${ppOpen ? '▴' : '▾'}</span></button>
-    ${ppOpen ? `<div class="pp" data-ppmc><div class="pmc-leg"></div><div class="pp-day"></div><div class="pp-c"><canvas id="planPmcChart"></canvas></div><div class="pp-k"><span><i></i>fatto</span><span><i class="d"></i>col piano</span><span><i class="b"></i>TSS del giorno</span></div></div>` : ''}
+    <div class="pp" data-ppmc><div class="pp-t">📈 Fitness · Fatica · Forma</div><div class="pmc-leg"></div><div class="pp-day"></div><div class="pp-c"><canvas id="planPmcChart"></canvas></div><div class="pp-k"><span><i></i>fatto</span><span><i class="d"></i>col piano</span><span><i class="b"></i>TSS del giorno</span></div></div>
     ${notes.length ? `<div class="pl-notes${el._notes ? ' open' : ''}"><button class="pl-notes-btn" data-notes>ⓘ ${notes.length === 1 ? '1 nota' : `${notes.length} note`} sulla settimana${hasWarn ? ' <i class="pl-dot"></i>' : ''} <span>${el._notes ? '▴' : '▾'}</span></button>${el._notes ? `<div class="pl-notes-body"><p class="hint">${esc(P.text)}</p>${notes.map(n => `<div class="ana-note ${n.level}">${n.text}</div>`).join('')}</div>` : ''}</div>` : ''}
     ${onUpload && toSend.length ? `<button class="primary pl-send" data-send>Carica su intervals (${toSend.length})</button>` : ''}
     ${onUpload && proposed.length && !toSend.length ? `<p class="hint pl-send-hint">Conferma con <b>OK</b> i giorni da caricare su intervals.</p>` : ''}`;
@@ -1915,7 +1912,6 @@ export function renderPlan(el, plan, { svg = () => '', blocksOf = () => [], ftp 
   el.onclick = e => {
     const redraw = () => onEdit?.(null, undefined);
     if (e.target.closest('[data-ppmc]')) return; // grafico della forma: lo gestisce l'app
-    if (e.target.closest('[data-ppt]')) { try { localStorage.setItem('planPmc', ppIsOpen() ? '0' : '1'); } catch { /* ok */ } redraw(); return; }
     if (e.target.closest('.pl-menu, .cal-inline')) return; // pulsanti e dettaglio del giorno: li gestisce l'app
     const b = e.target.closest('button');
     if (!b) { // tocco su una giornata: la seleziona (o deseleziona) e mostra i comandi

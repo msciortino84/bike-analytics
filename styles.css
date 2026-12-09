@@ -1133,8 +1133,8 @@ button.linklike { background: none; border: 0; padding: 0; margin: 0; color: var
 .wg { overflow-anchor: none; }
 .wg-ctl button, .wg-pin { touch-action: manipulation; -webkit-user-select: none; user-select: none; }
 /* Piano: Fitness · Fatica · Forma della settimana */
-.pp-btn { width: 100%; display: flex; justify-content: space-between; align-items: center; border: 1px solid var(--line); background: var(--card); border-radius: 10px; padding: 8px 10px; margin: 10px 0 6px; font: inherit; font-weight: 600; font-size: 14px; color: var(--text); cursor: pointer; }
-.pp-btn span { color: var(--muted); font-weight: 400; }
+.pp { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
+.pp-t { font-weight: 600; font-size: 14px; margin: 0 2px 6px; }
 .pp-day { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin: 2px 2px 4px; }
 .pp-day b { color: var(--text); }
 .pp-c { height: 170px; position: relative; }
