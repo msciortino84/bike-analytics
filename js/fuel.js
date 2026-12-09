@@ -56,21 +56,28 @@ export function fuelPlan({ secs, ifactor, weight, kj, hot = false, date = null }
   const rest = Math.max(0, avgCho - fromDrink);
   const gels = Math.round(rest / 25);
 
-  // partenza presto (prima delle 7): niente pasto prima; la sera prima i carboidrati, al risveglio poco e veloce
-  const st = startHourOf(date), early = st && st.h < 7;
-  const big = h >= 1.5 || IF >= 0.8;
-  const when = st ? `${st.real ? 'parti alle' : 'di solito parti alle'} ${hhmm(st.h)}` : '';
-  const pre = early
-    ? (h < 1 && IF < 0.85 ? `${when[0].toUpperCase() + when.slice(1)}: a digiuno va bene, basta bere acqua.`
-      : `${when[0].toUpperCase() + when.slice(1)}: niente pasto prima. La sera prima cena ricca di carboidrati${big ? ` (circa ${r5(w * 1.5)}–${r5(w * 2)} g: pasta, riso, pane)` : ''}; al risveglio, se li tolleri, 20–30 g di carboidrati veloci (banana, gel, succo) 15–30′ prima di partire.`)
+  // Il "prima" segue l'orario di partenza: si guarda quando cadrebbe il pasto (dalle 6 in poi è fattibile).
+  //  - pasto 2–3 ore prima solo se si parte dalle 8:30 in poi;
+  //  - partenza 7:30–8:30: colazione leggera 1–1,5 ore prima (e, se l'uscita è lunga o intensa, i carboidrati la sera prima);
+  //  - prima delle 7:30: niente pasto, carboidrati la sera prima e qualcosa di veloce al risveglio.
+  const st = startHourOf(date), big = h >= 1.5 || IF >= 0.8;
+  const WD = ['la domenica', 'il lunedì', 'il martedì', 'il mercoledì', 'il giovedì', 'il venerdì', 'il sabato'];
+  const when = st ? `${st.real ? 'Parti alle' : `Di solito ${WD[new Date(date).getDay()]} parti alle`} ${hhmm(st.h)}: ` : '';
+  const dinner = `La sera prima cena ricca di carboidrati${big ? ` (circa ${r5(w * 1.5)}–${r5(w * 2)} g: pasta, riso, pane)` : ''}`;
+  const early = !!st && st.h < 7.5, mid = !!st && !early && st.h < 8.5;
+  const cap = x => x.charAt(0).toUpperCase() + x.slice(1);
+  const pre = cap(h < 1 && IF < 0.85
+    ? `${when}non serve nulla di particolare${early ? ', a digiuno va bene' : ''}: parti idratato.`
+    : early ? `${when}niente pasto prima. ${dinner}; al risveglio, se li tolleri, 20–30 g di carboidrati veloci (banana, gel, succo) 15–30′ prima di partire.`
+    : mid ? `${when}colazione leggera 1–1,5 ore prima, con 40–60 g di carboidrati facili (fette biscottate e marmellata, pane, banana).${big ? ` ${dinner}.` : ''}`
     : h >= 2 || IF >= 0.85
-    ? `2–3 ore prima: pasto con circa ${r5(w * 1.5)}–${r5(w * 2)} g di carboidrati (pasta, riso, pane, frutta), poco grasso e fibre.`
-    : h >= 1 ? 'Uno spuntino con 30–60 g di carboidrati 1–2 ore prima (es. banana e fette biscottate).' : 'Non serve nulla di particolare: parti idratato.';
+      ? `${when}2–3 ore prima un pasto con circa ${r5(w * 1.5)}–${r5(w * 2)} g di carboidrati (pasta, riso, pane, frutta), poco grasso e fibre.`
+      : `${when}uno spuntino con 30–60 g di carboidrati 1–2 ore prima (es. banana e fette biscottate).`);
   const post = h >= 1.5 || IF >= 0.85
     ? `Entro 1 ora: ${r5(w * 1)}–${r5(w * 1.2)} g di carboidrati e 20–30 g di proteine, più circa ${Math.round(Math.min(1500, 500 + Math.max(0, h - 1) * 250) / 100) * 100} ml di liquidi (di più se hai sudato molto).`
     : 'Un pasto normale e acqua bastano.';
 
-  return { h, IF, cho, fl, na, totCho, totFl, kcal, bottles, gels, pre, post, early: !!early && big };
+  return { h, IF, cho, fl, na, totCho, totFl, kcal, bottles, gels, pre, post, early: early && big };
 }
 
 export function fuelHtml(p, { planned = false } = {}) {
