@@ -1142,3 +1142,9 @@ button.linklike { background: none; border: 0; padding: 0; margin: 0; color: var
 .pp-k i { display: inline-block; width: 16px; border-top: 2px solid var(--muted); vertical-align: middle; margin-right: 4px; }
 .pp-k i.d { border-top-style: dashed; }
 .pp-k i.b { width: 8px; height: 10px; border: 0; background: rgba(47,111,222,.25); vertical-align: -1px; }
+/* finestra: allenamenti già su intervals da sostituire (scarico/carico) */
+.sw-g { font-size: 12px; font-weight: 600; color: var(--muted); margin: 12px 0 4px; text-transform: uppercase; letter-spacing: .03em; }
+.sw-it { display: flex; gap: 10px; align-items: flex-start; padding: 7px 2px; border-top: 1px solid var(--line); font-size: 14px; cursor: pointer; }
+.sw-it input { width: 20px; height: 20px; margin: 1px 0 0; flex: none; accent-color: var(--accent); }
+.sw-b { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14px; }
+.sw-b button { margin: 0; }

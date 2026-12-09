@@ -13,7 +13,7 @@ import { fuelPlan, fuelHtml, setStartHabits } from './fuel.js';
 import { renderAnalysis, goalCard } from './analysis.js';
 import { habits, renderHabits, buildPlan, renderPlan, dayKey, KIND_NAME, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v236';
+const APP_VERSION = 'v237';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -1665,15 +1665,14 @@ async function render() {
         const wd = t => new Date(t).toLocaleDateString('it-IT', { weekday: 'short' }).replace('.', '');
         const line = d => `• ${wd(d.date)} ${cleanName(d.event.name || 'allenamento')} (${Math.round(d.tss || 0)} TSS)`;
         const mine = fixed.filter(d => all[dayKey(d.date)]?.sent), other = fixed.filter(d => !all[dayKey(d.date)]?.sent);
-        let pick = [];
-        if (mine.length && confirm(`Ho trovato ${mine.length === 1 ? '1 allenamento caricato' : `${mine.length} allenamenti caricati`} da KAIROS su intervals:\n${mine.map(line).join('\n')}\n\nLi sostituisco con la versione di ${label === 'scarico' ? 'scarico' : 'carico'}?`)) pick = mine;
-        if (other.length && confirm(`${pick.length ? 'Anche questi' : 'Questi'} sono in calendario ma non li ha caricati KAIROS:\n${other.map(line).join('\n')}\n\nSostituisco anche questi con la versione di ${label === 'scarico' ? 'scarico' : 'carico'}?`)) pick = pick.concat(other);
+        const pick = await askSwap(mine, other, label === 'scarico' ? 'scarico' : 'carico', line);
         if (!pick.length) return false;
+        status(`Aggiorno ${pick.length === 1 ? "l'allenamento" : `${pick.length} allenamenti`} su intervals…`);
         const ids = new Set(pick.map(d => String(d.event.id))), keys = new Set(pick.map(d => dayKey(d.date)));
         const ed2 = Object.fromEntries(Object.entries(all).filter(([k]) => !keys.has(k)));
-        const np = weekPlan(off, { events: events.filter(e => !ids.has(String(e.id))), edits: ed2 }).plan;
         let n = 0, tssOld = 0, tssNew = 0, msg = '';
         try {
+          const np = weekPlan(off, { events: events.filter(e => !ids.has(String(e.id))), edits: ed2 }).plan;
           for (const d of pick) {
             const k = dayKey(d.date), nd = np.days.find(x => dayKey(x.date) === k), ev = d.event;
             tssOld += d.tss || 0;
@@ -1707,7 +1706,7 @@ async function render() {
           setDeloads(list);
           status(on ? 'Scarico anticipato: questa settimana è di scarico.' : 'Scarico anticipato tolto: torna il piano di prima.');
           render();
-          swapWeek(0, on ? 'scarico' : 'settimana di carico').then(ok => ok && render());
+          swapWeek(0, on ? 'scarico' : 'settimana di carico').then(ok => ok && render(), e => status(`Non riesco ad aggiornare gli allenamenti: ${e.message}`));
         },
         // settimana di scarico o di carico decisa da te (anche futura); "undo" torna al piano
         onWeekMode: (ws, mode) => {
@@ -1720,7 +1719,7 @@ async function render() {
           status(mode === 'deload' ? `Settimana del ${dd}: scarico.` : mode === 'load' ? `Settimana del ${dd}: carico, lo scarico passa alla settimana dopo.` : `Settimana del ${dd}: torna al piano.`);
           render();
           const wOff = Math.round((ws - mondayOf(Date.now())) / (7 * 864e5)), back = weekPlan(wOff).plan.deload;
-          swapWeek(wOff, back ? 'scarico' : 'settimana di carico').then(ok => ok && render());
+          swapWeek(wOff, back ? 'scarico' : 'settimana di carico').then(ok => ok && render(), e => status(`Non riesco ad aggiornare gli allenamenti: ${e.message}`));
         },
         svg: workoutSvg, blocksOf: workoutBlocks /* come nel calendario: prima i passi di intervals, poi il testo */, ftp: settings.ftp, offset: off, limits: wkLimits(),
         onWeek: step => { planWeek = step ? Math.max(-52, Math.min(26, planWeek + step)) : 0; drawPlan(); },
@@ -2194,6 +2193,30 @@ function wkButtons(menu, ev, openBox) {
 // Editor lasciato aperto: dopo un ridisegno (sincronizzazione al ritorno sull'app) o se iOS ha chiuso l'app,
 // si riapre sullo stesso allenamento con le modifiche non ancora salvate.
 let wkRestore = null;
+// Finestra dell'app (non il confirm di sistema, che su iPhone dopo un ridisegno può non rispondere): allenamenti
+// già su intervals da sostituire, quelli di KAIROS già spuntati, gli altri da spuntare. Risponde con la scelta.
+function askSwap(mine, other, what, line) {
+  return new Promise(resolve => {
+    const ov = document.createElement('div');
+    ov.className = 'news-ov';
+    const item = (d, on, i) => `<label class="sw-it"><input type="checkbox" data-i="${i}"${on ? ' checked' : ''}><span>${esc(line(d).replace(/^• /, ''))}</span></label>`;
+    const all = [...mine, ...other];
+    ov.innerHTML = `<div class="news sw" role="dialog" aria-modal="true" aria-labelledby="swT">
+      <h3 id="swT">Allenamenti già su intervals</h3>
+      <div class="news-s">Li sostituisco con la versione di <b>${what}</b>? Si aggiornano gli stessi eventi (anche su Garmin); dove la nuova versione è riposo, l'evento si toglie.</div>
+      ${mine.length ? `<div class="sw-g">Caricati da KAIROS</div>${mine.map((d, i) => item(d, true, i)).join('')}` : ''}
+      ${other.length ? `<div class="sw-g">Creati fuori da KAIROS</div>${other.map((d, i) => item(d, false, mine.length + i)).join('')}` : ''}
+      <div class="sw-b"><button class="sw-no">Lascia così</button><button class="primary sw-ok">Sostituisci</button></div></div>`;
+    const done = v => { ov.classList.add('out'); setTimeout(() => ov.remove(), 180); resolve(v); };
+    const upd = () => { const n = ov.querySelectorAll('.sw-it input:checked').length; const b = ov.querySelector('.sw-ok'); b.disabled = !n; b.textContent = n ? `Sostituisci (${n})` : 'Sostituisci'; };
+    ov.onchange = upd;
+    ov.onclick = e => {
+      if (e.target.closest('.sw-ok')) done([...ov.querySelectorAll('.sw-it input:checked')].map(x => all[+x.dataset.i]));
+      else if (e.target.closest('.sw-no') || e.target === ov) done([]);
+    };
+    document.body.append(ov); upd();
+  });
+}
 // Piano: Fitness · Fatica · Forma giorno per giorno, gli ultimi 3 giorni e la settimana mostrata.
 // Prima di oggi linea piena (fatto), da oggi tratteggiata (col piano). Forma = fitness − fatica del giorno prima,
 // come nella Dashboard. Le caselle senza tocco mostrano la fine settimana (come l'intestazione); toccando, il giorno scelto.
