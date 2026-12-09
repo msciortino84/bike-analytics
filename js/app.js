@@ -13,7 +13,7 @@ import { fuelPlan, fuelHtml, setStartHabits } from './fuel.js';
 import { renderAnalysis, goalCard } from './analysis.js';
 import { habits, renderHabits, buildPlan, renderPlan, dayKey, KIND_NAME, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v233';
+const APP_VERSION = 'v234';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -2189,8 +2189,9 @@ function drawPlanPmc(plan, src) {
   const ds = [];
   SER.forEach(([label, k, c], j) => {
     const col = j === 2 ? formStroke : c, w = j === 1 ? 1.6 : 2.2;
-    ds.push({ label, data: part(k, true), borderColor: col, borderWidth: w, pointRadius: 0, pointHoverRadius: 0, tension: 0.3, yAxisID: 'y' });
-    ds.push({ label, data: part(k, false), borderColor: col, borderWidth: w, borderDash: [5, 4], tension: 0.3, yAxisID: 'y', pointHoverRadius: 0,
+    const hov = j === 2 ? (x => zone(x.raw ?? 0)[1]) : c; // pallino sul giorno toccato, come nella Dashboard
+    ds.push({ label, data: part(k, true), borderColor: col, borderWidth: w, pointRadius: 0, pointHoverRadius: 4, pointHoverBackgroundColor: hov, pointHoverBorderWidth: 0, tension: 0.3, yAxisID: 'y' });
+    ds.push({ label, data: part(k, false), borderColor: col, borderWidth: w, borderDash: [5, 4], tension: 0.3, yAxisID: 'y', pointHoverRadius: 4, pointHoverBackgroundColor: hov, pointHoverBorderWidth: 0,
       pointRadius: x => (x.dataIndex === S.length - 1 ? 3.5 : 0), pointBackgroundColor: j === 2 ? zone(S[S.length - 1].tsb ?? 0)[1] : c, pointBorderWidth: 0 });
   });
   const maxL = Math.max(100, ...S.map(x => x.load));
@@ -2203,7 +2204,14 @@ function drawPlanPmc(plan, src) {
     ctx.beginPath(); ctx.moveTo(x, top); ctx.lineTo(x, bottom); ctx.stroke();
     ctx.globalAlpha = 1; ctx.fillStyle = css('--muted'); ctx.font = '10px system-ui, sans-serif'; ctx.fillText('oggi', x + 3, top + 9); ctx.restore();
   } };
-  chart('planPmcChart', { type: 'line', data: { labels: lbl, datasets: ds }, plugins: [todayLine],
+  // linea verticale sul giorno toccato (come nella Dashboard)
+  const touchLine = { id: 'ppTouch', afterDatasetsDraw(c) {
+    const act = c.getActiveElements(); if (!act.length) return;
+    const x = act[0].element.x, { top, bottom } = c.chartArea, ctx = c.ctx;
+    ctx.save(); ctx.strokeStyle = css('--text'); ctx.globalAlpha = 0.45; ctx.lineWidth = 1; ctx.setLineDash([3, 3]);
+    ctx.beginPath(); ctx.moveTo(x, top); ctx.lineTo(x, bottom); ctx.stroke(); ctx.restore();
+  } };
+  chart('planPmcChart', { type: 'line', data: { labels: lbl, datasets: ds }, plugins: [todayLine, touchLine],
     options: { interaction: { mode: 'index', intersect: false }, onHover: (e, els) => { if (els.length) show(els[0].index); },
       plugins: { legend: { display: false }, tooltip: { enabled: false } },
       scales: { x: { grid: { display: false }, ticks: { maxRotation: 0, autoSkip: true, maxTicksLimit: 6, font: { size: 10 } } },
