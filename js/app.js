@@ -13,7 +13,7 @@ import { fuelPlan, fuelHtml, setStartHabits } from './fuel.js';
 import { renderAnalysis, goalCard } from './analysis.js';
 import { habits, renderHabits, buildPlan, renderPlan, dayKey, KIND_NAME, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v237';
+const APP_VERSION = 'v238';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -1658,15 +1658,18 @@ async function render() {
       // sostituiscono con la nuova proposta, aggiornando gli stessi eventi (arrivano cambiati anche a Garmin).
       // Quelli caricati da KAIROS con una conferma; quelli creati fuori da KAIROS solo con una seconda conferma.
       const swapWeek = async (off, label) => {
-        if (!loggedIn()) return false;
+        if (!loggedIn()) return 'none';
         const today = sod(Date.now()), all = planEdits();
         const fixed = weekPlan(off).plan.days.filter(d => d.state === 'fixed' && d.date >= today && d.event?.category === 'WORKOUT' && !d.event.local);
-        if (!fixed.length) return false;
+        if (!fixed.length) return 'none';
         const wd = t => new Date(t).toLocaleDateString('it-IT', { weekday: 'short' }).replace('.', '');
         const line = d => `• ${wd(d.date)} ${cleanName(d.event.name || 'allenamento')} (${Math.round(d.tss || 0)} TSS)`;
-        const mine = fixed.filter(d => all[dayKey(d.date)]?.sent), other = fixed.filter(d => !all[dayKey(d.date)]?.sent);
+        // di KAIROS: caricato dal Piano (anche se poi spostato con ↑ ↓, che non tiene il segno) o con il nome che dà KAIROS
+        const KN = [...Object.values(KIND_NAME), 'Richiamo leggero'];
+        const ours = d => all[dayKey(d.date)]?.sent || KN.some(n => String(d.event.name || '').startsWith(n + ' · '));
+        const mine = fixed.filter(ours), other = fixed.filter(d => !ours(d));
         const pick = await askSwap(mine, other, label === 'scarico' ? 'scarico' : 'carico', line);
-        if (!pick.length) return false;
+        if (!pick.length) return 'cancel';
         status(`Aggiorno ${pick.length === 1 ? "l'allenamento" : `${pick.length} allenamenti`} su intervals…`);
         const ids = new Set(pick.map(d => String(d.event.id))), keys = new Set(pick.map(d => dayKey(d.date)));
         const ed2 = Object.fromEntries(Object.entries(all).filter(([k]) => !keys.has(k)));
@@ -1691,7 +1694,7 @@ async function render() {
         savePlanEdits(ed2);
         status(msg);
         sync().finally(() => status(msg)); // tornano dal calendario come eventi aggiornati
-        return true;
+        return 'done';
       };
       let { plan, src } = weekPlan(off);
       if (off < 0) plan.notes = [];
@@ -1700,26 +1703,33 @@ async function render() {
       renderPlan($('planBody'), plan, {
         onDeload: on => { // anticipa lo scarico questa settimana (o torna al piano): Piano, Obiettivo e calendario
           const wk = dayKey(mondayOf(Date.now())), cut = dayKey(addDays(sod(Date.now()), -365));
-          const list = readDeloads().filter(k => k !== wk && k >= cut);
+          const prev = readDeloads(), list = prev.filter(k => k !== wk && k >= cut);
           if (on) list.push(wk);
-          try { localStorage.setItem('deloads', JSON.stringify(list)); } catch { /* ok */ }
-          setDeloads(list);
-          status(on ? 'Scarico anticipato: questa settimana è di scarico.' : 'Scarico anticipato tolto: torna il piano di prima.');
-          render();
-          swapWeek(0, on ? 'scarico' : 'settimana di carico').then(ok => ok && render(), e => status(`Non riesco ad aggiornare gli allenamenti: ${e.message}`));
+          const put = l => { try { localStorage.setItem('deloads', JSON.stringify(l)); } catch { /* ok */ } setDeloads(l); };
+          put(list);
+          // allenamenti già su intervals: si chiede prima; con Annulla non cambia niente (né la settimana né la testata)
+          swapWeek(0, on ? 'scarico' : 'settimana di carico').then(r => {
+            if (r === 'cancel') { put(prev); return; }
+            if (r === 'none') status(on ? 'Scarico anticipato: questa settimana è di scarico.' : 'Scarico anticipato tolto: torna il piano di prima.');
+            render();
+          }, e => { status(`Non riesco ad aggiornare gli allenamenti: ${e.message}`); render(); });
         },
         // settimana di scarico o di carico decisa da te (anche futura); "undo" torna al piano
         onWeekMode: (ws, mode) => {
           const key = dayKey(ws), cut = dayKey(addDays(sod(Date.now()), -365));
-          const dl = readDeloads().filter(k => k !== key && k >= cut), nd = readNoDeloads().filter(k => k !== key && k >= cut);
+          const dl0 = readDeloads(), nd0 = readNoDeloads();
+          const dl = dl0.filter(k => k !== key && k >= cut), nd = nd0.filter(k => k !== key && k >= cut);
           if (mode === 'deload') dl.push(key); else if (mode === 'load') nd.push(key);
-          try { localStorage.setItem('deloads', JSON.stringify(dl)); localStorage.setItem('noDeloads', JSON.stringify(nd)); } catch { /* ok */ }
-          setDeloads(dl); setNoDeloads(nd);
+          const put = (a, b) => { try { localStorage.setItem('deloads', JSON.stringify(a)); localStorage.setItem('noDeloads', JSON.stringify(b)); } catch { /* ok */ } setDeloads(a); setNoDeloads(b); };
+          put(dl, nd);
           const dd = new Date(ws).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' });
-          status(mode === 'deload' ? `Settimana del ${dd}: scarico.` : mode === 'load' ? `Settimana del ${dd}: carico, lo scarico passa alla settimana dopo.` : `Settimana del ${dd}: torna al piano.`);
-          render();
           const wOff = Math.round((ws - mondayOf(Date.now())) / (7 * 864e5)), back = weekPlan(wOff).plan.deload;
-          swapWeek(wOff, back ? 'scarico' : 'settimana di carico').then(ok => ok && render(), e => status(`Non riesco ad aggiornare gli allenamenti: ${e.message}`));
+          // allenamenti già su intervals: si chiede prima; con Annulla non cambia niente (né la settimana né la testata)
+          swapWeek(wOff, back ? 'scarico' : 'settimana di carico').then(r => {
+            if (r === 'cancel') { put(dl0, nd0); return; }
+            if (r === 'none') status(mode === 'deload' ? `Settimana del ${dd}: scarico.` : mode === 'load' ? `Settimana del ${dd}: carico, lo scarico passa alla settimana dopo.` : `Settimana del ${dd}: torna al piano.`);
+            render();
+          }, e => { status(`Non riesco ad aggiornare gli allenamenti: ${e.message}`); render(); });
         },
         svg: workoutSvg, blocksOf: workoutBlocks /* come nel calendario: prima i passi di intervals, poi il testo */, ftp: settings.ftp, offset: off, limits: wkLimits(),
         onWeek: step => { planWeek = step ? Math.max(-52, Math.min(26, planWeek + step)) : 0; drawPlan(); },
@@ -2203,10 +2213,10 @@ function askSwap(mine, other, what, line) {
     const all = [...mine, ...other];
     ov.innerHTML = `<div class="news sw" role="dialog" aria-modal="true" aria-labelledby="swT">
       <h3 id="swT">Allenamenti già su intervals</h3>
-      <div class="news-s">Li sostituisco con la versione di <b>${what}</b>? Si aggiornano gli stessi eventi (anche su Garmin); dove la nuova versione è riposo, l'evento si toglie.</div>
+      <div class="news-s">Passo alla settimana di <b>${what}</b> e li sostituisco con la nuova versione? Si aggiornano gli stessi eventi (anche su Garmin); dove la nuova versione è riposo, l'evento si toglie.</div>
       ${mine.length ? `<div class="sw-g">Caricati da KAIROS</div>${mine.map((d, i) => item(d, true, i)).join('')}` : ''}
       ${other.length ? `<div class="sw-g">Creati fuori da KAIROS</div>${other.map((d, i) => item(d, false, mine.length + i)).join('')}` : ''}
-      <div class="sw-b"><button class="sw-no">Lascia così</button><button class="primary sw-ok">Sostituisci</button></div></div>`;
+      <div class="sw-b"><button class="sw-no">Annulla</button><button class="primary sw-ok">Sostituisci</button></div></div>`;
     const done = v => { ov.classList.add('out'); setTimeout(() => ov.remove(), 180); resolve(v); };
     const upd = () => { const n = ov.querySelectorAll('.sw-it input:checked').length; const b = ov.querySelector('.sw-ok'); b.disabled = !n; b.textContent = n ? `Sostituisci (${n})` : 'Sostituisci'; };
     ov.onchange = upd;
