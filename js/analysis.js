@@ -20,7 +20,8 @@ const CP_SHORT = [180, 240, 300, 360], CP_LONG = [600, 720, 900, 1200], WP_MIN =
 // dateOf (facoltativo): dall'id dell'uscita alla sua data. Tra coppie con CP quasi uguale (entro l'1%)
 // si sceglie quella con i due sforzi più vicini nel tempo: stessa stima, ma da un solo momento di forma
 export const CP_TIE = 0.01;
-export function fitCP(curve, dateOf = null) {
+// maxGap (facoltativo, ms): scarta le coppie con i due sforzi più distanti di così (se le date sono note)
+export function fitCP(curve, dateOf = null, maxGap = Infinity) {
   if (!curve) return null;
   const pairs = [];
   for (const s1 of CP_SHORT) for (const s2 of CP_LONG) {
@@ -33,9 +34,13 @@ export function fitCP(curve, dateOf = null) {
     if (CP_SECS.some(t => curve[t] > 0 && curve[t] > (cp + wp / t) * 1.01)) continue;
     pairs.push({ cp, wp, s1, p1: Math.round(p1), s2, p2: Math.round(p2), a1: curve._act?.[s1], a2: curve._act?.[s2] });
   }
+  const gap = x => { const d1 = dateOf?.(x.a1), d2 = dateOf?.(x.a2); return d1 != null && d2 != null ? Math.abs(d2 - d1) : Infinity; };
+  if (maxGap < Infinity) {
+    const near = pairs.filter(x => gap(x) <= maxGap);
+    return near.length ? near.sort((x, y) => y.cp - x.cp)[0] : null;
+  }
   if (pairs.length) {
     const top = Math.max(...pairs.map(x => x.cp));
-    const gap = x => { const d1 = dateOf?.(x.a1), d2 = dateOf?.(x.a2); return d1 != null && d2 != null ? Math.abs(d2 - d1) : Infinity; };
     return pairs.filter(x => x.cp >= top * (1 - CP_TIE)).sort((x, y) => gap(x) - gap(y) || y.cp - x.cp)[0];
   }
   // nessuna coppia credibile: retta su tutte le durate (il metodo di prima)
@@ -124,7 +129,17 @@ async function cpCard(ctx) {
   const med = a => { const v = a.filter(x => x != null).sort((x, y) => x - y); return v.length ? v[Math.floor(v.length / 2)] : null; };
   const mWp = med(fits.map(f => f?.wp)), mCp = med(fits.map(f => f?.cp));
   const weak = fits.map(f => !!f && mWp && mCp && f.wp > mWp * 1.4 && f.cp < mCp);
-  const cur = fitCP(curP, dateOf);
+  // Stima del periodo da un solo momento di forma: la coppia migliore con i due sforzi entro 3 settimane;
+  // se nel periodo non c'è, il mese migliore del periodo (lì gli sforzi sono per forza vicini);
+  // senza date (o senza mesi buoni) la coppia migliore del periodo come prima, con l'avviso di distanza
+  let cur = fitCP(curP, dateOf, CP_GAP * D), curM = -1;
+  if (!cur) {
+    fits.forEach((f, i) => { if (months[i].inR && f?.s1 && !weak[i] && (curM < 0 || f.cp > fits[curM].cp)) curM = i; });
+    cur = curM >= 0 ? fits[curM] : fitCP(curP, dateOf);
+  }
+  // l'ultimo mese con una stima buona: come stai adesso, se diverso dalla stima del periodo
+  let nowI = -1;
+  fits.forEach((f, i) => { if (months[i].inR && f?.s1 && !weak[i]) nowI = i; });
   const ftp = ctx.settings.ftp;
   // mesi mostrati solo per la tendenza (prima del periodo scelto): più sbiaditi
   const out = months.map(m => !m.inR), anyOut = out.some(Boolean);
@@ -153,9 +168,12 @@ async function cpCard(ctx) {
     const est = Math.max(estCp, p60 || 0), gap = cur ? cpFromDays(cur, ctx.acts).gap : 0;
     const L = [];
     if (hour) L.push(`<div class="cp-ln">⏱ Dall'ora: <b>${p60} W</b>${dayOf(act60)}${cur ? ` · 95% CP ${estCp} W` : ''}</div>`);
-    if (cur) L.push(`<div class="cp-ln">🔋 CP da ${pairTxt(cur)}</div>`);
+    const mName = i => MONTHS_L[months[i].d.getMonth()] + (months[i].d.getFullYear() !== new Date().getFullYear() ? ' ' + months[i].d.getFullYear() : '');
+    // dal mese migliore: il mese dice già quando, le date dei due sforzi non servono (e la riga resta corta)
+    if (cur) L.push(`<div class="cp-ln">🔋 CP ${curM >= 0 ? `di <b>${mName(curM)}</b>: ${cpLbl(cur.s1)} ${cur.p1} W + ${cpLbl(cur.s2)} ${cur.p2} W` : `da ${pairTxt(cur)}`}</div>`);
+    if (nowI >= 0 && nowI !== curM && Math.abs(fits[nowI].cp - (cur?.cp || 0)) > (cur?.cp || 0) * 0.03) L.push(`<div class="cp-ln">📅 Ultimo mese (${MONTHS_L[months[nowI].d.getMonth()].slice(0, 3)}): FTP ≈ ${Math.round(fits[nowI].cp * 0.95)} W</div>`);
     L.push('<div id="cpHr"></div>');
-    if (gap > CP_GAP) L.push(`<div class="cp-ln warn">⚠ Sforzi a ${gap} giorni: stima poco affidabile</div>`);
+    if (gap > CP_GAP && curM < 0) L.push(`<div class="cp-ln warn">⚠ Sforzi a ${gap} giorni: stima poco affidabile</div>`);
     if (ftp && est > ftp * 1.03) L.push(`<div class="cp-ln good">↑ ${est - ftp} W sopra la tua FTP: aggiornala o fai un test</div>`);
     else if (ftp && est < ftp * 0.93) L.push('<div class="cp-ln warn">↓ Sotto la tua FTP: mancano sforzi a tutta 3–20′</div>');
     if (!cur?.s1 || (ftp && est < ftp * 0.93)) L.push(lastTest());
@@ -177,7 +195,7 @@ async function cpCard(ctx) {
   }).catch(() => {});
   $('cpHelp').innerHTML = `<details class="ana-help"><summary>Come leggerla</summary>
     <p><b>CP</b> è la potenza che sostieni a lungo: il tuo motore aerobico, molto vicino all'FTP. <b>W′</b> è la riserva, in kJ, da spendere <i>sopra</i> la CP: scatti, strappi, cambi di ritmo. Esempio: con CP 250 W e W′ 20 kJ, a 300 W svuoti la riserva in circa 6–7 minuti, a 350 W in poco più di 3.</p>
-    <p><b>FTP stimata</b> ≈ 95% della CP, ma mai sotto la tua <b>miglior ora</b> del periodo: un'ora tenuta è già una misura diretta dell'FTP. Se quell'ora l'hai fatta con il cuore sotto la tua soglia (FC di soglia nelle impostazioni), compare anche una stima <b>col cuore</b>: porta l'ora fino alla soglia con i watt per battito delle tue uscite delle ultime 12 settimane, al massimo +10%. Se invece la tua miglior ora, anche portata a soglia, resta sotto la stima, la riga arancione «stima forse alta» ti avvisa: la CP viene da sforzi brevi che non reggi per un'ora. È indicativa: caldo, stanchezza e deriva cardiaca spostano il cuore.</p><p><b>⚠ Sforzi a N giorni</b>: i due sforzi della CP sono a più di 3 settimane di distanza, quindi la stima mescola due momenti di forma diversi. Se supera la FTP impostata di oltre il 3% (messaggio verde) aggiornala o fai un test: le tue zone sono troppo basse.</p>
+    <p><b>FTP stimata</b> ≈ 95% della CP, ma mai sotto la tua <b>miglior ora</b> del periodo: un'ora tenuta è già una misura diretta dell'FTP. Se quell'ora l'hai fatta con il cuore sotto la tua soglia (FC di soglia nelle impostazioni), compare anche una stima <b>col cuore</b>: porta l'ora fino alla soglia con i watt per battito delle tue uscite delle ultime 12 settimane, al massimo +10%. Se invece la tua miglior ora, anche portata a soglia, resta sotto la stima, la riga arancione «stima forse alta» ti avvisa: la CP viene da sforzi brevi che non reggi per un'ora. È indicativa: caldo, stanchezza e deriva cardiaca spostano il cuore.</p><p><b>Da un solo momento di forma</b>: per i numeri in alto KAIROS usa solo coppie di sforzi a non più di 3 settimane l'una dall'altra. Se nel periodo non ce ne sono prende il <b>mese migliore</b> del periodo («CP di luglio»). La riga <b>📅 Ultimo mese</b> compare quando come stai adesso è diverso di oltre il 3%. Senza le date degli sforzi resta la coppia migliore, con l'avviso <b>⚠ Sforzi a N giorni</b>. Se supera la FTP impostata di oltre il 3% (messaggio verde) aggiornala o fai un test: le tue zone sono troppo basse.</p>
     <p><b>Messaggio arancione</b>: quasi sempre significa che nel periodo <i>non hai fatto sforzi al massimo</i> tra 3 e 20 minuti, non che sei peggiorato. Senza uno sforzo vero la stima esce bassa.</p>
     <p><b>Grafico</b>: guarda i <b>picchi</b> della linea, che dicono quanto vali; le valli sono spesso mesi di solo fondo o di pausa. Le barre chiare sono la W′ del mese: alte = più esplosivo, basse con CP alta = passista.</p>
     <p><b>Per una stima affidabile</b> allarga il periodo a 3–6 mesi e ogni tanto fai uno sforzo al massimo di 3–5 minuti e uno di 12–20 minuti.</p>
