@@ -91,7 +91,7 @@ async function hourMargin(ctx, act, p60, est, day) {
   if (!hrAvg) return '';
   const H = Math.round(hrAvg), bpm = `${H} bpm, soglia ${lthr}`, used = p60 >= est;
   const line = (t, c = '') => `<div class="cp-ln${c}">❤️ ${t}</div>`;
-  if (hrAvg >= 0.97 * lthr) return used ? line(`Ora a tutta (${bpm})`) : line(`Ora ${p60} W${day} già a soglia: stima forse alta`, ' warn');
+  if (hrAvg >= 0.97 * lthr) return used ? line(`60′ a tutta (${bpm})`) : line(`60′ ${p60} W${day} già a soglia: stima alta`, ' warn');
   const since = Date.now() - 84 * D;
   const pts = ctx.acts.filter(a => a.date >= since && a.movingTime >= 2700 && (a.np || a.avgPower) > 0 && a.avgHr > 0).map(a => [a.avgHr, a.np || a.avgPower]);
   let slope = null;
@@ -101,10 +101,10 @@ async function hourMargin(ctx, act, p60, est, day) {
     const r = sxx && syy ? sxy / Math.sqrt(sxx * syy) : 0;
     if (r > 0.3 && sxy > 0) slope = sxy / sxx;
   }
-  if (!slope) return used ? line(`Ora sotto soglia (${bpm}): FTP forse più alta`, ' good') : '';
+  if (!slope) return used ? line(`60′ sotto soglia (${bpm}): FTP forse più alta`, ' good') : '';
   const fHr = Math.round(Math.min(p60 * 1.1, p60 + slope * (lthr - hrAvg)));
-  if (used) return fHr > est + 2 ? line(`<b>Col cuore ~${fHr} W</b> (ora a ${bpm})`, ' good') : '';
-  return fHr < est - 5 ? line(`Ora ${p60} W${day}, col cuore ~${fHr}: stima forse alta`, ' warn') : '';
+  if (used) return fHr > est + 2 ? line(`<b>Col cuore ~${fHr} W</b> (60′ a ${bpm})`, ' good') : '';
+  return fHr < est - 5 ? line(`60′ ${p60} W${day}, col cuore ~${fHr}: stima forse alta`, ' warn') : '';
 }
 
 async function cpCard(ctx) {
@@ -167,7 +167,7 @@ async function cpCard(ctx) {
     const estCp = cur ? Math.round(cur.cp * 0.95) : 0, hour = p60 && p60 > estCp;
     const est = Math.max(estCp, p60 || 0), gap = cur ? cpFromDays(cur, ctx.acts).gap : 0;
     const L = [];
-    if (hour) L.push(`<div class="cp-ln">⏱ Dall'ora: <b>${p60} W</b>${dayOf(act60)}${cur ? ` · 95% CP ${estCp} W` : ''}</div>`);
+    if (hour) L.push(`<div class="cp-ln">⏱ Dai 60′: <b>${p60} W</b>${dayOf(act60)}${cur ? ` · 95% CP ${estCp} W` : ''}</div>`);
     const mName = i => MONTHS_L[months[i].d.getMonth()] + (months[i].d.getFullYear() !== new Date().getFullYear() ? ' ' + months[i].d.getFullYear() : '');
     // dal mese migliore: il mese dice già quando, le date dei due sforzi non servono (e la riga resta corta)
     if (cur) L.push(`<div class="cp-ln">🔋 CP ${curM >= 0 ? `di <b>${mName(curM)}</b>: ${cpLbl(cur.s1)} ${cur.p1} W + ${cpLbl(cur.s2)} ${cur.p2} W` : `da ${pairTxt(cur)}`}</div>`);
@@ -195,7 +195,7 @@ async function cpCard(ctx) {
   }).catch(() => {});
   $('cpHelp').innerHTML = `<details class="ana-help"><summary>Come leggerla</summary>
     <p><b>CP</b> è la potenza che sostieni a lungo: il tuo motore aerobico, molto vicino all'FTP. <b>W′</b> è la riserva, in kJ, da spendere <i>sopra</i> la CP: scatti, strappi, cambi di ritmo. Esempio: con CP 250 W e W′ 20 kJ, a 300 W svuoti la riserva in circa 6–7 minuti, a 350 W in poco più di 3.</p>
-    <p><b>FTP stimata</b> ≈ 95% della CP, ma mai sotto la tua <b>miglior ora</b> del periodo: un'ora tenuta è già una misura diretta dell'FTP. Se quell'ora l'hai fatta con il cuore sotto la tua soglia (FC di soglia nelle impostazioni), compare anche una stima <b>col cuore</b>: porta l'ora fino alla soglia con i watt per battito delle tue uscite delle ultime 12 settimane, al massimo +10%. Se invece la tua miglior ora, anche portata a soglia, resta sotto la stima, la riga arancione «stima forse alta» ti avvisa: la CP viene da sforzi brevi che non reggi per un'ora. È indicativa: caldo, stanchezza e deriva cardiaca spostano il cuore.</p><p><b>Da un solo momento di forma</b>: per i numeri in alto KAIROS usa solo coppie di sforzi a non più di 3 settimane l'una dall'altra. Se nel periodo non ce ne sono prende il <b>mese migliore</b> del periodo («CP di luglio»). La riga <b>📅 Ultimo mese</b> compare quando come stai adesso è diverso di oltre il 3%. Senza le date degli sforzi resta la coppia migliore, con l'avviso <b>⚠ Sforzi a N giorni</b>. Se supera la FTP impostata di oltre il 3% (messaggio verde) aggiornala o fai un test: le tue zone sono troppo basse.</p>
+    <p><b>FTP stimata</b> ≈ 95% della CP, ma mai sotto i tuoi <b>migliori 60′</b> del periodo: un'ora tenuta è già una misura diretta dell'FTP. Se quei 60′ li hai fatti con il cuore sotto la tua soglia (FC di soglia nelle impostazioni), compare anche una stima <b>col cuore</b>: porta i 60′ fino alla soglia con i watt per battito delle tue uscite delle ultime 12 settimane, al massimo +10%. Se invece i tuoi migliori 60′, anche portati a soglia col cuore, restano sotto la stima, la riga arancione ti avvisa: «stima alta» se il cuore era già in soglia (60′ a tutta), «stima forse alta» se il valore viene dal cuore (quei 60′ potevano non essere a tutta): la CP viene da sforzi brevi che non reggi per un'ora. È indicativa: caldo, stanchezza e deriva cardiaca spostano il cuore.</p><p><b>Da un solo momento di forma</b>: per i numeri in alto KAIROS usa solo coppie di sforzi a non più di 3 settimane l'una dall'altra. Se nel periodo non ce ne sono prende il <b>mese migliore</b> del periodo («CP di luglio»). La riga <b>📅 Ultimo mese</b> compare quando come stai adesso è diverso di oltre il 3%. Senza le date degli sforzi resta la coppia migliore, con l'avviso <b>⚠ Sforzi a N giorni</b>. Se supera la FTP impostata di oltre il 3% (messaggio verde) aggiornala o fai un test: le tue zone sono troppo basse.</p>
     <p><b>Messaggio arancione</b>: quasi sempre significa che nel periodo <i>non hai fatto sforzi al massimo</i> tra 3 e 20 minuti, non che sei peggiorato. Senza uno sforzo vero la stima esce bassa.</p>
     <p><b>Grafico</b>: guarda i <b>picchi</b> della linea, che dicono quanto vali; le valli sono spesso mesi di solo fondo o di pausa. Le barre chiare sono la W′ del mese: alte = più esplosivo, basse con CP alta = passista.</p>
     <p><b>Per una stima affidabile</b> allarga il periodo a 3–6 mesi e ogni tanto fai uno sforzo al massimo di 3–5 minuti e uno di 12–20 minuti.</p>
