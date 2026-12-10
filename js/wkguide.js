@@ -15,11 +15,13 @@ const colorOf = p => COLORS[ZONES.indexOf(zoneOf(p))];
 const fmtDur = s => { const h = Math.floor(s / 3600), m = Math.round((s % 3600) / 60); return h ? `${h}h${String(m).padStart(2, '0')}` : `${m}′`; };
 const durLbl = s => (s >= 3600 ? fmtDur(s) : s >= 60 ? `${Math.floor(s / 60)}′${s % 60 ? String(s % 60).padStart(2, '0') + '″' : ''}` : `${s}″`);
 const esc = t => String(t ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-// passi sensati: 5′ sopra i 10′, 1′ sopra i 2′, 15″ sotto
+// passi sensati: 5′ sopra i 10′, 1′ sopra i 2′, 15″ sopra i 30″, 5″ sotto (sprint e partenze da fermo)
+const PMIN = 30, PMAX = 400; // % FTP: fino al 400% per sprint e partenze da fermo
 function stepDur(s, dir) {
-  const st = s > 600 || (s === 600 && dir > 0) ? 300 : s > 120 || (s === 120 && dir > 0) ? 60 : 15;
-  const n = Math.round((s + dir * st) / st) * st;
-  return Math.max(15, n);
+  const st = s > 600 || (s === 600 && dir > 0) ? 300 : s > 120 || (s === 120 && dir > 0) ? 60 : s > 30 || (s === 30 && dir > 0) ? 15 : 5;
+  // un valore fuori passo (es. 12″ scritto a mano) va al passo vicino: 12″ → 10″ con −, 15″ con +
+  const n = dir > 0 ? Math.floor(s / st) * st + st : Math.ceil(s / st) * st - st;
+  return Math.max(5, n);
 }
 
 // Dal testo a una lista di elementi: passo, gruppo di ripetute (con i suoi passi) o riga di testo
@@ -85,7 +87,7 @@ export function guidedEditor(box, { text, ftp, title = '', saveLabel = 'Salva', 
     const extra = (l.after || '').trim();
     return `<div class="wg-row${sel === ref ? ' sel' : ''}" data-ref="${ref}"><span class="wg-z" style="background:${colorOf(p)}"></span>
       <div class="wg-nm"><b>${esc(nameOf(l, ctx))}${l.inl ? ` <em>${l.inl}×</em>` : ''}</b><small>${zoneOf(Math.min(l.from, l.to)) !== zoneOf(Math.max(l.from, l.to)) ? `${zoneOf(l.from).z}→${zoneOf(l.to).z}` : zn.z}${l.from === l.to ? watts(p) : ''}${extra ? ' · ' + esc(extra) : ''}</small></div>
-      <div class="wg-ctl wg-d"><button data-a="dur" data-d="-1" aria-label="Più corto">−</button><span>${durLbl(l.secs)}</span><button data-a="dur" data-d="1" aria-label="Più lungo">+</button></div>
+      <div class="wg-ctl wg-d"><button data-a="dur" data-d="-1" aria-label="Più corto">−</button><span class="wg-pin" data-a="durin" role="button" tabindex="0" title="Tocca per scrivere la durata">${durLbl(l.secs)}</span><button data-a="dur" data-d="1" aria-label="Più lungo">+</button></div>
       <div class="wg-ctl wg-p"><button data-a="pct" data-d="-1" aria-label="Meno intenso">−</button><span class="wg-pin" data-a="pctin" role="button" tabindex="0" title="Tocca per scrivere la %">${pct}</span><button data-a="pct" data-d="1" aria-label="Più intenso">+</button></div></div>`;
   }
   function warnings(st) {
@@ -161,10 +163,33 @@ export function guidedEditor(box, { text, ftp, title = '', saveLabel = 'Salva', 
     items.splice(at, 0, it);
     sel = `${at}`;
   }
-  // % scritta a mano: tocco sul numero → tastierino; Invio o tocco fuori applica, 30–250% (rampe: si sposta tutta, stessa ampiezza)
+  // durata scritta a mano: tocco sul tempo → minuti e secondi; Invio o tocco fuori applica (da 5″ a 6 ore)
+  function editDur(sp, ref) {
+    const l = get(ref), wrap = document.createElement('span');
+    wrap.className = 'wg-durin';
+    const mk = (v, lbl) => { const i = document.createElement('input'); Object.assign(i, { type: 'number', inputMode: 'numeric', min: 0, step: 1, value: v, className: 'wg-pinp' }); i.setAttribute('aria-label', lbl); return i; };
+    const im = mk(Math.floor(l.secs / 60), 'minuti'), is = mk(l.secs % 60, 'secondi');
+    wrap.append(im, '′', is, '″');
+    const ctl = sp.parentElement; ctl.classList.add('wg-edit'); ctl.replaceChildren(wrap);
+    const f = l.secs < 60 ? is : im; f.focus(); f.select();
+    let done = false;
+    const apply = ok => {
+      if (done) return; done = true;
+      im.onblur = is.onblur = null; document.activeElement?.blur?.(); // chiude il tastierino prima di ridisegnare (iPhone)
+      const n = i => { const v = parseInt(String(i.value).replace(',', '.'), 10); return Number.isFinite(v) && v > 0 ? v : 0; };
+      const t = n(im) * 60 + n(is);
+      if (ok && t > 0) l.secs = Math.max(5, Math.min(6 * 3600, t));
+      sel = ref; draw();
+    };
+    const key = ev => { if (ev.key === 'Enter') { ev.preventDefault(); if (ev.target === im) { is.focus(); is.select(); } else apply(true); } else if (ev.key === 'Escape') apply(false); };
+    // si applica quando il fuoco esce da entrambi i campi (passare da minuti a secondi non chiude)
+    const blur = ev => { if (ev.relatedTarget === im || ev.relatedTarget === is) return; setTimeout(() => { if (!wrap.contains(document.activeElement)) apply(true); }, 0); };
+    im.onkeydown = is.onkeydown = key; im.onblur = is.onblur = blur;
+  }
+  // % scritta a mano: tocco sul numero → tastierino; Invio o tocco fuori applica, 30–400% (rampe: si sposta tutta, stessa ampiezza)
   function editPct(sp, ref) {
     const l = get(ref), inp = document.createElement('input');
-    Object.assign(inp, { type: 'number', inputMode: 'numeric', min: 30, max: 250, step: 1, value: Math.round(l.from), className: 'wg-pinp' });
+    Object.assign(inp, { type: 'number', inputMode: 'numeric', min: PMIN, max: PMAX, step: 1, value: Math.round(l.from), className: 'wg-pinp' });
     inp.setAttribute('aria-label', '% FTP');
     sp.replaceWith(inp); inp.focus(); inp.select();
     let done = false;
@@ -174,7 +199,7 @@ export function guidedEditor(box, { text, ftp, title = '', saveLabel = 'Salva', 
       const v = Math.round(parseFloat(String(inp.value).replace(',', '.')));
       if (ok && Number.isFinite(v)) {
         const lo = Math.min(l.from, l.to), hi = Math.max(l.from, l.to);
-        const sh = Math.max(30 - lo, Math.min(250 - hi, v - l.from));
+        const sh = Math.max(PMIN - lo, Math.min(PMAX - hi, v - l.from));
         l.from += sh; l.to += sh;
       }
       sel = ref; draw();
@@ -193,9 +218,9 @@ export function guidedEditor(box, { text, ftp, title = '', saveLabel = 'Salva', 
   }
   box.onclick = e => {
     e.stopPropagation();
-    if (e.target.closest('.wg-pinp')) return;
+    if (e.target.closest('.wg-pinp, .wg-durin')) return;
     const pin = e.target.closest('.wg-pin');
-    if (pin) { editPct(pin, pin.closest('.wg-row').dataset.ref); return; }
+    if (pin) { (pin.dataset.a === 'durin' ? editDur : editPct)(pin, pin.closest('.wg-row').dataset.ref); return; }
     const b = e.target.closest('button');
     if (!b) { const r = e.target.closest('.wg-row'); if (r) { sel = sel === r.dataset.ref ? null : r.dataset.ref; adding = false; draw(); } return; }
     const a = b.dataset.a, d = +b.dataset.d || 0, ref = b.closest('.wg-row')?.dataset.ref;
@@ -203,7 +228,7 @@ export function guidedEditor(box, { text, ftp, title = '', saveLabel = 'Salva', 
     if (a === 'dur') { const l = get(ref); l.secs = stepDur(l.secs, d); sel = ref; }
     else if (a === 'pct') {
       const l = get(ref), lo = Math.min(l.from, l.to), sh = d * 5;
-      if (lo + sh >= 30 && Math.max(l.from, l.to) + sh <= 250) { l.from += sh; l.to += sh; }
+      if (lo + sh >= PMIN && Math.max(l.from, l.to) + sh <= PMAX) { l.from += sh; l.to += sh; }
       sel = ref;
     }
     else if (a === 'rep') { const g = items[+b.dataset.g]; g.n = Math.max(1, Math.min(MAX_REP, g.n + d)); }

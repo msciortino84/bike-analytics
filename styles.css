@@ -1134,6 +1134,9 @@ button.linklike { background: none; border: 0; padding: 0; margin: 0; color: var
 .pl-wm.on { background: color-mix(in srgb, var(--accent) 12%, var(--card)); }
 .wg-pin { cursor: text; text-decoration: underline dotted; text-underline-offset: 3px; }
 .wg-pinp { width: 48px; height: 26px; margin: 0; padding: 0 2px; border: 1px solid var(--accent); border-radius: 6px; background: var(--bg); color: var(--text); font: 600 16px/1 inherit; text-align: center; -moz-appearance: textfield; }
+.wg-durin { display: flex; align-items: center; justify-content: center; gap: 1px; width: 100%; font-weight: 600; font-size: 13px; }
+.wg-durin .wg-pinp { width: 34px; }
+.wg-ctl.wg-edit { border-color: var(--accent); }
 .wg-pinp::-webkit-inner-spin-button, .wg-pinp::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
 .wg { overflow-anchor: none; }
 .wg-ctl button, .wg-pin { touch-action: manipulation; -webkit-user-select: none; user-select: none; }
