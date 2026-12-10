@@ -1,6 +1,6 @@
 // Pagina "Piano": abitudini ricavate dallo storico (questo file), obiettivo (analysis.js → goalCard)
 // e, nei passi successivi, il piano dei prossimi giorni legato all'obiettivo.
-import { stats as wkStats } from './wkedit.js';
+import { stats as wkStats, blocksIF } from './wkedit.js';
 import { todayTss } from './readiness.js';
 import { guidedEditor, draftGet, draftSet, draftDrop } from './wkguide.js';
 const D = 864e5;
@@ -1183,8 +1183,7 @@ export function makeWorkout(kind, secs, ftp, opts = {}) {
   // testo per intervals generato dai blocchi: le coppie che si ripetono diventano "Nx"
   if (B.length) { desc.length = 0; desc.push(...stepsText(B)); }
   const T = B.reduce((x, b) => x + b.secs, 0);
-  const np4 = B.reduce((x, b) => x + b.secs * ((b.from + b.to) / 200) ** 4, 0) / (T || 1);
-  const IF = np4 ** 0.25;
+  const IF = blocksIF(B); // come la potenza normalizzata di intervals (media mobile di 30″)
   return { kind, params, name: params?.recall ? RECALL_NAME : KIND_NAME[kind], short, blocks: B, description: desc.join('\n'), secs: T, tss: Math.round(T / 3600 * IF * IF * 100), IF: +IF.toFixed(2) };
 }
 

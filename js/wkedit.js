@@ -1,6 +1,7 @@
 // Modifica di un workout già in calendario: scelte "Troppo" / "Poco" ricavate dai passi del workout stesso
 // e modifica libera del testo nel formato di intervals.icu. Qui solo la logica sul testo (nessuna chiamata di rete).
 import { parseDescription } from './calendar.js';
+import { normalizedPower } from './metrics.js';
 
 const DUR = /^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?$/;
 const PCT = /(ramp\s+)?(\d+(?:[.,]\d+)?)(?:-(\d+(?:[.,]\d+)?))?%/i;
@@ -50,13 +51,24 @@ const isEndur = l => l.type === 'step' && !l.ramp && avgP(l) >= 56 && avgP(l) < 
 const clone = lines => lines.map(l => ({ ...l }));
 const roundDur = s => s >= 300 ? Math.round(s / 60) * 60 : s >= 60 ? Math.round(s / 30) * 30 : Math.max(10, Math.round(s / 5) * 5);
 
-// Durata e TSS stimati dai blocchi (IF dalla media alla quarta potenza, come la potenza normalizzata)
+// IF dai blocchi come la potenza normalizzata di intervals: secondo per secondo (rampe comprese), media mobile
+// di 30″, media alla quarta potenza. Così uno sprint di 10–12″ pesa come nella realtà, non come se fosse sostenuto
+export function blocksIF(B) {
+  const p = [];
+  for (const b of B || []) {
+    const n = Math.max(1, Math.round(b.secs));
+    for (let i = 0; i < n; i++) p.push((b.from + (b.to - b.from) * (n > 1 ? i / (n - 1) : 0)) / 100);
+  }
+  if (!p.length) return 0;
+  if (p.length < 30) return p.reduce((a, x) => a + x, 0) / p.length;
+  return normalizedPower(p);
+}
+// Durata e TSS stimati dai blocchi
 export function stats(text) {
   const b = parseDescription(text || '');
   const T = b.reduce((s, x) => s + x.secs, 0);
   if (!T) return { secs: 0, tss: 0, blocks: b };
-  const p4 = b.reduce((s, x) => s + x.secs * ((x.from + x.to) / 200) ** 4, 0) / T;
-  const IF = p4 ** 0.25;
+  const IF = blocksIF(b);
   return { secs: T, tss: Math.round(T / 3600 * IF * IF * 100), IF, blocks: b };
 }
 
