@@ -67,13 +67,14 @@ const rangeLbl = R => `${dShort(R.from)} → ${dShort(R.to)}`;
 // L'ora migliore col cuore: FC media in quei 60′ rispetto alla soglia cardiaca. Sotto soglia c'era margine:
 // si porta l'ora fino alla soglia con il rapporto watt/battito dell'atleta (NP e FC media delle uscite regolari
 // di almeno 45′ nelle ultime 12 settimane). Correzione al massimo +10%: il cuore è meno preciso dei watt.
-async function hourMargin(ctx, act, p60, est) {
+// Se l'ora (anche portata a soglia) resta sotto la stima, la stima viene da sforzi brevi ed è forse alta.
+async function hourMargin(ctx, act, p60, est, day) {
   const lthr = ctx.settings.lthr; if (!lthr) return '';
   let st = act.streams;
   if (!st?.hr?.length && ctx.loadStreams) st = await ctx.loadStreams(act);
   const pw = st?.power || [], hr = st?.hr || [], tm = st?.time || [];
   if (pw.length < 1800 || hr.length !== pw.length || tm.length !== pw.length) return '';
-  // la finestra di 60′ con la potenza media più alta (campioni da 1″; il tempo serve per le pause)
+  // la finestra di 60′ con la potenza media più alta (il tempo serve per le pause)
   const n = pw.length; let best = -1, bi = 0, be = 0, sum = 0, j = 0;
   for (let i = 0; i < n; i++) {
     sum += pw[i] || 0;
@@ -83,8 +84,9 @@ async function hourMargin(ctx, act, p60, est) {
   if (best < 0) return '';
   const win = hr.slice(bi, be).filter(v => v > 40), hrAvg = win.length > (be - bi) / 2 ? win.reduce((a, b) => a + b, 0) / win.length : null;
   if (!hrAvg) return '';
-  const pct = hrAvg / lthr, H = Math.round(hrAvg);
-  if (pct >= 0.97) return `<div class="hint">❤️ Quell'ora era a tutta: FC media <b>${H}</b> bpm, soglia ${lthr}. L'FTP è circa ${p60} W.</div>`;
+  const H = Math.round(hrAvg), bpm = `${H} bpm, soglia ${lthr}`, used = p60 >= est;
+  const line = (t, c = '') => `<div class="cp-ln${c}">❤️ ${t}</div>`;
+  if (hrAvg >= 0.97 * lthr) return used ? line(`Ora a tutta (${bpm})`) : line(`Ora ${p60} W${day} già a soglia: stima forse alta`, ' warn');
   const since = Date.now() - 84 * D;
   const pts = ctx.acts.filter(a => a.date >= since && a.movingTime >= 2700 && (a.np || a.avgPower) > 0 && a.avgHr > 0).map(a => [a.avgHr, a.np || a.avgPower]);
   let slope = null;
@@ -94,11 +96,10 @@ async function hourMargin(ctx, act, p60, est) {
     const r = sxx && syy ? sxy / Math.sqrt(sxx * syy) : 0;
     if (r > 0.3 && sxy > 0) slope = sxy / sxx;
   }
-  const gapB = Math.round(lthr - hrAvg);
-  if (!slope) return `<div class="hint">❤️ Quell'ora era sotto soglia: FC media <b>${H}</b> bpm, soglia ${lthr} (${gapB} battiti di margine). L'FTP è probabilmente più alta di ${p60} W.</div>`;
-  const fHr = Math.round(Math.min(p60 * 1.1, p60 + slope * gapB));
-  if (fHr <= est + 2) return '';
-  return `<div class="ana-note good">❤️ <b>Col cuore: probabile ~${fHr} W.</b> Quell'ora era a FC media ${H} bpm, ${gapB} sotto la tua soglia (${lthr}); dalle tue uscite sali di circa ${slope.toFixed(1).replace('.', ',')} W per battito. Indicativo: caldo, stanchezza e deriva cardiaca spostano il cuore.</div>`;
+  if (!slope) return used ? line(`Ora sotto soglia (${bpm}): FTP forse più alta`, ' good') : '';
+  const fHr = Math.round(Math.min(p60 * 1.1, p60 + slope * (lthr - hrAvg)));
+  if (used) return fHr > est + 2 ? line(`<b>Col cuore ~${fHr} W</b> (ora a ${bpm})`, ' good') : '';
+  return fHr < est - 5 ? line(`Ora ${p60} W${day}, col cuore ~${fHr}: stima forse alta`, ' warn') : '';
 }
 
 async function cpCard(ctx) {
@@ -133,36 +134,50 @@ async function cpCard(ctx) {
   const lastTest = () => {
     if (lastI < 0 || (cur && fits[lastI].cp < cur.cp * 1.03)) return '';
     const f = fits[lastI], m = months[lastI].d;
-    return `<div class="ana-note">Stima più alta di recente: <b>${MONTHS_L[m.getMonth()]}${m.getFullYear() !== new Date().getFullYear() ? ' ' + m.getFullYear() : ''}</b>, CP ${Math.round(f.cp)} W (FTP stimata ≈ ${Math.round(f.cp * 0.95)} W), ${cpFromDays(f, ctx.acts).html}.</div>`;
+    return `<div class="cp-ln">📈 Miglior mese recente: <b>${MONTHS_L[m.getMonth()]}${m.getFullYear() !== new Date().getFullYear() ? ' ' + m.getFullYear() : ''}</b> · FTP ≈ ${Math.round(f.cp * 0.95)} W</div>`;
   };
   const short = (R.to - R.from) / D < 42;
   // l'ora a tutta è la misura diretta dell'FTP: la stima non scende mai sotto la miglior potenza di 60′ del periodo
   const p60 = curP?.[3600] > 0 ? Math.round(curP[3600]) : null, a60 = curP?._act?.[3600] || null;
   const act60 = a60 ? ctx.acts.find(a => a.id === 'icu-' + a60 || a.id === a60) : null;
-  const hourTxt = () => `dall'ora a <b>${p60} W</b>${act60 ? ` del <button type="button" class="cp-day" data-act="${act60.id}">${new Date(act60.date).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' })}</button>` : ''}`;
+  const dayOf = x => (x ? ` <button type="button" class="cp-day" data-act="${x.id}">${new Date(x.date).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' })}</button>` : '');
+  // da dove viene la stima, in una riga: «4′ 302 W 23 ott + 20′ 265 W 5 lug»
+  const pairTxt = f => {
+    if (!f?.s1) return 'media delle durate 3–20′';
+    const find = id => (id ? ctx.acts.find(a => a.id === 'icu-' + id || a.id === id) : null), x1 = find(f.a1), x2 = find(f.a2);
+    return `${cpLbl(f.s1)} ${f.p1} W${x1 === x2 ? '' : dayOf(x1)} + ${cpLbl(f.s2)} ${f.p2} W${dayOf(x2)}`;
+  };
   let html = '';
   if (cur || p60) {
     const estCp = cur ? Math.round(cur.cp * 0.95) : 0, hour = p60 && p60 > estCp;
-    const est = Math.max(estCp, p60 || 0), from = cur ? cpFromDays(cur, ctx.acts) : { html: '', gap: 0 };
-    let tip = '';
-    if (ftp && est > ftp * 1.03) tip = `<div class="ana-note good">↑ La stima supera la tua FTP di ${est - ftp} W: forse è ora di aggiornarla o di fare un test.</div>`;
-    else if (ftp && est < ftp * 0.93) tip = `<div class="ana-note warn">↓ La stima è sotto la tua FTP: nel periodo mancano sforzi massimali tra 3 e 20 minuti, oppure la forma è calata.</div>`;
-    if (!cur?.s1 || (ftp && est < ftp * 0.93)) tip += lastTest();
+    const est = Math.max(estCp, p60 || 0), gap = cur ? cpFromDays(cur, ctx.acts).gap : 0;
+    const L = [];
+    if (hour) L.push(`<div class="cp-ln">⏱ Dall'ora: <b>${p60} W</b>${dayOf(act60)}${cur ? ` · 95% CP ${estCp} W` : ''}</div>`);
+    if (cur) L.push(`<div class="cp-ln">🔋 CP da ${pairTxt(cur)}</div>`);
+    L.push('<div id="cpHr"></div>');
+    if (gap > CP_GAP) L.push(`<div class="cp-ln warn">⚠ Sforzi a ${gap} giorni: stima poco affidabile</div>`);
+    if (ftp && est > ftp * 1.03) L.push(`<div class="cp-ln good">↑ ${est - ftp} W sopra la tua FTP: aggiornala o fai un test</div>`);
+    else if (ftp && est < ftp * 0.93) L.push('<div class="cp-ln warn">↓ Sotto la tua FTP: mancano sforzi a tutta 3–20′</div>');
+    if (!cur?.s1 || (ftp && est < ftp * 0.93)) L.push(lastTest());
+    if (short) L.push('<div class="cp-ln">Periodo breve: serve uno sforzo a tutta 3–20′</div>');
     html = `<div class="ana-nums">${cur ? `<div><b>${Math.round(cur.cp)} W</b><span>CP</span></div>
       <div><b>${(cur.wp / 1000).toFixed(1)} kJ</b><span>W′ <i>riserva</i></span></div>` : ''}
       <div><b>${est} W</b><span>FTP stimata${ftp ? ` <i>Impostata ${ftp} W</i>` : ''}</span></div></div>
-      <div class="hint cp-from">${hour ? `FTP stimata ${hourTxt()}${cur ? ` (sopra il 95% della CP, ${estCp} W)` : ''}.${cur ? ` CP ${from.html}.` : ''}` : `Stima ${from.html}.`}</div><div id="cpHr"></div>${from.gap > CP_GAP ? `<div class="ana-note warn">⚠ I due sforzi sono a ${from.gap} giorni di distanza: la stima mescola due momenti di forma diversi.</div>` : ''}${tip}
-      ${short ? '<div class="hint">Periodo breve: la stima è affidabile solo se contiene sforzi al massimo tra 3 e 20 minuti.</div>' : ''}`;
-  } else html = '<div class="ana-note warn">Nel periodo scelto mancano sforzi massimali tra 3 e 20 minuti: allarga il periodo per avere una stima.</div>' + lastTest();
-  $('cpInfo').innerHTML = html + `<div class="cp-leg"><span><i class="l"></i>CP (W)</span>${weak.some(Boolean) ? '<span><i class="o"></i>mese poco affidabile</span>' : ''}${anyOut ? '<span><i class="f"></i>mesi prima del periodo, per la tendenza</span>' : ''}<span><i class="b"></i>W′ (kJ, scala a destra)</span>${ftp ? '<span><i class="d"></i>FTP impostata</span>' : ''}<span class="cp-per">Periodo ${rangeLbl(R)}</span></div>`;
+      <div class="cp-lns">${L.join('')}</div>`;
+  } else html = '<div class="cp-lns"><div class="cp-ln warn">Nessuno sforzo a tutta 3–20′: allarga il periodo</div>' + lastTest() + '</div>';
+  $('cpInfo').innerHTML = html + `<div class="cp-leg"><span><i class="l"></i>CP</span>${weak.some(Boolean) ? '<span><i class="o"></i>mese incerto</span>' : ''}${anyOut ? '<span><i class="f"></i>prima del periodo</span>' : ''}<span><i class="b"></i>W′ kJ (a destra)</span>${ftp ? '<span><i class="d"></i>FTP</span>' : ''}</div>`;
   $('cpInfo').querySelectorAll('.cp-day').forEach(btn => {
     btn.onclick = () => { const a = ctx.acts.find(x => x.id === btn.dataset.act); if (a) ctx.openDetail(a); };
   });
   // col cuore: se l'ora era sotto la soglia cardiaca c'era margine (dai dati dell'atleta: watt per battito)
-  if (p60 && act60) hourMargin(ctx, act60, p60, Math.max(cur ? Math.round(cur.cp * 0.95) : 0, p60)).then(h => { const el = $('cpHr'); if (el && h) el.innerHTML = h; }).catch(() => {});
+  if (p60 && act60) hourMargin(ctx, act60, p60, Math.max(cur ? Math.round(cur.cp * 0.95) : 0, p60), dayOf(act60)).then(h => {
+    const el = $('cpHr'); if (!el || !h) return;
+    el.outerHTML = h;
+    $('cpInfo').querySelectorAll('.cp-day').forEach(btn => { btn.onclick = () => { const a = ctx.acts.find(x => x.id === btn.dataset.act); if (a) ctx.openDetail(a); }; });
+  }).catch(() => {});
   $('cpHelp').innerHTML = `<details class="ana-help"><summary>Come leggerla</summary>
     <p><b>CP</b> è la potenza che sostieni a lungo: il tuo motore aerobico, molto vicino all'FTP. <b>W′</b> è la riserva, in kJ, da spendere <i>sopra</i> la CP: scatti, strappi, cambi di ritmo. Esempio: con CP 250 W e W′ 20 kJ, a 300 W svuoti la riserva in circa 6–7 minuti, a 350 W in poco più di 3.</p>
-    <p><b>FTP stimata</b> ≈ 95% della CP, ma mai sotto la tua <b>miglior ora</b> del periodo: un'ora tenuta è già una misura diretta dell'FTP. Se quell'ora l'hai fatta con il cuore sotto la tua soglia (FC di soglia nelle impostazioni), compare anche una stima <b>col cuore</b>: porta l'ora fino alla soglia con i watt per battito delle tue uscite delle ultime 12 settimane, al massimo +10%. È indicativa: caldo, stanchezza e deriva cardiaca spostano il cuore. Se supera la FTP impostata di oltre il 3% (messaggio verde) aggiornala o fai un test: le tue zone sono troppo basse.</p>
+    <p><b>FTP stimata</b> ≈ 95% della CP, ma mai sotto la tua <b>miglior ora</b> del periodo: un'ora tenuta è già una misura diretta dell'FTP. Se quell'ora l'hai fatta con il cuore sotto la tua soglia (FC di soglia nelle impostazioni), compare anche una stima <b>col cuore</b>: porta l'ora fino alla soglia con i watt per battito delle tue uscite delle ultime 12 settimane, al massimo +10%. Se invece la tua miglior ora, anche portata a soglia, resta sotto la stima, la riga arancione «stima forse alta» ti avvisa: la CP viene da sforzi brevi che non reggi per un'ora. È indicativa: caldo, stanchezza e deriva cardiaca spostano il cuore.</p><p><b>⚠ Sforzi a N giorni</b>: i due sforzi della CP sono a più di 3 settimane di distanza, quindi la stima mescola due momenti di forma diversi. Se supera la FTP impostata di oltre il 3% (messaggio verde) aggiornala o fai un test: le tue zone sono troppo basse.</p>
     <p><b>Messaggio arancione</b>: quasi sempre significa che nel periodo <i>non hai fatto sforzi al massimo</i> tra 3 e 20 minuti, non che sei peggiorato. Senza uno sforzo vero la stima esce bassa.</p>
     <p><b>Grafico</b>: guarda i <b>picchi</b> della linea, che dicono quanto vali; le valli sono spesso mesi di solo fondo o di pausa. Le barre chiare sono la W′ del mese: alte = più esplosivo, basse con CP alta = passista.</p>
     <p><b>Per una stima affidabile</b> allarga il periodo a 3–6 mesi e ogni tanto fai uno sforzo al massimo di 3–5 minuti e uno di 12–20 minuti.</p>
