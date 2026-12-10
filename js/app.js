@@ -13,7 +13,7 @@ import { fuelPlan, fuelHtml, setStartHabits } from './fuel.js';
 import { renderAnalysis, goalCard } from './analysis.js';
 import { habits, renderHabits, buildPlan, renderPlan, dayKey, KIND_NAME, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v244';
+const APP_VERSION = 'v245';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -1665,7 +1665,7 @@ async function render() {
         const wd = t => new Date(t).toLocaleDateString('it-IT', { weekday: 'short' }).replace('.', '');
         const line = d => `• ${wd(d.date)} ${cleanName(d.event.name || 'allenamento')} (${Math.round(d.tss || 0)} TSS)`;
         // di KAIROS: caricato dal Piano (anche se poi spostato con ↑ ↓, che non tiene il segno) o con il nome che dà KAIROS
-        const KN = [...Object.values(KIND_NAME), 'Richiamo leggero'];
+        const KN = [...Object.values(KIND_NAME), 'Richiamo leggero', ...Object.values(all).map(x => x?.label).filter(Boolean)]; // anche i nomi scritti da te
         const ours = d => all[dayKey(d.date)]?.sent || KN.some(n => String(d.event.name || '').startsWith(n + ' · '));
         const mine = fixed.filter(ours), other = fixed.filter(d => !ours(d));
         const pick = await askSwap(mine, other, label === 'scarico' ? 'scarico' : 'carico', line);

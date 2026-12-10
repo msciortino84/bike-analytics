@@ -682,6 +682,15 @@ h1.brand .brand-ver { align-self: flex-start; margin: 2px 0 0 -5px; font-size: 1
 .pl-k { display: inline-block; font-size: 11px; font-weight: 700; padding: 1px 6px; border-radius: 4px; color: #fff; background: #2f6fde; margin-right: 4px; }
 .pl-k.k-recovery { background: #8891a0; } .pl-k.k-long { background: #1d4fa8; } .pl-k.k-tempo, .pl-k.k-sweetspot { background: #1f9d55; }
 .pl-k.k-threshold { background: #d98a00; } .pl-k.k-vo2 { background: #e0662b; } .pl-k.k-openers { background: #7b3fbf; } .pl-k.k-strength { background: #2f8f83; }
+.pl-k.k-sprint { background: #7b3fbf; }
+.pl-k .pl-km { font-style: normal; font-size: 10px; margin-left: 3px; opacity: .85; }
+button.pl-k { border: 0; margin: 0 4px 0 0; padding: 1px 6px; font: 700 11px/1.45 inherit; font-family: inherit; cursor: pointer; touch-action: manipulation; }
+.pl-tkl { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 4px; }
+.pl-opts .pl-tkl button.pl-k { display: inline-block; flex-direction: row; text-align: center; padding: 4px 9px; font-size: 12.5px; border-radius: 6px; opacity: .75; }
+.pl-opts .pl-tkl button.pl-k.on { opacity: 1; outline: 2px solid var(--text); outline-offset: 1px; }
+.pl-tkw { display: flex; gap: 6px; align-items: center; margin-bottom: 2px; }
+.pl-tkw input { flex: 1; min-width: 0; font: inherit; font-size: 16px; padding: 5px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--text); }
+.pl-opts .pl-tkw button { flex-direction: row; padding: 5px 14px; border-radius: 999px; background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
 .pl-ex { font-size: 12.5px; margin: 5px 0; padding-left: 18px; line-height: 1.55; }
 .pl-ex b { font-weight: 600; color: var(--accent, #2f6fde); margin-left: 4px; }
 .pl-ex .pl-rec { list-style: none; margin-left: -18px; color: var(--muted, #888); font-size: 12px; }

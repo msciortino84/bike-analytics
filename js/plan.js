@@ -958,7 +958,39 @@ export function withinLimits(edit, wo, ctl = 0) {
   return null;
 }
 export const RECALL_NAME = 'Richiamo leggero';
-export const KIND_NAME = { rest: 'Riposo', recovery: 'Recupero', endurance: 'Fondo', long: 'Lunga', openers: 'Attivazione', strength: 'Corpo libero', tempo: 'Tempo', sweetspot: 'Sweet spot', threshold: 'Soglia', vo2: 'VO2max' };
+export const KIND_NAME = { rest: 'Riposo', recovery: 'Recupero', endurance: 'Fondo', long: 'Lunga', openers: 'Attivazione', strength: 'Corpo libero', tempo: 'Tempo', sweetspot: 'Sweet spot', threshold: 'Soglia', vo2: 'VO2max', sprint: 'Sprint' };
+// Tipo di un workout scritto o modificato a mano, dai suoi blocchi (il piano non genera mai «sprint»):
+// sprint = almeno 3 sforzi fino a 30″ dal 200% FTP in su (gli allunghi del fondo sono al 150%);
+// poi il lavoro dall'88% in su, se almeno 10′, secondo la sua intensità media: VO2max dal 106%, Soglia 95–105%,
+// altrimenti Sweet spot; Tempo se almeno 15′ al 76–87% (sopra le 2 ore almeno un quarto dell'uscita);
+// Recupero se quasi tutto sotto il 56%; Lunga da 2 ore; altrimenti Fondo
+export const TYPE_KINDS = ['recovery', 'endurance', 'long', 'tempo', 'sweetspot', 'threshold', 'vo2', 'sprint'];
+export function guessKind(blocks) {
+  const B = blocks || [], T = B.reduce((a, b) => a + b.secs, 0);
+  if (!T) return 'endurance';
+  const avg = b => (b.from + b.to) / 2, at = (lo, hi) => B.filter(b => avg(b) >= lo && avg(b) < hi).reduce((a, b) => a + b.secs, 0);
+  if (B.filter(b => b.secs <= 30 && avg(b) >= 200).length >= 3) return 'sprint';
+  // lavoro dall'88% in su (almeno 10′): conta la sua intensità media, così un over/under (2′ al 92% + 1′ al 108%)
+  // è Soglia, un 30/15 VO2max, un metabolico (sweet spot con qualche over) Sweet spot
+  const hardB = B.filter(b => avg(b) >= 88 && b.secs >= 30), // senza scatti e allunghi brevi (sotto i 30″)
+    hard = hardB.reduce((a, b) => a + b.secs, 0), tempo = at(76, 88);
+  if (hard >= 600) {
+    const mean = hardB.reduce((a, b) => a + b.secs * avg(b), 0) / hard;
+    return mean >= 106 && at(106, 1e9) >= 360 ? 'vo2' : mean >= 95 ? 'threshold' : 'sweetspot';
+  }
+  if (tempo >= 900 && (T < 7200 || tempo >= T * 0.25)) return 'tempo'; // una lunga col finale in tempo resta una lunga
+  if (at(56, 1e9) <= T * 0.15) return 'recovery';
+  return T >= 7200 ? 'long' : 'endurance';
+}
+// Etichetta di un giorno scritto a mano: il tipo scelto da te (o il nome libero), altrimenti quello dai blocchi.
+// Il colore segue sempre il tipo (dai blocchi, se hai scritto un nome); il tipo del piano (d.kind) non cambia.
+const tagWritten = d => {
+  const e = d.edit || {}, auto = guessKind(d.blocks);
+  d.tk = e.tk && KIND_NAME[e.tk] ? e.tk : auto;
+  d.name = e.label || KIND_NAME[d.tk];
+  d.tkMan = !!(e.label || (e.tk && KIND_NAME[e.tk]));
+  return d;
+};
 export const isQuality = k => ['tempo', 'sweetspot', 'threshold', 'vo2'].includes(k);
 
 const dur = s => { const mm = Math.floor(s / 60), ss = s % 60; return mm && ss ? `${mm}m${ss}s` : mm ? `${mm}m` : `${ss}s`; };
@@ -1175,7 +1207,7 @@ function strengthWorkout(secs) {
 // (forza), dalla durata (lunga) o dall'intensità prevista. Stesse soglie dell'allenamento consigliato.
 function fixedKind(e, name, IF, hrs) {
   const byName = Object.entries(KIND_NAME).find(([, v]) => name.startsWith(v + ' ·'))?.[0];
-  if (byName) return byName;
+  if (byName) return byName === 'sprint' ? 'vo2' : byName; // per il piano uno sprint è un lavoro duro come il VO2max
   if (/WeightTraining|Workout/i.test(e.type || '')) return 'strength';
   // specifici riconosciuti dal nome (es. "Soglia 3x10", "Salita simulata 2x20", "SS 3x15", "VO2 5x4")
   if (/vo2|\bz5\b|30\s*\/\s*15|40\s*\/\s*20|anaerob/i.test(name)) return 'vo2';
@@ -1547,7 +1579,7 @@ export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = 
   const build = (d, secs) => {
     if (!d.kind || d.kind === 'rest') return Object.assign(d, makeWorkout('rest', 0, ftp));
     if (d.kind === 'strength') return Object.assign(d, makeWorkout('strength', d.edit?.secs || m(P.strength >= 2 ? 30 : 20), ftp));
-    if (d.edit?.text) return Object.assign(d, makeWorkout(d.kind, d.edit.secs ?? secs ?? m(60), ftp, { v: vOf(d), ...(d.q || {}), ...d.edit }), written(d.edit.text));
+    if (d.edit?.text) return tagWritten(Object.assign(d, makeWorkout(d.kind, d.edit.secs ?? secs ?? m(60), ftp, { v: vOf(d), ...(d.q || {}), ...d.edit }), written(d.edit.text)));
     if (sized(d)) return Object.assign(d, makeWorkout(d.kind, d.edit.secs ?? secs ?? m(60), ftp, { v: vOf(d), ...(d.q || {}), ...d.edit }));
     if (d.recall) return Object.assign(d, makeWorkout(d.kind, m(50), ftp, { recall: true }));
     const satLong = satQ && d === qD && isQuality(d.kind) && !indoor(d) && d.habit.secs >= m(120);
@@ -1776,7 +1808,12 @@ export function renderPlan(el, plan, { svg = () => '', blocksOf = () => [], ftp 
       body = `<div class="pl-n muted">Riposo${ed?.skip ? ' · non puoi' : d.holiday ? ` · 🎉 ${esc(d.holiday)}` : ''}</div>`;
       if (onEdit && sel) acts = ed ? `<button data-undo="${key}">↺ annulla</button>` : `<button data-dir="add" data-k="${key}">+ Aggiungi</button>`;
     } else {
-      body = `<div class="pl-n"><span class="pl-k k-${d.kind}">${d.recall ? RECALL_NAME : KIND_NAME[d.kind]}</span> ${esc(d.short)}${ed?.sent ? ' <span class="pl-sent">inviato</span>' : ''}</div>
+      // scritto a mano: etichetta dai blocchi (o scelta da te, con ✎); toccandola si cambia il tipo
+      const tkEd = d.written && onEdit && !ed?.sent;
+      const tagTxt = d.written ? `${esc(d.name)}${d.tkMan ? '<i class="pl-km">✎</i>' : ''}` : d.recall ? RECALL_NAME : KIND_NAME[d.kind];
+      const tagEl = tkEd ? `<button class="pl-k pl-kb k-${d.tk}" data-dir="type" data-k="${key}" title="Cambia il tipo" aria-label="Tipo: ${esc(d.name)}, tocca per cambiarlo">${tagTxt}</button>`
+        : `<span class="pl-k k-${d.written ? d.tk : d.kind}">${tagTxt}</span>`;
+      body = `<div class="pl-n">${tagEl} ${esc(d.short)}${ed?.sent ? ' <span class="pl-sent">inviato</span>' : ''}</div>
         ${d.kind === 'strength' ? `<ul class="pl-ex">${d.exercises.map(e => `<li>${esc(e.name)} <b>${esc(e.reps)}</b></li>`).join('')}<li class="pl-rec">Recupero ${d.rec} tra le serie</li></ul>` : svg(d.blocks)}<div class="pl-s">${fmtDur(d.secs)} · ${d.tss} TSS${tag(d)}${ed?.ok ? ' · <b class="pl-tag ok">✓ ok</b>' : ''}${ed?.mod && !ed.sent ? ' · <em>modificato</em>' : ''}</div>${sel && d.why ? `<div class="pl-why">${esc(d.why)}</div>` : ''}`;
       if (onEdit && !ed?.sent && sel) {
         acts = `<button data-dir="less" data-k="${key}">− Troppo</button><button data-dir="more" data-k="${key}">+ Poco</button>${d.kind !== 'strength' ? `<button data-dir="write" data-k="${key}">✎ Modifica</button>` : ''}<button data-skip="${key}">✕ Non posso</button>${ed?.mod ? `<button data-undo="${key}" title="Torna alla proposta" aria-label="Torna alla proposta">↺</button>` : ''}`;
@@ -1798,7 +1835,12 @@ export function renderPlan(el, plan, { svg = () => '', blocksOf = () => [], ftp 
       warn = `<div class="ana-note ${strong ? 'warn' : ''} pl-warn">${txt}${d.state === 'fixed' && btn ? ' L’allenamento viene tolto dal calendario e il piano ne propone uno adatto.' : ''} ${btn}</div>`;
     }
     let panel = '';
-    if (open.key === key && open.dir === 'write') panel = `<div class="pl-opts pl-write" data-wbox="${key}"></div>`; // editor guidato, montato dopo
+    if (open.key === key && open.dir === 'type' && d.written) {
+      const cur = d.edit || {};
+      panel = `<div class="pl-opts pl-tkp"><div class="wk-h">Tipo di allenamento</div><div class="pl-tkl">${TYPE_KINDS.map(k2 => `<button class="pl-k k-${k2}${d.tk === k2 && !cur.label ? ' on' : ''}" data-tk="${k2}">${KIND_NAME[k2]}</button>`).join('')}</div>
+        <div class="pl-tkw"><input data-tki maxlength="20" placeholder="✎ Scrivi tu un nome" value="${esc(cur.label || '')}" autocomplete="off"><button data-tkw="${key}">OK</button></div>
+        <div class="wk-foot">${d.tkMan ? `<button data-tk="">Automatico (${KIND_NAME[guessKind(d.blocks)]})</button>` : ''}<button class="pl-cancel" data-close>Chiudi</button></div></div>`;
+    } else if (open.key === key && open.dir === 'write') panel = `<div class="pl-opts pl-write" data-wbox="${key}"></div>`; // editor guidato, montato dopo
     else if (open.key === key && open.dir === 'wtext') {
       panel = `<div class="pl-opts pl-write"><div class="wk-h">✎ Scrivi il workout <small>formato intervals.icu</small></div>
         <textarea class="wk-ta" rows="9" spellcheck="false" autocapitalize="off" autocomplete="off" data-wta>${esc(el._draft ?? d.description ?? '')}</textarea>
@@ -1874,7 +1916,7 @@ export function renderPlan(el, plan, { svg = () => '', blocksOf = () => [], ftp 
   const wbox = el.querySelector('[data-wbox]');
   if (wbox) {
     const k = wbox.dataset.wbox, d = plan.days.find(x => dayKey(x.date) === k);
-    guidedEditor(wbox, { text: dr?.kind === 'plan' && dr.key === k && dr.mode === 'write' ? dr.text : d.description || '', ftp, title: `${d.recall ? RECALL_NAME : KIND_NAME[d.kind] || ''} · ${fmtDur(d.secs)}`,
+    guidedEditor(wbox, { text: dr?.kind === 'plan' && dr.key === k && dr.mode === 'write' ? dr.text : d.description || '', ftp, title: `${d.written ? d.name : d.recall ? RECALL_NAME : KIND_NAME[d.kind] || ''} · ${fmtDur(d.secs)}`,
       onChange: t => draftSet({ kind: 'plan', key: k, mode: 'write', text: t }), limits,
       onSave: text => { draftDrop(); const cur = d.edit || {}; el._open = {}; onEdit(k, { ...cur, ...freeze(plan, k), text, mod: true, ok: true }); },
       onText: t => { el._draft = t; draftSet({ kind: 'plan', key: k, mode: 'wtext', text: t }); el._open = { key: k, dir: 'wtext' }; onEdit(null, undefined); },
@@ -1909,10 +1951,13 @@ export function renderPlan(el, plan, { svg = () => '', blocksOf = () => [], ftp 
       el.classList.remove('pl-swipe-l', 'pl-swipe-r'); void el.offsetWidth; el.classList.add(dir > 0 ? 'pl-swipe-l' : 'pl-swipe-r');
     });
   }
+  const tki = el.querySelector('[data-tki]');
+  if (tki) tki.onkeydown = ev => { if (ev.key === 'Enter') { ev.preventDefault(); el.querySelector('[data-tkw]')?.click(); } };
   el.onclick = e => {
     const redraw = () => onEdit?.(null, undefined);
     if (e.target.closest('[data-ppmc]')) return; // grafico della forma: lo gestisce l'app
     if (e.target.closest('.pl-menu, .cal-inline')) return; // pulsanti e dettaglio del giorno: li gestisce l'app
+    if (e.target.closest('[data-tki]')) return; // campo del nome libero
     const b = e.target.closest('button');
     if (!b) { // tocco su una giornata: la seleziona (o deseleziona) e mostra i comandi
       const row = e.target.closest('.pl-day[data-day]');
@@ -1923,6 +1968,14 @@ export function renderPlan(el, plan, { svg = () => '', blocksOf = () => [], ftp 
     if (b.dataset.dir) { el._open = open.key === b.dataset.k && open.dir === b.dataset.dir ? {} : { key: b.dataset.k, dir: b.dataset.dir }; redraw(); }
     else if (b.dataset.opt != null) { const o = el._opts[+b.dataset.opt]; const k = open.key; el._open = {}; onEdit(k, { ...o.edit, mod: true }); }
     else if (b.dataset.close != null) { el._open = {}; redraw(); }
+    else if (b.dataset.tk != null || b.dataset.tkw) { // tipo scelto dall'elenco, nome libero, o di nuovo automatico
+      const k = open.key, cur = plan.days.find(d => dayKey(d.date) === k)?.edit;
+      if (!cur?.text) return;
+      const { tk, label, ...rest } = cur;
+      const nm = b.dataset.tkw ? (el.querySelector('[data-tki]')?.value || '').trim().slice(0, 20) : '';
+      el._open = {};
+      onEdit(k, { ...rest, mod: true, ...(nm ? { label: nm } : b.dataset.tk ? { tk: b.dataset.tk } : {}) });
+    }
     else if (b.dataset.dl) { el._open = {}; onDeload?.(b.dataset.dl === 'now'); }
     else if (b.dataset.wsave) { // testo scritto a mano: sostituisce la proposta e il giorno resta confermato
       const k = b.dataset.wsave, text = el.querySelector('[data-wta]')?.value || '';
@@ -1956,7 +2009,7 @@ export function renderPlan(el, plan, { svg = () => '', blocksOf = () => [], ftp 
 function moveSpec(plan, d) {
   if (d.state === 'fixed') return { event: d.event };
   if (d.kind === 'rest') return { kind: 'rest' };
-  return { ...freeze(plan, dayKey(d.date)), ...(d.edit?.text ? { text: d.edit.text } : {}), ...(d.edit?.ok ? { ok: true } : {}) };
+  return { ...freeze(plan, dayKey(d.date)), ...(d.edit?.text ? { text: d.edit.text, ...(d.edit.tk ? { tk: d.edit.tk } : {}), ...(d.edit.label ? { label: d.edit.label } : {}) } : {}), ...(d.edit?.ok ? { ok: true } : {}) };
 }
 // Dopo lo scambio: due lavori duri (qualità, lunga, intenso in calendario) attaccati? Si avvisa, senza bloccare
 function moveWarn(plan, A, B) {
