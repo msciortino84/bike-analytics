@@ -90,8 +90,9 @@ async function hourMargin(ctx, act, p60, est, day) {
   const win = hr.slice(bi, be).filter(v => v > 40), hrAvg = win.length > (be - bi) / 2 ? win.reduce((a, b) => a + b, 0) / win.length : null;
   if (!hrAvg) return '';
   const H = Math.round(hrAvg), bpm = `${H} bpm, soglia ${lthr}`, used = p60 >= est;
-  const line = (t, c = '') => `<div class="cp-ln${c}">❤️ ${t}</div>`;
-  if (hrAvg >= 0.97 * lthr) return used ? line(`60′ a tutta (${bpm})`) : line(`60′ ${p60} W${day} già a soglia: stima alta`, ' warn');
+  // ⏱ = watt misurati nei 60′, ❤️ = quello che viene dal cuore
+  const line = (t, c = '') => `<div class="cp-ln${c}">${t}</div>`;
+  if (hrAvg >= 0.97 * lthr) return used ? line(`⏱️ 60′ a tutta · ❤️ ${bpm}`) : line(`⏱️ 60′ ${p60} W${day} · ❤️ già in soglia: stima alta`, ' warn');
   const since = Date.now() - 84 * D;
   const pts = ctx.acts.filter(a => a.date >= since && a.movingTime >= 2700 && (a.np || a.avgPower) > 0 && a.avgHr > 0).map(a => [a.avgHr, a.np || a.avgPower]);
   let slope = null;
@@ -101,10 +102,10 @@ async function hourMargin(ctx, act, p60, est, day) {
     const r = sxx && syy ? sxy / Math.sqrt(sxx * syy) : 0;
     if (r > 0.3 && sxy > 0) slope = sxy / sxx;
   }
-  if (!slope) return used ? line(`60′ sotto soglia (${bpm}): FTP forse più alta`, ' good') : '';
+  if (!slope) return used ? line(`⏱️ 60′ · ❤️ sotto soglia (${bpm}): FTP forse più alta`, ' good') : '';
   const fHr = Math.round(Math.min(p60 * 1.1, p60 + slope * (lthr - hrAvg)));
-  if (used) return fHr > est + 2 ? line(`<b>Col cuore ~${fHr} W</b> (60′ a ${bpm})`, ' good') : '';
-  return fHr < est - 5 ? line(`60′ ${p60} W${day}, col cuore ~${fHr}: stima forse alta`, ' warn') : '';
+  if (used) return fHr > est + 2 ? line(`❤️ <b>Col cuore ~${fHr} W</b> (60′ a ${bpm})`, ' good') : '';
+  return fHr < est - 5 ? line(`⏱️ 60′ ${p60} W${day} · ❤️ ~${fHr} W: stima forse alta`, ' warn') : '';
 }
 
 async function cpCard(ctx) {
@@ -167,7 +168,7 @@ async function cpCard(ctx) {
     const estCp = cur ? Math.round(cur.cp * 0.95) : 0, hour = p60 && p60 > estCp;
     const est = Math.max(estCp, p60 || 0), gap = cur ? cpFromDays(cur, ctx.acts).gap : 0;
     const L = [];
-    if (hour) L.push(`<div class="cp-ln">⏱ Dai 60′: <b>${p60} W</b>${dayOf(act60)}${cur ? ` · 95% CP ${estCp} W` : ''}</div>`);
+    if (hour) L.push(`<div class="cp-ln">⏱️ Dai 60′: <b>${p60} W</b>${dayOf(act60)}${cur ? ` · 95% CP ${estCp} W` : ''}</div>`);
     const mName = i => MONTHS_L[months[i].d.getMonth()] + (months[i].d.getFullYear() !== new Date().getFullYear() ? ' ' + months[i].d.getFullYear() : '');
     // dal mese migliore: il mese dice già quando, le date dei due sforzi non servono (e la riga resta corta)
     if (cur) L.push(`<div class="cp-ln">🔋 CP ${curM >= 0 ? `di <b>${mName(curM)}</b>: ${cpLbl(cur.s1)} ${cur.p1} W + ${cpLbl(cur.s2)} ${cur.p2} W` : `da ${pairTxt(cur)}`}</div>`);
