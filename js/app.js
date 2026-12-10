@@ -13,7 +13,7 @@ import { fuelPlan, fuelHtml, setStartHabits } from './fuel.js';
 import { renderAnalysis, goalCard } from './analysis.js';
 import { habits, renderHabits, buildPlan, renderPlan, dayKey, KIND_NAME, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v239';
+const APP_VERSION = 'v240';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -1361,7 +1361,7 @@ async function render() {
   const FORM_Z = [[-Infinity, '#d64545', 'Alto rischio'], [-30, '#3fae49', 'Ottimale'], [-10, '#9aa0a8', 'Zona grigia'], [5, '#4a9fe0', 'Fresco'], [20, '#e0b020', 'Transizione']];
   const formZone = v => FORM_Z.reduce((z, x) => (v >= x[0] ? x : z), FORM_Z[0]);
   // KPI: fitness/fatica/forma alla fine del periodo, totali del periodo
-  const endForm = Math.round(end.tsb ?? (end.ctl - end.atl)); // la stessa forma del grafico (e dello stesso colore)
+  const endForm = end.ctl != null && end.atl != null ? Math.round(end.ctl) - Math.round(end.atl) : Math.round(end.tsb ?? 0); // la stessa forma del grafico (e dello stesso colore)
   const sum = (arr, k) => arr.reduce((s, a) => s + (a[k] || 0), 0);
   const wkg = settings.ftp && settings.weight ? (settings.ftp / settings.weight).toFixed(2) : null;
   const endLbl = R.to >= startOfDay(Date.now()) ? '' : ` al ${new Date(R.to).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' })}`;
@@ -1412,9 +1412,9 @@ async function render() {
   const pmcShow = (i, force) => {
     if ((i === pmcIdx && !force) || !pR.length) return;
     pmcIdx = i; const d = pR[i] || {};
-    $('pmcLeg').querySelectorAll('.pmc-box b').forEach((el, k) => { const v = d[PMC_S[k][1]]; el.textContent = v == null ? '–' : (k === 2 && v > 0 ? '+' : '') + Math.round(v); });
+    $('pmcLeg').querySelectorAll('.pmc-box b').forEach((el, k) => { const v = k === 2 && d.ctl != null && d.atl != null ? Math.round(d.ctl) - Math.round(d.atl) : d[PMC_S[k][1]]; el.textContent = v == null ? '–' : (k === 2 && v > 0 ? '+' : '') + Math.round(v); }); // forma = fitness − fatica mostrate
     // Forma: la casellina prende il colore della zona e ne dice il nome
-    const fb = $('pmcLeg').querySelector('.pmc-box[data-k="2"]'), fv = d.tsb;
+    const fb = $('pmcLeg').querySelector('.pmc-box[data-k="2"]'), fv = d.ctl != null && d.atl != null ? Math.round(d.ctl) - Math.round(d.atl) : d.tsb;
     if (fb && fv != null) { const z = formZone(Math.round(fv)); fb.style.setProperty('--c', z[1]); fb.querySelector('span').innerHTML = `Forma<small class="fz">${z[2]}</small>`; }
     $('pmcDay').innerHTML = `${i === pR.length - 1 ? 'oggi' : pmcLbl[i]} · <b>${Math.round(d.load || 0)}</b> TSS${pmcWk ? ` · settimana <b class="wk">${Math.round(wkTot.get(wkOfIdx[i]) || 0)}</b>` : ''}`;
   };
@@ -2237,17 +2237,17 @@ function askSwap(mine, other, what, line) {
   });
 }
 // Piano: Fitness · Fatica · Forma giorno per giorno, gli ultimi 3 giorni e la settimana mostrata.
-// Prima di oggi linea piena (fatto), da oggi tratteggiata (col piano). Forma = fitness − fatica del giorno prima,
+// Prima di oggi linea piena (fatto), da oggi tratteggiata (col piano). Forma = fitness − fatica dello stesso giorno,
 // come nella Dashboard. Le caselle senza tocco mostrano la fine settimana (come l'intestazione); toccando, il giorno scelto.
 function drawPlanPmc(plan, src) {
   const box = document.querySelector('#planBody [data-ppmc]');
   if (!box || !plan?.days?.length) return;
   const today = sod(Date.now()), ws = plan.wkStart, D1 = 864e5;
-  const pre = src.filter(x => x.date < ws).slice(-4); // 3 giorni mostrati + quello prima per la forma
+  const pre = src.filter(x => x.date < ws).slice(-4); // 3 giorni mostrati + quello prima (scartato)
   if (!pre.length) { box.hidden = true; return; }
   const pts = pre.map(x => ({ date: x.date, ctl: x.ctl, atl: x.atl ?? x.ctl - x.tsb, load: x.load || 0 }));
   for (const d of plan.days) pts.push({ date: d.date, ctl: d.ctl, atl: d.ctl - d.tsb, load: d.tss || 0 });
-  pts.forEach((x, i) => { x.tsb = i ? pts[i - 1].ctl - pts[i - 1].atl : null; });
+  pts.forEach(x => { x.tsb = x.ctl - x.atl; }); // forma dello stesso giorno (fitness − fatica), come nella Dashboard
   const S = pts.slice(1), iT = S.findIndex(x => x.date >= today); // primo giorno col piano
   const cut = iT < 0 ? S.length : iT;
   const lbl = S.map(x => new Date(x.date).toLocaleDateString('it-IT', { weekday: 'short', day: 'numeric' }).replace('.', ''));
@@ -2259,7 +2259,7 @@ function drawPlanPmc(plan, src) {
   const L = S[S.length - 1], endPt = { ctl: L.ctl, atl: L.atl, tsb: L.ctl - L.atl };
   const show = i => {
     const x = i < 0 ? endPt : S[i];
-    leg.innerHTML = SER.map(([l, k, c], j) => { const v = Math.round(x[k]); const z = j === 2 ? zone(v) : null;
+    leg.innerHTML = SER.map(([l, k, c], j) => { const v = j === 2 ? Math.round(x.ctl) - Math.round(x.atl) : Math.round(x[k]); /* la forma torna con i numeri mostrati */ const z = j === 2 ? zone(v) : null;
       return `<div class="pmc-box" style="--c:${z ? z[1] : c}"><span>${l}${z ? `<small class="fz">${z[2]}</small>` : ''}</span><b>${j === 2 && v > 0 ? '+' : ''}${v}</b></div>`; }).join('');
     if (i < 0) { day.innerHTML = `<span>fine settimana · <b>${L.date < today ? 'fatto' : 'previsto'}</b></span><span>tocca un giorno</span>`; return; }
     const nm = new Date(x.date).toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric' });

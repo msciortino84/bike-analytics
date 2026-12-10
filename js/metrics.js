@@ -102,7 +102,7 @@ export function analyzeRecords(records, session, settings) {
   };
 }
 
-// Performance Management Chart: CTL (42 gg), ATL (7 gg), TSB = CTL - ATL di ieri.
+// Performance Management Chart: CTL (42 gg), ATL (7 gg), TSB = CTL - ATL dello stesso giorno.
 export function pmc(activities, days = 180) {
   const byDay = new Map();
   for (const a of activities) {
@@ -117,10 +117,9 @@ export function pmc(activities, days = 180) {
   // Un giorno alla volta sul calendario (non +24 h): col cambio dell'ora legale i giorni restano a mezzanotte
   for (let d = new Date(start), t = start; t <= today; d.setDate(d.getDate() + 1), t = d.getTime()) {
     const load = byDay.get(dayKey(t)) || 0;
-    const tsb = ctl - atl;
     ctl += (load - ctl) / 42;
     atl += (load - atl) / 7;
-    out.push({ date: t, load, ctl, atl, tsb });
+    out.push({ date: t, load, ctl, atl, tsb: ctl - atl }); // forma dello stesso giorno, come i dati di intervals
   }
   return out.slice(-days);
 }
