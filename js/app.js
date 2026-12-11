@@ -13,7 +13,7 @@ import { fuelPlan, fuelHtml, setStartHabits } from './fuel.js';
 import { renderAnalysis, goalCard } from './analysis.js';
 import { habits, renderHabits, buildPlan, renderPlan, dayKey, KIND_NAME, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v246';
+const APP_VERSION = 'v247';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -1665,7 +1665,7 @@ async function render() {
         const wd = t => new Date(t).toLocaleDateString('it-IT', { weekday: 'short' }).replace('.', '');
         const line = d => `• ${wd(d.date)} ${cleanName(d.event.name || 'allenamento')} (${Math.round(d.tss || 0)} TSS)`;
         // di KAIROS: caricato dal Piano (anche se poi spostato con ↑ ↓, che non tiene il segno) o con il nome che dà KAIROS
-        const KN = [...Object.values(KIND_NAME), 'Richiamo leggero', ...Object.values(all).map(x => x?.label).filter(Boolean)]; // anche i nomi scritti da te
+        const KN = [...Object.values(KIND_NAME), 'Richiamo leggero', ...Object.values(all).map(x => x?.tname).filter(Boolean)]; // anche i nomi scritti da te
         const ours = d => all[dayKey(d.date)]?.sent || KN.some(n => String(d.event.name || '').startsWith(n + ' · '));
         const mine = fixed.filter(ours), other = fixed.filter(d => !ours(d));
         const pick = await askSwap(mine, other, label === 'scarico' ? 'scarico' : 'carico', line);
@@ -1722,6 +1722,10 @@ async function render() {
           if (mode === 'deload') dl.push(key); else if (mode === 'load') nd.push(key);
           const put = (a, b) => { try { localStorage.setItem('deloads', JSON.stringify(a)); localStorage.setItem('noDeloads', JSON.stringify(b)); } catch { /* ok */ } setDeloads(a); setNoDeloads(b); };
           put(dl, nd);
+          // i giorni fermati da uno spostamento seguono lo scarico (o il carico): si liberano, tranne quelli confermati o modificati
+          { const all = planEdits(), we = dayKey(addDays(ws, 7)); let ch = false;
+            for (const [k, e] of Object.entries(all)) if (k >= key && k < we && (e.moved || e.fz) && !e.mod && !e.ok && !e.sent) { delete all[k]; ch = true; }
+            if (ch) savePlanEdits(all); }
           const dd = new Date(ws).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' });
           const wOff = Math.round((ws - mondayOf(Date.now())) / (7 * 864e5)), back = weekPlan(wOff).plan.deload;
           // allenamenti già su intervals: si chiede prima; con Annulla non cambia niente (né la settimana né la testata)
@@ -1739,14 +1743,12 @@ async function render() {
           if (key) {
             const all = planEdits(), cur = all[key];
             skipChg = !!cur?.skip !== !!edit?.skip;
-            const back = (k, prev) => { if (prev) all[k] = prev; else delete all[k]; };
-            if (edit) all[key] = edit;
-            else if (cur?.mv && !opt.regen) { // annulla lo spostamento: i due giorni tornano com'erano prima
-              const p = cur.mv;
-              if (all[p]?.mv === key) { skipChg = skipChg || !!all[p]?.skip !== !!all[p].mvPrev?.skip; back(p, all[p].mvPrev); }
-              back(key, cur.mvPrev);
-              skipChg = skipChg || !!all[key]?.skip;
-            } else delete all[key];
+            // un giorno spostato (o fermato da uno spostamento) che modifichi ricorda com'era: ↺ torna lì, non alla
+            // proposta del piano (che non sa dello spostamento e potrebbe ripetere un lavoro)
+            const base = cur?.base || (cur && (cur.moved || cur.fz) ? cur : null);
+            if (edit) all[key] = (edit.mod || edit.skip) && base && !edit.base ? { ...edit, base } : edit;
+            else if (cur?.base && !opt.regen) all[key] = cur.base;
+            else delete all[key];
             savePlanEdits(all);
           }
           if (skipChg) drawGoal(); // "non posso" (o il suo annullamento) cambia la linea dell'obiettivo
@@ -1754,17 +1756,18 @@ async function render() {
         },
         // ↑ ↓: scambio di due giorni. Gli eventi già in calendario cambiano data anche su intervals (e Garmin);
         // le proposte si salvano come modifiche del giorno di arrivo (stesso allenamento, anche il testo scritto da te)
-        onMove: async (A, B, sa, sb, warn) => {
+        onMove: async (A, B, sa, sb, warn, others = []) => {
           const kA = dayKey(A.date), kB = dayKey(B.date);
           let moved = false;
           try {
             for (const [s, to] of [[sa, B.date], [sb, A.date]]) if (s.event) { await moveEvent(s.event, to); moved = true; }
           } catch (e) { status(`Non riesco a spostarlo su intervals: ${e.message}`); render(); return; }
           const all = planEdits();
-          // ricorda com'erano i due giorni: ↺ su uno dei due annulla lo spostamento (non torna alla proposta)
-          const prev = { [kA]: all[kA], [kB]: all[kB] };
-          const put = (k, s, o) => { if (s.event) delete all[k]; else all[k] = { ...(s.kind === 'rest' ? { kind: 'rest' } : s), mod: true, mv: o, ...(prev[k] ? { mvPrev: prev[k] } : {}) }; };
-          put(kB, sa, kA); put(kA, sb, kB);
+          // solo uno scambio: niente «modificato» né ↺ (per tornare indietro si risposta); gli altri giorni liberi della
+          // settimana restano come sono (il piano non ridistribuisce i lavori)
+          const put = (k, s) => { if (s.event) delete all[k]; else all[k] = { ...(s.kind === 'rest' ? { kind: 'rest' } : s), moved: true }; };
+          put(kB, sa); put(kA, sb);
+          for (const [k, s] of others) if (!all[k]) all[k] = { ...(s.kind === 'rest' ? { kind: 'rest' } : s), fz: true };
           savePlanEdits(all);
           const nm = s => s.event ? String(s.event.name || 'allenamento').replace(/^\d{4}-\d{2}-\d{2}\s*-?\s*/, '') : s.kind === 'rest' ? 'riposo' : (KIND_NAME[s.kind] || 'allenamento');
           const wd = t => new Date(t).toLocaleDateString('it-IT', { weekday: 'long' });
@@ -1844,6 +1847,11 @@ function planEdits() {
   try { all = JSON.parse(localStorage.getItem('planEdits')) || {}; } catch { /* nessuna */ }
   const today = dayKey(Date.now());
   for (const k of Object.keys(all)) if (k < today) delete all[k];
+  // spostamenti della v246 (segnati come modifiche, con ↺ che annullava lo scambio): si tolgono, tenendo i testi scritti
+  if (Object.values(all).some(e => e?.mv)) {
+    for (const [k, e] of Object.entries(all)) if (e?.mv) { if (e.text) { const { mv, mvPrev, ...r } = e; all[k] = r; } else delete all[k]; }
+    savePlanEdits(all);
+  }
   return all;
 }
 function savePlanEdits(all) { try { localStorage.setItem('planEdits', JSON.stringify(all)); } catch { /* ok */ } }
