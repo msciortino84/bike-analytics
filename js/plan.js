@@ -1813,9 +1813,9 @@ export function renderPlan(el, plan, { svg = () => '', blocksOf = () => [], ftp 
       const tagEl = tkEd ? `<button class="pl-k pl-kb k-${d.tk}" data-dir="type" data-k="${key}" title="Cambia il tipo" aria-label="Tipo: ${esc(d.name)}, tocca per cambiarlo">${tagTxt}</button>`
         : `<span class="pl-k k-${d.written ? d.tk : d.kind}">${tagTxt}</span>`;
       body = `<div class="pl-n">${tagEl} ${esc(d.short)}${ed?.sent ? ' <span class="pl-sent">inviato</span>' : ''}</div>
-        ${d.kind === 'strength' ? `<ul class="pl-ex">${d.exercises.map(e => `<li>${esc(e.name)} <b>${esc(e.reps)}</b></li>`).join('')}<li class="pl-rec">Recupero ${d.rec} tra le serie</li></ul>` : svg(d.blocks)}<div class="pl-s">${fmtDur(d.secs)} · ${d.tss} TSS${tag(d)}${ed?.ok ? ' · <b class="pl-tag ok">✓ ok</b>' : ''}${ed?.mod && !ed.sent ? ' · <em>modificato</em>' : ''}</div>${sel && d.why ? `<div class="pl-why">${esc(d.why)}</div>` : ''}`;
+        ${d.kind === 'strength' ? `<ul class="pl-ex">${d.exercises.map(e => `<li>${esc(e.name)} <b>${esc(e.reps)}</b></li>`).join('')}<li class="pl-rec">Recupero ${d.rec} tra le serie</li></ul>` : svg(d.blocks)}<div class="pl-s">${fmtDur(d.secs)} · ${d.tss} TSS${tag(d)}${ed?.ok ? ' · <b class="pl-tag ok">✓ ok</b>' : ''}${ed?.mod && !ed.sent ? ` · <em>${ed.mv ? 'spostato' : 'modificato'}</em>` : ''}</div>${sel && d.why ? `<div class="pl-why">${esc(d.why)}</div>` : ''}`;
       if (onEdit && !ed?.sent && sel) {
-        acts = `<button data-dir="less" data-k="${key}">− Troppo</button><button data-dir="more" data-k="${key}">+ Poco</button>${d.kind !== 'strength' ? `<button data-dir="write" data-k="${key}">✎ Modifica</button>` : ''}<button data-skip="${key}">✕ Non posso</button>${ed?.mod ? `<button data-undo="${key}" title="Torna alla proposta" aria-label="Torna alla proposta">↺</button>` : ''}`;
+        acts = `<button data-dir="less" data-k="${key}">− Troppo</button><button data-dir="more" data-k="${key}">+ Poco</button>${d.kind !== 'strength' ? `<button data-dir="write" data-k="${key}">✎ Modifica</button>` : ''}<button data-skip="${key}">✕ Non posso</button>${ed?.mod ? `<button data-undo="${key}" title="${ed.mv ? 'Annulla lo spostamento' : 'Torna alla proposta'}" aria-label="${ed.mv ? 'Annulla lo spostamento' : 'Torna alla proposta'}">↺</button>` : ''}`;
         okBtn = `<button class="pl-okbtn${ed?.ok ? ' on' : ''}" data-ok="${key}" aria-pressed="${!!ed?.ok}" title="${ed?.ok ? 'Confermato: tocca per togliere' : 'Va bene così'}">${ed?.ok ? '✓ OK' : 'OK'}</button>`;
       }
     }
@@ -1830,7 +1830,7 @@ export function renderPlan(el, plan, { svg = () => '', blocksOf = () => [], ftp 
       const txt = strong ? `Oggi la Readiness (${rd.score}${rd.layoff ? ', rientro da un fermo' : ''}) consiglia solo lavoro facile: ${what}.${rd.tss ? (d.tss <= rd.tss ? ` Il volume va bene: fino a circa <b>${rd.tss} TSS</b> in Z1–Z2.` : ` Oggi reggi circa <b>${rd.tss} TSS</b>, in Z1–Z2.`) : ''} Puoi rigenerare il giorno con un lavoro facile.`
         : `Readiness ${rd.score}: non sei al massimo. Puoi rigenerare il giorno con una serie in meno.`;
       const btn = d.state === 'fixed' ? (onDeleteEvent && d.event?.id != null ? `<button class="pl-regen" data-regen-ev="${key}">↻ Rigenera oggi</button>` : '')
-        : `<button class="pl-regen" data-undo="${key}">↻ Rigenera oggi</button>`;
+        : `<button class="pl-regen" data-undo="${key}" data-regen="1">↻ Rigenera oggi</button>`;
       warn = `<div class="ana-note ${strong ? 'warn' : ''} pl-warn">${txt}${d.state === 'fixed' && btn ? ' L’allenamento viene tolto dal calendario e il piano ne propone uno adatto.' : ''} ${btn}</div>`;
     }
     let panel = '';
@@ -1917,7 +1917,7 @@ export function renderPlan(el, plan, { svg = () => '', blocksOf = () => [], ftp 
     const k = wbox.dataset.wbox, d = plan.days.find(x => dayKey(x.date) === k);
     guidedEditor(wbox, { text: dr?.kind === 'plan' && dr.key === k && dr.mode === 'write' ? dr.text : d.description || '', ftp, title: `${d.written ? d.name : d.recall ? RECALL_NAME : KIND_NAME[d.kind] || ''} · ${fmtDur(d.secs)}`,
       onChange: t => draftSet({ kind: 'plan', key: k, mode: 'write', text: t }), limits,
-      onSave: text => { draftDrop(); const cur = d.edit || {}; el._open = {}; onEdit(k, { ...cur, ...freeze(plan, k), text, mod: true, ok: true }); },
+      onSave: text => { draftDrop(); const { mv, mvPrev, ...cur } = d.edit || {}; el._open = {}; onEdit(k, { ...cur, ...freeze(plan, k), text, mod: true, ok: true }); },
       onText: t => { el._draft = t; draftSet({ kind: 'plan', key: k, mode: 'wtext', text: t }); el._open = { key: k, dir: 'wtext' }; onEdit(null, undefined); },
       onClose: () => { draftDrop(); el._open = {}; onEdit(null, undefined); } });
   }
@@ -1970,7 +1970,7 @@ export function renderPlan(el, plan, { svg = () => '', blocksOf = () => [], ftp 
     else if (b.dataset.tk != null || b.dataset.tkw) { // tipo scelto dall'elenco, nome libero, o di nuovo automatico
       const k = open.key, cur = plan.days.find(d => dayKey(d.date) === k)?.edit;
       if (!cur?.text) return;
-      const { tk, label, ...rest } = cur;
+      const { tk, label, mv, mvPrev, ...rest } = cur;
       const nm = b.dataset.tkw ? (el.querySelector('[data-tki]')?.value || '').trim().slice(0, 20) : '';
       el._open = {};
       onEdit(k, { ...rest, mod: true, ...(nm ? { label: nm } : b.dataset.tk ? { tk: b.dataset.tk } : {}) });
@@ -1979,7 +1979,7 @@ export function renderPlan(el, plan, { svg = () => '', blocksOf = () => [], ftp 
     else if (b.dataset.wsave) { // testo scritto a mano: sostituisce la proposta e il giorno resta confermato
       const k = b.dataset.wsave, text = el.querySelector('[data-wta]')?.value || '';
       if (!wkStats(text).secs) { alert('Non riconosco nessun passo con durata e % (es. "- 20m 88-94%"): controlla il testo.'); return; }
-      const cur = plan.days.find(d => dayKey(d.date) === k)?.edit || {};
+      const { mv, mvPrev, ...cur } = plan.days.find(d => dayKey(d.date) === k)?.edit || {};
       el._open = {}; el._draft = null; draftDrop(); onEdit(k, { ...cur, ...freeze(plan, k), text, mod: true, ok: true });
     }
     else if (b.dataset.ok) {
@@ -1996,7 +1996,8 @@ export function renderPlan(el, plan, { svg = () => '', blocksOf = () => [], ftp 
     }
     else if (b.dataset.wm) { el._open = {}; onWeekMode?.(plan.wkStart, b.dataset.wm); }
     else if (b.dataset.skip) { el._open = {}; onEdit(b.dataset.skip, { skip: true }); }
-    else if (b.dataset.undo) { el._open = {}; onEdit(b.dataset.undo, null); }
+    // ↺ su un giorno spostato annulla lo spostamento (i due giorni tornano com'erano); Rigenera torna sempre alla proposta
+    else if (b.dataset.undo) { el._open = {}; onEdit(b.dataset.undo, null, { regen: !!b.dataset.regen }); }
     else if (b.dataset.wk != null) { el._open = {}; el._sel = null; onWeek?.(+b.dataset.wk); }
     else if (b.dataset.send != null) onUpload(toSend);
     else if (b.dataset.style) onGoal?.({ style: b.dataset.style });

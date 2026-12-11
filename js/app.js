@@ -13,7 +13,7 @@ import { fuelPlan, fuelHtml, setStartHabits } from './fuel.js';
 import { renderAnalysis, goalCard } from './analysis.js';
 import { habits, renderHabits, buildPlan, renderPlan, dayKey, KIND_NAME, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v245';
+const APP_VERSION = 'v246';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -1734,9 +1734,21 @@ async function render() {
         svg: workoutSvg, blocksOf: workoutBlocks /* come nel calendario: prima i passi di intervals, poi il testo */, ftp: settings.ftp, offset: off, limits: wkLimits(),
         onWeek: step => { planWeek = step ? Math.max(-52, Math.min(26, planWeek + step)) : 0; drawPlan(); },
         // key nullo = solo ridisegno (apertura/chiusura delle opzioni); edit nullo = torna alla proposta
-        onEdit: (key, edit) => {
+        onEdit: (key, edit, opt = {}) => {
           let skipChg = false;
-          if (key) { const all = planEdits(); skipChg = !!all[key]?.skip !== !!edit?.skip; if (edit) all[key] = edit; else delete all[key]; savePlanEdits(all); }
+          if (key) {
+            const all = planEdits(), cur = all[key];
+            skipChg = !!cur?.skip !== !!edit?.skip;
+            const back = (k, prev) => { if (prev) all[k] = prev; else delete all[k]; };
+            if (edit) all[key] = edit;
+            else if (cur?.mv && !opt.regen) { // annulla lo spostamento: i due giorni tornano com'erano prima
+              const p = cur.mv;
+              if (all[p]?.mv === key) { skipChg = skipChg || !!all[p]?.skip !== !!all[p].mvPrev?.skip; back(p, all[p].mvPrev); }
+              back(key, cur.mvPrev);
+              skipChg = skipChg || !!all[key]?.skip;
+            } else delete all[key];
+            savePlanEdits(all);
+          }
           if (skipChg) drawGoal(); // "non posso" (o il suo annullamento) cambia la linea dell'obiettivo
           drawPlan();
         },
@@ -1749,8 +1761,10 @@ async function render() {
             for (const [s, to] of [[sa, B.date], [sb, A.date]]) if (s.event) { await moveEvent(s.event, to); moved = true; }
           } catch (e) { status(`Non riesco a spostarlo su intervals: ${e.message}`); render(); return; }
           const all = planEdits();
-          const put = (k, s) => { if (s.event) delete all[k]; else all[k] = s.kind === 'rest' ? { kind: 'rest', mod: true } : { ...s, mod: true }; };
-          put(kB, sa); put(kA, sb);
+          // ricorda com'erano i due giorni: ↺ su uno dei due annulla lo spostamento (non torna alla proposta)
+          const prev = { [kA]: all[kA], [kB]: all[kB] };
+          const put = (k, s, o) => { if (s.event) delete all[k]; else all[k] = { ...(s.kind === 'rest' ? { kind: 'rest' } : s), mod: true, mv: o, ...(prev[k] ? { mvPrev: prev[k] } : {}) }; };
+          put(kB, sa, kA); put(kA, sb, kB);
           savePlanEdits(all);
           const nm = s => s.event ? String(s.event.name || 'allenamento').replace(/^\d{4}-\d{2}-\d{2}\s*-?\s*/, '') : s.kind === 'rest' ? 'riposo' : (KIND_NAME[s.kind] || 'allenamento');
           const wd = t => new Date(t).toLocaleDateString('it-IT', { weekday: 'long' });
