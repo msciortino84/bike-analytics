@@ -13,7 +13,7 @@ import { fuelPlan, fuelHtml, setStartHabits } from './fuel.js';
 import { renderAnalysis, goalCard } from './analysis.js';
 import { habits, renderHabits, buildPlan, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v257';
+const APP_VERSION = 'v258';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -404,7 +404,7 @@ async function fillBlocks() {
       if (a.source !== 'intervals' || a.date < from || !(a.avgPower > 0)) continue;
       try { s = await fetchWatts(settings, a.id); } catch { break; } // rete o accesso: si riprova alla prossima sincronizzazione
     }
-    await putAct({ ...a, blk: rideBlocks(movingWatts(s.time, s.power || []), ftp) }); n++;
+    await putAct({ ...a, blk: rideBlocks(movingWatts(s.time, s.power || []), ftp, !!a.indoor) }); n++;
   }
   return n > 0;
 }
@@ -2731,7 +2731,7 @@ async function openDetail(a) {
   {
     const sec = hasPower ? movingWatts(s.time, s.power) : [], ftp = a.ftp || settings.ftp;
     let blk = a.blk?.v === BLK_V ? a.blk : null;
-    if (!blk && hasPower && ftp) { blk = rideBlocks(sec, ftp); await putAct({ ...a, streams: s, blk }); if (seq !== detailSeq) return; }
+    if (!blk && hasPower && ftp) { blk = rideBlocks(sec, ftp, !!a.indoor); await putAct({ ...a, streams: s, blk }); if (seq !== detailSeq) return; }
     $('dBlkCard').hidden = !blk?.b || !hasPower;
     if (blk?.b && hasPower) {
       const ev = await plannedFor(a); if (seq !== detailSeq) return;
