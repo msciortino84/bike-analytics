@@ -2664,6 +2664,38 @@ function blkLegend(hasPlan) {
   apply();
 }
 
+// Scorrimento sui blocchi: la linea segue il dito (o il mouse) e sopra il grafico compaiono i valori medi del blocco:
+// potenza (% FTP), battito (% della FC di soglia) e cadenza (senza i tratti a pedali fermi); senza tocco, l'uscita intera
+function blkScrub(blk, sec, s) {
+  const wrap = $('dBlk'), svg = wrap.querySelector('svg'), info = $('dBlkInfo');
+  if (!svg) { info.innerHTML = ''; return; }
+  const hr = movingWatts(s.time, s.hr || []), cad = movingWatts(s.time, s.cad || []);
+  const nz = (v, a, b) => { let t = 0, n = 0; for (let i = a; i < b && i < v.length; i++) if (v[i] > 0) { t += v[i]; n++; } return n ? t / n : null; };
+  const segs = []; let t0 = 0;
+  for (const [secs, w] of blk.b) { segs.push({ a: t0, b: t0 + secs, w }); t0 += secs; }
+  const total = +svg.dataset.total || t0, lthr = settings.lthr;
+  const dur = x => { x = Math.round(x); return x < 60 ? `${x}″` : x < 3600 ? `${Math.floor(x / 60)}′${x % 60 ? String(x % 60).padStart(2, '0') + '″' : ''}` : fmtDur(x); };
+  const show = (label, a, b, w) => {
+    const h = nz(hr, a, b), c = nz(cad, a, b);
+    info.innerHTML = `<div>${label} · ${dur(b - a)}</div><div><b class="c-power">${Math.round(w)} W (${Math.round(100 * w / blk.ftp)}%)</b>${h ? `<b class="c-hr">${Math.round(h)} bpm${lthr ? ` (${Math.round(100 * h / lthr)}%)` : ''}</b>` : ''}${c ? `<b class="c-cad">${Math.round(c)} rpm</b>` : ''}</div>`;
+  };
+  const cur = document.createElement('div');
+  cur.className = 'blk-cur'; cur.hidden = true; wrap.append(cur);
+  const whole = () => { cur.hidden = true; show('Uscita intera', 0, sec.length, sec.reduce((x, y) => x + y, 0) / (sec.length || 1)); };
+  const pick = e => {
+    const r = svg.getBoundingClientRect(), f = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), t = f * total;
+    const k = segs.findIndex(x => t < x.b), i = k < 0 ? segs.length - 1 : k;
+    Object.assign(cur.style, { left: `${f * 100}%`, top: `${r.top - wrap.getBoundingClientRect().top}px`, height: `${r.height}px` }); cur.hidden = false;
+    show(`Blocco ${i + 1}/${segs.length}`, segs[i].a, segs[i].b, segs[i].w);
+  };
+  let down = false;
+  wrap.onpointerdown = e => { down = true; pick(e); };
+  wrap.onpointermove = e => { if (down || e.pointerType === 'mouse') pick(e); };
+  wrap.onpointerup = wrap.onpointercancel = () => { down = false; };
+  wrap.onpointerleave = e => { down = false; if (e.pointerType === 'mouse') whole(); };
+  whole();
+}
+
 let detailSeq = 0;
 async function openDetail(a) {
   if (!a) return;
@@ -2706,6 +2738,7 @@ async function openDetail(a) {
       const plan = ev ? workoutBlocks(ev) : [];
       $('dBlk').innerHTML = rideSvg(blk, sec, plan);
       blkLegend(plan.length > 0);
+      blkScrub(blk, sec, s);
     }
   }
   const np = hasPower ? Math.round(normalizedPower(resample(s.time, s.power || [], true))) : a.np;

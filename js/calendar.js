@@ -173,9 +173,10 @@ export function movingWatts(time, watts) {
 }
 // La potenza divisa in tratti a potenza quasi costante: partizione ottima su medie di 10″, con una penalità per
 // ogni taglio (più alta se l'uscita è irregolare, così un giro fuori non diventa un mosaico) e tratti di almeno 30″;
-// i tratti vicini della stessa zona diventano un blocco solo. Ritorna { v, ftp, b: [[secondi, watt medi], …] }
-// da salvare con l'uscita, o { v, none: true } senza potenza.
-export const BLK_V = 1;
+// i tratti vicini della stessa zona diventano un blocco solo; poi gli sforzi brevi (allunghi, scatti, strappi) assorbiti
+// nel blocco intorno tornano blocchi a sé. Ritorna { v, ftp, b: [[secondi, watt medi], …] } da salvare con l'uscita,
+// o { v, none: true } senza potenza.
+export const BLK_V = 2;
 const ZMAX = [56, 76, 91, 106, 121, 151, 1e9]; // limiti delle zone in % FTP, come i colori di workoutSvg
 export function rideBlocks(sec, ftp) {
   if (!ftp || !sec.some(w => w > 0)) return { v: BLK_V, none: true };
@@ -196,15 +197,47 @@ export function rideBlocks(sec, ftp) {
       if (v < F[j]) { F[j] = v; P[j] = i; }
     }
   const cuts = []; for (let j = n; j > 0; j = P[j]) cuts.unshift(j);
-  const zone = w => ZMAX.findIndex(z => 100 * w / ftp < z), out = [];
-  let a = 0;
-  for (const c of cuts) {
-    const avg = (S[c] - S[a]) / (c - a), last = out[out.length - 1];
-    if (last && zone(last.avg) === zone(avg)) { last.avg = (last.avg * (last.j - last.i) + avg * (c - a)) / (c - a + last.j - last.i); last.j = c; }
-    else out.push({ i: a, j: c, avg });
-    a = c;
+  const zone = w => ZMAX.findIndex(z => 100 * w / ftp < z);
+  const C = [0]; for (const w of sec) C.push(C[C.length - 1] + w);
+  const mean = (a, b) => (C[b] - C[a]) / (b - a);
+  // stessi colori attaccati → un blocco solo (in secondi: [inizio, fine])
+  const join = segs => { const out = []; for (const [a, b] of segs) { const l = out[out.length - 1]; if (l && zone(mean(l[0], l[1])) === zone(mean(a, b))) l[1] = b; else out.push([a, b]); } return out; };
+  const segs = join(cuts.map((c, k) => [k ? cuts[k - 1] * bin : 0, Math.min(sec.length, c * bin)]));
+  // Sforzo breve dentro un blocco: i 20″ più forti, allargati finché la potenza resta più vicina allo sforzo che al resto
+  // (fino a 3′). Diventa un blocco a sé se sta in una zona più alta e sopra il minuto prima e dopo di almeno il 20% della
+  // FTP e di 4 volte lo scarto tipico di quest'uscita (la mediana, tra tutti i tratti di 20″, di quanto un tratto si
+  // stacca dal minuto intorno): sui rulli basta il 20%, un giro fuori irregolare non diventa un mosaico. Si cerca ancora
+  // nei pezzi rimasti.
+  const ctr = [];
+  for (let t = 0; t + 20 <= sec.length; t += 20) { const l = Math.max(0, t - 60), r = Math.min(sec.length, t + 80), n = t - l + r - t - 20; if (n >= 20) ctr.push(Math.abs(mean(t, t + 20) - (C[t] - C[l] + C[r] - C[t + 20]) / n)); }
+  ctr.sort((x, y) => x - y);
+  const gap = Math.max(0.2 * ftp, 4 * 1.4826 * (ctr[ctr.length >> 1] || 0));
+  const carve = (a, b, d = 0) => {
+    if (b - a < 50 || d > 40) return [[a, b]];
+    let best = -1, s = a;
+    for (let t = a; t + 20 <= b; t++) { const m = C[t + 20] - C[t]; if (m > best) { best = m; s = t; } }
+    let e = s + 20;
+    const around = (s, e) => { const l = Math.max(a, s - 60), r = Math.min(b, e + 60), n = s - l + r - e; return n >= 20 ? (C[s] - C[l] + C[r] - C[e]) / n : null; };
+    let rest = around(s, e); if (rest == null) return [[a, b]];
+    const mid = (rest + mean(s, e)) / 2;
+    while (s - 3 >= a && e - s < 180 && mean(s - 3, s) >= mid) s--;
+    while (e + 3 <= b && e - s < 180 && mean(e, e + 3) >= mid) e++;
+    rest = around(s, e);
+    const m = mean(s, e);
+    if (rest == null || m - rest < gap || zone(m) <= zone(rest)) return [[a, b]];
+    return [...carve(a, s, d + 1), [s, e], ...carve(e, b, d + 1)];
+  };
+  let parts = segs.flatMap(([a, b]) => carve(a, b)).filter(([a, b]) => b > a);
+  // ritagli di meno di 15″ rimasti accanto a uno sforzo: col vicino più simile
+  for (let k = 0; k < parts.length; k++) {
+    const [a, b] = parts[k]; if (b - a >= 15 || parts.length < 2) continue;
+    const m = mean(a, b), L = parts[k - 1], R = parts[k + 1];
+    const toL = L && (!R || Math.abs(mean(L[0], L[1]) - m) <= Math.abs(mean(R[0], R[1]) - m));
+    if (toL) L[1] = b; else R[0] = a;
+    parts.splice(k, 1); k--;
   }
-  return { v: BLK_V, ftp, b: out.map(s => [Math.min(sec.length, s.j * bin) - s.i * bin, Math.round(s.avg)]) };
+  parts = join(parts);
+  return { v: BLK_V, ftp, b: parts.map(([a, b]) => [b - a, Math.round(mean(a, b))]) };
 }
 // nel formato dei workout ({ secs, from, to } in % FTP), per workoutSvg
 export const blkBlocks = blk => (blk?.b || []).map(([secs, w]) => { const p = Math.round(100 * w / blk.ftp); return { secs, from: p, to: p }; });
@@ -231,7 +264,8 @@ export function rideSvg(blk, sec, plan = null, h = 110) {
   const top = Math.max(130, ...blocks.map(x => x.from), ...(pl || []).map(b => (b.from + b.to) / 2), [...line].sort((x, y) => x - y)[Math.floor(N * 0.995)] || 0);
   const y = p => (h - Math.min(p, top) / top * h).toFixed(1);
   let x = 0;
-  const rects = blocks.map(bk => { const r = `<rect x="${X(x)}" y="${y(bk.from)}" width="${(+X(bk.secs) + 0.05).toFixed(2)}" height="${(h - y(bk.from)).toFixed(1)}" fill="${zoneColor(bk.from)}"/>`; x += bk.secs; return r; }).join('');
+  // gli sforzi brevi restano visibili anche su un'uscita lunga: almeno lo 0,8% della larghezza, disegnati sopra i vicini
+  const thin = [], rects = blocks.map(bk => { const w = +X(bk.secs), x0 = +X(x), r = w < 0.8 ? (thin.push(`<rect x="${Math.max(0, x0 + w / 2 - 0.4).toFixed(2)}" y="${y(bk.from)}" width="0.8" height="${(h - y(bk.from)).toFixed(1)}" fill="${zoneColor(bk.from)}"/>`), '') : `<rect x="${x0.toFixed(2)}" y="${y(bk.from)}" width="${(w + 0.05).toFixed(2)}" height="${(h - y(bk.from)).toFixed(1)}" fill="${zoneColor(bk.from)}"/>`; x += bk.secs; return r; }).join('') + thin.join('');
   const pts = line.map((p, k) => `${X(k / Math.max(1, N - 1) * done)},${y(p)}`).join(' ');
   let ghost = '';
   if (pl) { // contorno a gradini del workout previsto: ogni passo piatto alla sua potenza media (anche intervalli e rampe)
@@ -241,7 +275,7 @@ export function rideSvg(blk, sec, plan = null, h = 110) {
     const d = pp.join(' ');
     ghost = `<g data-l="2"><polyline points="${d}" fill="none" stroke="#fff" stroke-opacity=".75" stroke-width="3.5" stroke-linejoin="round" vector-effect="non-scaling-stroke"/><polyline points="${d}" fill="none" stroke="#c2185b" stroke-width="1.8" stroke-dasharray="5 3" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></g>`;
   }
-  return `<svg class="wo-svg ride" viewBox="0 0 100 ${h}" preserveAspectRatio="none" aria-hidden="true"><g data-l="0">${rects}</g>${ghost}<g data-l="1"><polyline points="${pts}" fill="none" stroke="currentColor" stroke-opacity=".8" stroke-width="1.2" vector-effect="non-scaling-stroke"/></g></svg>`; // la potenza sopra il tratteggio
+  return `<svg class="wo-svg ride" data-total="${total}" viewBox="0 0 100 ${h}" preserveAspectRatio="none" aria-hidden="true"><g data-l="0">${rects}</g>${ghost}<g data-l="1"><polyline points="${pts}" fill="none" stroke="currentColor" stroke-opacity=".8" stroke-width="1.2" vector-effect="non-scaling-stroke"/></g></svg>`; // la potenza sopra il tratteggio
 }
 
 // ---------- Vista mensile ----------
