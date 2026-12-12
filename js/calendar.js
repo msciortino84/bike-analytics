@@ -176,7 +176,7 @@ export function movingWatts(time, watts) {
 // i tratti vicini della stessa zona diventano un blocco solo; poi gli sforzi brevi (allunghi, scatti, strappi) assorbiti
 // nel blocco intorno tornano blocchi a sé. Ritorna { v, ftp, b: [[secondi, watt medi], …] } da salvare con l'uscita,
 // o { v, none: true } senza potenza.
-export const BLK_V = 3;
+export const BLK_V = 4;
 const ZMAX = [56, 76, 91, 106, 121, 151, 1e9]; // limiti delle zone in % FTP, come i colori di workoutSvg
 export function rideBlocks(sec, ftp, indoor = false) {
   if (!ftp || !sec.some(w => w > 0)) return { v: BLK_V, none: true };
@@ -201,15 +201,18 @@ export function rideBlocks(sec, ftp, indoor = false) {
   const C = [0]; for (const w of sec) C.push(C[C.length - 1] + w);
   const mean = (a, b) => (C[b] - C[a]) / (b - a);
   // stessi colori attaccati → un blocco solo (in secondi: [inizio, fine])
-  const join = segs => { const out = []; for (const [a, b] of segs) { const l = out[out.length - 1]; if (l && zone(mean(l[0], l[1])) === zone(mean(a, b))) l[1] = b; else out.push([a, b]); } return out; };
+  // stessi colori attaccati → un blocco solo; uno sforzo trovato resta a sé se si stacca di almeno il 6% della FTP
+  const join = segs => { const out = []; for (const [a, b, f] of segs) { const l = out[out.length - 1], m = mean(a, b); if (l && zone(mean(l[0], l[1])) === zone(m) && (!(l[2] || f) || Math.abs(mean(l[0], l[1]) - m) < 0.06 * ftp)) { l[1] = b; l[2] = l[2] || f; } else out.push([a, b, f]); } return out; };
   const segs = join(cuts.map((c, k) => [k ? cuts[k - 1] * bin : 0, Math.min(sec.length, c * bin)]));
   // Sforzo breve dentro un blocco (allunghi, scatti, gli «over» di un over/under): per ogni durata (20″, 40″, 1′, 1′30,
-  // 2′, 3′) il tratto più forte, confrontato con il minuto prima e dopo. Lo stacco deve superare il disturbo di
-  // quest'uscita per quella durata: 5 volte lo scarto atteso dal saliscendi tra medie di 10″ vicine (più lungo è lo
-  // sforzo, meno conta) e almeno l'8% della FTP. All'aperto in più, come prima: almeno il 20% della FTP e 4 volte lo
-  // scarto tipico tra tutti i tratti di 20″ e il minuto intorno, così un giro fuori irregolare non diventa un mosaico.
-  // Vince, tra i tratti in una zona più alta del resto, quello che si stacca di più; si allarga finché la potenza resta più vicina allo sforzo che al
-  // resto (fino a 3′) e diventa un blocco a sé se sta in una zona più alta. Si cerca ancora nei pezzi rimasti.
+  // 2′, 3′) il tratto che si stacca di più dal minuto prima e dopo, rispetto allo stacco che serve. Serve più del
+  // disturbo di quest'uscita per quella durata (5 volte lo scarto atteso dal saliscendi tra medie di 10″ vicine: più
+  // lungo è lo sforzo, meno conta) e: da 40″ in Z3 o più almeno il 6% della FTP, anche nella stessa zona (gli over al
+  // 105% sugli under al 95% sono tutti Z4); gli altri (allunghi, scatti, uno sforzo facile nel recupero) una zona più
+  // alta e almeno il 20%. All'aperto in più, come prima: almeno il 20% e 4 volte lo scarto tipico tra i tratti di 20″
+  // e il minuto intorno, così un giro fuori irregolare non diventa un mosaico. I bordi si stringono o si allargano
+  // finché la potenza resta più vicina allo sforzo che al resto (fino a 3′), si riprova con la durata vera e diventa un
+  // blocco a sé, che non si riunisce ai vicini dello stesso colore. Si cerca ancora nei pezzi rimasti e dentro lo sforzo.
   const LS = [20, 40, 60, 90, 120, 180];
   const df = []; for (let i = 1; i < n; i++) df.push(Math.abs(b[i] - b[i - 1]));
   df.sort((x, y) => x - y);
@@ -221,8 +224,9 @@ export function rideBlocks(sec, ftp, indoor = false) {
     c.sort((x, y) => x - y);
     gapOut = Math.max(0.2 * ftp, 4 * 1.4826 * (c[c.length >> 1] || 0));
   }
-  const gapL = LS.map(L => Math.max(0.08 * ftp, 5 * sd10 * Math.sqrt(10 / L + 10 / 120), gapOut));
+  const gapL = LS.map(L => Math.max(L < 40 ? 0.2 * ftp : 0.06 * ftp, 5 * sd10 * Math.sqrt(10 / L + 10 / 120), gapOut));
   const gapFor = len => { let k = 0; while (k + 1 < LS.length && LS[k + 1] <= len) k++; return gapL[k]; };
+  const need = (m, rest, len) => !(m > rest) ? Infinity : len >= 40 && zone(m) >= 2 ? gapFor(len) : zone(m) > zone(rest) ? Math.max(gapFor(len), 0.2 * ftp) : Infinity;
   const carve = (a, b, d = 0) => {
     if (b - a < 50 || d > 60) return [[a, b]];
     const around = (s, e) => { const l = Math.max(a, s - 60), r = Math.min(b, e + 60), n = s - l + r - e; return n >= 20 ? (C[s] - C[l] + C[r] - C[e]) / n : null; };
@@ -230,23 +234,26 @@ export function rideBlocks(sec, ftp, indoor = false) {
     LS.forEach((L, k) => {
       for (let t = a; t + L <= b; t++) {
         const rest = around(t, t + L), m = mean(t, t + L); if (rest == null) continue;
-        const sc = (m - rest) / gapL[k];
-        if ((!pick || sc > pick.sc) && zone(m) > zone(rest)) pick = { sc, s: t, e: t + L };
+        const sc = (m - rest) / need(m, rest, L);
+        if (!pick || sc > pick.sc) pick = { sc, s: t, e: t + L };
       }
     });
     if (!pick || pick.sc < 1) return [[a, b]];
     let { s, e } = pick;
     const mid = (around(s, e) + mean(s, e)) / 2;
-    while (s - 3 >= a && e - s < 180 && mean(s - 3, s) >= mid) s--;
+    while (e - s > 20 && mean(s, s + 3) < mid) s++; // i bordi più vicini al resto che allo sforzo si tolgono…
+    while (e - s > 20 && mean(e - 3, e) < mid) e--;
+    while (s - 3 >= a && e - s < 180 && mean(s - 3, s) >= mid) s--; // …e si aggiungono quelli più vicini allo sforzo
     while (e + 3 <= b && e - s < 180 && mean(e, e + 3) >= mid) e++;
     const rest = around(s, e), m = mean(s, e);
-    if (rest == null || m - rest < gapFor(e - s) || zone(m) <= zone(rest)) return [[a, b]];
-    return [...carve(a, s, d + 1), [s, e], ...carve(e, b, d + 1)];
+    if (rest == null || m - rest < need(m, rest, e - s)) return [[a, b]];
+    // dentro lo sforzo si cerca ancora (un over attaccato a un under alto)
+    return [...carve(a, s, d + 1), ...carve(s, e, d + 1).map(([x, y]) => [x, y, 1]), ...carve(e, b, d + 1)];
   };
   let parts = segs.flatMap(([a, b]) => carve(a, b)).filter(([a, b]) => b > a);
-  // ritagli di meno di 15″ rimasti accanto a uno sforzo: col vicino più simile
+  // ritagli di meno di 20″ rimasti accanto a uno sforzo: col vicino più simile
   for (let k = 0; k < parts.length; k++) {
-    const [a, b] = parts[k]; if (b - a >= 15 || parts.length < 2) continue;
+    const [a, b] = parts[k]; if (b - a >= 20 || parts.length < 2) continue;
     const m = mean(a, b), L = parts[k - 1], R = parts[k + 1];
     const toL = L && (!R || Math.abs(mean(L[0], L[1]) - m) <= Math.abs(mean(R[0], R[1]) - m));
     if (toL) L[1] = b; else R[0] = a;
