@@ -128,6 +128,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 100%; }
 .cal-ev-s { color: var(--muted); font-size: 11px; }
 .wo-svg { display: block; width: 100%; height: 24px; margin: 3px 0 2px; border-radius: 3px; background: color-mix(in srgb, var(--muted) 10%, transparent); }
 .wo-svg.big { height: 70px; margin: 8px 0; }
+.wo-svg.ride { height: 110px; margin: 4px 0 6px; color: var(--text); } /* uscita fatta: blocchi + linea della potenza */
 .cal-sum { display: flex; flex-direction: column; gap: 4px; font-size: 11px; }
 .cal-sum div { background: var(--bg); border-radius: 8px; padding: 5px 6px; display: flex; flex-direction: column; }
 .cal-sum div.pl { opacity: .75; }

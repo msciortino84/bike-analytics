@@ -161,6 +161,68 @@ export function workoutSvg(blocks, h = 34) {
 
 export const blocksDuration = blocks => blocks.reduce((s, b) => s + b.secs, 0);
 
+// ---------- Uscita fatta: blocchi ricostruiti dai watt ----------
+// Potenza secondo per secondo, solo il tempo in movimento (un buco di oltre 5″ è una pausa e si salta)
+export function movingWatts(time, watts) {
+  const out = [];
+  for (let i = 0; i < time.length; i++) {
+    const dt = i ? time[i] - time[i - 1] : 1, w = Math.max(0, watts[i] || 0);
+    for (let k = 0; k < (dt >= 1 && dt <= 5 ? dt : 1); k++) out.push(w);
+  }
+  return out;
+}
+// La potenza divisa in tratti a potenza quasi costante: partizione ottima su medie di 10″, con una penalità per
+// ogni taglio (più alta se l'uscita è irregolare, così un giro fuori non diventa un mosaico) e tratti di almeno 30″;
+// i tratti vicini della stessa zona diventano un blocco solo. Ritorna { v, ftp, b: [[secondi, watt medi], …] }
+// da salvare con l'uscita, o { v, none: true } senza potenza.
+export const BLK_V = 1;
+const ZMAX = [56, 76, 91, 106, 121, 151, 1e9]; // limiti delle zone in % FTP, come i colori di workoutSvg
+export function rideBlocks(sec, ftp) {
+  if (!ftp || !sec.some(w => w > 0)) return { v: BLK_V, none: true };
+  const bin = 10, minBins = 3, n = Math.ceil(sec.length / bin), b = [];
+  for (let i = 0; i < n; i++) { let s = 0; const e = Math.min(sec.length, (i + 1) * bin); for (let k = i * bin; k < e; k++) s += sec[k]; b.push(s / (e - i * bin)); }
+  const S = [0], Q = [0];
+  for (const x of b) { S.push(S[S.length - 1] + x); Q.push(Q[Q.length - 1] + x * x); }
+  const cost = (i, j) => { const s = S[j] - S[i]; return Q[j] - Q[i] - s * s / (j - i); };
+  let dv = 0; for (let i = 1; i < n; i++) dv += (b[i] - b[i - 1]) ** 2;
+  dv = n > 1 ? dv / (n - 1) / 2 : 0; // rumore tra medie vicine
+  const beta = Math.max(0.25 * ftp * ftp, 12 * dv);
+  const F = new Float64Array(n + 1).fill(Infinity), P = new Int32Array(n + 1);
+  F[0] = 0;
+  for (let j = 1; j <= n; j++)
+    for (let i = Math.max(0, j - 2000); i < j; i++) {
+      if (F[i] === Infinity || (j - i < minBins && !(i === 0 && j === n))) continue;
+      const v = F[i] + cost(i, j) + beta;
+      if (v < F[j]) { F[j] = v; P[j] = i; }
+    }
+  const cuts = []; for (let j = n; j > 0; j = P[j]) cuts.unshift(j);
+  const zone = w => ZMAX.findIndex(z => 100 * w / ftp < z), out = [];
+  let a = 0;
+  for (const c of cuts) {
+    const avg = (S[c] - S[a]) / (c - a), last = out[out.length - 1];
+    if (last && zone(last.avg) === zone(avg)) { last.avg = (last.avg * (last.j - last.i) + avg * (c - a)) / (c - a + last.j - last.i); last.j = c; }
+    else out.push({ i: a, j: c, avg });
+    a = c;
+  }
+  return { v: BLK_V, ftp, b: out.map(s => [Math.min(sec.length, s.j * bin) - s.i * bin, Math.round(s.avg)]) };
+}
+// nel formato dei workout ({ secs, from, to } in % FTP), per workoutSvg
+export const blkBlocks = blk => (blk?.b || []).map(([secs, w]) => { const p = Math.round(100 * w / blk.ftp); return { secs, from: p, to: p }; });
+// Grafico grande: i blocchi e sopra la tua potenza (media di 30″), sulla stessa scala
+export function rideSvg(blk, sec, h = 110) {
+  const blocks = blkBlocks(blk), total = blocksDuration(blocks);
+  if (!total) return '';
+  const P = [0]; for (const w of sec) P.push(P[P.length - 1] + w);
+  const avg = i => { const a = Math.max(0, i - 15), b = Math.min(sec.length, i + 15); return b > a ? (P[b] - P[a]) / (b - a) : 0; };
+  const N = Math.min(400, sec.length), line = Array.from({ length: N }, (_, k) => 100 * avg(Math.round((k + 0.5) * sec.length / N)) / blk.ftp);
+  const top = Math.max(130, ...blocks.map(x => x.from), [...line].sort((x, y) => x - y)[Math.floor(N * 0.995)] || 0);
+  const y = p => (h - Math.min(p, top) / top * h).toFixed(1);
+  let x = 0;
+  const rects = blocks.map(bk => { const w = bk.secs / total * 100, r = `<rect x="${x.toFixed(2)}" y="${y(bk.from)}" width="${(w + 0.05).toFixed(2)}" height="${(h - y(bk.from)).toFixed(1)}" fill="${zoneColor(bk.from)}"/>`; x += w; return r; }).join('');
+  const pts = line.map((p, k) => `${(k / Math.max(1, N - 1) * 100).toFixed(2)},${y(p)}`).join(' ');
+  return `<svg class="wo-svg ride" viewBox="0 0 100 ${h}" preserveAspectRatio="none" aria-hidden="true">${rects}<polyline points="${pts}" fill="none" stroke="currentColor" stroke-opacity=".8" stroke-width="1.2" vector-effect="non-scaling-stroke"/></svg>`;
+}
+
 // ---------- Vista mensile ----------
 const fmtDur = s => { const h = Math.floor(s / 3600), m = Math.round((s % 3600) / 60); return h ? `${h}h${String(m).padStart(2, '0')}` : `${m}'`; };
 const clean = n => String(n ?? '').replace(/^(MyWhoosh\s*-\s*)?\d{4}-\d{2}-\d{2}\s*-?\s*/, (m, p) => (p ? 'MyWhoosh · ' : ''));
@@ -243,7 +305,7 @@ export function renderCalendar(el, { month, acts, events, reverse = false, weeks
           const done = e.category === 'WORKOUT' ? rides[wos.indexOf(e)] : null;
           html += `<div class="cal-ev ${isRace ? 'race' : 'plan'}${done ? ' done' : ''}" data-ev="${esc(e.id)}"${done ? ` data-act="${esc(done.id)}"` : ''}>
             <div class="cal-ev-t">${isRace ? '🏁 ' : ''}${esc(clean(e.name))}${done ? ' <span class="cal-ok" title="Fatto">✓</span>' : ''}</div>
-            ${blocks.length ? workoutSvg(blocks) : ''}
+            ${done?.blk?.b ? workoutSvg(blkBlocks(done.blk)) : blocks.length ? workoutSvg(blocks) : ''}
             <div class="cal-ev-s">${secs ? fmtDur(secs) : ''}${e.load ? ` · ${e.load} TSS` : ''}${done ? ` · <b class="cal-done">fatto ${fmtDur(done.movingTime)}${done.tss ? ` · ${Math.round(done.tss)} TSS` : ''}</b>` : ''}</div></div>`;
         } else if (e.category === 'NOTE') {
           html += `<div class="cal-ev note" data-ev="${esc(e.id)}">📝 ${esc(clean(e.name))}</div>`;
@@ -258,7 +320,7 @@ export function renderCalendar(el, { month, acts, events, reverse = false, weeks
           continue;
         }
         html += `<div class="cal-act" data-open="${esc(a.id)}">
-          <div class="cal-ev-t">✓ ${esc(clean(a.name))}</div>
+          <div class="cal-ev-t">✓ ${esc(clean(a.name))}</div>${a.blk?.b ? workoutSvg(blkBlocks(a.blk)) : ''}
           <div class="cal-ev-s">${fmtDur(a.movingTime)} · ${(a.distance / 1000).toFixed(0)} km${a.tss ? ` · ${a.tss} TSS` : ''}</div></div>`;
       }
       html += '</div>';

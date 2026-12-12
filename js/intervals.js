@@ -67,6 +67,7 @@ export async function fetchActivitiesRange(settings, from, to) {
       avgHr: a.average_heartrate ?? null,
       tss: a.icu_training_load ?? null,
       ifactor: a.icu_intensity != null ? +(a.icu_intensity / 100).toFixed(2) : null,
+      ftp: a.icu_ftp ?? null,                // la FTP di quel giorno (zone dei blocchi ricostruiti)
       curve: {},
       // Secondi in Z1..Z7 di potenza (la voce "SS" sweet spot di intervals è esclusa: si sovrappone a Z3-Z4)
       zones: ['Z1', 'Z2', 'Z3', 'Z4', 'Z5', 'Z6', 'Z7'].map(z => (a.icu_zone_times || []).find(t => t.id === z)?.secs || 0),
@@ -121,6 +122,14 @@ export async function fetchStreams(settings, activityId) {
   const ll = list.find(s => s.type === 'latlng');
   return { time: get('time'), power: get('watts'), hr: get('heartrate'), alt: get('altitude'), dist: get('distance'), cad: get('cadence'),
     lat: ll?.data || [], lng: ll?.data2 || [], v: 2 };
+}
+
+// Solo tempo e watt di un'uscita (pochi dati): per ricostruire i blocchi alla sincronizzazione
+export async function fetchWatts(settings, activityId) {
+  const id = String(activityId).replace(/^icu-/, '');
+  const list = await callRaw(settings, `/activity/${id}/streams?types=time,watts`);
+  const get = t => list.find(s => s.type === t)?.data || [];
+  return { time: get('time'), power: get('watts') };
 }
 
 // Crea un allenamento pianificato nel calendario di intervals.

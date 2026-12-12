@@ -1,6 +1,6 @@
 import { parseFit } from './fit.js';
 import { analyzeRecords, pmc, CURVE_DURATIONS, POWER_ZONES, startOfDay, bestEfforts, normalizedPower, powerZones, decEval } from './metrics.js';
-import { SPORT, fetchAthlete, fetchActivities, fetchActivitiesRange, fetchEvents, fetchPowerCurve, fetchWellness, fetchStreams, createWorkout, createRace, moveEventDate, putWellness, deleteEvent, eventFit, activityFit, updateWorkout, oauthUrl, oauthToken } from './intervals.js';
+import { SPORT, fetchAthlete, fetchActivities, fetchActivitiesRange, fetchEvents, fetchPowerCurve, fetchWellness, fetchStreams, fetchWatts, createWorkout, createRace, moveEventDate, putWellness, deleteEvent, eventFit, activityFit, updateWorkout, oauthUrl, oauthToken } from './intervals.js';
 import { initPrefSync } from './prefsync.js';
 import { workoutOptions, stats as wkStats } from './wkedit.js';
 import { guidedEditor, draftGet, draftSet, draftDrop } from './wkguide.js';
@@ -8,12 +8,12 @@ import { showNews, watchUpdates } from './news.js';
 import { wellnessStatus, suggestWorkout } from './advice.js';
 import { structuredAdvice } from './coach.js';
 import { computeReadiness, readinessHistory, PILLARS, FEEL, todayTss } from './readiness.js';
-import { renderCalendar, renderEventDetail, mondayOf, addWeeks, workoutSvg, workoutBlocks, stepsBlock } from './calendar.js';
+import { renderCalendar, renderEventDetail, mondayOf, addWeeks, workoutSvg, workoutBlocks, stepsBlock, movingWatts, rideBlocks, rideSvg, BLK_V } from './calendar.js';
 import { fuelPlan, fuelHtml, setStartHabits } from './fuel.js';
 import { renderAnalysis, goalCard } from './analysis.js';
 import { habits, renderHabits, buildPlan, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v253';
+const APP_VERSION = 'v254';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -356,9 +356,9 @@ async function sync({ auto = false } = {}) {
       hrZoneNames: ath.hrZoneNames || settings.hrZoneNames, hrZones: ath.hrZones || settings.hrZones };
     saveSettings(settings); fillSettings();
     const [acts, events, curve] = await Promise.all([fetchActivities(settings, SYNC_DAYS), fetchEvents(settings), fetchPowerCurve(settings)]);
-    // Mantiene gli stream già scaricati per il dettaglio, così non vanno riscaricati.
+    // Mantiene gli stream già scaricati per il dettaglio e i blocchi già ricostruiti, così non vanno rifatti.
     const prev = new Map((await getAll()).map(a => [a.id, a]));
-    for (const a of acts) await putAct(prev.get(a.id)?.streams ? { ...a, streams: prev.get(a.id).streams } : a);
+    for (const a of acts) await putAct(keepLocal(a, prev.get(a.id)));
     // Uscite cancellate su intervals: si tolgono anche da qui (solo quelle venute da intervals, nel periodo scaricato;
     // i file caricati a mano restano). Se intervals risponde con zero uscite non si cancella nulla, per prudenza.
     if (acts.length) {
@@ -374,6 +374,7 @@ async function sync({ auto = false } = {}) {
     await kvSet('lastSync', Date.now());
     status(`Aggiornato alle ${new Date().toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })} · ${acts.length} uscite, ${events.length} eventi.`);
     render();
+    if (await fillBlocks()) render();
     if (await backfillHistory()) render();
   } catch (e) {
     status(e instanceof TypeError
@@ -387,6 +388,27 @@ async function sync({ auto = false } = {}) {
   }
 }
 
+// L'uscita riscaricata da intervals tiene quello che c'era solo qui: gli stream del dettaglio e i blocchi
+const keepLocal = (a, p) => (p?.streams || p?.blk ? { ...a, ...(p.streams ? { streams: p.streams } : {}), ...(p.blk ? { blk: p.blk } : {}) } : a);
+// Blocchi delle uscite fatte (calendario, piano, dettaglio), ricostruiti dai watt una volta per uscita e salvati con
+// l'uscita. Quelle delle ultime 8 settimane si scaricano (solo tempo e watt, pochi dati); quelle più vecchie quando
+// le apri; quelle con gli stream già salvati (aperte prima o da file) si calcolano qui senza rete.
+async function fillBlocks() {
+  const from = Date.now() - 56 * 864e5;
+  let n = 0;
+  for (const a of await getAll()) {
+    const ftp = a.ftp || settings.ftp;
+    if (a.sport || a.planned || a.blk?.v === BLK_V || !ftp) continue;
+    let s = a.streams;
+    if (!s?.time?.length) {
+      if (a.source !== 'intervals' || a.date < from || !(a.avgPower > 0)) continue;
+      try { s = await fetchWatts(settings, a.id); } catch { break; } // rete o accesso: si riprova alla prossima sincronizzazione
+    }
+    await putAct({ ...a, blk: rideBlocks(movingWatts(s.time, s.power || []), ftp) }); n++;
+  }
+  return n > 0;
+}
+
 // Storico completo: la prima volta (per ogni atleta) si scaricano anche le uscite più vecchie dei 3 anni
 // della sincronizzazione normale, un anno alla volta all'indietro, finché si trovano 3 anni vuoti di fila.
 // Se si interrompe (rete, app chiusa) riprende dal punto raggiunto alla sincronizzazione successiva.
@@ -396,12 +418,12 @@ async function backfillHistory() {
   if (h.athlete !== who) h = { athlete: who, to: Date.now() - SYNC_DAYS * 864e5, empty: 0, n: 0 };
   if (h.done) return false;
   const stop = new Date(1995, 0, 1).getTime();
-  const withStreams = new Map((await getAll()).filter(a => a.streams).map(a => [a.id, a.streams]));
+  const withStreams = new Map((await getAll()).filter(a => a.streams || a.blk).map(a => [a.id, a]));
   while (h.empty < 3 && h.to > stop) {
     const from = h.to - 365 * 864e5;
     status(`Scarico lo storico completo: ${new Date(from).getFullYear()}–${new Date(h.to).getFullYear()} · ${h.n} uscite finora…`);
     const list = await fetchActivitiesRange(settings, from, h.to);
-    for (const a of list) await putAct(withStreams.get(a.id) ? { ...a, streams: withStreams.get(a.id) } : a);
+    for (const a of list) await putAct(keepLocal(a, withStreams.get(a.id)));
     // un anno con altri sport ma senza bici non conta come vuoto
     h = { ...h, to: from, n: h.n + list.length, empty: list.length || Object.keys(list.dayLoads).length ? 0 : h.empty + 1 };
     await kvSet('history', h);
@@ -2622,7 +2644,7 @@ async function openDetail(a) {
   $('dBest').innerHTML = '<p class="hint">Caricamento…</p>';
   $('dFuel').hidden = true;
   // niente resti dell'uscita aperta prima (riquadri, grafico, momenti chiave, mappa)
-  $('dKpis').innerHTML = ''; $('dKeys').innerHTML = ''; $('dMapCard').hidden = true;
+  $('dKpis').innerHTML = ''; $('dKeys').innerHTML = ''; $('dMapCard').hidden = true; $('dBlkCard').hidden = true;
   charts.dPowerChart?.destroy(); charts.dZoneChart?.destroy(); charts.dPowerChart = charts.dZoneChart = null; // così le caselline non toccano il grafico vecchio
   let s = a.streams;
   // v2 = stream con coordinate GPS: quelli salvati prima vanno riscaricati una volta
@@ -2637,6 +2659,14 @@ async function openDetail(a) {
 
   const power = resample(s.time, s.power || []);
   const hasPower = power.some(x => x > 0);
+  // blocchi per zona con sopra la tua potenza (media di 30″): calcolati una volta e salvati con l'uscita
+  {
+    const sec = hasPower ? movingWatts(s.time, s.power) : [], ftp = a.ftp || settings.ftp;
+    let blk = a.blk?.v === BLK_V ? a.blk : null;
+    if (!blk && hasPower && ftp) { blk = rideBlocks(sec, ftp); await putAct({ ...a, streams: s, blk }); if (seq !== detailSeq) return; }
+    $('dBlkCard').hidden = !blk?.b || !hasPower;
+    if (blk?.b && hasPower) $('dBlk').innerHTML = rideSvg(blk, sec);
+  }
   const np = hasPower ? Math.round(normalizedPower(resample(s.time, s.power || [], true))) : a.np;
   const hrs = (s.hr || []).filter(Boolean);
   const cads = (s.cad || []).filter(Boolean);
