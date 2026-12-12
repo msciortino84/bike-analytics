@@ -1565,6 +1565,9 @@ export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = 
     if ((d.q?.variant || 'steady') === 'steady' && ROAD[d.kind]) { const [sets, work] = d.kind === 'threshold' && thrB ? [thrB.sets, thrB.work] : ROAD[d.kind][Math.max(0, Math.min(2, posQ))]; d.q = { ...d.q, variant: 'steady', sets, work }; }
     d.roadQ = true; d.why = d.kind === 'vo2' ? 'VO2max su strada: ripetute lunghe in salita, giù piano' : 'su strada: blocchi lunghi, da fare su una salita anche in gruppo';
   }
+  // l'intestazione dice quello che fai davvero: senza rulli il VO2max della Costruzione è su strada, in salita
+  const roadV = phaseKey === 'build' && theme ? best.find(d => d.kind === 'vo2' && d.q?.climb) : null;
+  const thName = roadV ? `soglia e ${roadV.q.variant === 'long8' ? '4×8′' : 'VO2max'} in salita` : theme?.name;
   // Un recupero: meglio tra due specifici, altrimenti il giorno dopo un lavoro duro o la lunga. Solo con 5 o più
   // giorni in bici (con meno giorni ogni uscita conta, il riposo c'è già) e non nello scarico (è già tutto leggero)
   const restUse = use.filter(d => !d.kind);
@@ -1786,7 +1789,7 @@ export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = 
   }
   const wkName = inDeload ? `${P.name} · scarico` : loadWk ? `${P.name} · settimana ${wk.j + 1} di ${wk.L}` : P.name;
   const yName = yRow && yRow.w !== 'free' && !taperWk ? `${YEAR_W[yRow.w].toLowerCase()}${yRow.pct ? ` ${yRow.pct}%` : ''}` : null;
-  return { days: plan, wkStart, deload: inDeload, dlEasy, deloadAlert, wkMode: { type: taperWk ? 'taper' : trans || yFree ? 'free' : inDeload ? 'deload' : 'load', user: userDl ? 'deload' : userLd ? 'load' : null, post: !!wk?.post, season: !!S }, ready: ready ? { score: ready.score, layoff: !!ready.layoff, tss: todayTss(ready.score, ready.layoff, pmc[pmc.length - 1]?.ctl).tss } : null, target: Math.round(target), total: Math.round(total), phase: phaseKey, themeName: theme ? theme.name : yName, phaseInfo: { name: wkName, text: inDeload ? 'settimana di scarico: stesse uscite, più corte' : trans ? 'dopo l’obiettivo: uscite facili' : `${themeKey ? `tema del blocco: ${theme.name} · ` : yName ? `lavoro del mese: ${yName} · ` : ''}${phaseText(P, plan)}` }, year: Y ? { row: yRow, hours: yH } : null, goal: g, ctl0: C0, ctlEnd: end.ctl, tsbEnd: end.tsb, notes };
+  return { days: plan, wkStart, deload: inDeload, dlEasy, deloadAlert, wkMode: { type: taperWk ? 'taper' : trans || yFree ? 'free' : inDeload ? 'deload' : 'load', user: userDl ? 'deload' : userLd ? 'load' : null, post: !!wk?.post, season: !!S }, ready: ready ? { score: ready.score, layoff: !!ready.layoff, tss: todayTss(ready.score, ready.layoff, pmc[pmc.length - 1]?.ctl).tss } : null, target: Math.round(target), total: Math.round(total), phase: phaseKey, themeName: theme ? thName : yName, phaseInfo: { name: wkName, text: inDeload ? 'settimana di scarico: stesse uscite, più corte' : trans ? 'dopo l’obiettivo: uscite facili' : `${themeKey ? `tema del blocco: ${thName} · ` : yName ? `lavoro del mese: ${yName} · ` : ''}${phaseText(P, plan)}` }, year: Y ? { row: yRow, hours: yH } : null, goal: g, ctl0: C0, ctlEnd: end.ctl, tsbEnd: end.tsb, notes };
 }
 export const dayKey = t => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
