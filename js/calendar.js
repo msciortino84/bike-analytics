@@ -142,6 +142,17 @@ export function parseDescription(text) {
 
 const zoneColor = pct =>
   pct < 56 ? '#8891a0' : pct < 76 ? '#2f6fde' : pct < 91 ? '#1f9d55' : pct < 106 ? '#d98a00' : pct < 121 ? '#e0662b' : pct < 151 ? '#d64545' : '#7b3fbf';
+// la stessa zona più scura: il bordo superiore dei blocchi dell'uscita
+const zoneDark = pct =>
+  pct < 56 ? '#5d6573' : pct < 76 ? '#1d4fa8' : pct < 91 ? '#126b39' : pct < 106 ? '#9a6200' : pct < 121 ? '#a8461a' : pct < 151 ? '#a02f2f' : '#572b8a';
+
+// dentro la zona il colore scurisce con la potenza: un over in cima alla zona è più scuro dell'under alla base
+const ZB = [0, 56, 76, 91, 106, 121, 151, 200];
+const zoneShade = pct => {
+  const i = Math.max(0, ZB.findIndex(b => pct < b) - 1), t = i && i < 7 ? Math.min(1, Math.max(0, (pct - ZB[i]) / (ZB[i + 1] - ZB[i]))) : 0;
+  const a = zoneColor(pct), b = zoneDark(pct), c = k => { const A = parseInt(a.slice(k, k + 2), 16), L = A + (255 - A) * 0.3, B = parseInt(b.slice(k, k + 2), 16), v = i && i < 7 ? (t < 0.5 ? L + (A - L) * t * 2 : A + (B - A) * (t - 0.5) * 2) : A; return Math.round(v).toString(16).padStart(2, '0'); };
+  return `#${c(1)}${c(3)}${c(5)}`;
+};
 
 // Mini grafico SVG: larghezza = durata, altezza = % FTP, colore = zona.
 export function workoutSvg(blocks, h = 34) {
@@ -267,7 +278,7 @@ export const blkBlocks = blk => (blk?.b || []).map(([secs, w]) => { const p = Ma
 // Grafico grande: i blocchi e sopra la tua potenza (media di 30″), sulla stessa scala. plan = i blocchi del workout
 // previsto (in % FTP): sovrapposto come contorno tratteggiato, allineato dove la tua potenza gli somiglia di più
 // (se l'hai cominciato dopo un riscaldamento tuo). Livelli: data-l 0 blocchi, 1 potenza, 2 workout previsto.
-export function rideSvg(blk, sec, plan = null, h = 110) {
+export function rideSvg(blk, sec, plan = null, h = 130) {
   const blocks = blkBlocks(blk), done = blocksDuration(blocks);
   if (!done) return '';
   const P = [0]; for (const w of sec) P.push(P[P.length - 1] + w);
@@ -284,11 +295,14 @@ export function rideSvg(blk, sec, plan = null, h = 110) {
   }
   const total = Math.max(done, pl ? off + pSecs : 0), X = s => (s / total * 100).toFixed(2);
   const N = Math.min(400, sec.length), line = Array.from({ length: N }, (_, k) => { const c = Math.round((k + 0.5) * sec.length / N); return 100 * avg(c - 15, c + 15) / blk.ftp; });
-  const top = Math.max(130, ...blocks.map(x => x.from), ...(pl || []).map(b => (b.from + b.to) / 2), [...line].sort((x, y) => x - y)[Math.floor(N * 0.995)] || 0);
+  const top = Math.max(115, ...blocks.map(x => x.from), ...(pl || []).map(b => (b.from + b.to) / 2), [...line].sort((x, y) => x - y)[Math.floor(N * 0.995)] || 0);
   const y = p => (h - Math.min(p, top) / top * h).toFixed(1);
   let x = 0;
   // gli sforzi brevi restano visibili anche su un'uscita lunga: almeno lo 0,8% della larghezza, disegnati sopra i vicini
-  const thin = [], rects = blocks.map(bk => { const w = +X(bk.secs), x0 = +X(x), r = w < 0.8 ? (thin.push(`<rect x="${Math.max(0, x0 + w / 2 - 0.4).toFixed(2)}" y="${y(bk.from)}" width="0.8" height="${(h - y(bk.from)).toFixed(1)}" fill="${zoneColor(bk.from)}"/>`), '') : `<rect x="${x0.toFixed(2)}" y="${y(bk.from)}" width="${(w + 0.05).toFixed(2)}" height="${(h - y(bk.from)).toFixed(1)}" fill="${zoneColor(bk.from)}"/>`; x += bk.secs; return r; }).join('') + thin.join('');
+  // ogni blocco con un filo del colore della scheda ai lati (due blocchi vicini dello stesso colore restano distinti) e il
+  // bordo superiore più scuro (il gradino di un over sull'under si vede netto)
+  const box = (x0, w, p, sep) => `<rect x="${x0.toFixed(2)}" y="${y(p)}" width="${w.toFixed(2)}" height="${(h - y(p)).toFixed(1)}" fill="${zoneShade(p)}"${sep ? ' style="stroke:var(--card)" stroke-width="1" vector-effect="non-scaling-stroke"' : ''}/><path d="M${x0.toFixed(2)} ${y(p)}H${(x0 + w).toFixed(2)}" stroke="${zoneDark(p)}" stroke-width="2" vector-effect="non-scaling-stroke"/>`;
+  const thin = [], rects = blocks.map(bk => { const w = +X(bk.secs), x0 = +X(x), r = w < 0.8 ? (thin.push(box(Math.max(0, x0 + w / 2 - 0.4), 0.8, bk.from, false)), '') : box(x0, w, bk.from, true); x += bk.secs; return r; }).join('') + thin.join('');
   const pts = line.map((p, k) => `${X(k / Math.max(1, N - 1) * done)},${y(p)}`).join(' ');
   let ghost = '';
   if (pl) { // contorno a gradini del workout previsto: ogni passo piatto alla sua potenza media (anche intervalli e rampe)
