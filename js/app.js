@@ -2629,6 +2629,38 @@ function downsample(arr, n = 600) {
 // contesto dell'ultima analisi (forma attuale), usato da altre schede
 let aiCtx = null;
 
+// Il workout previsto che l'uscita ha seguito: come nel calendario, l'ennesima uscita del giorno con l'ennesimo workout
+async function plannedFor(a) {
+  const day = startOfDay(a.date);
+  const wos = ((await kvGet('events')) || []).filter(e => e.category === 'WORKOUT' && startOfDay(e.date) === day).sort((x, y) => x.date - y.date);
+  if (!wos.length) return null;
+  const rides = (await getAll()).filter(x => !x.sport && !x.planned && startOfDay(x.date) === day).sort((x, y) => x.date - y.date);
+  return wos[rides.findIndex(x => x.id === a.id)] || null;
+}
+// Legenda del grafico a blocchi: tocca per accendere o spegnere blocchi, potenza e workout previsto (una resta accesa)
+function blkLegend(hasPlan) {
+  const L = [['Blocchi', '#d98a00', '▮'], ['Potenza', 'var(--text)', '∿'], ...(hasPlan ? [['Workout', '#c2185b', '┅']] : [])];
+  const leg = $('dBlkLeg'), key = 'blkLegOff';
+  let hide = [];
+  try { hide = (JSON.parse(localStorage.getItem(key)) || []).filter(k => k < L.length); } catch { /* ok */ }
+  if (hide.length >= L.length) hide = [];
+  leg.innerHTML = L.map(([l, c, sym], k) => `<button type="button" class="pmc-box" data-k="${k}" style="--c:${c}"><span>${l}</span><b>${sym}</b></button>`).join('');
+  const apply = () => {
+    $('dBlk').querySelectorAll('[data-l]').forEach(g => { g.style.display = hide.includes(+g.dataset.l) ? 'none' : ''; });
+    leg.querySelectorAll('[data-k]').forEach(b => { const off = hide.includes(+b.dataset.k); b.classList.toggle('off', off); b.setAttribute('aria-pressed', String(!off)); });
+  };
+  leg.onclick = e => {
+    const b = e.target.closest('[data-k]'); if (!b) return;
+    const k = +b.dataset.k;
+    if (hide.includes(k)) hide = hide.filter(x => x !== k);
+    else if (hide.length < L.length - 1) hide.push(k);
+    else { b.classList.remove('shake'); void b.offsetWidth; b.classList.add('shake'); return; } // l'ultima resta accesa
+    try { localStorage.setItem(key, JSON.stringify(hide)); } catch { /* ok */ }
+    apply();
+  };
+  apply();
+}
+
 let detailSeq = 0;
 async function openDetail(a) {
   if (!a) return;
@@ -2665,7 +2697,12 @@ async function openDetail(a) {
     let blk = a.blk?.v === BLK_V ? a.blk : null;
     if (!blk && hasPower && ftp) { blk = rideBlocks(sec, ftp); await putAct({ ...a, streams: s, blk }); if (seq !== detailSeq) return; }
     $('dBlkCard').hidden = !blk?.b || !hasPower;
-    if (blk?.b && hasPower) $('dBlk').innerHTML = rideSvg(blk, sec);
+    if (blk?.b && hasPower) {
+      const ev = await plannedFor(a); if (seq !== detailSeq) return;
+      const plan = ev ? workoutBlocks(ev) : [];
+      $('dBlk').innerHTML = rideSvg(blk, sec, plan);
+      blkLegend(plan.length > 0);
+    }
   }
   const np = hasPower ? Math.round(normalizedPower(resample(s.time, s.power || [], true))) : a.np;
   const hrs = (s.hr || []).filter(Boolean);

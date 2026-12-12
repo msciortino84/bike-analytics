@@ -208,19 +208,40 @@ export function rideBlocks(sec, ftp) {
 }
 // nel formato dei workout ({ secs, from, to } in % FTP), per workoutSvg
 export const blkBlocks = blk => (blk?.b || []).map(([secs, w]) => { const p = Math.round(100 * w / blk.ftp); return { secs, from: p, to: p }; });
-// Grafico grande: i blocchi e sopra la tua potenza (media di 30″), sulla stessa scala
-export function rideSvg(blk, sec, h = 110) {
-  const blocks = blkBlocks(blk), total = blocksDuration(blocks);
-  if (!total) return '';
+// Grafico grande: i blocchi e sopra la tua potenza (media di 30″), sulla stessa scala. plan = i blocchi del workout
+// previsto (in % FTP): sovrapposto come contorno tratteggiato, allineato dove la tua potenza gli somiglia di più
+// (se l'hai cominciato dopo un riscaldamento tuo). Livelli: data-l 0 blocchi, 1 potenza, 2 workout previsto.
+export function rideSvg(blk, sec, plan = null, h = 110) {
+  const blocks = blkBlocks(blk), done = blocksDuration(blocks);
+  if (!done) return '';
   const P = [0]; for (const w of sec) P.push(P[P.length - 1] + w);
-  const avg = i => { const a = Math.max(0, i - 15), b = Math.min(sec.length, i + 15); return b > a ? (P[b] - P[a]) / (b - a) : 0; };
-  const N = Math.min(400, sec.length), line = Array.from({ length: N }, (_, k) => 100 * avg(Math.round((k + 0.5) * sec.length / N)) / blk.ftp);
-  const top = Math.max(130, ...blocks.map(x => x.from), [...line].sort((x, y) => x - y)[Math.floor(N * 0.995)] || 0);
+  const avg = (a, b) => { a = Math.max(0, a); b = Math.min(sec.length, b); return b > a ? (P[b] - P[a]) / (b - a) : 0; };
+  const pl = plan?.length ? plan : null, pSecs = pl ? blocksDuration(pl) : 0;
+  let off = 0;
+  if (pl && done > pSecs + 60) { // allineamento a passi di 10″: lo scarto più piccolo tra la tua potenza e quella prevista
+    const want = []; let t = 0;
+    for (const b of pl) for (let k = 0; k < b.secs; k += 10) want.push((b.from + (b.to - b.from) * (k + 5) / b.secs) * blk.ftp / 100);
+    const A = Array.from({ length: Math.ceil(sec.length / 10) }, (_, k) => avg(k * 10, k * 10 + 10));
+    let best = Infinity;
+    for (let o = 0; o + want.length <= A.length; o++) { let e = 0; for (let k = 0; k < want.length && e < best; k++) e += (A[o + k] - want[k]) ** 2; if (e < best) { best = e; t = o; } }
+    off = t * 10;
+  }
+  const total = Math.max(done, pl ? off + pSecs : 0), X = s => (s / total * 100).toFixed(2);
+  const N = Math.min(400, sec.length), line = Array.from({ length: N }, (_, k) => { const c = Math.round((k + 0.5) * sec.length / N); return 100 * avg(c - 15, c + 15) / blk.ftp; });
+  const top = Math.max(130, ...blocks.map(x => x.from), ...(pl || []).map(b => Math.max(b.from, b.to)), [...line].sort((x, y) => x - y)[Math.floor(N * 0.995)] || 0);
   const y = p => (h - Math.min(p, top) / top * h).toFixed(1);
   let x = 0;
-  const rects = blocks.map(bk => { const w = bk.secs / total * 100, r = `<rect x="${x.toFixed(2)}" y="${y(bk.from)}" width="${(w + 0.05).toFixed(2)}" height="${(h - y(bk.from)).toFixed(1)}" fill="${zoneColor(bk.from)}"/>`; x += w; return r; }).join('');
-  const pts = line.map((p, k) => `${(k / Math.max(1, N - 1) * 100).toFixed(2)},${y(p)}`).join(' ');
-  return `<svg class="wo-svg ride" viewBox="0 0 100 ${h}" preserveAspectRatio="none" aria-hidden="true">${rects}<polyline points="${pts}" fill="none" stroke="currentColor" stroke-opacity=".8" stroke-width="1.2" vector-effect="non-scaling-stroke"/></svg>`;
+  const rects = blocks.map(bk => { const r = `<rect x="${X(x)}" y="${y(bk.from)}" width="${(+X(bk.secs) + 0.05).toFixed(2)}" height="${(h - y(bk.from)).toFixed(1)}" fill="${zoneColor(bk.from)}"/>`; x += bk.secs; return r; }).join('');
+  const pts = line.map((p, k) => `${X(k / Math.max(1, N - 1) * done)},${y(p)}`).join(' ');
+  let ghost = '';
+  if (pl) { // contorno a gradini del workout previsto (le rampe in diagonale)
+    let t = off; const pp = [`${X(t)},${h}`];
+    for (const b of pl) { pp.push(`${X(t)},${y(b.from)}`); t += b.secs; pp.push(`${X(t)},${y(b.to)}`); }
+    pp.push(`${X(t)},${h}`);
+    const d = pp.join(' ');
+    ghost = `<g data-l="2"><polyline points="${d}" fill="none" stroke="#fff" stroke-opacity=".75" stroke-width="3.5" stroke-linejoin="round" vector-effect="non-scaling-stroke"/><polyline points="${d}" fill="none" stroke="#c2185b" stroke-width="1.8" stroke-dasharray="5 3" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></g>`;
+  }
+  return `<svg class="wo-svg ride" viewBox="0 0 100 ${h}" preserveAspectRatio="none" aria-hidden="true"><g data-l="0">${rects}</g>${ghost}<g data-l="1"><polyline points="${pts}" fill="none" stroke="currentColor" stroke-opacity=".8" stroke-width="1.2" vector-effect="non-scaling-stroke"/></g></svg>`; // la potenza sopra il tratteggio
 }
 
 // ---------- Vista mensile ----------
@@ -305,7 +326,7 @@ export function renderCalendar(el, { month, acts, events, reverse = false, weeks
           const done = e.category === 'WORKOUT' ? rides[wos.indexOf(e)] : null;
           html += `<div class="cal-ev ${isRace ? 'race' : 'plan'}${done ? ' done' : ''}" data-ev="${esc(e.id)}"${done ? ` data-act="${esc(done.id)}"` : ''}>
             <div class="cal-ev-t">${isRace ? '🏁 ' : ''}${esc(clean(e.name))}${done ? ' <span class="cal-ok" title="Fatto">✓</span>' : ''}</div>
-            ${done?.blk?.b ? workoutSvg(blkBlocks(done.blk)) : blocks.length ? workoutSvg(blocks) : ''}
+            ${blocks.length ? workoutSvg(blocks) : done?.blk?.b ? workoutSvg(blkBlocks(done.blk)) : ''}
             <div class="cal-ev-s">${secs ? fmtDur(secs) : ''}${e.load ? ` · ${e.load} TSS` : ''}${done ? ` · <b class="cal-done">fatto ${fmtDur(done.movingTime)}${done.tss ? ` · ${Math.round(done.tss)} TSS` : ''}</b>` : ''}</div></div>`;
         } else if (e.category === 'NOTE') {
           html += `<div class="cal-ev note" data-ev="${esc(e.id)}">📝 ${esc(clean(e.name))}</div>`;

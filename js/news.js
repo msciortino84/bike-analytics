@@ -2,6 +2,7 @@
 // "È disponibile una nuova versione" se l'app è aperta mentre esce un aggiornamento.
 // A ogni versione con novità per gli atleti si aggiunge una voce in cima a NEWS (2–3 punti brevi).
 export const NEWS = [
+  { v: 'v254', items: ['<b>Le tue uscite disegnate a blocchi</b>: dai tuoi watt KAIROS ricostruisce i blocchi per zona, come nei workout. Le uscite libere li mostrano nel calendario e nel Piano.', 'Nel <b>dettaglio dell’uscita</b> il riquadro «Blocchi per zona» ha sopra la linea della tua potenza e, se seguivi un workout, il workout previsto tratteggiato: vedi dove sei stato sotto o sopra. La legenda accende e spegne ogni livello.'] },
   { v: 'v250', items: ['<b>Specifici più vari</b>: quando un tema del blocco torna, o più mesi di fila della tabella annuale hanno lo stesso lavoro, cambiano le strutture: SFR in salita, progressivi, soglia decrescente e criss-cross, VO2max 4×8′, 40/20 e 30/30.', 'Su strada niente più due sedute uguali nella stessa settimana.', 'I pulsanti ora si chiamano <b>↓ Riduci</b> e <b>↑ Aumenta</b>.', '<b>↑ Aumenta sugli allenamenti in calendario</b>: stesso limite del Piano (almeno 150 TSS in un giorno) e il margine della settimana in alto.'] },
   { v: 'v234', items: ['Grafico della forma nel Piano: mentre scorri col dito, linea verticale e pallini sul giorno toccato, come nella Dashboard.'] },
   { v: 'v233', items: ['<b>Fitness, fatica e forma nel Piano</b>: sotto i giorni un grafico con gli ultimi 3 giorni e la settimana prevista dal piano. Tocca un giorno per vedere i suoi valori; si aggiorna appena cambi qualcosa.'] },

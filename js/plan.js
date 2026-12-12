@@ -1920,8 +1920,8 @@ export function renderPlan(el, plan, { svg = () => '', blocksOf = () => [], ftp 
     const key = dayKey(d.date), ed = d.edit, sel = el._sel === key;
     let body, acts = '', okBtn = '';
     if (d.state === 'past') body = `<div class="pl-n muted">Nessuna uscita</div>`;
-    // fatto: i blocchi ricostruiti dai tuoi watt (se no quelli del workout previsto)
-    else if (d.state === 'done') body = `<div class="pl-n">✓ ${esc(d.name)}</div>${!sel ? '' : d.rideBlk ? svg(d.rideBlk.b.map(([secs, w]) => { const p = Math.round(100 * w / d.rideBlk.ftp); return { secs, from: p, to: p }; })) : d.doneEvent ? svg(blocksOf(d.doneEvent)) : ''}<div class="pl-s">${fmtDur(d.secs)} · ${Math.round(d.tss)} TSS</div>`;
+    // fatto: il workout previsto, come nel calendario; un'uscita libera con i blocchi ricostruiti dai tuoi watt
+    else if (d.state === 'done') body = `<div class="pl-n">✓ ${esc(d.name)}</div>${!sel ? '' : d.doneEvent && blocksOf(d.doneEvent).length ? svg(blocksOf(d.doneEvent)) : d.rideBlk ? svg(d.rideBlk.b.map(([secs, w]) => { const p = Math.round(100 * w / d.rideBlk.ftp); return { secs, from: p, to: p }; })) : ''}<div class="pl-s">${fmtDur(d.secs)} · ${Math.round(d.tss)} TSS</div>`;
     else if (d.state === 'fixed') {
       // toccato: il profilo del workout, come nel calendario e nelle proposte
       const prof = sel && d.event ? svg(blocksOf(d.event)) : '';
