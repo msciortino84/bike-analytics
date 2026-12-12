@@ -13,7 +13,7 @@ import { fuelPlan, fuelHtml, setStartHabits } from './fuel.js';
 import { renderAnalysis, goalCard } from './analysis.js';
 import { habits, renderHabits, buildPlan, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v255';
+const APP_VERSION = 'v256';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -398,7 +398,7 @@ async function fillBlocks() {
   let n = 0;
   for (const a of await getAll()) {
     const ftp = a.ftp || settings.ftp;
-    if (a.sport || a.planned || a.blk?.v === BLK_V || !ftp) continue;
+    if (a.sport || a.planned || a.dupOf || a.blk?.v === BLK_V || !ftp) continue;
     let s = a.streams;
     if (!s?.time?.length) {
       if (a.source !== 'intervals' || a.date < from || !(a.avgPower > 0)) continue;
@@ -821,6 +821,8 @@ document.querySelectorAll('input[name=calOrder]').forEach(r => {
 
 // ---------- Schede attività ----------
 const ZONE_COLORS = ['#8891a0', '#2f6fde', '#1f9d55', '#d98a00', '#e0662b', '#d64545', '#7b3fbf'];
+// Avviso doppione: la stessa uscita arrivata su intervals anche da un'altra fonte
+const dupText = ds => `⚠︎ Doppione: ${ds.map(x => `«${cleanName(x.name) || 'Uscita'}»${x.device && !cleanName(x.name).includes(x.device) ? ` (${x.device})` : ''}`).join(', ')} è la stessa uscita, contata una volta sola. Cancellalo su intervals.`;
 const cleanName = n => String(n || '').replace(/^(MyWhoosh\s*-\s*)?\d{4}-\d{2}-\d{2}\s*-?\s*/, (m, p) => (p ? 'MyWhoosh · ' : ''));
 
 // Mesi dello storico: chiusi all'apertura dell'app (si vedono solo i totali), tranne il mese corrente
@@ -1223,7 +1225,7 @@ async function render() {
   const dupOfIcu = a => { if (a.source === 'intervals' || !icuTimes.length) return false; // binaria: uscita intervals entro 2 minuti
     let lo = 0, hi = icuTimes.length - 1; while (lo < hi) { const mid = (lo + hi) >> 1; if (icuTimes[mid] < a.date) lo = mid + 1; else hi = mid; }
     return [icuTimes[lo], icuTimes[lo - 1]].some(t => t != null && Math.abs(t - a.date) <= 120e3); };
-  const acts = all0.filter(a => Number.isFinite(a.date) && !dupOfIcu(a)).sort((a, b) => b.date - a.date);
+  const acts = all0.filter(a => Number.isFinite(a.date) && !a.dupOf && !dupOfIcu(a)).sort((a, b) => b.date - a.date); // dupOf: la stessa uscita arrivata due volte su intervals
   firstActDate = acts.length ? startOfDay(acts[acts.length - 1].date) : null;
   syncRangeUi();
   const lastSyncAt = (await kvGet('lastSync')) || 0;
@@ -1237,7 +1239,7 @@ async function render() {
   // palestra, corsa, camminata. Un'attività che si sovrappone a un'uscita in bici (partita da mezz'ora prima a fine giro)
   // è quasi sempre lo stesso giro registrato da un altro dispositivo: non si mostra
   const dupRide = o => acts.some(r => o.date >= r.date - 1800e3 && o.date <= r.date + Math.max(r.movingTime * 1.25, r.movingTime + 1800) * 1000);
-  const others = ((await kvGet('others')) || []).filter(o => !dupRide(o)); calOthers = others;
+  const others = ((await kvGet('others')) || []).filter(o => !o.dupOf && !dupRide(o)); calOthers = others;
   if (wellness.length) {
     // Come intervals: carico giornaliero di tutti gli sport, decadimento esponenziale 42/7 giorni,
     // partendo da un valore ufficiale di intervals di ~120 giorni fa (lo scarto iniziale si azzera nel tempo).
@@ -2634,7 +2636,7 @@ async function plannedFor(a) {
   const day = startOfDay(a.date);
   const wos = ((await kvGet('events')) || []).filter(e => e.category === 'WORKOUT' && startOfDay(e.date) === day).sort((x, y) => x.date - y.date);
   if (!wos.length) return null;
-  const rides = (await getAll()).filter(x => !x.sport && !x.planned && startOfDay(x.date) === day).sort((x, y) => x.date - y.date);
+  const rides = (await getAll()).filter(x => !x.sport && !x.planned && !x.dupOf && startOfDay(x.date) === day).sort((x, y) => x.date - y.date);
   return wos[rides.findIndex(x => x.id === a.id)] || null;
 }
 // Legenda del grafico a blocchi: tocca per accendere o spegnere blocchi, potenza e workout previsto (una resta accesa)
@@ -2674,6 +2676,7 @@ async function openDetail(a) {
   dSub.textContent = fmtDate(a.date);
   if (loggedIn() && a.id && !a.planned) dSub.append(' ', fitButton(() => activityFit(settings, a.id), fitName(a.date, a.name), 'pl-fit d-fit'));
   $('dTitle').replaceChildren(dName, dSub);
+  if (a.dups?.length) { const w = document.createElement('div'); w.className = 'd-dup'; w.textContent = dupText(a.dups); $('dTitle').append(w); }
   $('dBest').innerHTML = '<p class="hint">Caricamento…</p>';
   $('dFuel').hidden = true;
   // niente resti dell'uscita aperta prima (riquadri, grafico, momenti chiave, mappa)

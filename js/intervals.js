@@ -40,15 +40,41 @@ export const SPORT = { gym: { icon: '🏋️', name: 'Palestra' }, run: { icon: 
 export const sportOf = t => (/WeightTraining|Workout|Crossfit|Yoga|Pilates|HighIntensityIntervalTraining|Elliptical|RockClimbing|StairStepper/i.test(t || '') ? 'gym'
   : /Run/i.test(t || '') ? 'run' : /Walk|Hike/i.test(t || '') ? 'walk' : null);
 
+// Doppioni: la stessa uscita arrivata su intervals da due fonti (per esempio l'app dei rulli e il Garmin). Due attività
+// dello stesso sport che si sovrappongono per almeno metà della più corta sono una sola: si tiene quella con più dati
+// (potenza, poi battito), poi quella abbinata al workout, poi la più lunga. Ritorna Map id scartato → id tenuto.
+// [{ id, fam, date, secs (durata totale), mt (in movimento), power, hr, paired }]
+export function dupPairs(list) {
+  const out = new Map(), xs = list.filter(a => Number.isFinite(a.date) && a.secs > 0).sort((x, y) => x.date - y.date);
+  const score = a => (a.power ? 4 : 0) + (a.hr ? 2 : 0) + (a.paired ? 1 : 0);
+  for (let i = 0; i < xs.length; i++) {
+    for (let j = i + 1; j < xs.length && xs[j].date < xs[i].date + xs[i].secs * 1000; j++) {
+      const a = xs[i], b = xs[j];
+      if (a.fam !== b.fam || out.has(a.id) || out.has(b.id)) continue;
+      const ov = Math.min(a.date + a.secs * 1000, b.date + b.secs * 1000) - b.date;
+      if (ov < 500 * Math.min(a.secs, b.secs)) continue;
+      const keepA = (score(a) - score(b) || a.mt - b.mt || (String(a.id) < String(b.id) ? 1 : -1)) > 0;
+      if (keepA) out.set(b.id, a.id); else out.set(a.id, b.id);
+    }
+  }
+  return out;
+}
+
 export async function fetchActivities(settings, days = 365) {
   return fetchActivitiesRange(settings, Date.now() - days * 864e5, Date.now() + 864e5);
 }
 // Uscite tra due date (per lo storico completo si scarica un anno alla volta)
 export async function fetchActivitiesRange(settings, from, to) {
   const list = await call(settings, `/activities?oldest=${iso(from)}&newest=${iso(to)}`);
-  // Carico giornaliero di TUTTI gli sport (corsa, palestra…), per Fitness/Fatica come intervals
+  // la stessa uscita da due fonti si conta una volta sola; quella tenuta sa dei suoi doppioni (per l'avviso)
+  const dup = dupPairs(list.map(a => ({ id: a.id, fam: /Ride/i.test(a.type || '') ? 'ride' : sportOf(a.type) || a.type || '', date: new Date(a.start_date_local).getTime(),
+    secs: Math.max(a.elapsed_time || 0, a.moving_time || 0), mt: a.moving_time || 0, power: !!(a.icu_average_watts ?? a.average_watts), hr: a.average_heartrate != null, paired: a.paired_event_id != null })));
+  const dups = new Map();
+  for (const a of list) if (dup.has(a.id)) { const k = dup.get(a.id); dups.set(k, [...(dups.get(k) || []), { name: a.name || '', device: a.device_name || a.oauth_client_name || null }]); }
+  const dupInfo = a => (dup.has(a.id) ? { dupOf: 'icu-' + dup.get(a.id) } : dups.has(a.id) ? { dups: dups.get(a.id) } : {});
+  // Carico giornaliero di TUTTI gli sport (corsa, palestra…), per Fitness/Fatica come intervals (senza i doppioni)
   const dayLoads = {};
-  for (const a of list) if (a.icu_training_load) {
+  for (const a of list) if (a.icu_training_load && !dup.has(a.id)) {
     const k = (a.start_date_local || '').slice(0, 10);
     dayLoads[k] = (dayLoads[k] || 0) + a.icu_training_load;
   }
@@ -75,13 +101,14 @@ export async function fetchActivitiesRange(settings, from, to) {
       indoor: a.trainer === true || /Virtual/i.test(a.type || ''),
       decoupling: a.decoupling ?? null,      // % di deriva del battito a parità di potenza
       ef: a.icu_efficiency_factor ?? null,   // efficienza: NP / FC media
+      ...dupInfo(a),                         // dupOf: doppione di un'altra (nascosto); dups: i suoi doppioni
     }));
   rides.dayLoads = dayLoads;
   // Altri sport (palestra, corsa, camminata): carico e durata, per Piano, Calendario e Storico
   rides.others = list.filter(a => !/Ride/i.test(a.type || '') && sportOf(a.type)).map(a => ({
     id: 'icu-' + a.id, source: 'intervals', sport: sportOf(a.type), type: a.type || '', name: a.name || SPORT[sportOf(a.type)].name,
     date: new Date(a.start_date_local).getTime(), movingTime: a.moving_time || a.elapsed_time || 0, distance: a.distance || 0,
-    tss: a.icu_training_load ?? null, avgHr: a.average_heartrate ?? null,
+    tss: a.icu_training_load ?? null, avgHr: a.average_heartrate ?? null, ...dupInfo(a),
   }));
   return rides;
 }

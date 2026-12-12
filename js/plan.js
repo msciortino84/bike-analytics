@@ -1358,7 +1358,7 @@ export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = 
     const fixed = events.filter(e => sod(e.date) === date && (e.category === 'WORKOUT' || /RACE/.test(e.category || '')));
     const day = { date, wd, habit: ph.days[wd] };
     if (done.length) Object.assign(day, { state: 'done', gym: done.some(a => a.sport === 'gym'), name: done.map(a => `${a.sport ? { gym: '🏋️ ', run: '🏃 ', walk: '🚶 ' }[a.sport] : ''}${cleanName(a.name)}`).join(' + '),
-      rideIds: done.filter(a => !a.sport && !a.planned).map(a => a.id), rideBlk: done.filter(a => !a.sport && a.blk?.b).sort((x, y) => y.movingTime - x.movingTime)[0]?.blk || null, doneEvent: fixed.find(e => e.category === 'WORKOUT') || null, tss: done.reduce((s, a) => s + (a.tss || 0), 0), secs: done.reduce((s, a) => s + (a.movingTime || 0), 0), bikeSecs: done.filter(a => !a.sport).reduce((s, a) => s + (a.movingTime || 0), 0), hard: done.some(a => (a.ifactor ?? 0) >= HARD_IF) });
+      rideIds: done.filter(a => !a.sport && !a.planned).map(a => a.id), dups: done.flatMap(a => a.dups || []), rideBlk: done.filter(a => !a.sport && a.blk?.b).sort((x, y) => y.movingTime - x.movingTime)[0]?.blk || null, doneEvent: fixed.find(e => e.category === 'WORKOUT') || null, tss: done.reduce((s, a) => s + (a.tss || 0), 0), secs: done.reduce((s, a) => s + (a.movingTime || 0), 0), bikeSecs: done.filter(a => !a.sport).reduce((s, a) => s + (a.movingTime || 0), 0), hard: done.some(a => (a.ifactor ?? 0) >= HARD_IF) });
     else if (date < today) Object.assign(day, { state: 'past', name: 'Nessuna uscita', tss: 0, secs: 0 });
     else if (fixed.length) {
       const e = fixed[0], hrs = (e.duration || 0) / 3600, IF = e.load && hrs ? Math.sqrt(e.load / hrs / 100) : 0;
@@ -1921,7 +1921,7 @@ export function renderPlan(el, plan, { svg = () => '', blocksOf = () => [], ftp 
     let body, acts = '', okBtn = '';
     if (d.state === 'past') body = `<div class="pl-n muted">Nessuna uscita</div>`;
     // fatto: il workout previsto, come nel calendario; un'uscita libera con i blocchi ricostruiti dai tuoi watt
-    else if (d.state === 'done') body = `<div class="pl-n">✓ ${esc(d.name)}</div>${!sel ? '' : d.doneEvent && blocksOf(d.doneEvent).length ? svg(blocksOf(d.doneEvent)) : d.rideBlk ? svg(d.rideBlk.b.map(([secs, w]) => { const p = Math.round(100 * w / d.rideBlk.ftp); return { secs, from: p, to: p }; })) : ''}<div class="pl-s">${fmtDur(d.secs)} · ${Math.round(d.tss)} TSS</div>`;
+    else if (d.state === 'done') body = `<div class="pl-n">✓ ${esc(d.name)}</div>${!sel ? '' : d.doneEvent && blocksOf(d.doneEvent).length ? svg(blocksOf(d.doneEvent)) : d.rideBlk ? svg(d.rideBlk.b.map(([secs, w]) => { const p = Math.round(100 * w / d.rideBlk.ftp); return { secs, from: p, to: p }; })) : ''}<div class="pl-s">${fmtDur(d.secs)} · ${Math.round(d.tss)} TSS</div>${d.dups?.length ? `<div class="pl-s pl-dup">⚠︎ Doppione: ${d.dups.map(x => `«${esc(cleanName(x.name) || 'Uscita')}»${x.device && !cleanName(x.name).includes(x.device) ? ` (${esc(x.device)})` : ''}`).join(', ')} è la stessa uscita, contata una volta sola. Cancellalo su intervals.</div>` : ''}`;
     else if (d.state === 'fixed') {
       // toccato: il profilo del workout, come nel calendario e nelle proposte
       const prof = sel && d.event ? svg(blocksOf(d.event)) : '';

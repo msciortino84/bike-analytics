@@ -314,8 +314,8 @@ export function renderCalendar(el, { month, acts, events, reverse = false, weeks
       dayActs.forEach(a => { wTss += a.tss || 0; wTime += a.movingTime || 0; });
       html += `<div class="cal-day${out ? ' out' : ''}${d === today ? ' today' : ''}${d < today ? ' past' : ''}">
         <div class="cal-date"><span class="cal-dname">${DOW[i]}</span> ${date.getDate()}</div>`;
-      // allenamento fatto: l'uscita registrata dello stesso giorno (in ordine, una per allenamento)
-      const rides = dayActs.filter(a => !a.sport), wos = dayEvs.filter(e => e.category === 'WORKOUT');
+      // allenamento fatto: l'uscita registrata dello stesso giorno (in ordine di orario, una per allenamento, come nel dettaglio)
+      const rides = dayActs.filter(a => !a.sport).sort((x, y) => x.date - y.date), wos = dayEvs.filter(e => e.category === 'WORKOUT');
       for (const e of dayEvs) {
         const isRace = /RACE/.test(e.category || '');
         if (e.category === 'WORKOUT' || isRace) {
