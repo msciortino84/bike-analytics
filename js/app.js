@@ -13,7 +13,7 @@ import { fuelPlan, fuelHtml, setStartHabits } from './fuel.js';
 import { renderAnalysis, goalCard } from './analysis.js';
 import { habits, renderHabits, buildPlan, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v250';
+const APP_VERSION = 'v251';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -2249,7 +2249,7 @@ function askSwap(mine, other, what, line) {
     const all = [...mine, ...other];
     ov.innerHTML = `<div class="news sw" role="dialog" aria-modal="true" aria-labelledby="swT">
       <h3 id="swT">Allenamenti già su intervals</h3>
-      <div class="news-s">Passo alla settimana di <b>${what}</b> e li sostituisco con la nuova versione? Si aggiornano gli stessi eventi (anche su Garmin); dove la nuova versione è riposo, l'evento si toglie.</div>
+      <div class="news-s">Li sostituisco con la versione di <b>${what}</b>? Dove diventa riposo, l'evento si toglie.</div>
       ${mine.length ? `<div class="sw-g">Caricati da KAIROS</div>${mine.map((d, i) => item(d, true, i)).join('')}` : ''}
       ${other.length ? `<div class="sw-g">Creati fuori da KAIROS</div>${other.map((d, i) => item(d, false, mine.length + i)).join('')}` : ''}
       <div class="sw-b"><button class="sw-no">Annulla</button><button class="primary sw-ok">Sostituisci</button></div></div>`;
@@ -2364,7 +2364,10 @@ function wkPanel(box, ev, mode, draft) {
   const cur = wkStats(ev.description), orig = wkOrig()[ev.id];
   const ctl = aiCtx?.p?.[aiCtx.p.length - 1]?.ctl;
   const save = async (desc, btn) => {
-    if (!confirm(`Aggiorno "${String(ev.name || '').replace(/^\d{4}-\d{2}-\d{2}\s*-?\s*/, '')}" su intervals.icu?\nArriva aggiornato anche a MyWhoosh o all'orologio, se collegati.`)) return;
+    // breve: solo il tipo (il nome fino a « · ») e il giorno, es. «Aggiorno Tempo di sab 13 su intervals?»
+    const nm = String(ev.name || 'allenamento').replace(/^\d{4}-\d{2}-\d{2}\s*-?\s*/, '').split(' · ')[0].slice(0, 30);
+    const dd = new Date(ev.date).toLocaleDateString('it-IT', { weekday: 'short', day: 'numeric' }).replace('.', '');
+    if (!confirm(`Aggiorno ${nm} di ${dd} su intervals?`)) return;
     if (btn) btn.disabled = true;
     let upd;
     try { upd = await updateWorkout(settings, ev.id, { description: desc }); }
