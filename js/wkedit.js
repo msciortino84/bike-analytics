@@ -1,4 +1,4 @@
-// Modifica di un workout già in calendario: scelte "Troppo" / "Poco" ricavate dai passi del workout stesso
+// Modifica di un workout già in calendario: scelte "Riduci" / "Aumenta" ricavate dai passi del workout stesso
 // e modifica libera del testo nel formato di intervals.icu. Qui solo la logica sul testo (nessuna chiamata di rete).
 import { parseDescription } from './calendar.js';
 import { normalizedPower } from './metrics.js';

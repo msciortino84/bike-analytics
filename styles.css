@@ -726,8 +726,8 @@ button.pl-k { border: 0; margin: 0 4px 0 0; padding: 1px 6px; font: 700 11px/1.4
 .pl-okbtn.on { color: #fff; background: #1f9d55; border: 2px solid #1f9d55; }
 .pl-day.ok { box-shadow: inset 3px 0 0 #1f9d55; }
 .pl-day > .pl-acts, .pl-day > .pl-opts { grid-column: 1 / -1; }
-.pl-day > .pl-acts { margin-top: 0; }
-.pl-day > .pl-acts button { flex: 1 1 0; padding: 5px 6px; }
+.pl-day > .pl-acts { margin-top: 0; flex-wrap: wrap; } /* se i pulsanti non stanno in una riga vanno a capo, senza tagliare le scritte */
+.pl-day > .pl-acts button { flex: 1 1 auto; min-width: auto; padding: 5px 6px; }
 .pl-day > .pl-acts button[data-undo] { flex: 0 0 auto; padding: 5px 10px; }
 .pl-day > .pl-opts { margin-top: 0; }
 .pl-day > .pl-acts button[data-dir="add"] { flex: 0 0 auto; padding: 5px 14px; }

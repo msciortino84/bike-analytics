@@ -1650,7 +1650,7 @@ export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = 
       wo = makeWorkout(d.kind, secs, ftp, { v: lv, ...q, sets: wo.params.sets - 1, ...(q.series > 1 ? { series: q.series - 1 } : {}) });
       d.why = `Readiness ${ready.score}: una serie in meno`;
     }
-    // mai oltre il TSS massimo di un giorno (lo stesso limite di "+ Poco")
+    // mai oltre il TSS massimo di un giorno (lo stesso limite di "↑ Aumenta")
     const cap = Math.max(150, 3.5 * C0) * (d.kind === 'long' || satLong ? 1.3 : 1);
     if (wo.tss > cap) wo = makeWorkout(d.kind, Math.round(secs * cap / wo.tss / m(5)) * m(5), ftp, { v: lv, ...q, ...(pct ? { pct } : {}) });
     return Object.assign(d, wo);
@@ -1910,7 +1910,7 @@ export function renderPlan(el, plan, { svg = () => '', blocksOf = () => [], ftp 
       body = `<div class="pl-n">${tagEl} ${esc(d.short)}${ed?.sent ? ' <span class="pl-sent">inviato</span>' : ''}</div>
         ${d.kind === 'strength' ? `<ul class="pl-ex">${d.exercises.map(e => `<li>${esc(e.name)} <b>${esc(e.reps)}</b></li>`).join('')}<li class="pl-rec">Recupero ${d.rec} tra le serie</li></ul>` : svg(d.blocks)}<div class="pl-s">${fmtDur(d.secs)} · ${d.tss} TSS${tag(d)}${ed?.ok ? ' · <b class="pl-tag ok">✓ ok</b>' : ''}${ed?.mod && !ed.sent ? ' · <em>modificato</em>' : ''}</div>${sel && d.why ? `<div class="pl-why">${esc(d.why)}</div>` : ''}`;
       if (onEdit && !ed?.sent && sel) {
-        acts = `<button data-dir="less" data-k="${key}">− Troppo</button><button data-dir="more" data-k="${key}">+ Poco</button>${d.kind !== 'strength' ? `<button data-dir="write" data-k="${key}">✎ Modifica</button>` : ''}<button data-skip="${key}">✕ Non posso</button>${ed?.mod ? `<button data-undo="${key}" title="Annulla la modifica" aria-label="Annulla la modifica">↺</button>` : ''}`;
+        acts = `<button data-dir="less" data-k="${key}">↓ Riduci</button><button data-dir="more" data-k="${key}">↑ Aumenta</button>${d.kind !== 'strength' ? `<button data-dir="write" data-k="${key}">✎ Modifica</button>` : ''}<button data-skip="${key}">✕ Non posso</button>${ed?.mod ? `<button data-undo="${key}" title="Annulla la modifica" aria-label="Annulla la modifica">↺</button>` : ''}`;
         okBtn = `<button class="pl-okbtn${ed?.ok ? ' on' : ''}" data-ok="${key}" aria-pressed="${!!ed?.ok}" title="${ed?.ok ? 'Confermato: tocca per togliere' : 'Va bene così'}">${ed?.ok ? '✓ OK' : 'OK'}</button>`;
       }
     }
@@ -1982,7 +1982,7 @@ export function renderPlan(el, plan, { svg = () => '', blocksOf = () => [], ftp 
     : wm.user ? `<button class="pl-wm on" data-wm="undo" title="${wm.user === 'deload' ? 'Scarico deciso da te' : 'Carico deciso da te: lo scarico passa alla settimana dopo'} · tocca per tornare al piano">↺ Annulla ${wm.user === 'deload' ? 'scarico' : 'carico'}</button>`
     : wm.type === 'deload' && !wm.post && wm.season ? '<button class="pl-wm" data-wm="load" title="Lo scarico passa alla settimana dopo">Fai carico</button>'
     : wm.type === 'load' ? `<button class="pl-wm" data-wm="deload" title="Questa settimana di scarico${wm.season ? ': i blocchi dopo ripartono da qui' : ''}">Fai scarico</button>` : '';
-  const urgent = pct > 115 ? `<div class="ana-note bad">Settimana del ${pct - 100}% sopra il carico giusto: rischio di sovraccarico. Tocca un giorno e riducilo con <b>Troppo</b>.</div>` : '';
+  const urgent = pct > 115 ? `<div class="ana-note bad">Settimana del ${pct - 100}% sopra il carico giusto: rischio di sovraccarico. Tocca un giorno e riducilo con <b>↓ Riduci</b>.</div>` : '';
   const notes = plan.notes.filter(n => n.text);
   const hasWarn = notes.some(n => n.level === 'warn');
   // date corte su una riga: "17–23 mag" o "28 dic – 3 gen"

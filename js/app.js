@@ -2206,7 +2206,7 @@ async function removeEvent(ev) {
   render();
   return true;
 }
-// ---------- Modifica di un workout già in calendario (− Troppo / + Poco / ✎ testo) ----------
+// ---------- Modifica di un workout già in calendario (↓ Riduci / ↑ Aumenta / ✎ testo) ----------
 // Si aggiorna lo stesso evento su intervals.icu; l'originale resta salvato qui per tornare indietro (↺).
 const wkOrig = () => { try { return JSON.parse(localStorage.getItem('wkOrig')) || {}; } catch { return {}; } };
 const canEditWk = ev => loggedIn() && ev?.category === 'WORKOUT' && ev.id != null && startOfDay(ev.date) >= startOfDay(Date.now());
@@ -2221,7 +2221,7 @@ function wkButtons(menu, ev, openBox) {
   };
   const has = wkStats(ev.description).secs > 0, row = document.createElement('div');
   row.className = 'wk-row'; // riga a parte: sul telefono non si mescola con ⬇ FIT e Dettagli
-  if (has) row.append(mk('− Troppo', 'Rendilo più leggero', 'less'), mk('+ Poco', 'Rendilo più impegnativo', 'more'));
+  if (has) row.append(mk('↓ Riduci', 'Rendilo più leggero', 'less'), mk('↑ Aumenta', 'Rendilo più impegnativo', 'more'));
   row.append(mk('✎ Modifica', 'Modifica i blocchi del workout', 'edit'));
   menu.append(row);
 }
@@ -2406,7 +2406,7 @@ function wkPanel(box, ev, mode, draft) {
   } else {
     draftDrop();
     const { list, blocked } = workoutOptions(ev.description, mode, { maxTss: ctl ? Math.max(60, 3 * ctl) : Infinity });
-    box.innerHTML = `<div class="wk-ed"><div class="wk-h">${mode === 'less' ? '− Più leggero' : '+ Più impegnativo'} <small>ora ${fmtDur(cur.secs)} · ${cur.tss} TSS</small></div>
+    box.innerHTML = `<div class="wk-ed"><div class="wk-h">${mode === 'less' ? '↓ Riduci' : '↑ Aumenta'} <small>ora ${fmtDur(cur.secs)} · ${cur.tss} TSS</small></div>
       ${list.map((o, i) => `<button class="wk-opt" data-i="${i}"><span><b>${esc(o.label)}</b><small>${fmtDur(o.secs)} · ${o.tss} TSS</small></span>${workoutSvg(o.blocks)}</button>`).join('') || '<small>Nessuna modifica possibile per questo workout: usa ✎ Scrivi tu.</small>'}
       ${blocked.length ? `<small class="wk-warn">Non proposte perché oltre il carico che regge la tua forma attuale (≈ ${Math.round(3 * ctl)} TSS in una seduta): ${esc(blocked.join(', ').toLowerCase())}.</small>` : ''}
       ${foot}</div>`;
