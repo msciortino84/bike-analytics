@@ -13,7 +13,7 @@ import { fuelPlan, fuelHtml, setStartHabits } from './fuel.js';
 import { renderAnalysis, goalCard } from './analysis.js';
 import { habits, renderHabits, buildPlan, renderPlan, dayKey, KIND_NAME, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v248';
+const APP_VERSION = 'v249';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -1746,9 +1746,10 @@ async function render() {
             // un giorno spostato (o fermato da uno spostamento) che modifichi ricorda com'era: ↺ torna lì, non alla
             // proposta del piano (che non sa dello spostamento e potrebbe ripetere un lavoro)
             const base = cur?.base || (cur && (cur.moved || cur.fz) ? cur : null);
-            if (edit) all[key] = (edit.mod || edit.skip) && base && !edit.base ? { ...edit, base } : edit;
-            if (edit) for (const [k, sp] of opt.keep || []) if (!all[k]) all[k] = { ...(sp.kind === 'rest' ? { kind: 'rest' } : sp), fz: true }; // gli altri giorni restano come sono
-            else if (cur?.base && !opt.regen) all[key] = cur.base;
+            if (edit) {
+              all[key] = (edit.mod || edit.skip) && base && !edit.base ? { ...edit, base } : edit;
+              for (const [k, sp] of opt.keep || []) if (!all[k]) all[k] = { ...(sp.kind === 'rest' ? { kind: 'rest' } : sp), fz: true }; // gli altri giorni restano come sono
+            } else if (cur?.base && !opt.regen) all[key] = cur.base;
             else delete all[key];
             savePlanEdits(all);
           }
