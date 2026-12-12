@@ -13,7 +13,7 @@ import { fuelPlan, fuelHtml, setStartHabits } from './fuel.js';
 import { renderAnalysis, goalCard } from './analysis.js';
 import { habits, renderHabits, buildPlan, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v254';
+const APP_VERSION = 'v255';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -2639,7 +2639,8 @@ async function plannedFor(a) {
 }
 // Legenda del grafico a blocchi: tocca per accendere o spegnere blocchi, potenza e workout previsto (una resta accesa)
 function blkLegend(hasPlan) {
-  const L = [['Blocchi', '#d98a00', '▮'], ['Potenza', 'var(--text)', '∿'], ...(hasPlan ? [['Workout', '#c2185b', '┅']] : [])];
+  const stairs = '<svg width="20" height="14" viewBox="0 0 20 14" aria-hidden="true"><rect x="0" y="10" width="5" height="4" fill="#8891a0"/><rect x="5" y="7" width="5" height="7" fill="#2f6fde"/><rect x="10" y="4" width="5" height="10" fill="#1f9d55"/><rect x="15" y="0" width="5" height="14" fill="#d98a00"/></svg>'; // le zone a scaletta
+  const L = [['Blocchi', 'var(--muted)', stairs], ['Potenza', 'var(--text)', '∿'], ...(hasPlan ? [['Workout', '#c2185b', '┅']] : [])];
   const leg = $('dBlkLeg'), key = 'blkLegOff';
   let hide = [];
   try { hide = (JSON.parse(localStorage.getItem(key)) || []).filter(k => k < L.length); } catch { /* ok */ }

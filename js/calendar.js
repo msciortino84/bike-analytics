@@ -228,15 +228,15 @@ export function rideSvg(blk, sec, plan = null, h = 110) {
   }
   const total = Math.max(done, pl ? off + pSecs : 0), X = s => (s / total * 100).toFixed(2);
   const N = Math.min(400, sec.length), line = Array.from({ length: N }, (_, k) => { const c = Math.round((k + 0.5) * sec.length / N); return 100 * avg(c - 15, c + 15) / blk.ftp; });
-  const top = Math.max(130, ...blocks.map(x => x.from), ...(pl || []).map(b => Math.max(b.from, b.to)), [...line].sort((x, y) => x - y)[Math.floor(N * 0.995)] || 0);
+  const top = Math.max(130, ...blocks.map(x => x.from), ...(pl || []).map(b => (b.from + b.to) / 2), [...line].sort((x, y) => x - y)[Math.floor(N * 0.995)] || 0);
   const y = p => (h - Math.min(p, top) / top * h).toFixed(1);
   let x = 0;
   const rects = blocks.map(bk => { const r = `<rect x="${X(x)}" y="${y(bk.from)}" width="${(+X(bk.secs) + 0.05).toFixed(2)}" height="${(h - y(bk.from)).toFixed(1)}" fill="${zoneColor(bk.from)}"/>`; x += bk.secs; return r; }).join('');
   const pts = line.map((p, k) => `${X(k / Math.max(1, N - 1) * done)},${y(p)}`).join(' ');
   let ghost = '';
-  if (pl) { // contorno a gradini del workout previsto (le rampe in diagonale)
+  if (pl) { // contorno a gradini del workout previsto: ogni passo piatto alla sua potenza media (anche intervalli e rampe)
     let t = off; const pp = [`${X(t)},${h}`];
-    for (const b of pl) { pp.push(`${X(t)},${y(b.from)}`); t += b.secs; pp.push(`${X(t)},${y(b.to)}`); }
+    for (const b of pl) { const m = (b.from + b.to) / 2; pp.push(`${X(t)},${y(m)}`); t += b.secs; pp.push(`${X(t)},${y(m)}`); }
     pp.push(`${X(t)},${h}`);
     const d = pp.join(' ');
     ghost = `<g data-l="2"><polyline points="${d}" fill="none" stroke="#fff" stroke-opacity=".75" stroke-width="3.5" stroke-linejoin="round" vector-effect="non-scaling-stroke"/><polyline points="${d}" fill="none" stroke="#c2185b" stroke-width="1.8" stroke-dasharray="5 3" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></g>`;

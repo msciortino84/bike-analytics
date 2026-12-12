@@ -843,6 +843,7 @@ button.pl-k { border: 0; margin: 0 4px 0 0; padding: 1px 6px; font: 700 11px/1.4
 button.pmc-box { font: inherit; color: inherit; cursor: pointer; text-align: left; }
 .pmc-box.off { opacity: .45; background: transparent; border-style: dashed; }
 .pmc-box.off b { color: var(--muted); }
+.pmc-box.off b svg { filter: grayscale(1); }
 .pmc-box.shake { animation: boxShake .3s; }
 @keyframes boxShake { 25% { transform: translateX(-3px); } 75% { transform: translateX(3px); } }
 .well-leg { grid-template-columns: repeat(4, 1fr); gap: 6px; }
