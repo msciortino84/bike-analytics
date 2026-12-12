@@ -1042,9 +1042,10 @@ const THEMES = {
   base1: { name: 'forza resistente', s: [['tempo', 'torque'], ['sweetspot', 'forza']], alt: { name: 'SFR e progressivi', s: [['tempo', 'sfr'], ['sweetspot', 'progressive']] } },
   base2: { name: 'sweet spot lungo', s: [['sweetspot', 'steady'], ['threshold', 'overunder']], alt: { name: 'rilanci e criss-cross', s: [['sweetspot', 'surges'], ['threshold', 'crisscross']] } },
   base3: { name: 'tempo e soglia', s: [['threshold', 'steady'], ['tempo', 'surges']], alt: { name: 'decrescenti e tempo progressivo', s: [['threshold', 'descending'], ['tempo', 'progressive']] } },
-  buildA: { name: 'soglia e VO2max', s: [['threshold', 'steady'], ['vo2', 'steady']], alt: { name: 'soglia in salita e 4×8′', s: [['threshold', 'torque'], ['vo2', 'long8']] } },
-  buildB: { name: 'over/under e 30/15', s: [['threshold', 'overunder'], ['vo2', '3015']], alt: { name: 'criss-cross e 40/20', s: [['threshold', 'crisscross'], ['vo2', '4020']] } },
-  buildC: { name: 'metabolico e piramidi', s: [['sweetspot', 'metabolic'], ['vo2', 'pyramid']], alt: { name: 'piramidi e 30/30', s: [['threshold', 'pyramid'], ['vo2', '3030']] } },
+  // Costruzione: la soglia lunga ogni settimana (vedi thrB in buildPlan), il VO2max cambia a ogni blocco
+  buildA: { name: 'soglia e VO2max', s: [['threshold', 'steady'], ['vo2', 'steady']], alt: { name: 'soglia e 4×8′', s: [['threshold', 'steady'], ['vo2', 'long8']] } },
+  buildB: { name: 'soglia e 30/15', s: [['threshold', 'steady'], ['vo2', '3015']], alt: { name: 'soglia e 30/30', s: [['threshold', 'steady'], ['vo2', '3030']] } },
+  buildC: { name: 'soglia e 40/20', s: [['threshold', 'steady'], ['vo2', '4020']], alt: { name: 'soglia e piramidi', s: [['threshold', 'steady'], ['vo2', 'pyramid']] } },
   specGranfondo: { name: 'ritmo da granfondo', s: [['sweetspot', 'steady'], ['tempo', 'surges']] },
   specBreve: { name: 'intensità da gara breve', s: [['vo2', '3015'], ['threshold', 'overunder']] },
   specSalita: { name: 'soglia in salita', s: [['threshold', 'torque'], ['vo2', 'steady']] },
@@ -1462,6 +1463,14 @@ export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = 
   if (weekendPair && qOk(wkLong) && wkLong.habit.qualShare >= QS && !indoor(wkLong) && wkLong.habit.secs >= m(120)) qD = wkLong;
   else if (weekendPair && wkOther === satD && qOk(satD) && friD && friD.state === 'free' && !use.includes(friD)) qD = satD;
   else if (weekendPair && wkOther === sunD && qOk(sunD) && sunD.habit.qualShare >= QS) qD = sunD;
+  // Qualità già decise (in calendario o scelte da te) contano nel numero della settimana
+  let nQ = P.n - plan.filter(d => (d.state === 'fixed' && d.hard) || (d.state === 'free' && isQuality(d.kind))).length;
+  const lowToday = ready && (ready.score < 60 || ready.layoff); // anche al rientro da un fermo: oggi niente qualità
+  // Costruzione con almeno 2 giorni sui rulli in settimana: soglia e VO2max lì (lavori precisi, a casa); il weekend
+  // fuori nella settimana 1 è un giro normale, nelle settimane 2 e 3 ha il terzo lavoro, il più leggero (vedi lightDay)
+  const wkdIn = use.filter(d => d.wd <= 4 && !d.kind && indoor(d) && !nearGoal(d) && !(d.date === today && lowToday));
+  const buildIn = phaseKey === 'build' && !yRow && !!qD && !indoor(qD) && wkdIn.length >= 2 && P.n === 2 && nQ === 2;
+  if (buildIn && !(loadWk && wk.j >= 1 && !lowToday)) qD = null;
   const satQ = !!qD, qLong = satQ && qD === wkLong;
   const outs = use.filter(d => !d.kind && isOut(d) && !inTaper(d) && !raceWeek(d) && !trans && !(satQ && d === qD));
   outs.forEach(d => { d.outFixed = true; });
@@ -1479,10 +1488,7 @@ export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = 
   if (longDay) longDay.kind = 'long';
   for (const d of outs) if (!d.kind) d.kind = 'endurance';
   const hardDates = () => plan.filter(d => d.hard || isQuality(d.kind) || d.kind === 'long' || d.fk === 'long' || d.state === 'goal').map(d => d.date).concat(yHard ? [addDays(today, -1)] : []);
-  // Qualità già decise (in calendario o scelte da te) contano nel numero della settimana
-  let nQ = P.n - plan.filter(d => (d.state === 'fixed' && d.hard) || (d.state === 'free' && isQuality(d.kind))).length;
   const chosen = new Set(use.filter(d => isQuality(d.kind)).map(d => d.kind));
-  const lowToday = ready && (ready.score < 60 || ready.layoff); // anche al rientro da un fermo: oggi niente qualità
   const cand = use.filter(d => !d.kind && !(d.date === today && lowToday) && !nearGoal(d));
   // la combinazione migliore: in settimana (lun–ven), distanziati (meglio con un giorno in mezzo), lontani da lunga e lavori duri
   const hd = hardDates();
@@ -1508,12 +1514,17 @@ export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = 
   const rounds = Math.floor(mi / ({ base: 3, build: 3, keep: 6 }[phaseKey] || 99));
   const theme = themeKey ? (rounds % 2 && THEMES[themeKey].alt) || THEMES[themeKey] : null; // al secondo giro il tema con le altre strutture
   const ySess = yRow ? yearSessions(yRow, wk) : null;
-  const sessions = ySess ? [...ySess, ['tempo', 'steady']] : theme ? [...theme.s, ['tempo', 'steady']] : P.quality.map(k => [k, 'steady']);
+  // Costruzione: la soglia lunga ogni settimana e sempre più lunga: primo blocco 3×10′ → 2×15′ → 2×20′, dal secondo
+  // 2×15′ → 2×20′ → 3×15′ (per una gara breve 3×8′ → 3×10′ → 3×12′); anche su strada
+  const thrB = phaseKey === 'build' && !ySess ? (([sets, work]) => ({ sets, work }))((P.type === 'breve' ? [[3, 8], [3, 10], [3, 12]] : mi ? [[2, 15], [2, 20], [3, 15]] : [[3, 10], [2, 15], [2, 20]])[Math.max(0, Math.min(2, posQ))]) : null;
+  const sessions = ySess ? [...ySess, ['tempo', 'steady']] : theme ? [...theme.s.map(([k, v, e]) => (thrB && k === 'threshold' && v === 'steady' ? [k, v, { ...(e || {}), ...thrB }] : [k, v, e])), ['tempo', 'steady']] : P.quality.map(k => [k, 'steady']);
   let si = Math.max(0, P.n - nQ); // le qualità già decise occupano i primi posti
-  const lightDay = extra3 && best.length === 3 ? best.filter(d => d.wd <= 4).sort((a, b) => b.date - a.date)[0] : null;
+  // in Costruzione con soglia e VO2max sui rulli il terzo lavoro è il giro fuori del weekend: tempo 2×20′ (settimana 2)
+  // o sweet spot 2×15′ (settimana 3), anche in salita
+  const lightDay = extra3 && best.length === 3 ? (buildIn && best.includes(qD) ? qD : best.filter(d => d.wd <= 4).sort((a, b) => b.date - a.date)[0]) : null;
   if (lightDay) {
-    const kind = wk.j === 1 ? 'tempo' : 'sweetspot';
-    Object.assign(lightDay, { kind, light: true, why: 'terzo specifico, breve: settimana di carico', q: { variant: 'steady', ...progression(kind, 'steady', 0, P.type) } });
+    const kind = wk.j === 1 ? 'tempo' : 'sweetspot', road = lightDay === qD && !indoor(qD);
+    Object.assign(lightDay, { kind, light: true, why: road ? 'leggero: soglia e VO2max sono sui rulli' : 'terzo specifico, breve: settimana di carico', q: { variant: 'steady', ...(road ? { sets: 2, work: kind === 'tempo' ? 20 : 15 } : progression(kind, 'steady', 0, P.type)) }, ...(road ? { roadQ: true } : {}) });
     chosen.add(kind);
   }
   for (const d of best.filter(x => x !== lightDay).sort((a, b) => a.date - b.date)) {
@@ -1549,7 +1560,7 @@ export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = 
     }
     // blocchi lunghi che crescono nelle settimane del blocco
     const ROAD = { threshold: [[3, 10], [2, 15], [2, 20]], sweetspot: [[3, 12], [2, 20], [3, 20]], tempo: [[2, 20], [3, 20], [2, 30]] };
-    if ((d.q?.variant || 'steady') === 'steady' && ROAD[d.kind]) { const [sets, work] = ROAD[d.kind][Math.max(0, Math.min(2, posQ))]; d.q = { ...d.q, variant: 'steady', sets, work }; }
+    if ((d.q?.variant || 'steady') === 'steady' && ROAD[d.kind]) { const [sets, work] = d.kind === 'threshold' && thrB ? [thrB.sets, thrB.work] : ROAD[d.kind][Math.max(0, Math.min(2, posQ))]; d.q = { ...d.q, variant: 'steady', sets, work }; }
     d.roadQ = true; d.why = 'su strada: blocchi lunghi, da fare su una salita anche in gruppo';
   }
   // Un recupero: meglio tra due specifici, altrimenti il giorno dopo un lavoro duro o la lunga. Solo con 5 o più
@@ -1586,8 +1597,8 @@ export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = 
     else if (d.state === 'free' && !d.edit?.kind && d.kind && d.kind !== 'rest' && d.kind !== 'strength') { d.kind = ready.score < 25 ? 'rest' : ready.score < 40 ? 'recovery' : d.kind === 'openers' ? d.kind : 'endurance'; d.lowCap = true; d.why = ready.layoff && ready.score >= 60 ? `rientro dopo ${ready.layoff.days} giorni di fermo: prima fondo` : `Readiness ${ready.score}: oggi leggero`; }
   }
 
-  // Durate. Per ogni giorno: un minimo, la durata abituale e un massimo. Sui rulli 1h (1h30 nelle settimane più cariche
-  // e per la lunga). Fuori la lunga cresce di 20′ per settimana di carico rispetto all'uscita più lunga delle ultime
+  // Durate. Per ogni giorno: un minimo, la durata abituale e un massimo. Sui rulli 1h (1h30 nelle settimane più cariche,
+  // per la lunga e in Costruzione quando il lavoro lo chiede). Fuori la lunga cresce di 20′ per settimana di carico rispetto all'uscita più lunga delle ultime
   // 4 settimane, gli altri giri di 15′, fino al tetto della stagione; i giri all'aperto non scendono sotto la tua durata
   // abituale. Poi una sola scala per tutti i giorni, trovata per arrivare al carico della settimana dentro le ore.
   // Un giorno con durata/serie/potenza scelte dall'utente resta com'è.
@@ -1614,6 +1625,14 @@ export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = 
     } else if (isQuality(d.kind)) {
       pref = Math.max(m(45), pref0); mode = 'q'; lo = m(45);
       hi = !out ? (d.light ? m(60) : Math.max(heavyWk ? m(90) : m(60), pref0)) : d.light ? m(75) : m(150);
+      // Costruzione sui rulli: il tempo che serve al lavoro intero (2×20′ = 1h15, 3×15′ = 1h25), fino a 1h30. La soglia
+      // resta sempre intera; il VO2max si accorcia se la settimana è già piena
+      if (!out && !d.light && phaseKey === 'build' && d.q) {
+        const up5 = x => Math.ceil(x / m(5)) * m(5), need = up5(makeWorkout(d.kind, m(45), ftp, { ...d.q }).secs);
+        hi = Math.min(m(90), Math.max(hi, need)); pref = Math.max(pref, Math.min(need, hi));
+        if (d.kind === 'threshold') lo = Math.min(need, hi);
+        else if (MICRO[d.q.variant]) lo = Math.min(hi, up5(makeWorkout(d.kind, m(45), ftp, { ...d.q, series: Math.min(2, d.q.series || 2) }).secs)); // almeno 2 serie
+      }
       if (inTaper(d)) hi = Math.min(hi, m(60));
     } else if (d.kind === 'long') {
       pref = Math.max(pref0, ...ph.days.filter(x => x.long).map(x => x.secs), m(90)) * P.longMul * P.endMul;
@@ -1708,7 +1727,7 @@ export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = 
     for (const d of list) {
       const over = wkSecs() - hoursCap;
       if (over <= 0) break;
-      const tgt = Math.max(mins[d.kind] ?? m(45), Math.round((d.secs - over) / m(5)) * m(5));
+      const tgt = Math.max(mins[d.kind] ?? (isQuality(d.kind) && indoor(d) && d.bnd ? d.bnd[0] : m(45)), Math.round((d.secs - over) / m(5)) * m(5)); // sui rulli non sotto il minimo del lavoro
       if (tgt >= d.secs) continue;
       const wo = makeWorkout(d.kind, tgt, ftp, isQuality(d.kind) ? { ...(d.q || {}), fit: indoor(d) } : { v: d.params?.v || 0, ...(d.params?.pct ? { pct: d.params.pct } : {}) });
       if (wo.secs < d.secs) Object.assign(d, wo, { why: `accorciato per stare nelle ${fmtH(hoursCap)} a settimana` });
