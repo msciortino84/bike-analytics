@@ -2,7 +2,6 @@
 // "È disponibile una nuova versione" se l'app è aperta mentre esce un aggiornamento.
 // A ogni versione con novità per gli atleti si aggiunge una voce in cima a NEWS (2–3 punti brevi).
 export const NEWS = [
-  { v: 'v252', items: ['<b>Costruzione con la soglia lunga</b>: ogni settimana, sempre più lunga (3×10′ → 2×15′ → 2×20′, poi fino a 3×15′), più un VO2max che cambia a ogni blocco.', 'Con 2 giorni sui rulli in settimana soglia e VO2max vanno lì; il sabato fuori ha il lavoro più leggero (tempo o sweet spot a blocchi lunghi) o è un giro normale.', 'Sui rulli, in Costruzione, la seduta dura quanto serve al lavoro intero, fino a 1h30.'] },
   { v: 'v250', items: ['<b>Specifici più vari</b>: quando un tema del blocco torna, o più mesi di fila della tabella annuale hanno lo stesso lavoro, cambiano le strutture: SFR in salita, progressivi, soglia decrescente e criss-cross, VO2max 4×8′, 40/20 e 30/30.', 'Su strada niente più due sedute uguali nella stessa settimana.', 'I pulsanti ora si chiamano <b>↓ Riduci</b> e <b>↑ Aumenta</b>.', '<b>↑ Aumenta sugli allenamenti in calendario</b>: stesso limite del Piano (almeno 150 TSS in un giorno) e il margine della settimana in alto.'] },
   { v: 'v234', items: ['Grafico della forma nel Piano: mentre scorri col dito, linea verticale e pallini sul giorno toccato, come nella Dashboard.'] },
   { v: 'v233', items: ['<b>Fitness, fatica e forma nel Piano</b>: sotto i giorni un grafico con gli ultimi 3 giorni e la settimana prevista dal piano. Tocca un giorno per vedere i suoi valori; si aggiorna appena cambi qualcosa.'] },
