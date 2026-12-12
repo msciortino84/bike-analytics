@@ -13,7 +13,7 @@ import { fuelPlan, fuelHtml, setStartHabits } from './fuel.js';
 import { renderAnalysis, goalCard } from './analysis.js';
 import { habits, renderHabits, buildPlan, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v256';
+const APP_VERSION = 'v257';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -227,7 +227,7 @@ $('oauthLogin').onclick = async () => {
 // "Esci" dimentica il collegamento solo su questo dispositivo: gli altri restano collegati.
 // Per togliere l'accesso a KAIROS ovunque: intervals.icu → Impostazioni → App.
 $('oauthLogout').onclick = () => {
-  if (!confirm('Scollegare intervals da questo dispositivo?\nI dati salvati restano; gli altri dispositivi restano collegati.')) return;
+  if (!confirm('Scollegare intervals da questo dispositivo?')) return; // i dati salvati e gli altri dispositivi restano
   settings = { ...settings, token: null, athleteName: null };
   if (!settings.apiKey) settings.athleteId = '';
   saveSettings(settings); prefs.forget(); fillSettings(); drawLogin(); drawPrefState(); status('Scollegato da intervals.');
@@ -325,7 +325,7 @@ $('healthCsv').onchange = async e => {
 };
 
 $('clearBtn').onclick = async () => {
-  if (!confirm('Cancellare tutte le attività salvate su questo dispositivo?\nAlla prossima sincronizzazione si riscaricano da intervals, storico completo compreso.')) return;
+  if (!confirm('Cancellare le attività salvate su questo dispositivo?')) return; // alla sincronizzazione si riscaricano da intervals
   actsCache = null;
   await req(tx('activities', 'readwrite').clear());
   await kvSet('history', null); // così lo storico vecchio si riscarica davvero
@@ -435,7 +435,7 @@ async function backfillHistory() {
 }
 $('reloadHistory').onclick = async () => {
   if (!loggedIn()) return status('Accedi prima a intervals in Impostazioni.');
-  if (!confirm('Riscaricare tutto lo storico da intervals.icu? Può volerci qualche minuto.')) return;
+  if (!confirm('Riscaricare tutto lo storico?')) return;
   await kvSet('history', null);
   sync();
 };
@@ -653,7 +653,7 @@ function wellFormWire(wf) {
       if (!Object.keys(rec).length) return msg('Inserisci HRV o FC a riposo.');
     }
     const changed = Object.keys(rec).filter(k => old[k] != null && old[k] !== rec[k]);
-    if (changed.length && !confirm('Su intervals c’è già un valore per questo giorno (forse dall’orologio): lo sostituisco?')) return;
+    if (changed.length && !confirm('Su intervals c’è già un valore per questo giorno: lo sostituisco?')) return;
     if (!loggedIn()) return msg('Accedi con intervals per salvare.');
     msg('Salvo…'); wf.querySelector('.wf-save').disabled = true;
     try { await putWellness(settings, day, rec); }
@@ -1302,7 +1302,7 @@ async function render() {
       </div>
     </details>`;
   if ($('addWo')) $('addWo').onclick = async () => {
-    if (!confirm(`Aggiungere "${wo.name}" al tuo calendario intervals.icu di oggi?`)) return;
+    if (!confirm(`Aggiungere "${wo.name}" a oggi?`)) return;
     try {
       await createWorkout(settings, { date: Date.now(), name: wo.name, description: wo.description });
       status(`"${wo.name}" aggiunto al calendario intervals. Si sincronizza su Garmin come allenamento strutturato.`);
@@ -2209,7 +2209,7 @@ async function delRace(ev) {
   const loc = (goalGet().races || []).find(r => (ev.local && r.id === ev.local) || (r.icuId != null && String(r.icuId) === String(ev.id)));
   const onIcu = loc ? loc.icuId : ev.local ? null : ev.id;
   if (onIcu != null && !loggedIn()) { alert('Questa gara è nel calendario di intervals.icu: per toglierla collegati o cancellala lì.'); return; }
-  if (!confirm(`Togliere "${nm}" del ${dl}?${onIcu != null ? '\nViene tolta anche dal calendario di intervals.icu.' : ''}`)) return;
+  if (!confirm(`Togliere "${nm}" del ${dl}?`)) return; // anche da intervals, se c'è
   if (onIcu != null) {
     try { await deleteEvent(settings, onIcu); } catch (e) { status(`Non riesco a toglierla da intervals: ${e.message}`); return; }
     await kvSet('events', ((await kvGet('events')) || []).filter(x => String(x.id) !== String(onIcu)));
@@ -2220,7 +2220,7 @@ async function delRace(ev) {
 }
 async function removeEvent(ev) {
   if (ev.local) { await delRace(ev); return true; } // gara aggiunta da KAIROS, non ancora su intervals
-  if (!confirm(`Eliminare "${String(ev.name || '').replace(/^\d{4}-\d{2}-\d{2}\s*-?\s*/, '')}" del ${new Date(ev.date).toLocaleDateString('it-IT', { day: 'numeric', month: 'long' })}?\nViene tolto anche dal calendario di intervals.icu (e da Garmin, se collegato lì).`)) return false;
+  if (!confirm(`Eliminare "${String(ev.name || '').replace(/^\d{4}-\d{2}-\d{2}\s*-?\s*/, '')}" del ${new Date(ev.date).toLocaleDateString('it-IT', { day: 'numeric', month: 'long' })}?`)) return false; // si toglie anche da intervals (e da Garmin)
   try {
     await deleteEvent(settings, ev.id);
   } catch (e) { status(`Non riesco a eliminarlo: ${e.message}`); return false; }
@@ -2273,7 +2273,7 @@ function askSwap(mine, other, what, line) {
     const all = [...mine, ...other];
     ov.innerHTML = `<div class="news sw" role="dialog" aria-modal="true" aria-labelledby="swT">
       <h3 id="swT">Allenamenti già su intervals</h3>
-      <div class="news-s">Li sostituisco con la versione di <b>${what}</b>? Dove diventa riposo, l'evento si toglie.</div>
+      <div class="news-s">Li sostituisco con la versione di <b>${what}</b>?</div>
       ${mine.length ? `<div class="sw-g">Caricati da KAIROS</div>${mine.map((d, i) => item(d, true, i)).join('')}` : ''}
       ${other.length ? `<div class="sw-g">Creati fuori da KAIROS</div>${other.map((d, i) => item(d, false, mine.length + i)).join('')}` : ''}
       <div class="sw-b"><button class="sw-no">Annulla</button><button class="primary sw-ok">Sostituisci</button></div></div>`;

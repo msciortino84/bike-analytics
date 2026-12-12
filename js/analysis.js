@@ -652,7 +652,7 @@ function yearTable(ctx, g, hours, rate, capH, redraw) {
       tooltip: { callbacks: { afterLabel: c => (c.datasetIndex ? (pr.races.filter(r => r.t === pr.out[c.dataIndex].t).map(r => `${r.name}${r.a ? ' (A)' : ''}`).join(', ')) : { base: 'Base', build: 'Build', race: 'Racing', tr: 'Transizione', taper: 'Scarico finale' }[pr.out[c.dataIndex].p]) } } },
       scales: { x: { ticks: { maxTicksLimit: 7 } } } } });
   }
-  $('yrReset').onclick = () => { if (confirm('Rimettere lo schema base dell’anno? Le tue modifiche alla tabella si perdono.')) store(null); };
+  $('yrReset').onclick = () => { if (confirm('Rimettere lo schema base? Le tue modifiche si perdono.')) store(null); };
 }
 
 // ---------- Pianificatore: carico settimanale per arrivare alla fitness voluta in una data ----------
