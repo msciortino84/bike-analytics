@@ -1137,7 +1137,7 @@ export function makeWorkout(kind, secs, ftp, opts = {}) {
     short = `50′ facili con 2×5′ a ${W(pct)}`; params = { sets: 2, work: 5, pct, rec: 3, recall: true };
   } else {
     const L = limOf(kind, opts.variant), cl = (x, [a, b]) => Math.max(a, Math.min(b, x));
-    const s = SETS[kind], pct = Math.max(lowCad(opts.variant) ? 60 : L.pct[0], Math.min(L.pct[1], opts.pct || s.pct)), total = Math.max(m(45), Math.min(m(240), secs));
+    const s = SETS[kind], pct = Math.max(lowCad(opts.variant) ? 60 : L.pct[0], Math.min(L.pct[1], opts.pct || (opts.variant === 'long8' ? 108 : s.pct))), total = Math.max(m(45), Math.min(m(240), secs));
     const rec = opts.variant === 'sfr' ? 3 : s.rec; // SFR: si recupera scendendo
     const room = total / 60 - 25; // 15′ riscaldamento + 10′ defaticamento
     // anche le modifiche salvate restano dentro i limiti realistici del lavoro
@@ -1227,7 +1227,7 @@ export function makeWorkout(kind, secs, ftp, opts = {}) {
       else if (v === 'torque') { short = `${n}×${work}′ ${ZONE(pct)} a ${W(pct)} a cadenza bassa (50–60 rpm)${opts.climb ? ' in salita' : ''}`; label = 'forza'; }
       else if (v === 'crisscross') { short = `criss-cross ${n}×${Math.max(2, Math.round(work / 3)) * 3}′ (3′ a ${W(P(pct - 5))} / 3′ a ${W(P(pct + 5))})`; label = 'criss-cross'; }
       else if (v === 'progressive') { short = `${n}×${work}′ progressivi da ${W(P(pct - 4))} a ${W(P(pct + 4))}`; label = 'progressivo'; }
-      else short = `${n}×${work}′ ${ZONE(pct)} a ${W(pct)}`;
+      else short = `${n}×${work}′ ${ZONE(pct)} a ${W(pct)}${opts.climb && kind === 'vo2' ? ' in salita' : ''}`;
     }
     const fill = Math.max(0, Math.round((total / 60 - used) / 5) * 5);
     if (fill) { add(fill, 65); desc.push(`- ${fill}m 65%`, ''); }
@@ -1550,18 +1550,20 @@ export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = 
       else {
         // nessuno da scambiare: il lavoro più frazionato (VO2max) va sui rulli, su strada la versione a blocchi lunghi
         const x = best.find(y => y !== d && !y.recall && !y.light && indoor(y) && isQuality(y.kind) && y.kind !== 'vo2');
-        if (x && d.kind === 'vo2') { [d.kind, x.kind] = [x.kind, d.kind]; [d.q, x.q] = [x.q, d.q]; } const kind = d.kind === 'vo2' && !Y ? 'threshold' : d.kind; d.kind = kind;
+        if (x && d.kind === 'vo2') { [d.kind, x.kind] = [x.kind, d.kind]; [d.q, x.q] = [x.q, d.q]; }
+        // senza rulli il VO2max in Costruzione resta, su strada a ripetute lunghe in salita; nelle altre fasi diventa soglia
+        const kind = d.kind === 'vo2' && !Y && phaseKey !== 'build' ? 'threshold' : d.kind; d.kind = kind;
         // la versione da strada diversa da quella degli altri giorni con lo stesso lavoro (niente due sedute uguali)
         const usedV = best.filter(y => y !== d && y.kind === kind).map(y => y.q?.variant || 'steady');
         const ra = ROAD_ALT[kind] || ['steady'], r0 = mi % ra.length; // a ogni blocco si parte da una versione diversa
         const alt = [...ra.slice(r0), ...ra.slice(0, r0)].find(v => !usedV.includes(v)) || 'steady';
         const pq = d.q?.pct && alt === 'long8' ? Math.max(105, Math.min(108, d.q.pct - 7)) : d.q?.pct;
-        d.q = { variant: alt, ...progression(kind, alt, posQ, P.type, rounds), ...(pq ? { pct: pq } : {}) }; }
+        d.q = { variant: alt, ...progression(kind, alt, posQ, P.type, rounds), ...(pq ? { pct: pq } : {}), ...(kind === 'vo2' && !Y ? { climb: true } : {}) }; }
     }
     // blocchi lunghi che crescono nelle settimane del blocco
-    const ROAD = { threshold: [[3, 10], [2, 15], [2, 20]], sweetspot: [[3, 12], [2, 20], [3, 20]], tempo: [[2, 20], [3, 20], [2, 30]] };
+    const ROAD = { threshold: [[3, 10], [2, 15], [2, 20]], sweetspot: [[3, 12], [2, 20], [3, 20]], tempo: [[2, 20], [3, 20], [2, 30]], ...(Y ? {} : { vo2: [[5, 4], [4, 5], [5, 5]] }) };
     if ((d.q?.variant || 'steady') === 'steady' && ROAD[d.kind]) { const [sets, work] = d.kind === 'threshold' && thrB ? [thrB.sets, thrB.work] : ROAD[d.kind][Math.max(0, Math.min(2, posQ))]; d.q = { ...d.q, variant: 'steady', sets, work }; }
-    d.roadQ = true; d.why = 'su strada: blocchi lunghi, da fare su una salita anche in gruppo';
+    d.roadQ = true; d.why = d.kind === 'vo2' ? 'VO2max su strada: ripetute lunghe in salita, giù piano' : 'su strada: blocchi lunghi, da fare su una salita anche in gruppo';
   }
   // Un recupero: meglio tra due specifici, altrimenti il giorno dopo un lavoro duro o la lunga. Solo con 5 o più
   // giorni in bici (con meno giorni ogni uscita conta, il riposo c'è già) e non nello scarico (è già tutto leggero)
