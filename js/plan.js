@@ -1708,10 +1708,21 @@ const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '
 
 // ---------- Modifiche proposte per un giorno: "troppo" o "poco" ----------
 // Ogni opzione è una modifica completa (tipo, durata, serie, potenza) con l'anteprima del risultato.
-export function adjustOptions(d, dir, ftp, ctl = 0) {
+// Lavoro da mettere in un'uscita accorciata (o allungata): tempo se la settimana ha già i suoi lavori di qualità
+// (fatti, in calendario o nel piano) o se il giorno prima o dopo è duro; altrimenti sweet spot. Mai soglia o VO2max
+// al posto della lunga: da lì ci si aspetta volume aerobico
+function swapWork(plan, d) {
+  if (!plan) return 'tempo';
+  const qual = x => x !== d && (x.state === 'free' ? isQuality(x.kind) : x.state === 'fixed' ? !!x.hard
+    : x.state === 'done' ? !!x.hard || (!!x.doneEvent && isQuality(fixedKind(x.doneEvent, cleanName(x.doneEvent.name), 0, 0))) || /sweet\s*-?\s*spot|soglia|threshold|\btempo\b|vo2|over\s*-?\s*\/?\s*under/i.test(x.name || '') : false);
+  const n = PHASES[plan.phase]?.n ?? 2, nQ = plan.days.filter(qual).length;
+  const near = plan.days.filter(x => Math.round(Math.abs(x.date - d.date) / D) === 1 && (qual(x) || x.hard));
+  return nQ >= Math.max(1, n) || near.length ? 'tempo' : 'sweetspot';
+}
+export function adjustOptions(d, dir, ftp, ctl = 0, plan = null) {
   const W = p => (ftp ? `${round5(p * ftp / 100)} W` : `${p}%`);
   const out = [];
-  const opt = (label, edit) => {
+  const opt = (label, edit, note = '') => {
     if (d.params?.v != null && edit.v == null) edit = { ...edit, v: d.params.v }; // la variante resta
     if (d.params?.variant && edit.kind === d.kind && !edit.variant) edit = { ...['variant', 'series', 'reps', 'ext'].reduce((o, k) => (d.params[k] != null ? { ...o, [k]: d.params[k] } : o), {}), ...edit };
     const wo = makeWorkout(edit.kind, edit.secs ?? d.secs, ftp, edit);
@@ -1722,7 +1733,8 @@ export function adjustOptions(d, dir, ftp, ctl = 0) {
       if (['sets', 'work', 'pct'].some(k => edit[k] != null && wo.params?.[k] != null && wo.params[k] !== edit[k])) return; // già al minimo
       if (edit.kind === d.kind && wo.secs === d.secs && wo.tss === d.tss) return; // non cambierebbe niente
     }
-    out.push({ label, edit, preview: edit.kind === 'rest' ? 'riposo' : `${wo.short} · ${fmtDur(wo.secs)} · ${wo.tss} TSS` });
+    const tss = edit.kind === 'rest' ? 0 : wo.tss;
+    out.push({ label, edit, tss, preview: edit.kind === 'rest' ? 'riposo' : `${wo.short} · ${fmtDur(wo.secs)} · ${wo.tss} TSS${note ? ` ${note(wo)}` : ''}` });
   };
   const k = d.kind, p = d.params || {};
   if (dir === 'add') { // giorno di riposo: "esco"
@@ -1757,13 +1769,24 @@ export function adjustOptions(d, dir, ftp, ctl = 0) {
     if (dir === 'less') {
       if (min - 15 >= 30) opt('15′ in meno', { kind: k, secs: d.secs - m(15) });
       if (min - 30 >= 30) opt('30′ in meno', { kind: k, secs: d.secs - m(30) });
+      // più corta con un lavoro dentro (es. sui rulli al posto della lunga): recupera una parte del carico
+      if (k !== 'recovery' && min >= 90) {
+        const w = swapWork(plan, d), other = w === 'tempo' ? 'sweetspot' : 'tempo', NM = { tempo: 'lavoro tempo', sweetspot: 'sweet spot' };
+        const of = () => `su ${d.tss} ${k === 'long' ? 'della lunga' : 'del fondo'}`; // quanto carico recuperi
+        const ch = [[w, 90], [w, 60], [other, 90]].filter(([, mm]) => min > mm + 10);
+        ch.forEach(([kk, mm], i) => opt(`${kk === w && i === 0 ? '★ ' : ''}${mm}′ con ${NM[kk]}`, { kind: kk, secs: m(mm), variant: 'steady' }, of));
+      }
       if (k !== 'recovery') opt('Recupero al posto del fondo', { kind: 'recovery', secs: m(45) });
       noBike();
       opt('Riposo', { kind: 'rest' });
     } else {
       opt('15′ in più', { kind: k === 'recovery' ? 'endurance' : k, secs: d.secs + m(15) });
       opt('30′ in più', { kind: k === 'recovery' ? 'endurance' : k, secs: d.secs + m(30) });
-      if (k === 'endurance') opt('Con un lavoro sweet spot', { kind: 'sweetspot', secs: Math.max(d.secs, m(60)) });
+      if (k === 'endurance') {
+        const w = swapWork(plan, d);
+        for (const kk of w === 'tempo' ? ['tempo', 'sweetspot'] : ['sweetspot', 'tempo'])
+          opt(`${kk === w ? '★ ' : ''}Con un lavoro ${kk === 'tempo' ? 'tempo' : 'sweet spot'}`, { kind: kk, secs: Math.max(d.secs, m(60)), variant: 'steady' });
+      }
     }
   } else if (k === 'openers' && dir === 'less') { noBike(); opt('Riposo', { kind: 'rest' }); }
   return out;
@@ -1854,7 +1877,7 @@ export function renderPlan(el, plan, { svg = () => '', blocksOf = () => [], ftp 
 - 1h30m 65-72%      durate: 30s, 5m, 1h, 1m30s</pre></details>
         <div class="wk-foot"><button class="wk-save" data-wsave="${key}">Salva</button><button class="pl-cancel" data-close>Annulla</button></div></div>`;
     } else if (open.key === key) {
-      const list = adjustOptions(d, open.dir, ftp, plan.ctl0);
+      const list = adjustOptions(d, open.dir, ftp, plan.ctl0, plan);
       const why = list.blocked?.length ? `<small class="pl-limit">Già al limite sostenibile per questo lavoro${list.length ? ' su alcune voci' : ''} (${esc(list.blocked.map(x => x.split(': ')[1]).filter((x, i, a) => a.indexOf(x) === i).join(', '))}).</small>` : '';
       panel = `<div class="pl-opts">${list.map((o, i) => `<button data-opt="${i}"><b>${o.label}</b><small>${esc(o.preview)}</small></button>`).join('')}${list.length || why ? why : '<small>Nessuna modifica possibile.</small>'}<button class="pl-cancel" data-close>Chiudi</button></div>`;
       el._opts = list;
@@ -1966,7 +1989,14 @@ export function renderPlan(el, plan, { svg = () => '', blocksOf = () => [], ftp 
     }
     if (b.dataset.notes != null) { el._notes = !el._notes; redraw(); return; }
     if (b.dataset.dir) { el._open = open.key === b.dataset.k && open.dir === b.dataset.dir ? {} : { key: b.dataset.k, dir: b.dataset.dir }; redraw(); }
-    else if (b.dataset.opt != null) { const o = el._opts[+b.dataset.opt]; const k = open.key; el._open = {}; onEdit(k, { ...o.edit, mod: true }); }
+    else if (b.dataset.opt != null) {
+      const o = el._opts[+b.dataset.opt], k = open.key, d = plan.days.find(x => dayKey(x.date) === k);
+      // se il cambio di TSS è piccolo (entro il 20% della settimana) gli altri giorni restano come sono;
+      // se stravolge la settimana il piano li riadatta
+      const small = d && plan.target > 0 && Math.abs((o.tss ?? 0) - (d.tss || 0)) <= plan.target * 0.2;
+      const keep = small ? plan.days.filter(x => x !== d && x.state === 'free' && !x.edit && x.date >= today).map(x => [dayKey(x.date), moveSpec(plan, x)]) : [];
+      el._open = {}; onEdit(k, { ...o.edit, mod: true }, { keep });
+    }
     else if (b.dataset.close != null) { el._open = {}; redraw(); }
     else if (b.dataset.tk != null || b.dataset.tkw) { // tipo scelto dall'elenco, nome libero, o di nuovo automatico
       const k = open.key, cur = plan.days.find(d => dayKey(d.date) === k)?.edit;
