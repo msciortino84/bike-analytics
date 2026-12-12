@@ -11,12 +11,14 @@ import { computeReadiness, readinessHistory, PILLARS, FEEL, todayTss } from './r
 import { renderCalendar, renderEventDetail, mondayOf, addWeeks, workoutSvg, workoutBlocks, stepsBlock } from './calendar.js';
 import { fuelPlan, fuelHtml, setStartHabits } from './fuel.js';
 import { renderAnalysis, goalCard } from './analysis.js';
-import { habits, renderHabits, buildPlan, renderPlan, dayKey, KIND_NAME, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange } from './plan.js';
+import { habits, renderHabits, buildPlan, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
 const APP_VERSION = 'v250';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
+// carico di ogni settimana disegnata nel Piano (lunedì → totale e obiettivo), per ↑ Aumenta sugli allenamenti in calendario
+const wkLoad = new Map();
 const sod = t => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); };
 const addDays = (t, n) => { const d = new Date(t); d.setHours(12); d.setDate(d.getDate() + n); return sod(d.getTime()); };
 
@@ -1697,6 +1699,7 @@ async function render() {
         return 'done';
       };
       let { plan, src } = weekPlan(off);
+      wkLoad.set(dayKey(plan.wkStart), { total: plan.total, target: plan.target }); // per ↑ Aumenta sugli allenamenti in calendario
       if (off < 0) plan.notes = [];
       const dr = draftGet();
       if (dr?.kind === 'ev' && dr.tab === 'plan' && $('planBody')._sel !== dr.day) { if ($('planBody')._restored) draftDrop(); else $('planBody')._sel = dr.day; }
@@ -2405,10 +2408,16 @@ function wkPanel(box, ev, mode, draft) {
     };
   } else {
     draftDrop();
-    const { list, blocked } = workoutOptions(ev.description, mode, { maxTss: ctl ? Math.max(60, 3 * ctl) : Infinity });
-    box.innerHTML = `<div class="wk-ed"><div class="wk-h">${mode === 'less' ? '↓ Riduci' : '↑ Aumenta'} <small>ora ${fmtDur(cur.secs)} · ${cur.tss} TSS</small></div>
-      ${list.map((o, i) => `<button class="wk-opt" data-i="${i}"><span><b>${esc(o.label)}</b><small>${fmtDur(o.secs)} · ${o.tss} TSS</small></span>${workoutSvg(o.blocks)}</button>`).join('') || '<small>Nessuna modifica possibile per questo workout: usa ✎ Scrivi tu.</small>'}
-      ${blocked.length ? `<small class="wk-warn">Non proposte perché oltre il carico che regge la tua forma attuale (≈ ${Math.round(3 * ctl)} TSS in una seduta): ${esc(blocked.join(', ').toLowerCase())}.</small>` : ''}
+    // lo stesso limite di un giorno del piano (3,5 × fitness, almeno 150; +30% per un giro lungo)
+    const cap = Math.round(dayTssCap(ctl, guessKind(cur.blocks) === 'long'));
+    const { list, blocked } = workoutOptions(ev.description, mode, { maxTss: cap });
+    // il carico della settimana (dal Piano): quanto resta e se una scelta lo supera
+    const wl = wkLoad.get(dayKey(mondayOf(ev.date))), after = o => wl.total - cur.tss + o.tss;
+    const wlTxt = wl ? `<small class="wk-wl">Settimana: ${wl.total} su ${wl.target} TSS · ${wl.total <= wl.target ? `margine ${wl.target - wl.total}` : `${wl.total - wl.target} oltre`}</small>` : '';
+    const over = o => (mode === 'more' && wl && after(o) > wl.target ? ` · <span class="wk-over">settimana a ${after(o)} su ${wl.target}</span>` : '');
+    box.innerHTML = `<div class="wk-ed"><div class="wk-h">${mode === 'less' ? '↓ Riduci' : '↑ Aumenta'} <small>ora ${fmtDur(cur.secs)} · ${cur.tss} TSS</small></div>${wlTxt}
+      ${list.map((o, i) => `<button class="wk-opt" data-i="${i}"><span><b>${esc(o.label)}</b><small>${fmtDur(o.secs)} · ${o.tss} TSS${over(o)}</small></span>${workoutSvg(o.blocks)}</button>`).join('') || '<small>Nessuna modifica possibile per questo workout: usa ✎ Scrivi tu.</small>'}
+      ${blocked.length ? `<small class="wk-warn">Non proposte perché oltre ${cap} TSS in un giorno (lo stesso limite del piano): ${esc(blocked.join(', ').toLowerCase())}.</small>` : ''}
       ${foot}</div>`;
     box.querySelectorAll('.wk-opt').forEach(b => b.onclick = e => { e.stopPropagation(); save(list[+b.dataset.i].desc, b); });
     box.querySelector('.wk-edit').onclick = e => { e.stopPropagation(); wkPanel(box, ev, 'edit'); };

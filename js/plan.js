@@ -966,9 +966,12 @@ export const MICRO = { 3015: [30, 15, 5], 4020: [40, 20, 3], 3030: [30, 30, 10] 
 const VLIM = { sfr: { work: [3, 8], sets: [3, 10] }, long8: { work: [6, 10], sets: [2, 5], total: 40 } };
 const limOf = (kind, v) => (LIMITS[kind] && VLIM[v] ? { ...LIMITS[kind], ...VLIM[v] } : LIMITS[kind]);
 const lowCad = v => v === 'torque' || v === 'sfr'; // forza a cadenza bassa: anche in Z2
+// TSS massimo di un giorno: 3,5 volte la fitness, almeno 150; la lunga (o un giro da 2 ore in su) il 30% in più.
+// Lo stesso limite per le proposte del piano, ↑ Aumenta sui giorni del piano e sugli allenamenti in calendario
+export const dayTssCap = (ctl, long = false) => Math.max(150, 3.5 * (ctl || 0)) * (long ? 1.3 : 1);
 // Un allenamento è sostenibile? (limiti del lavoro + TSS del giorno non oltre ~3,5 volte la fitness, minimo 150)
 export function withinLimits(edit, wo, ctl = 0) {
-  const dayCap = Math.max(150, 3.5 * ctl) * (edit.kind === 'long' ? 1.3 : 1);
+  const dayCap = dayTssCap(ctl, edit.kind === 'long');
   if (wo.tss > dayCap) return `oltre ${Math.round(dayCap)} TSS in un giorno`;
   if (!LIMITS[edit.kind]) return null;
   const p = { ...(wo.params || {}), ...['sets', 'work', 'pct'].reduce((o, k) => (edit[k] != null ? { ...o, [k]: edit[k] } : o), {}) }; // valori chiesti, non quelli già corretti
@@ -1034,13 +1037,14 @@ function stepsText(B) {
 
 // ---------- Mesocicli: un tema per ogni ciclo 3+1, dal generale allo specifico ----------
 // [tipo, variante] dei due specifici; il terzo (con "più intensità") è un tempo
+// alt: quando il tema torna (secondo giro, quarto…) le stesse qualità con strutture diverse, non le stesse più lunghe
 const THEMES = {
-  base1: { name: 'forza resistente', s: [['tempo', 'torque'], ['sweetspot', 'forza']] },
-  base2: { name: 'sweet spot lungo', s: [['sweetspot', 'steady'], ['threshold', 'overunder']] },
-  base3: { name: 'tempo e soglia', s: [['threshold', 'steady'], ['tempo', 'surges']] },
-  buildA: { name: 'soglia e VO2max', s: [['threshold', 'steady'], ['vo2', 'steady']] },
-  buildB: { name: 'over/under e 30/15', s: [['threshold', 'overunder'], ['vo2', '3015']] },
-  buildC: { name: 'metabolico e piramidi', s: [['sweetspot', 'metabolic'], ['vo2', 'pyramid']] },
+  base1: { name: 'forza resistente', s: [['tempo', 'torque'], ['sweetspot', 'forza']], alt: { name: 'SFR e progressivi', s: [['tempo', 'sfr'], ['sweetspot', 'progressive']] } },
+  base2: { name: 'sweet spot lungo', s: [['sweetspot', 'steady'], ['threshold', 'overunder']], alt: { name: 'rilanci e criss-cross', s: [['sweetspot', 'surges'], ['threshold', 'crisscross']] } },
+  base3: { name: 'tempo e soglia', s: [['threshold', 'steady'], ['tempo', 'surges']], alt: { name: 'decrescenti e tempo progressivo', s: [['threshold', 'descending'], ['tempo', 'progressive']] } },
+  buildA: { name: 'soglia e VO2max', s: [['threshold', 'steady'], ['vo2', 'steady']], alt: { name: 'soglia in salita e 4×8′', s: [['threshold', 'torque'], ['vo2', 'long8']] } },
+  buildB: { name: 'over/under e 30/15', s: [['threshold', 'overunder'], ['vo2', '3015']], alt: { name: 'criss-cross e 40/20', s: [['threshold', 'crisscross'], ['vo2', '4020']] } },
+  buildC: { name: 'metabolico e piramidi', s: [['sweetspot', 'metabolic'], ['vo2', 'pyramid']], alt: { name: 'piramidi e 30/30', s: [['threshold', 'pyramid'], ['vo2', '3030']] } },
   specGranfondo: { name: 'ritmo da granfondo', s: [['sweetspot', 'steady'], ['tempo', 'surges']] },
   specBreve: { name: 'intensità da gara breve', s: [['vo2', '3015'], ['threshold', 'overunder']] },
   specSalita: { name: 'soglia in salita', s: [['threshold', 'torque'], ['vo2', 'steady']] },
@@ -1502,8 +1506,9 @@ export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = 
   const heavyWk = loadWk && (wk.factor >= 1.05 || phaseKey === 'specific'); // la settimana più carica del blocco
   const themeKey = ['taper', 'transition'].includes(phaseKey) ? null : mesoTheme(phaseKey, P.type, mi);
   const rounds = Math.floor(mi / ({ base: 3, build: 3, keep: 6 }[phaseKey] || 99));
+  const theme = themeKey ? (rounds % 2 && THEMES[themeKey].alt) || THEMES[themeKey] : null; // al secondo giro il tema con le altre strutture
   const ySess = yRow ? yearSessions(yRow, wk) : null;
-  const sessions = ySess ? [...ySess, ['tempo', 'steady']] : themeKey ? [...THEMES[themeKey].s, ['tempo', 'steady']] : P.quality.map(k => [k, 'steady']);
+  const sessions = ySess ? [...ySess, ['tempo', 'steady']] : theme ? [...theme.s, ['tempo', 'steady']] : P.quality.map(k => [k, 'steady']);
   let si = Math.max(0, P.n - nQ); // le qualità già decise occupano i primi posti
   const lightDay = extra3 && best.length === 3 ? best.filter(d => d.wd <= 4).sort((a, b) => b.date - a.date)[0] : null;
   if (lightDay) {
@@ -1537,7 +1542,8 @@ export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = 
         if (x && d.kind === 'vo2') { [d.kind, x.kind] = [x.kind, d.kind]; [d.q, x.q] = [x.q, d.q]; } const kind = d.kind === 'vo2' && !Y ? 'threshold' : d.kind; d.kind = kind;
         // la versione da strada diversa da quella degli altri giorni con lo stesso lavoro (niente due sedute uguali)
         const usedV = best.filter(y => y !== d && y.kind === kind).map(y => y.q?.variant || 'steady');
-        const alt = (ROAD_ALT[kind] || ['steady']).find(v => !usedV.includes(v)) || 'steady';
+        const ra = ROAD_ALT[kind] || ['steady'], r0 = mi % ra.length; // a ogni blocco si parte da una versione diversa
+        const alt = [...ra.slice(r0), ...ra.slice(0, r0)].find(v => !usedV.includes(v)) || 'steady';
         const pq = d.q?.pct && alt === 'long8' ? Math.max(105, Math.min(108, d.q.pct - 7)) : d.q?.pct;
         d.q = { variant: alt, ...progression(kind, alt, posQ, P.type, rounds), ...(pq ? { pct: pq } : {}) }; }
     }
@@ -1651,7 +1657,7 @@ export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = 
       d.why = `Readiness ${ready.score}: una serie in meno`;
     }
     // mai oltre il TSS massimo di un giorno (lo stesso limite di "↑ Aumenta")
-    const cap = Math.max(150, 3.5 * C0) * (d.kind === 'long' || satLong ? 1.3 : 1);
+    const cap = dayTssCap(C0, d.kind === 'long' || satLong);
     if (wo.tss > cap) wo = makeWorkout(d.kind, Math.round(secs * cap / wo.tss / m(5)) * m(5), ftp, { v: lv, ...q, ...(pct ? { pct } : {}) });
     return Object.assign(d, wo);
   };
@@ -1759,7 +1765,7 @@ export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = 
   }
   const wkName = inDeload ? `${P.name} · scarico` : loadWk ? `${P.name} · settimana ${wk.j + 1} di ${wk.L}` : P.name;
   const yName = yRow && yRow.w !== 'free' && !taperWk ? `${YEAR_W[yRow.w].toLowerCase()}${yRow.pct ? ` ${yRow.pct}%` : ''}` : null;
-  return { days: plan, wkStart, deload: inDeload, dlEasy, deloadAlert, wkMode: { type: taperWk ? 'taper' : trans || yFree ? 'free' : inDeload ? 'deload' : 'load', user: userDl ? 'deload' : userLd ? 'load' : null, post: !!wk?.post, season: !!S }, ready: ready ? { score: ready.score, layoff: !!ready.layoff, tss: todayTss(ready.score, ready.layoff, pmc[pmc.length - 1]?.ctl).tss } : null, target: Math.round(target), total: Math.round(total), phase: phaseKey, themeName: themeKey ? THEMES[themeKey].name : yName, phaseInfo: { name: wkName, text: inDeload ? 'settimana di scarico: stesse uscite, più corte' : trans ? 'dopo l’obiettivo: uscite facili' : `${themeKey ? `tema del blocco: ${THEMES[themeKey].name} · ` : yName ? `lavoro del mese: ${yName} · ` : ''}${phaseText(P, plan)}` }, year: Y ? { row: yRow, hours: yH } : null, goal: g, ctl0: C0, ctlEnd: end.ctl, tsbEnd: end.tsb, notes };
+  return { days: plan, wkStart, deload: inDeload, dlEasy, deloadAlert, wkMode: { type: taperWk ? 'taper' : trans || yFree ? 'free' : inDeload ? 'deload' : 'load', user: userDl ? 'deload' : userLd ? 'load' : null, post: !!wk?.post, season: !!S }, ready: ready ? { score: ready.score, layoff: !!ready.layoff, tss: todayTss(ready.score, ready.layoff, pmc[pmc.length - 1]?.ctl).tss } : null, target: Math.round(target), total: Math.round(total), phase: phaseKey, themeName: theme ? theme.name : yName, phaseInfo: { name: wkName, text: inDeload ? 'settimana di scarico: stesse uscite, più corte' : trans ? 'dopo l’obiettivo: uscite facili' : `${themeKey ? `tema del blocco: ${theme.name} · ` : yName ? `lavoro del mese: ${yName} · ` : ''}${phaseText(P, plan)}` }, year: Y ? { row: yRow, hours: yH } : null, goal: g, ctl0: C0, ctlEnd: end.ctl, tsbEnd: end.tsb, notes };
 }
 export const dayKey = t => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
