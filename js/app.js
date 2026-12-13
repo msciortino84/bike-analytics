@@ -1,5 +1,5 @@
 import { parseFit } from './fit.js';
-import { analyzeRecords, pmc, CURVE_DURATIONS, POWER_ZONES, startOfDay, bestEfforts, normalizedPower, powerZones, decEval, hrPowerBins, HRP_V } from './metrics.js';
+import { analyzeRecords, pmc, POWER_ZONES, startOfDay, bestEfforts, normalizedPower, powerZones, decEval, hrPowerBins, HRP_V } from './metrics.js';
 import { SPORT, fetchAthlete, fetchActivities, fetchActivitiesRange, fetchEvents, fetchPowerCurve, fetchWellness, fetchStreams, fetchWatts, createWorkout, createRace, moveEventDate, putWellness, deleteEvent, eventFit, activityFit, updateWorkout, oauthUrl, oauthToken } from './intervals.js';
 import { initPrefSync } from './prefsync.js';
 import { workoutOptions, stats as wkStats } from './wkedit.js';
@@ -10,10 +10,10 @@ import { structuredAdvice } from './coach.js';
 import { computeReadiness, readinessHistory, PILLARS, FEEL, todayTss, markRhr } from './readiness.js';
 import { renderCalendar, renderEventDetail, mondayOf, addWeeks, workoutSvg, workoutBlocks, stepsBlock, movingWatts, rideBlocks, rideSvg, BLK_V } from './calendar.js';
 import { fuelPlan, fuelHtml, setStartHabits } from './fuel.js';
-import { renderAnalysis, goalCard } from './analysis.js';
+import { renderAnalysis, goalCard, powerCurveCard } from './analysis.js';
 import { habits, renderHabits, buildPlan, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v263';
+const APP_VERSION = 'v264';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -1017,7 +1017,7 @@ async function drawRadars(R, ra, acts, seq) {
   // Potenza: periodo vs di sempre, ogni asse in % del tuo record assoluto per quella durata
   let allC = null, perC = null;
   if (loggedIn()) {
-    if (!curveCache.has('all')) curveCache.set('all', fetchPowerCurve(settings, 'all').catch(() => ({})));
+    if (!curveCache.has('all')) curveCache.set('all', curveFetch('all'));
     [allC, perC] = await Promise.all([curveCache.get('all'), curveForRange(R)]);
     if (seq != null && seq !== renderSeq) return;
   }
@@ -1217,10 +1217,31 @@ $('rangeInfo').onclick = () => { if ($('rangeBar').classList.contains('stuck')) 
 
 // Curva di potenza di intervals per l'intervallo scelto (in memoria per la sessione)
 const curveCache = new Map();
+// Curve di potenza per periodo: i mesi passati non cambiano, si salvano sul dispositivo
+// Al massimo 6 curve scaricate insieme (con "Tutto" i mesi possono essere decine); i salvataggi uno alla volta,
+// così due mesi arrivati insieme non si cancellano a vicenda
+let curveRun = 0, curveSave = Promise.resolve();
+const curveWait = [];
+async function curveFetch(key) {
+  while (curveRun >= 6) await new Promise(r => curveWait.push(r));
+  curveRun++;
+  try { return await fetchPowerCurve(settings, key); } catch { return {}; } finally { curveRun--; curveWait.shift()?.(); }
+}
+async function getCurve(key, persist) {
+  if (!loggedIn()) return null;
+  if (persist) { const all = (await kvGet('curves')) || {}; if (all[key]?._act) return all[key]; } // senza _act: salvata prima delle date, si riscarica una volta
+  if (!curveCache.has(key)) curveCache.set(key, curveFetch(key));
+  const c = await curveCache.get(key);
+  if (persist && c && Object.keys(c).length) {
+    curveSave = curveSave.then(async () => { const all = (await kvGet('curves')) || {}; all[key] = c; await kvSet('curves', all); }).catch(() => {});
+    await curveSave;
+  }
+  return c;
+}
 async function curveForRange(R) {
   if (!loggedIn()) return null;
   const key = `r.${isoDay(R.from)}.${isoDay(R.to)}`;
-  if (!curveCache.has(key)) curveCache.set(key, fetchPowerCurve(settings, key).catch(() => ({})));
+  if (!curveCache.has(key)) curveCache.set(key, curveFetch(key));
   return curveCache.get(key);
 }
 
@@ -1567,21 +1588,8 @@ async function render() {
     },
   });
 
-  // Curva di potenza del periodo: da intervals (scaricata per l'intervallo scelto) + file FIT caricati
-  const rangeCurve = await curveForRange(R);
-  if (seq !== renderSeq) return; // nel frattempo è partito un disegno più nuovo
-  const curve = {};
-  for (const d of CURVE_DURATIONS) {
-    let best = rangeCurve?.[d] || 0;
-    for (const a of ra) if (a.curve?.[d] > best) best = a.curve[d];
-    if (best) curve[d] = best;
-  }
-  const lbl = s => (s < 60 ? `${s}s` : `${s / 60}'`);
-  chart('curveChart', {
-    type: 'line',
-    data: { labels: Object.keys(curve).filter(k => !isNaN(k)).map(Number).map(lbl), datasets: [{ label: 'Watt', data: Object.keys(curve).filter(k => !isNaN(k)).map(k => curve[k]), borderColor: '#7b3fbf', backgroundColor: '#7b3fbf22', fill: true, tension: .3 }] },
-    options: { plugins: { legend: { display: false } } },
-  });
+  // Curva di potenza del periodo a confronto (scheda in analysis.js): non blocca il resto del disegno
+  powerCurveCard({ R, acts, settings, getCurve, chart, stale: () => seq !== renderSeq }).catch(e => console.error('powerCurveCard', e));
 
   // Zone
   const z = new Array(POWER_ZONES.length).fill(0);
@@ -1873,15 +1881,7 @@ async function render() {
   // Analisi avanzate
   if (BETA) renderAnalysis({
     acts, p, events, dayLoads, settings, curve90: icuCurve, chart, resample, openDetail, R,
-    // Curve di potenza per periodo: i mesi passati non cambiano, si salvano sul dispositivo
-    getCurve: async (key, persist) => {
-      if (!loggedIn()) return null;
-      if (persist) { const all = (await kvGet('curves')) || {}; if (all[key]?._act) return all[key]; } // senza _act: salvata prima delle date, si riscarica una volta
-      if (!curveCache.has(key)) curveCache.set(key, fetchPowerCurve(settings, key).catch(() => ({})));
-      const c = await curveCache.get(key);
-      if (persist && c && Object.keys(c).length) { const all = (await kvGet('curves')) || {}; all[key] = c; await kvSet('curves', all); }
-      return c;
-    },
+    getCurve,
     loadStreams: async a => { const st = await fetchStreams(settings, a.id); await putAct({ ...a, streams: st }); return st; },
   });
   setupCollapsibles();

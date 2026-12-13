@@ -206,6 +206,10 @@ export async function fetchPowerCurve(settings, curve = '90d') {
     c.secs.forEach((s, i) => { out[s] = c.values[i]; });
     // da quale uscita viene ogni migliore sforzo (per mostrare le date dei due sforzi della stima CP)
     if (Array.isArray(c.activity_id)) { out._act = {}; c.secs.forEach((s, i) => { if (c.activity_id[i]) out._act[s] = String(c.activity_id[i]); }); }
+    // eFTP di intervals per lo stesso periodo (il loro modello: basta un solo sforzo a tutta), solo per confronto
+    const pm = Array.isArray(c.powerModels) ? c.powerModels : [];
+    const m = pm.find(x => x?.type === 'FFT_CURVES' && x.ftp > 0) || pm.find(x => x?.ftp > 0);
+    if (m) out._eftp = m.ftp;
     return out;
   } catch { return {}; }
 }

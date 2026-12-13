@@ -110,9 +110,10 @@ async function hourMargin(ctx, act, p60, est, day) {
   return fHr < est - 5 ? line(`⏱️ 60′ ${p60} W${day} · ❤️ ~${fHr} W: stima forse alta`, ' warn') : '';
 }
 
-async function cpCard(ctx) {
-  const R = ctx.R;
-  // Grafico: i mesi del periodo scelto (almeno gli ultimi 3, per avere comunque una tendenza)
+// Stima di CP, W′ e FTP di un periodo (scheda CP e curva di potenza): la coppia di sforzi a tutta con i due sforzi entro
+// 3 settimane; se nel periodo non c'è, il mese migliore del periodo; FTP stimata = 95% della CP, mai sotto i migliori 60′.
+export async function cpEstimate(ctx, R) {
+  // i mesi del periodo scelto (almeno gli ultimi 3, per avere comunque una tendenza)
   const end = new Date(R.to);
   const first = new Date(Math.min(R.from, new Date(end.getFullYear(), end.getMonth() - 2, 1).getTime()));
   const months = [];
@@ -140,6 +141,15 @@ async function cpCard(ctx) {
     fits.forEach((f, i) => { if (months[i].inR && f?.s1 && !weak[i] && (curM < 0 || f.cp > fits[curM].cp)) curM = i; });
     cur = curM >= 0 ? fits[curM] : fitCP(curP, dateOf);
   }
+  const p60 = curP?.[3600] > 0 ? Math.round(curP[3600]) : null, a60 = curP?._act?.[3600] || null;
+  const estCp = cur ? Math.round(cur.cp * 0.95) : 0, est = cur || p60 ? Math.max(estCp, p60 || 0) : null;
+  return { months, curves, curP, dateOf, fits, weak, cur, curM, p60, a60, estCp, est };
+}
+
+async function cpCard(ctx) {
+  const R = ctx.R;
+  // Grafico: i mesi del periodo scelto (almeno gli ultimi 3); stima del periodo come in cpEstimate
+  const { months, curP, fits, weak, cur, curM, p60, a60 } = await cpEstimate(ctx, R);
   // l'ultimo mese con una stima buona: come stai adesso, se diverso dalla stima del periodo
   let nowI = -1;
   fits.forEach((f, i) => { if (months[i].inR && f?.s1 && !weak[i]) nowI = i; });
@@ -156,7 +166,6 @@ async function cpCard(ctx) {
   };
   const short = (R.to - R.from) / D < 42;
   // l'ora a tutta è la misura diretta dell'FTP: la stima non scende mai sotto la miglior potenza di 60′ del periodo
-  const p60 = curP?.[3600] > 0 ? Math.round(curP[3600]) : null, a60 = curP?._act?.[3600] || null;
   const act60 = a60 ? ctx.acts.find(a => a.id === 'icu-' + a60 || a.id === a60) : null;
   const dayOf = x => (x ? ` <button type="button" class="cp-day" data-act="${x.id}">${new Date(x.date).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' })}</button>` : '');
   // da dove viene la stima, in una riga: «4′ 302 W 23 ott + 20′ 265 W 5 lug»
@@ -221,6 +230,116 @@ async function cpCard(ctx) {
         footer: items => { const i = items[0]?.dataIndex; return [out[i] ? 'Prima del periodo scelto: solo per la tendenza' : '', weak[i] ? 'Stima poco affidabile: mancano sforzi al massimo di 12–20′' : '', fits[i]?.s1 ? `Stima ${cpFrom(fits[i])}` : ''].filter(Boolean).join('\n'); } } } },
       scales: { x: { ticks: { maxTicksLimit: 12 } }, y: { grace: '8%', ...(ftp ? { suggestedMax: ftp + 10 } : {}) },
         y2: { position: 'right', beginAtZero: true, grid: { display: false }, ticks: { color: '#7b3fbf99', callback: v => `${v} kJ`, maxTicksLimit: 5 } } } },
+  });
+}
+
+// ---------- Curva di potenza del periodo, a confronto con l'anno scorso, gli ultimi 12 mesi o tutto ----------
+// La curva intera di intervals (ogni durata, sulla scala dei tempi) più le uscite caricate da file. Sotto, FTP stimata e
+// W′ con lo stesso calcolo della scheda CP (cpEstimate) e, per confronto, l'eFTP di intervals (basta un solo sforzo).
+const PC_CMP = { ly: 'Anno scorso', y: '12 mesi', all: 'Tutto' };
+const PC_COL = '#7b3fbf', PC_COL2 = '#d6609a';
+const tickLbl = s => (s < 60 ? `${s}s` : s < 3600 ? `${s / 60}′` : `${s / 3600}h`);
+const secLbl = t => {
+  const s = Math.round(t);
+  if (s < 60) return `${s}″`;
+  if (s < 3600) return s % 60 ? `${Math.floor(s / 60)}′${String(s % 60).padStart(2, '0')}″` : `${s / 60}′`;
+  const m = Math.round((s % 3600) / 60);
+  return `${Math.floor(s / 3600)}h${m ? String(m).padStart(2, '0') + '′' : ''}`;
+};
+// punti della curva: intervals + uscite da file; sempre non crescente; al massimo ~160 punti distribuiti sulla scala
+function pcPoints(c, files) {
+  const m = new Map();
+  for (const k in c || {}) { const s = +k; if (s > 0 && c[k] > 0) m.set(s, [c[k], c._act?.[k] || null]); }
+  for (const a of files) for (const k in a.curve || {}) { const s = +k, w = a.curve[k]; if (s > 0 && w > (m.get(s)?.[0] || 0)) m.set(s, [w, a.id]); }
+  let pts = [...m].map(([s, [w, id]]) => ({ s, w, id })).sort((x, y) => x.s - y.s);
+  for (let i = pts.length - 2; i >= 0; i--) if (pts[i].w < pts[i + 1].w) { pts[i].w = pts[i + 1].w; pts[i].id = pts[i + 1].id; }
+  if (pts.length > 160) {
+    const step = Math.log(pts[pts.length - 1].s / pts[0].s) / 150; let last = -Infinity;
+    pts = pts.filter((p, i) => { const l = Math.log(p.s); if (i === pts.length - 1 || l - last >= step) { last = l; return true; } return false; });
+  }
+  return pts;
+}
+// watt a una durata qualsiasi (tra due punti, in proporzione sulla scala dei tempi); null oltre lo sforzo più lungo
+function pcAt(pts, t) {
+  if (!pts.length || t > pts[pts.length - 1].s * 1.001) return null;
+  if (t <= pts[0].s) return pts[0];
+  let lo = 0, hi = pts.length - 1;
+  while (hi - lo > 1) { const m = (lo + hi) >> 1; if (pts[m].s <= t) lo = m; else hi = m; }
+  const a = pts[lo], b = pts[hi], f = (Math.log(t) - Math.log(a.s)) / (Math.log(b.s) - Math.log(a.s));
+  return { s: t, w: a.w + (b.w - a.w) * f, id: f < 0.5 ? a.id : b.id };
+}
+let pcSeq = 0;
+export async function powerCurveCard(ctx) {
+  const R = ctx.R, D1 = D;
+  const my = ++pcSeq;
+  let cmp = 'ly';
+  try { cmp = PC_CMP[localStorage.getItem('curveCmp')] ? localStorage.getItem('curveCmp') : 'ly'; } catch { /* predefinito */ }
+  $('curveCmp').querySelectorAll('button').forEach(b => {
+    b.classList.toggle('on', b.dataset.c === cmp);
+    b.onclick = () => { try { localStorage.setItem('curveCmp', b.dataset.c); } catch { /* ok */ } powerCurveCard(ctx).catch(e => console.error('powerCurveCard', e)); };
+  });
+  const today = sod(Date.now()), shiftY = t => { const d = new Date(t); d.setFullYear(d.getFullYear() - 1); return d.getTime(); };
+  const first = ctx.acts.reduce((m, a) => Math.min(m, a.date), today);
+  const RC = cmp === 'ly' ? { from: shiftY(R.from), to: shiftY(R.to) } : cmp === 'y' ? { from: today - 364 * D1, to: today } : { from: sod(first), to: today };
+  const [E, C] = await Promise.all([cpEstimate(ctx, R), cpEstimate(ctx, RC)]);
+  if (ctx.stale?.() || my !== pcSeq) return; // un tocco più recente ha già ridisegnato
+  const files = r => ctx.acts.filter(a => a.source !== 'intervals' && a.curve && a.date >= r.from && a.date < r.to + D1);
+  const P = pcPoints(E.curP, files(R)), Q = pcPoints(C.curP, files(RC));
+  const name = PC_CMP[cmp];
+  if (!P.length) {
+    $('curveInfo').innerHTML = '<p class="hint">Nessun dato di potenza nel periodo.</p>';
+    $('curveAt').textContent = ''; $('curveFoot').innerHTML = '';
+    ctx.chart('curveChart', { type: 'line', data: { datasets: [] } });
+    return;
+  }
+  const xMax = Math.max(P[P.length - 1].s, Q.length ? Q[Q.length - 1].s : 0), wkg = ctx.settings?.weight;
+  const dayOf = id => { const a = id ? ctx.acts.find(x => x.id === 'icu-' + id || x.id === id) : null; if (!a) return ''; const d = new Date(a.date); return d.toLocaleDateString('it-IT', { day: 'numeric', month: 'short', ...(d.getFullYear() !== new Date().getFullYear() ? { year: '2-digit' } : {}) }); };
+  $('curveInfo').innerHTML = `<div class="pmc-leg ef-leg" id="curveLeg">${'<div class="pmc-box"><span></span><b>–</b><i></i></div>'.repeat(3)}</div>`;
+  let sel = Math.min(300, xMax);
+  const show = t => {
+    sel = t;
+    const p = pcAt(P, t), q = pcAt(Q, t), box = [...$('curveLeg').querySelectorAll('.pmc-box')];
+    const set = (k, lbl, v, sub, c) => { box[k].style.setProperty('--c', c); box[k].querySelector('span').textContent = lbl; box[k].querySelector('b').textContent = v; box[k].querySelector('i').textContent = sub; };
+    set(0, 'Periodo', p ? `${Math.round(p.w)} W` : '–', p ? [wkg ? `${(p.w / wkg).toFixed(1).replace('.', ',')} W/kg` : '', dayOf(p.id)].filter(Boolean).join(' · ') : 'nessuno sforzo così lungo', PC_COL);
+    set(1, name, q ? `${Math.round(q.w)} W` : '–', q ? dayOf(q.id) : Q.length ? 'nessuno sforzo così lungo' : 'nessun dato', PC_COL2);
+    const d = p && q ? p.w - q.w : null, pct = d != null ? d / q.w * 100 : null, sg = x => (x >= 0 ? '+' : '−');
+    set(2, 'Differenza', pct == null ? '–' : `${sg(pct)}${Math.abs(Math.round(pct))}%`, d == null ? '' : `${sg(d)}${Math.abs(Math.round(d))} W`,
+      pct == null || Math.abs(pct) < 1 ? '#888' : pct > 0 ? '#1f9d55' : '#d64545');
+    $('curveAt').innerHTML = `<b>${secLbl(t)}</b>`;
+  };
+  show(sel);
+  // Sotto il grafico: FTP stimata e W′ col calcolo della scheda CP; l'eFTP di intervals (modello a un parametro) solo per confronto
+  const ef = !!(E.curP?._eftp || C.curP?._eftp), kj = X => (X.cur ? `${(X.cur.wp / 1000).toFixed(1)} kJ` : '–');
+  const row = (col, lbl, X, pts) => `<span><i class="pc-dot" style="background:${col}"></i>${lbl}</span>${!pts.length ? '<em>nessun dato</em>'
+    : `<b>${X.est ? `${X.est} W` : '–'}</b><b>${kj(X)}</b>${ef ? `<span>${X.curP?._eftp ? `${X.curP._eftp} W` : '–'}</span>` : ''}`}`;
+  $('curveFoot').innerHTML = `<div class="pc-tb${ef ? '' : ' pc-tb3'}"><span></span><span class="pc-h">FTP stimata</span><span class="pc-h">W′</span>${ef ? '<span class="pc-h">eFTP</span>' : ''}${row(PC_COL, 'Periodo', E, P)}${row(PC_COL2, name, C, Q)}</div>`;
+  const ftp = ctx.settings?.ftp;
+  const vline = { id: 'pcLine', afterDatasetsDraw(c) {
+    const x = c.scales.x.getPixelForValue(sel), g = c.ctx, { top, bottom } = c.chartArea;
+    g.save(); g.strokeStyle = '#8888'; g.lineWidth = 1; g.setLineDash([3, 3]);
+    g.beginPath(); g.moveTo(x, top); g.lineTo(x, bottom); g.stroke(); g.setLineDash([]);
+    for (const [pts, col] of [[P, PC_COL], [Q, PC_COL2]]) { const v = pcAt(pts, sel); if (v) { g.fillStyle = col; g.beginPath(); g.arc(x, c.scales.y.getPixelForValue(v.w), 4, 0, 2 * Math.PI); g.fill(); } }
+    g.restore();
+  } };
+  const TK = [1, 5, 15, 30, 60, 120, 300, 600, 1200, 3600, 7200, 14400, 28800].filter(v => v <= xMax * 1.05);
+  ctx.chart('curveChart', {
+    type: 'line', plugins: [vline],
+    data: { datasets: [
+      { label: 'Periodo', data: P.map(p => ({ x: p.s, y: Math.round(p.w) })), borderColor: PC_COL, backgroundColor: PC_COL + '1c', fill: true, borderWidth: 2.5, pointRadius: 0, cubicInterpolationMode: 'monotone' },
+      { label: name, data: Q.map(p => ({ x: p.s, y: Math.round(p.w) })), borderColor: PC_COL2, borderWidth: 2, pointRadius: 0, cubicInterpolationMode: 'monotone' },
+      ...(ftp ? [{ label: 'FTP', data: [{ x: 1, y: ftp }, { x: xMax, y: ftp }], borderColor: '#8891a0', borderDash: [5, 5], borderWidth: 1, pointRadius: 0 }] : []),
+    ] },
+    options: { parsing: false, normalized: true, layout: { padding: { top: 18 } }, interaction: { mode: 'nearest', axis: 'x', intersect: false },
+      // col dito (o il mouse) si scorre la curva: la durata segue il dito, senza saltare da un punto all'altro
+      onHover: (e, els, c) => {
+        const a = c.chartArea; if (e.x == null || e.x < a.left || e.x > a.right) return;
+        const t = Math.min(xMax, Math.max(1, c.scales.x.getValueForPixel(e.x)));
+        if (Math.abs(Math.log(t / sel)) > 0.002) { show(t); c.draw(); }
+      },
+      plugins: { legend: { display: false }, tooltip: { enabled: false } },
+      scales: { x: { type: 'logarithmic', min: 1, max: xMax, afterBuildTicks: a => { a.ticks = TK.map(v => ({ value: v })); },
+        ticks: { callback: v => tickLbl(v), autoSkip: false, maxRotation: 0, font: { size: 10 } } },
+        y: { grace: '5%', ticks: { callback: v => v } } } },
   });
 }
 
