@@ -8,7 +8,7 @@ const TYPE = 'FITNESS_CHART';
 const DESC = 'Personalizzazioni dell\'app KAIROS, uguali su tutti i tuoi dispositivi. Non modificare né cancellare.';
 // Voci del dispositivo da sincronizzare (in localStorage)
 const KEYS = ['goal', 'feel', 'planEdits', 'wkOrig', 'dashCards', 'cardOrder', 'cardWidth', 'collapsed', 'theme', 'range', 'monthUnit',
-  'pmcWk', 'wellBand', 'readyDet', 'actKind', 'efMode', 'efView', 'tripFrom', 'tripTo', 'wellHide', 'pmcHide',
+  'pmcWk', 'wellBand', 'readyDet', 'actKind', 'efMode', 'efView', 'curveAll', 'tripFrom', 'tripTo', 'wellHide', 'pmcHide',
   'deloads', 'noDeloads'];
 const ADDED = 2; // voci aggiunte in fondo dopo i campi di "settings": i codici già salvati non cambiano
 const isKey = k => KEYS.includes(k) || /^dPwHide/.test(k);

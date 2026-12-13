@@ -903,7 +903,10 @@ button.pmc-box { font: inherit; color: inherit; cursor: pointer; text-align: lef
 .pc-tb em { grid-column: span 3; font-style: normal; }
 .pc-tb.pc-tb3 em { grid-column: span 2; }
 .pc-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; }
-.pc-rg { margin-top: 8px; font-size: 11px; color: var(--muted); }
+.pc-rg { margin-top: 8px; display: flex; justify-content: flex-end; }
+.pc-all { font: inherit; font-size: 12px; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--line); background: none; color: var(--text); cursor: pointer; }
+.pc-all.on { background: #d6609a; border-color: #d6609a; color: #fff; font-weight: 600; }
+.pc-nm small { display: block; padding-left: 12px; font-size: 10.5px; }
 #curveLeg .cp-day { font-size: 11px; padding: 2px 0; }
 .pc-rg .pc-dot { width: 7px; height: 7px; }
 .ef-view { display: flex; width: max-content; margin: 2px 0 4px; }
