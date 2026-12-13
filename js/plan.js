@@ -614,8 +614,10 @@ export function autoCycle({ pmc = [], deloads = [], wellness = [], feel = {}, no
 
 // ---------- Scarico anticipato dai segnali ----------
 // Quattro segnali, sempre rispetto ai valori abituali dell'atleta: FC a riposo (media di 3 mattine contro le 7–60
-// mattine prima), Forma (TSB), sensazioni del mattino, HRV (media 7 notti) sotto la sua fascia normale. Ognuno è un segnale o un segnale
-// grave. Due segnali o uno grave: scarico consigliato; due gravi, o FC alta con sensazioni scarse: scarico da fare.
+// mattine prima, soglie dalla sua variabilità), Forma (TSB) sotto −30, sensazioni del mattino, HRV (media 7 notti) sotto
+// la sua fascia normale. Ognuno è un segnale o un segnale grave. Un segnale solo: una nota da tenere d'occhio. Due segnali
+// diversi: scarico consigliato; due gravi, o FC alta con sensazioni scarse: scarico da fare. La Forma da −20 a −30 è la
+// zona di lavoro di un carico: non conta.
 // Chi non ha FC a riposo, HRV o sensazioni conta solo i segnali che ha.
 export function deloadSignals({ pmc = [], wellness = [], feel = {}, now = Date.now() } = {}) {
   const today = sod(now), list = [];
@@ -626,15 +628,16 @@ export function deloadSignals({ pmc = [], wellness = [], feel = {}, now = Date.n
   const rhr = w => (w?.restingHR >= 30 && w.restingHR <= 90 ? w.restingHR : null);
   const rBase = vals(7, 60, rhr), r3 = vals(0, 2, rhr);
   if (rBase.length >= 10 && r3.length >= 2) {
-    const base = avg(rBase), m3 = avg(r3), d = m3 - base;
-    if (d > 4) list.push({ key: 'rhr', grave: true, text: `FC a riposo ${Math.round(m3)} bpm (media di 3 mattine), +${Math.round(d)} sul tuo solito (${Math.round(base)})${r3.length >= 3 && r3.every(v => v > base + 4) ? ': da più giorni, può essere l’inizio di un malanno' : ''}` });
-    else if (d >= 2) list.push({ key: 'rhr', grave: false, text: `FC a riposo ${Math.round(m3)} bpm (media di 3 mattine), +${Math.round(d)} sul tuo solito (${Math.round(base)})` });
+    // quanto oscilla di solito la tua FC a riposo (deviazione robusta): chi ha una FC più ballerina ha soglie più larghe
+    const base = avg(rBase), m3 = avg(r3), d = m3 - base, med = a => { const x = [...a].sort((p, q) => p - q), k = x.length >> 1; return x.length % 2 ? x[k] : (x[k - 1] + x[k]) / 2; };
+    const md = med(rBase), sd = 1.4826 * med(rBase.map(v => Math.abs(v - md)));
+    if (d > Math.max(4, 2 * sd)) list.push({ key: 'rhr', grave: true, text: `FC a riposo ${Math.round(m3)} bpm (media di 3 mattine), +${Math.round(d)} sul tuo solito (${Math.round(base)})${r3.length >= 3 && r3.every(v => v > base + Math.max(4, 2 * sd)) ? ': da più giorni, può essere l’inizio di un malanno' : ''}` });
+    else if (d >= Math.max(2, sd)) list.push({ key: 'rhr', grave: false, text: `FC a riposo ${Math.round(m3)} bpm (media di 3 mattine), +${Math.round(d)} sul tuo solito (${Math.round(base)})` });
   }
   // Forma (TSB) del mattino
   const pt = [...(pmc || [])].reverse().find(x => x.date <= today);
   const tsb = pt ? (pt.tsb ?? (pt.ctl - pt.atl)) : null;
   if (tsb != null && tsb < -30) list.push({ key: 'tsb', grave: true, text: `Forma ${Math.round(tsb)}: fatica molto accumulata (sotto −30)` });
-  else if (tsb != null && tsb <= -20) list.push({ key: 'tsb', grave: false, text: `Forma ${Math.round(tsb)}: fatica accumulata (da −20 a −30)` });
   // Sensazioni: le ultime 3 mattine indicate (negli ultimi 4 giorni)
   const fl = []; for (let i = 0; i <= 3 && fl.length < 3; i++) { const v = feel?.[isoD(addDays(today, -i))]; if (v) fl.push(v); }
   if (fl.length >= 2 && fl.filter(v => v <= 1).length >= 2) list.push({ key: 'feel', grave: true, text: 'Sensazioni «scarsa» in 2 delle ultime 3 mattine' });
@@ -653,7 +656,7 @@ export function deloadSignals({ pmc = [], wellness = [], feel = {}, now = Date.n
   }
   const graves = list.filter(x => x.grave).length;
   const must = graves >= 2 || (list.some(x => x.key === 'rhr') && list.some(x => x.key === 'feel' && x.grave));
-  const level = must ? 'must' : list.length >= 2 || graves >= 1 ? 'advice' : null;
+  const level = must ? 'must' : list.length >= 2 ? 'advice' : list.length ? 'note' : null;
   return { level, list };
 }
 
@@ -1438,6 +1441,7 @@ export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = 
   // segnali di fatica (solo per la settimana di oggi, se non è già scarico o scarico finale)
   let deloadAlert = null;
   if (forced && wkStart === mondayOf(Date.now())) deloadAlert = { forced: true };
+  else if (signals?.level === 'note' && wkStart === mondayOf(Date.now()) && !trans) notes.push({ level: 'warn', text: `${signals.list[0].text}: da tenere d’occhio.` });
   else if (signals?.level && wkStart === mondayOf(Date.now()) && !inDeload && !taperWk && !trans) {
     const nxt = S?.at(addDays(wkStart, 7));
     // settimana già chiusa (niente più da fare da oggi): lo scarico si propone dalla settimana prossima, il fatto non si tocca
