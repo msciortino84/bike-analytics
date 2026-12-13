@@ -619,6 +619,9 @@ export function autoCycle({ pmc = [], deloads = [], wellness = [], feel = {}, no
 // diversi: scarico consigliato; due gravi, o FC alta con sensazioni scarse: scarico da fare. La Forma da −20 a −30 è la
 // zona di lavoro di un carico: non conta.
 // Chi non ha FC a riposo, HRV o sensazioni conta solo i segnali che ha.
+// un giorno con ancora un'uscita da fare (anche l'obiettivo); riposo, «non posso» e palestra no
+const toDo = d => d.state !== 'done' && (d.state === 'fixed' || d.state === 'goal' || (d.state === 'free' && !!d.kind && d.kind !== 'rest' && d.kind !== 'strength'));
+
 export function deloadSignals({ pmc = [], wellness = [], feel = {}, now = Date.now() } = {}) {
   const today = sod(now), list = [];
   const byDay = new Map(); for (const w of wellness || []) byDay.set(sod(w.date), w);
@@ -1444,9 +1447,8 @@ export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = 
   else if (signals?.level === 'note' && wkStart === mondayOf(Date.now()) && !trans) notes.push({ level: 'warn', text: `${signals.list[0].text}: da tenere d’occhio.` });
   else if (signals?.level && wkStart === mondayOf(Date.now()) && !inDeload && !taperWk && !trans) {
     const nxt = S?.at(addDays(wkStart, 7));
-    // settimana già chiusa (niente più da fare da oggi): lo scarico si propone dalla settimana prossima, il fatto non si tocca
-    const tdy = sod(now), left = plan.some(d => d.date >= tdy && d.state !== 'done');
-    deloadAlert = { level: signals.level, list: signals.list, nextDeload: !!nxt && ['deload', 'taper'].includes(nxt.type), next: !left };
+    // la settimana prossima è già di scarico: dalla stagione o scelta da te (anche senza obiettivo)
+    deloadAlert = { level: signals.level, list: signals.list, nextDeload: (!!nxt && ['deload', 'taper'].includes(nxt.type)) || forcedDeload(addDays(wkStart, 7)) };
   }
   if (trans) notes.push({ level: 'good', text: 'Settimana di transizione dopo l’obiettivo: solo uscite facili e corte per recuperare, poi si riparte.' });
   if (yFree && !inDeload) notes.push({ level: 'good', text: `Transizione: uscite libere e facili, a sensazione${yRow?.w !== 'free' ? '' : ', niente lavori'}. Circa ${fmtH(Math.round(yH * 2) / 2 * 3600)} a settimana (${yRow.vol}% delle tue ore).` });
@@ -1795,6 +1797,9 @@ export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = 
   }
   const wkName = inDeload ? `${P.name} · scarico` : loadWk ? `${P.name} · settimana ${wk.j + 1} di ${wk.L}` : P.name;
   const yName = yRow && yRow.w !== 'free' && !taperWk ? `${YEAR_W[yRow.w].toLowerCase()}${yRow.pct ? ` ${yRow.pct}%` : ''}` : null;
+  // settimana già chiusa (da oggi niente più da fare: solo riposi, «non posso» o palestra): lo scarico si propone dalla
+  // settimana prossima, il fatto non si tocca. Si guarda qui, a giorni già decisi
+  if (deloadAlert && !deloadAlert.forced) deloadAlert.next = !plan.some(d => d.date >= sod(now) && toDo(d));
   return { days: plan, wkStart, deload: inDeload, dlEasy, deloadAlert, wkMode: { type: taperWk ? 'taper' : trans || yFree ? 'free' : inDeload ? 'deload' : 'load', user: userDl ? 'deload' : userLd ? 'load' : null, post: !!wk?.post, season: !!S }, ready: ready ? { score: ready.score, layoff: !!ready.layoff, tss: todayTss(ready.score, ready.layoff, pmc[pmc.length - 1]?.ctl).tss } : null, target: Math.round(target), total: Math.round(total), phase: phaseKey, themeName: theme ? thName : yName, phaseInfo: { name: wkName, text: inDeload ? 'settimana di scarico: stesse uscite, più corte' : trans ? 'dopo l’obiettivo: uscite facili' : `${themeKey ? `tema del blocco: ${thName} · ` : yName ? `lavoro del mese: ${yName} · ` : ''}${phaseText(P, plan)}` }, year: Y ? { row: yRow, hours: yH } : null, goal: g, ctl0: C0, ctlEnd: end.ctl, tsbEnd: end.tsb, notes };
 }
 export const dayKey = t => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
@@ -2020,7 +2025,7 @@ export function renderPlan(el, plan, { svg = () => '', blocksOf = () => [], ftp 
     : wm.user ? `<button class="pl-wm on" data-wm="undo" title="${wm.user === 'deload' ? 'Scarico deciso da te' : 'Carico deciso da te: lo scarico passa alla settimana dopo'} · tocca per tornare al piano">↺ Annulla ${wm.user === 'deload' ? 'scarico' : 'carico'}</button>`
     : wm.type === 'deload' && !wm.post && wm.season ? '<button class="pl-wm" data-wm="load" title="Lo scarico passa alla settimana dopo">Fai carico</button>'
     : wm.type === 'load' ? `<button class="pl-wm" data-wm="deload" title="Questa settimana di scarico${wm.season ? ': i blocchi dopo ripartono da qui' : ''}">Fai scarico</button>` : '';
-  const urgent = pct > 115 && plan.days.some(d => d.date >= sod(Date.now()) && d.state !== 'done') ? `<div class="ana-note bad">Settimana del ${pct - 100}% sopra il carico giusto: rischio di sovraccarico. Tocca un giorno e riducilo con <b>↓ Riduci</b>.</div>` : '';
+  const urgent = pct > 115 && plan.days.some(d => d.date >= sod(Date.now()) && toDo(d)) ? `<div class="ana-note bad">Settimana del ${pct - 100}% sopra il carico giusto: rischio di sovraccarico. Tocca un giorno e riducilo con <b>↓ Riduci</b>.</div>` : '';
   const notes = plan.notes.filter(n => n.text);
   const hasWarn = notes.some(n => n.level === 'warn');
   // date corte su una riga: "17–23 mag" o "28 dic – 3 gen"

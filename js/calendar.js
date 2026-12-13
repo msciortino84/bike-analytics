@@ -149,8 +149,8 @@ const zoneDark = pct =>
 // dentro la zona il colore scurisce con la potenza: un over in cima alla zona è più scuro dell'under alla base
 const ZB = [0, 56, 76, 91, 106, 121, 151, 200];
 const zoneShade = pct => {
-  const i = Math.max(0, ZB.findIndex(b => pct < b) - 1), t = i && i < 7 ? Math.min(1, Math.max(0, (pct - ZB[i]) / (ZB[i + 1] - ZB[i]))) : 0;
-  const a = zoneColor(pct), b = zoneDark(pct), c = k => { const A = parseInt(a.slice(k, k + 2), 16), L = A + (255 - A) * 0.3, B = parseInt(b.slice(k, k + 2), 16), v = i && i < 7 ? (t < 0.5 ? L + (A - L) * t * 2 : A + (B - A) * (t - 0.5) * 2) : A; return Math.round(v).toString(16).padStart(2, '0'); };
+  const f = ZB.findIndex(b => pct < b), i = f < 0 ? 6 : Math.max(0, f - 1), t = i ? Math.min(1, Math.max(0, (pct - ZB[i]) / (ZB[i + 1] - ZB[i]))) : 0; // oltre il 200%: la più scura della Z7
+  const a = zoneColor(pct), b = zoneDark(pct), c = k => { const A = parseInt(a.slice(k, k + 2), 16), L = A + (255 - A) * 0.3, B = parseInt(b.slice(k, k + 2), 16), v = i ? (t < 0.5 ? L + (A - L) * t * 2 : A + (B - A) * (t - 0.5) * 2) : A; return Math.round(v).toString(16).padStart(2, '0'); };
   return `#${c(1)}${c(3)}${c(5)}`;
 };
 

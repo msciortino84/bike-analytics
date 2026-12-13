@@ -11,12 +11,13 @@ const avg = a => (a.length ? a.reduce((s, x) => s + x, 0) / a.length : null);
 // Si sposta in rhrOdd (resta nel grafico, segnato) e non conta finché un'altra mattina vicina non resta alta anche lei.
 // Il dato salvato non cambia: è solo la copia usata per i calcoli.
 export function markRhr(wellness = []) {
-  const ok = v => v >= 30 && v <= 90, byDay = new Map();
-  for (const w of wellness) if (ok(w.restingHR)) byDay.set(Math.round(w.date / D), w.restingHR);
+  // giorno di calendario locale (non il timestamp diviso per 24 h: con l'ora legale o fusi lontani i giorni scivolano)
+  const ok = v => v >= 30 && v <= 90, byDay = new Map(), dk = t => { const x = new Date(t); return Date.UTC(x.getFullYear(), x.getMonth(), x.getDate()) / D; };
+  for (const w of wellness) if (ok(w.restingHR)) byDay.set(dk(w.date), w.restingHR);
   const med = a => { const x = [...a].sort((p, q) => p - q), k = x.length >> 1; return x.length % 2 ? x[k] : (x[k - 1] + x[k]) / 2; };
   return wellness.map(w => {
     if (!ok(w.restingHR)) return w;
-    const d = Math.round(w.date / D), base = [];
+    const d = dk(w.date), base = [];
     for (let k = 7; k <= 60; k++) if (byDay.has(d - k)) base.push(byDay.get(d - k));
     if (base.length < 10) return w;
     const md = med(base), s = 1.4826 * med(base.map(v => Math.abs(v - md)));
