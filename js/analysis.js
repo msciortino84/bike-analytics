@@ -294,7 +294,11 @@ export async function powerCurveCard(ctx) {
   }
   const xMax = Math.max(P[P.length - 1].s, Q.length ? Q[Q.length - 1].s : 0), wkg = ctx.settings?.weight;
   const dayOf = id => { const a = id ? ctx.acts.find(x => x.id === 'icu-' + id || x.id === id) : null; if (!a) return ''; const d = new Date(a.date); return d.toLocaleDateString('it-IT', { day: 'numeric', month: 'short', ...(d.getFullYear() !== new Date().getFullYear() ? { year: '2-digit' } : {}) }); };
-  $('curveInfo').innerHTML = `<div class="pmc-leg ef-leg" id="curveLeg">${'<div class="pmc-box"><span></span><b>–</b><i></i></div>'.repeat(3)}</div>`;
+  // le date dei due periodi, piccole sopra il grafico (l'anno solo una volta se è lo stesso)
+  const rl = r => { const a = new Date(r.from), b = new Date(r.to), dm = d => d.toLocaleDateString('it-IT', { day: 'numeric', month: 'short' });
+    return `${a.getFullYear() === b.getFullYear() ? dm(a) : dShort(a)} – ${dShort(b)}`; };
+  $('curveInfo').innerHTML = `<div class="pmc-leg ef-leg" id="curveLeg">${'<div class="pmc-box"><span></span><b>–</b><i></i></div>'.repeat(3)}</div>`
+    + `<div class="pc-rg"><span><i class="pc-dot" style="background:${PC_COL}"></i>${rl(R)}</span><span><i class="pc-dot" style="background:${PC_COL2}"></i>${rl(RC)}</span></div>`;
   let sel = Math.min(300, xMax);
   const show = t => {
     sel = t;

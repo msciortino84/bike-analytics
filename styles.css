@@ -903,6 +903,8 @@ button.pmc-box { font: inherit; color: inherit; cursor: pointer; text-align: lef
 .pc-tb em { grid-column: span 3; font-style: normal; }
 .pc-tb.pc-tb3 em { grid-column: span 2; }
 .pc-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; }
+.pc-rg { display: flex; flex-wrap: wrap; gap: 2px 14px; margin-top: 8px; font-size: 11px; color: var(--muted); }
+.pc-rg .pc-dot { width: 7px; height: 7px; }
 .ef-view { display: flex; width: max-content; margin: 2px 0 4px; }
 .ef-leg { gap: 6px; }
 .ef-leg .pmc-box { flex-direction: column; align-items: flex-start; gap: 0; padding: 4px 8px; min-width: 0; }
