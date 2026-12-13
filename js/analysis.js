@@ -285,7 +285,9 @@ export async function powerCurveCard(ctx) {
     return;
   }
   const xMax = Math.max(P[P.length - 1].s, Q.length ? Q[Q.length - 1].s : 0), wkg = ctx.settings?.weight;
-  const dayOf = id => { const a = id ? ctx.acts.find(x => x.id === 'icu-' + id || x.id === id) : null; if (!a) return ''; const d = new Date(a.date); return d.toLocaleDateString('it-IT', { day: 'numeric', month: 'short', ...(d.getFullYear() !== new Date().getFullYear() ? { year: '2-digit' } : {}) }); };
+  // il giorno dello sforzo, sempre con l'anno: toccandolo si apre l'uscita
+  const dayOf = id => { const a = id ? ctx.acts.find(x => x.id === 'icu-' + id || x.id === id) : null;
+    return a ? `📅 <button type="button" class="cp-day" data-act="${String(a.id).replace(/"/g, '&quot;')}">${dShort(a.date)}</button>` : ''; };
   // le date del confronto, piccole sopra il grafico (quelle del periodo sono già nei filtri in alto; l'anno una volta sola se è lo stesso)
   const rl = r => { const a = new Date(r.from), b = new Date(r.to), dm = d => d.toLocaleDateString('it-IT', { day: 'numeric', month: 'short' });
     return `${a.getFullYear() === b.getFullYear() ? dm(a) : dShort(a)} – ${dShort(b)}`; };
@@ -295,8 +297,8 @@ export async function powerCurveCard(ctx) {
   const show = t => {
     sel = t;
     const p = pcAt(P, t), q = pcAt(Q, t), box = [...$('curveLeg').querySelectorAll('.pmc-box')];
-    const set = (k, lbl, v, sub, c) => { box[k].style.setProperty('--c', c); box[k].querySelector('span').textContent = lbl; box[k].querySelector('b').textContent = v; box[k].querySelector('i').textContent = sub; };
-    set(0, 'Periodo', p ? `${Math.round(p.w)} W` : '–', p ? [wkg ? `${(p.w / wkg).toFixed(1).replace('.', ',')} W/kg` : '', dayOf(p.id)].filter(Boolean).join(' · ') : 'nessuno sforzo così lungo', PC_COL);
+    const set = (k, lbl, v, sub, c) => { box[k].style.setProperty('--c', c); box[k].querySelector('span').textContent = lbl; box[k].querySelector('b').textContent = v; box[k].querySelector('i').innerHTML = sub; };
+    set(0, 'Periodo', p ? `${Math.round(p.w)} W` : '–', p ? [dayOf(p.id), wkg ? `${(p.w / wkg).toFixed(1).replace('.', ',')} W/kg` : ''].filter(Boolean).join('<br>') : 'nessuno sforzo così lungo', PC_COL);
     set(1, name, q ? `${Math.round(q.w)} W` : '–', q ? dayOf(q.id) : Q.length ? 'nessuno sforzo così lungo' : 'nessun dato', PC_COL2);
     const d = p && q ? p.w - q.w : null, pct = d != null ? d / q.w * 100 : null, sg = x => (x >= 0 ? '+' : '−');
     set(2, 'Differenza', pct == null ? '–' : `${sg(pct)}${Math.abs(Math.round(pct))}%`, d == null ? '' : `${sg(d)}${Math.abs(Math.round(d))} W`,
@@ -304,6 +306,7 @@ export async function powerCurveCard(ctx) {
     $('curveAt').innerHTML = `<b>${secLbl(t)}</b>`;
   };
   show(sel);
+  $('curveLeg').onclick = e => { const b = e.target.closest('.cp-day'), a = b && ctx.acts.find(x => x.id === b.dataset.act); if (a) ctx.openDetail?.(a); };
   // Sotto il grafico: FTP stimata e W′ col calcolo della scheda CP; l'eFTP di intervals (modello a un parametro) solo per confronto
   const ef = !!(E.curP?._eftp || C.curP?._eftp), kj = X => (X.cur ? `${(X.cur.wp / 1000).toFixed(1)} kJ` : '–');
   const row = (col, lbl, X, pts) => `<span><i class="pc-dot" style="background:${col}"></i>${lbl}</span>${!pts.length ? '<em>nessun dato</em>'

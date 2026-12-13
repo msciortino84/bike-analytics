@@ -13,7 +13,7 @@ import { fuelPlan, fuelHtml, setStartHabits } from './fuel.js';
 import { renderAnalysis, goalCard, powerCurveCard } from './analysis.js';
 import { habits, renderHabits, buildPlan, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v265';
+const APP_VERSION = 'v266';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -1589,7 +1589,7 @@ async function render() {
   });
 
   // Curva di potenza del periodo a confronto (scheda in analysis.js): non blocca il resto del disegno
-  powerCurveCard({ R, acts, settings, getCurve, chart, stale: () => seq !== renderSeq }).catch(e => console.error('powerCurveCard', e));
+  powerCurveCard({ R, acts, settings, getCurve, chart, openDetail, stale: () => seq !== renderSeq }).catch(e => console.error('powerCurveCard', e));
 
   // Zone
   const z = new Array(POWER_ZONES.length).fill(0);

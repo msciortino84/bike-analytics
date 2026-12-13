@@ -904,6 +904,7 @@ button.pmc-box { font: inherit; color: inherit; cursor: pointer; text-align: lef
 .pc-tb.pc-tb3 em { grid-column: span 2; }
 .pc-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; }
 .pc-rg { margin-top: 8px; font-size: 11px; color: var(--muted); }
+#curveLeg .cp-day { font-size: 11px; padding: 2px 0; }
 .pc-rg .pc-dot { width: 7px; height: 7px; }
 .ef-view { display: flex; width: max-content; margin: 2px 0 4px; }
 .ef-leg { gap: 6px; }
