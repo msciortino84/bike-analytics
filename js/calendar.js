@@ -187,7 +187,7 @@ export function movingWatts(time, watts) {
 // i tratti vicini della stessa zona diventano un blocco solo; poi gli sforzi brevi (allunghi, scatti, strappi) assorbiti
 // nel blocco intorno tornano blocchi a sé. Ritorna { v, ftp, b: [[secondi, watt medi], …] } da salvare con l'uscita,
 // o { v, none: true } senza potenza.
-export const BLK_V = 4;
+export const BLK_V = 5;
 const ZMAX = [56, 76, 91, 106, 121, 151, 1e9]; // limiti delle zone in % FTP, come i colori di workoutSvg
 export function rideBlocks(sec, ftp, indoor = false) {
   if (!ftp || !sec.some(w => w > 0)) return { v: BLK_V, none: true };
@@ -250,14 +250,22 @@ export function rideBlocks(sec, ftp, indoor = false) {
       }
     });
     if (!pick || pick.sc < 1) return [[a, b]];
-    let { s, e } = pick;
-    const mid = (around(s, e) + mean(s, e)) / 2;
-    while (e - s > 20 && mean(s, s + 3) < mid) s++; // i bordi più vicini al resto che allo sforzo si tolgono…
-    while (e - s > 20 && mean(e - 3, e) < mid) e--;
-    while (s - 3 >= a && e - s < 180 && mean(s - 3, s) >= mid) s--; // …e si aggiungono quelli più vicini allo sforzo
-    while (e + 3 <= b && e - s < 180 && mean(e, e + 3) >= mid) e++;
-    const rest = around(s, e), m = mean(s, e);
-    if (rest == null || m - rest < need(m, rest, e - s)) return [[a, b]];
+    const mid = (around(pick.s, pick.e) + mean(pick.s, pick.e)) / 2;
+    const fit = lo => { let s = pick.s, e = pick.e;
+      while (e - s > lo && mean(s, s + 3) < mid) s++; // i bordi più vicini al resto che allo sforzo si tolgono…
+      while (e - s > lo && mean(e - 3, e) < mid) e--;
+      while (s - 3 >= a && e - s < 180 && mean(s - 3, s) >= mid) s--; // …e si aggiungono quelli più vicini allo sforzo
+      while (e + 3 <= b && e - s < 180 && mean(e, e + 3) >= mid) e++;
+      const rest = around(s, e), m = mean(s, e);
+      if (rest == null || m - rest < need(m, rest, e - s)) return null;
+      // si stacca sia dal tratto prima sia da quello dopo (quando ci sono almeno 20″): non basta un calo da una parte sola
+      for (const [x, y] of [[Math.max(a, s - 60), s], [e, Math.min(b, e + 60)]]) if (y - x >= 20) { const r = mean(x, y); if (m - r < need(m, r, e - s)) return null; }
+      return { s, e }; };
+    // trovato da 40″ in su in Z3 o più, se stretto sotto i 40″ non passa più (la regola della stessa zona vale da 40″):
+    // si riprova senza scendere sotto i 40″ (un over di 40″ con il rullo che cambia piano si perdeva)
+    const got = fit(20) || (pick.e - pick.s >= 40 && zone(mean(pick.s, pick.e)) >= 2 ? fit(40) : null);
+    if (!got) return [[a, b]];
+    const { s, e } = got;
     // dentro lo sforzo si cerca ancora (un over attaccato a un under alto)
     return [...carve(a, s, d + 1), ...carve(s, e, d + 1).map(([x, y]) => [x, y, 1]), ...carve(e, b, d + 1)];
   };

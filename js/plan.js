@@ -634,7 +634,7 @@ export function deloadSignals({ pmc = [], wellness = [], feel = {}, now = Date.n
     // quanto oscilla di solito la tua FC a riposo (deviazione robusta): chi ha una FC più ballerina ha soglie più larghe
     const base = avg(rBase), m3 = avg(r3), d = m3 - base, med = a => { const x = [...a].sort((p, q) => p - q), k = x.length >> 1; return x.length % 2 ? x[k] : (x[k - 1] + x[k]) / 2; };
     const md = med(rBase), sd = 1.4826 * med(rBase.map(v => Math.abs(v - md)));
-    if (d > Math.max(4, 2 * sd)) list.push({ key: 'rhr', grave: true, text: `FC a riposo ${Math.round(m3)} bpm (media di 3 mattine), +${Math.round(d)} sul tuo solito (${Math.round(base)})${r3.length >= 3 && r3.every(v => v > base + Math.max(4, 2 * sd)) ? ': da più giorni, può essere l’inizio di un malanno' : ''}` });
+    if (d > Math.max(4, 2 * sd)) list.push({ key: 'rhr', grave: true, persist: r3.length >= 3 && r3.every(v => v > base + Math.max(4, 2 * sd)), text: `FC a riposo ${Math.round(m3)} bpm (media di 3 mattine), +${Math.round(d)} sul tuo solito (${Math.round(base)})${r3.length >= 3 && r3.every(v => v > base + Math.max(4, 2 * sd)) ? ': da più giorni, può essere l’inizio di un malanno' : ''}` });
     else if (d >= Math.max(2, sd)) list.push({ key: 'rhr', grave: false, text: `FC a riposo ${Math.round(m3)} bpm (media di 3 mattine), +${Math.round(d)} sul tuo solito (${Math.round(base)})` });
   }
   // Forma (TSB) del mattino
@@ -659,7 +659,8 @@ export function deloadSignals({ pmc = [], wellness = [], feel = {}, now = Date.n
   }
   const graves = list.filter(x => x.grave).length;
   const must = graves >= 2 || (list.some(x => x.key === 'rhr') && list.some(x => x.key === 'feel' && x.grave));
-  const level = must ? 'must' : list.length >= 2 ? 'advice' : list.length ? 'note' : null;
+  // la FC a riposo alta da 3 mattine di fila basta da sola: sono già tre conferme (può essere l'inizio di un malanno)
+  const level = must ? 'must' : list.length >= 2 || list.some(x => x.persist) ? 'advice' : list.length ? 'note' : null;
   return { level, list };
 }
 
@@ -1797,9 +1798,19 @@ export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = 
   }
   const wkName = inDeload ? `${P.name} · scarico` : loadWk ? `${P.name} · settimana ${wk.j + 1} di ${wk.L}` : P.name;
   const yName = yRow && yRow.w !== 'free' && !taperWk ? `${YEAR_W[yRow.w].toLowerCase()}${yRow.pct ? ` ${yRow.pct}%` : ''}` : null;
-  // settimana già chiusa (da oggi niente più da fare: solo riposi, «non posso» o palestra): lo scarico si propone dalla
-  // settimana prossima, il fatto non si tocca. Si guarda qui, a giorni già decisi
-  if (deloadAlert && !deloadAlert.forced) deloadAlert.next = !plan.some(d => d.date >= sod(now) && toDo(d));
+  // settimana già chiusa (da oggi niente più da fare: solo riposi, «non posso» o palestra), oppure il fatto arriva già
+  // quasi al carico di questa settimana fatta di scarico (manca meno di 50′ facili): lo scarico si propone dalla settimana
+  // prossima, il fatto non si tocca. Il carico di scarico è quello vero: il piano rifatto con questa settimana di scarico
+  if (deloadAlert && !deloadAlert.forced) {
+    let next = !plan.some(d => d.date >= sod(now) && toDo(d));
+    if (!next) {
+      const keep = DELOADS; DELOADS = [...DELOADS, isoD(wkStart)];
+      let dlT = null; try { dlT = buildPlan({ ...args, signals: null, noAlt: true }).target; } finally { DELOADS = keep; }
+      const doneT = plan.filter(d => d.state === 'done').reduce((s, d) => s + (d.tss || 0), 0);
+      next = dlT != null && dlT - doneT < makeWorkout('endurance', m(50), ftp).tss;
+    }
+    deloadAlert.next = next;
+  }
   return { days: plan, wkStart, deload: inDeload, dlEasy, deloadAlert, wkMode: { type: taperWk ? 'taper' : trans || yFree ? 'free' : inDeload ? 'deload' : 'load', user: userDl ? 'deload' : userLd ? 'load' : null, post: !!wk?.post, season: !!S }, ready: ready ? { score: ready.score, layoff: !!ready.layoff, tss: todayTss(ready.score, ready.layoff, pmc[pmc.length - 1]?.ctl).tss } : null, target: Math.round(target), total: Math.round(total), phase: phaseKey, themeName: theme ? thName : yName, phaseInfo: { name: wkName, text: inDeload ? 'settimana di scarico: stesse uscite, più corte' : trans ? 'dopo l’obiettivo: uscite facili' : `${themeKey ? `tema del blocco: ${thName} · ` : yName ? `lavoro del mese: ${yName} · ` : ''}${phaseText(P, plan)}` }, year: Y ? { row: yRow, hours: yH } : null, goal: g, ctl0: C0, ctlEnd: end.ctl, tsbEnd: end.tsb, notes };
 }
 export const dayKey = t => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
