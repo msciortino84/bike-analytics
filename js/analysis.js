@@ -281,7 +281,7 @@ export async function powerCurveCard(ctx) {
   if (ctx.stale?.() || my !== pcSeq) return; // nel frattempo è cambiato il periodo
   const files = r => ctx.acts.filter(a => a.source !== 'intervals' && a.curve && a.date >= r.from && a.date < r.to + D1);
   const P = pcPoints(E.curP, files(R)), Q = pcPoints(C.curP, files(RC));
-  const name = ever ? 'Di sempre' : 'Anno scorso';
+  const name = ever ? 'Storica' : 'Anno scorso';
   if (!P.length) {
     $('curveInfo').innerHTML = '<p class="hint">Nessun dato di potenza nel periodo.</p>';
     $('curveAt').textContent = ''; $('curveFoot').innerHTML = '';
@@ -296,7 +296,7 @@ export async function powerCurveCard(ctx) {
   const rl = r => { const a = new Date(r.from), b = new Date(r.to), dm = d => d.toLocaleDateString('it-IT', { day: 'numeric', month: 'short' });
     return `${a.getFullYear() === b.getFullYear() ? dm(a) : dShort(a)} – ${dShort(b)}`; };
   $('curveInfo').innerHTML = `<div class="pmc-leg ef-leg" id="curveLeg">${'<div class="pmc-box"><span></span><b>–</b><i></i></div>'.repeat(3)}</div>`
-    + `<div class="pc-rg"><button type="button" class="pc-all${ever ? ' on' : ''}" aria-pressed="${ever}">Di sempre</button></div>`;
+    + `<div class="pc-rg"><button type="button" class="pc-all${ever ? ' on' : ''}" aria-pressed="${ever}">Storica</button></div>`;
   $('curveInfo').querySelector('.pc-all').onclick = () => {
     try { localStorage.setItem('curveAll', ever ? '0' : '1'); } catch { /* ok */ }
     powerCurveCard(ctx).catch(e => console.error('powerCurveCard', e));
