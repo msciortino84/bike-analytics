@@ -233,10 +233,9 @@ async function cpCard(ctx) {
   });
 }
 
-// ---------- Curva di potenza del periodo, a confronto con l'anno scorso, gli ultimi 12 mesi o tutto ----------
+// ---------- Curva di potenza del periodo (filtri in alto), a confronto con lo stesso periodo un anno prima ----------
 // La curva intera di intervals (ogni durata, sulla scala dei tempi) più le uscite caricate da file. Sotto, FTP stimata e
 // W′ con lo stesso calcolo della scheda CP (cpEstimate) e, per confronto, l'eFTP di intervals (basta un solo sforzo).
-const PC_CMP = { ly: 'Anno scorso', y: '12 mesi', all: 'Tutto' };
 const PC_COL = '#7b3fbf', PC_COL2 = '#d6609a';
 const tickLbl = s => (s < 60 ? `${s}s` : s < 3600 ? `${s / 60}′` : `${s / 3600}h`);
 const secLbl = t => {
@@ -272,20 +271,13 @@ let pcSeq = 0;
 export async function powerCurveCard(ctx) {
   const R = ctx.R, D1 = D;
   const my = ++pcSeq;
-  let cmp = 'ly';
-  try { cmp = PC_CMP[localStorage.getItem('curveCmp')] ? localStorage.getItem('curveCmp') : 'ly'; } catch { /* predefinito */ }
-  $('curveCmp').querySelectorAll('button').forEach(b => {
-    b.classList.toggle('on', b.dataset.c === cmp);
-    b.onclick = () => { try { localStorage.setItem('curveCmp', b.dataset.c); } catch { /* ok */ } powerCurveCard(ctx).catch(e => console.error('powerCurveCard', e)); };
-  });
-  const today = sod(Date.now()), shiftY = t => { const d = new Date(t); d.setFullYear(d.getFullYear() - 1); return d.getTime(); };
-  const first = ctx.acts.reduce((m, a) => Math.min(m, a.date), today);
-  const RC = cmp === 'ly' ? { from: shiftY(R.from), to: shiftY(R.to) } : cmp === 'y' ? { from: today - 364 * D1, to: today } : { from: sod(first), to: today };
+  const shiftY = t => { const d = new Date(t); d.setFullYear(d.getFullYear() - 1); return d.getTime(); };
+  const RC = { from: shiftY(R.from), to: shiftY(R.to) };
   const [E, C] = await Promise.all([cpEstimate(ctx, R), cpEstimate(ctx, RC)]);
-  if (ctx.stale?.() || my !== pcSeq) return; // un tocco più recente ha già ridisegnato
+  if (ctx.stale?.() || my !== pcSeq) return; // nel frattempo è cambiato il periodo
   const files = r => ctx.acts.filter(a => a.source !== 'intervals' && a.curve && a.date >= r.from && a.date < r.to + D1);
   const P = pcPoints(E.curP, files(R)), Q = pcPoints(C.curP, files(RC));
-  const name = PC_CMP[cmp];
+  const name = 'Anno scorso';
   if (!P.length) {
     $('curveInfo').innerHTML = '<p class="hint">Nessun dato di potenza nel periodo.</p>';
     $('curveAt').textContent = ''; $('curveFoot').innerHTML = '';
@@ -294,11 +286,11 @@ export async function powerCurveCard(ctx) {
   }
   const xMax = Math.max(P[P.length - 1].s, Q.length ? Q[Q.length - 1].s : 0), wkg = ctx.settings?.weight;
   const dayOf = id => { const a = id ? ctx.acts.find(x => x.id === 'icu-' + id || x.id === id) : null; if (!a) return ''; const d = new Date(a.date); return d.toLocaleDateString('it-IT', { day: 'numeric', month: 'short', ...(d.getFullYear() !== new Date().getFullYear() ? { year: '2-digit' } : {}) }); };
-  // le date dei due periodi, piccole sopra il grafico (l'anno solo una volta se è lo stesso)
+  // le date del confronto, piccole sopra il grafico (quelle del periodo sono già nei filtri in alto; l'anno una volta sola se è lo stesso)
   const rl = r => { const a = new Date(r.from), b = new Date(r.to), dm = d => d.toLocaleDateString('it-IT', { day: 'numeric', month: 'short' });
     return `${a.getFullYear() === b.getFullYear() ? dm(a) : dShort(a)} – ${dShort(b)}`; };
   $('curveInfo').innerHTML = `<div class="pmc-leg ef-leg" id="curveLeg">${'<div class="pmc-box"><span></span><b>–</b><i></i></div>'.repeat(3)}</div>`
-    + `<div class="pc-rg"><span><i class="pc-dot" style="background:${PC_COL}"></i>${rl(R)}</span><span><i class="pc-dot" style="background:${PC_COL2}"></i>${rl(RC)}</span></div>`;
+    + `<div class="pc-rg"><i class="pc-dot" style="background:${PC_COL2}"></i>${name}: ${rl(RC)}</div>`;
   let sel = Math.min(300, xMax);
   const show = t => {
     sel = t;
