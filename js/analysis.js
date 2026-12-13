@@ -10,6 +10,8 @@ const sod = t => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTi
 const MONTHS = ['gen', 'feb', 'mar', 'apr', 'mag', 'giu', 'lug', 'ago', 'set', 'ott', 'nov', 'dic'];
 const MONTHS_L = ['gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno', 'luglio', 'agosto', 'settembre', 'ottobre', 'novembre', 'dicembre'];
 const dShort = t => new Date(t).toLocaleDateString('it-IT', { day: 'numeric', month: 'short', year: '2-digit' });
+// Nomi dei colori nei testi scritti col colore vero del grafico
+const cw = (t, c) => `<span class="cw" style="color:${c}">${t}</span>`;
 
 // ---------- Modello CP a 2 parametri: lavoro = CP·t + W′, dai migliori sforzi tra 3 e 20 minuti ----------
 // Come un test CP: si prova ogni coppia "sforzo breve + sforzo lungo"; valgono solo quelle la cui curva sta sopra tutti
@@ -196,8 +198,8 @@ async function cpCard(ctx) {
   }).catch(() => {});
   $('cpHelp').innerHTML = `<details class="ana-help"><summary>Come leggerla</summary>
     <p><b>CP</b> è la potenza che sostieni a lungo: il tuo motore aerobico, molto vicino all'FTP. <b>W′</b> è la riserva, in kJ, da spendere <i>sopra</i> la CP: scatti, strappi, cambi di ritmo. Esempio: con CP 250 W e W′ 20 kJ, a 300 W svuoti la riserva in circa 6–7 minuti, a 350 W in poco più di 3.</p>
-    <p><b>FTP stimata</b> ≈ 95% della CP, ma mai sotto i tuoi <b>migliori 60′</b> del periodo: un'ora tenuta è già una misura diretta dell'FTP. Se quei 60′ li hai fatti con il cuore sotto la tua soglia (FC di soglia nelle impostazioni), compare anche una stima <b>col cuore</b>: porta i 60′ fino alla soglia con i watt per battito delle tue uscite delle ultime 12 settimane, al massimo +10%. Se invece i tuoi migliori 60′, anche portati a soglia col cuore, restano sotto la stima, la riga arancione ti avvisa: «stima alta» se il cuore era già in soglia (60′ a tutta), «stima forse alta» se il valore viene dal cuore (quei 60′ potevano non essere a tutta): la CP viene da sforzi brevi che non reggi per un'ora. È indicativa: caldo, stanchezza e deriva cardiaca spostano il cuore.</p><p><b>Da un solo momento di forma</b>: per i numeri in alto KAIROS usa solo coppie di sforzi a non più di 3 settimane l'una dall'altra. Se nel periodo non ce ne sono prende il <b>mese migliore</b> del periodo («CP di luglio»). La riga <b>📅 Ultimo mese</b> compare quando come stai adesso è diverso di oltre il 3%. Senza le date degli sforzi resta la coppia migliore, con l'avviso <b>⚠ Sforzi a N giorni</b>. Se supera la FTP impostata di oltre il 3% (messaggio verde) aggiornala o fai un test: le tue zone sono troppo basse.</p>
-    <p><b>Messaggio arancione</b>: quasi sempre significa che nel periodo <i>non hai fatto sforzi al massimo</i> tra 3 e 20 minuti, non che sei peggiorato. Senza uno sforzo vero la stima esce bassa.</p>
+    <p><b>FTP stimata</b> ≈ 95% della CP, ma mai sotto i tuoi <b>migliori 60′</b> del periodo: un'ora tenuta è già una misura diretta dell'FTP. Se quei 60′ li hai fatti con il cuore sotto la tua soglia (FC di soglia nelle impostazioni), compare anche una stima <b>col cuore</b>: porta i 60′ fino alla soglia con i watt per battito delle tue uscite delle ultime 12 settimane, al massimo +10%. Se invece i tuoi migliori 60′, anche portati a soglia col cuore, restano sotto la stima, la riga ${cw('arancione', 'var(--ok)')} ti avvisa: «stima alta» se il cuore era già in soglia (60′ a tutta), «stima forse alta» se il valore viene dal cuore (quei 60′ potevano non essere a tutta): la CP viene da sforzi brevi che non reggi per un'ora. È indicativa: caldo, stanchezza e deriva cardiaca spostano il cuore.</p><p><b>Da un solo momento di forma</b>: per i numeri in alto KAIROS usa solo coppie di sforzi a non più di 3 settimane l'una dall'altra. Se nel periodo non ce ne sono prende il <b>mese migliore</b> del periodo («CP di luglio»). La riga <b>📅 Ultimo mese</b> compare quando come stai adesso è diverso di oltre il 3%. Senza le date degli sforzi resta la coppia migliore, con l'avviso <b>⚠ Sforzi a N giorni</b>. Se supera la FTP impostata di oltre il 3% (messaggio ${cw('verde', 'var(--good)')}) aggiornala o fai un test: le tue zone sono troppo basse.</p>
+    <p><b>Messaggio ${cw('arancione', 'var(--ok)')}</b>: quasi sempre significa che nel periodo <i>non hai fatto sforzi al massimo</i> tra 3 e 20 minuti, non che sei peggiorato. Senza uno sforzo vero la stima esce bassa.</p>
     <p><b>Grafico</b>: guarda i <b>picchi</b> della linea, che dicono quanto vali; le valli sono spesso mesi di solo fondo o di pausa. Le barre chiare sono la W′ del mese: alte = più esplosivo, basse con CP alta = passista.</p>
     <p><b>Per una stima affidabile</b> allarga il periodo a 3–6 mesi e ogni tanto fai uno sforzo al massimo di 3–5 minuti e uno di 12–20 minuti.</p>
   </details>`;
@@ -320,7 +322,7 @@ function efCard(ctx) {
     <div class="pmc-box" style="--c:#1f9d55"><span>EF</span><b>–</b><i></i></div>
     <div class="pmc-box" style="--c:#d98a00"><span>Disaccopp.</span><b>–</b><i></i></div>
     <div class="pmc-box" style="--c:#2f6fde"><span>Media 6</span><b>–</b><i></i></div></div>
-    <div class="hint">Punti: singole uscite, verdi se il disaccoppiamento è sotto il 5%, arancio se sopra, grigi se non valutabile (VI oltre ${String(DEC_VI).replace('.', ',')} o almeno ${DEC_COAST}% del tempo a pedali fermi: troppi saliscendi o soste)${mode === 'all' ? "; ■ indoor, ● all'aperto" : ''}${hot.some(Boolean) ? '; 🌡 caldo (almeno 3 °C sopra il tuo solito)' : ''}. Linea blu: media delle ultime 6; tratteggio: tendenza (sale = stai migliorando). Sui rulli il caldo alza il disaccoppiamento: confronta Indoor e Outdoor.</div>`;
+    <div class="hint">Punti: singole uscite, ${cw('verdi', '#1f9d55')} se il disaccoppiamento è sotto il 5%, ${cw('arancio', '#d98a00')} se sopra, ${cw('grigi', '#888')} se non valutabile (VI oltre ${String(DEC_VI).replace('.', ',')} o almeno ${DEC_COAST}% del tempo a pedali fermi: troppi saliscendi o soste)${mode === 'all' ? "; ■ indoor, ● all'aperto" : ''}${hot.some(Boolean) ? '; 🌡 caldo (almeno 3 °C sopra il tuo solito)' : ''}. Linea ${cw('blu', '#2f6fde')}: media delle ultime 6; tratteggio: tendenza (sale = stai migliorando). Sui rulli il caldo alza il disaccoppiamento: confronta Indoor e Outdoor.</div>`;
   const decTxt = a => { const e = ev.get(a); return !e ? '–' : e.ok ? `${Math.abs(a.decoupling).toFixed(1)}%` : 'n.v.'; };
   let efSel = null;
   const efShow = i => {
@@ -391,7 +393,7 @@ function fcView(ctx, mode, view, heat) {
   };
   const envs = [true, false].map(f => [f, avgOf(f)]).filter(([, m]) => m);
   $('efInfo').innerHTML = `<div class="pmc-leg ef-leg" id="efLeg">${'<div class="pmc-box"><span></span><b>–</b><i></i></div>'.repeat(3)}</div>
-    <div class="hint">Battito medio nei tratti a potenza stabile tra ${band} (${f1 * 100}–${f2 * 100}% della FTP ${ftp} W), almeno 5′ per uscita, senza i primi 10′. Più basso = più in forma. ■ rulli, ○ esterno; linee: media delle ultime 6${hot.some(Boolean) ? '; 🌡 caldo (almeno 3 °C sopra il tuo solito)' : ''}.</div>${waitTxt}`;
+    <div class="hint">Battito medio nei tratti a potenza stabile tra ${band} (${f1 * 100}–${f2 * 100}% della FTP ${ftp} W), almeno 5′ per uscita, senza i primi 10′. Più basso = più in forma. ${cw('■ rulli', ENV.true[1])}, ${cw('○ esterno', ENV.false[1])}; linee: media delle ultime 6${hot.some(Boolean) ? '; 🌡 caldo (almeno 3 °C sopra il tuo solito)' : ''}.</div>${waitTxt}`;
   let sel = null;
   const show = i => {
     sel = i;
