@@ -7,13 +7,13 @@ import { guidedEditor, draftGet, draftSet, draftDrop } from './wkguide.js';
 import { showNews, watchUpdates } from './news.js';
 import { wellnessStatus, suggestWorkout } from './advice.js';
 import { structuredAdvice } from './coach.js';
-import { computeReadiness, readinessHistory, PILLARS, FEEL, todayTss } from './readiness.js';
+import { computeReadiness, readinessHistory, PILLARS, FEEL, todayTss, markRhr } from './readiness.js';
 import { renderCalendar, renderEventDetail, mondayOf, addWeeks, workoutSvg, workoutBlocks, stepsBlock, movingWatts, rideBlocks, rideSvg, BLK_V } from './calendar.js';
 import { fuelPlan, fuelHtml, setStartHabits } from './fuel.js';
 import { renderAnalysis, goalCard } from './analysis.js';
 import { habits, renderHabits, buildPlan, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v261';
+const APP_VERSION = 'v262';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -1233,7 +1233,7 @@ async function render() {
   const icuCurve = (await kvGet('curve')) || {};
   // Se ci sono i valori ufficiali di intervals (che includono tutti gli sport) usiamo quelli,
   // altrimenti li calcoliamo dalle uscite salvate.
-  const wellness = (await kvGet('wellness')) || [];
+  const wellRaw = (await kvGet('wellness')) || [], wellness = markRhr(wellRaw); // FC a riposo anomala fuori dai calcoli
   let p = pmc(acts, Infinity);
   const dayLoads = await kvGet('dayLoads');
   // palestra, corsa, camminata. Un'attività che si sovrappone a un'uscita in bici (partita da mezz'ora prima a fine giro)
@@ -1268,7 +1268,7 @@ async function render() {
   // Allenamento del giorno
   // Indice di Prontezza (oggi) e andamento degli ultimi 30 giorni
   let goalNow = null; try { goalNow = JSON.parse(localStorage.getItem('goal')); } catch { /* nessuno */ }
-  wellCache = wellness;
+  wellCache = wellRaw; // il dato com'è, per l'inserimento a mano
   const rArgs = { pmc: p, wellness, activities: acts, feel: FEEL_BETA ? feelMap(wellness) : undefined, goal: goalNow };
   const ready = acts.length ? computeReadiness(rArgs) : null;
   aiCtx = { p, ready, wellness, events, acts };
@@ -1320,13 +1320,14 @@ async function render() {
 
   // Wellness
   const wl = wellness.filter(w => inR(w.date)).sort((a, b) => a.date - b.date);
-  $('wellCard').hidden = !wl.some(w => w.hrv || w.sleepSecs || w.restingHR);
+  $('wellCard').hidden = !wl.some(w => w.hrv || w.sleepSecs || w.restingHR || w.rhrOdd);
   if (!$('wellCard').hidden) {
     // Come Fitness · Fatica · Forma: niente fumetto, i valori del giorno toccato nelle caselline (che accendono
     // e spengono le serie), la data nell'angolo; la fascia normale si accende/spegne col pulsante (accesa all'inizio)
     const wLbl = wl.map(w => new Date(w.date).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' }));
     const hrv7 = wl.map(w => { const v = wellness.filter(x => x.hrv > 0 && x.date > w.date - 7 * 864e5 && x.date <= w.date).map(x => Math.log(x.hrv)); return v.length >= 3 ? +Math.exp(v.reduce((a, b) => a + b, 0) / v.length).toFixed(1) : null; });
     const rhr = wl.map(w => (w.restingHR >= 30 && w.restingHR <= 90 ? w.restingHR : null));
+    const odd = wl.map(w => w.rhrOdd ?? null);
     const band = !!wstat.hrvBand;
     const ds = [
       { label: 'HRV notte', data: wl.map(w => w.hrv), borderColor: 'transparent', backgroundColor: '#1f9d5577', showLine: false, pointRadius: 2.5, pointHoverRadius: 4 },
@@ -1337,6 +1338,7 @@ async function render() {
       ] : []),
       { label: 'Sonno (h)', type: 'bar', data: wl.map(w => w.sleepSecs ? +(w.sleepSecs / 3600).toFixed(1) : null), backgroundColor: '#5b8ff055', yAxisID: 'y2' },
       { label: 'FC riposo', data: rhr, borderColor: '#d64545', spanGaps: true, pointRadius: 0, pointHoverRadius: 4, pointHoverBackgroundColor: '#d64545', tension: .3, borderWidth: 1.5 },
+      { label: 'FC anomala', data: odd, borderColor: '#d64545', backgroundColor: 'transparent', showLine: false, pointRadius: 3.5, pointHoverRadius: 5, borderWidth: 1.5 }, // lettura sbagliata: un cerchio vuoto, fuori dai calcoli
     ];
     const iS = band ? 4 : 2, iF = iS + 1;
     const hm = s2 => s2 ? `${Math.floor(s2 / 3600)}h${String(Math.round(s2 / 60) % 60).padStart(2, '0')}` : '–';
@@ -1344,7 +1346,7 @@ async function render() {
       { l: 'HRV notte', c: '#1f9d55', ds: [0], v: i => wl[i].hrv ? Math.round(wl[i].hrv) : '–' },
       { l: 'HRV 7 gg', c: '#1f9d55', ds: [1], v: i => hrv7[i] ? Math.round(hrv7[i]) : '–' },
       { l: 'Sonno', c: '#5b8ff0', ds: [iS], v: i => hm(wl[i].sleepSecs) },
-      { l: 'FC riposo', c: '#d64545', ds: [iF], v: i => rhr[i] ?? '–' },
+      { l: 'FC riposo', c: '#d64545', ds: [iF, iF + 1], v: i => rhr[i] ?? (odd[i] ? `${odd[i]}?` : '–') },
     ];
     $('wellLeg').innerHTML = WB.map((x, k) => `<button type="button" class="pmc-box" data-k="${k}" style="--c:${x.c}"><span>${x.l}</span><b>–</b></button>`).join('');
     let wIdx = -1;

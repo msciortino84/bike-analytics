@@ -6,6 +6,26 @@ import { decEval } from './metrics.js';
 const D = 864e5;
 const clamp = (x, a = 0, b = 100) => Math.max(a, Math.min(b, x));
 const avg = a => (a.length ? a.reduce((s, x) => s + x, 0) / a.length : null);
+// FC a riposo anomala: un valore che salta da solo molto sopra il tuo solito (oltre +12 bpm e oltre 4 volte la tua
+// oscillazione, dalla mediana delle 7–60 mattine prima) è quasi sempre una lettura sbagliata (es. calcolata dopo un'uscita).
+// Si sposta in rhrOdd (resta nel grafico, segnato) e non conta finché un'altra mattina vicina non resta alta anche lei.
+// Il dato salvato non cambia: è solo la copia usata per i calcoli.
+export function markRhr(wellness = []) {
+  const ok = v => v >= 30 && v <= 90, byDay = new Map();
+  for (const w of wellness) if (ok(w.restingHR)) byDay.set(Math.round(w.date / D), w.restingHR);
+  const med = a => { const x = [...a].sort((p, q) => p - q), k = x.length >> 1; return x.length % 2 ? x[k] : (x[k - 1] + x[k]) / 2; };
+  return wellness.map(w => {
+    if (!ok(w.restingHR)) return w;
+    const d = Math.round(w.date / D), base = [];
+    for (let k = 7; k <= 60; k++) if (byDay.has(d - k)) base.push(byDay.get(d - k));
+    if (base.length < 10) return w;
+    const md = med(base), s = 1.4826 * med(base.map(v => Math.abs(v - md)));
+    if (w.restingHR <= md + Math.max(12, 4 * s)) return w;
+    const high = v => v != null && v > md + Math.max(4, 2 * s);
+    if (high(byDay.get(d - 1)) || high(byDay.get(d + 1))) return w; // confermato da una mattina vicina: vale
+    return { ...w, restingHR: null, rhrOdd: w.restingHR };
+  });
+}
 const sd = a => { const m = avg(a); return a.length > 1 ? Math.sqrt(avg(a.map(x => (x - m) ** 2))) : null; };
 // interpolazione lineare a tratti: pts = [[x, y], ...] ordinati per x
 const lerp = (x, pts) => {
