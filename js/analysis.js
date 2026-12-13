@@ -371,7 +371,7 @@ function heatRef(acts) {
   };
 }
 const degTxt = t => `${Math.round(t)} °C`;
-// Grafico: linea tratteggiata sull'uscita scelta e 🌡 sopra le uscite col caldo
+// Grafico: linea tratteggiata sull'uscita scelta; le uscite col caldo hanno il punto rosso (HOT)
 const selLine = get => ({ id: 'efLine', afterDatasetsDraw(c) {
   const i = get(); if (i == null) return;
   const pt = c.getDatasetMeta(0).data[i]; if (!pt) return;
@@ -379,11 +379,7 @@ const selLine = get => ({ id: 'efLine', afterDatasetsDraw(c) {
   g.save(); g.strokeStyle = '#8888'; g.lineWidth = 1; g.setLineDash([3, 3]);
   g.beginPath(); g.moveTo(pt.x, top); g.lineTo(pt.x, bottom); g.stroke(); g.restore();
 } });
-const hotMark = hot => ({ id: 'hotMark', afterDatasetsDraw(c) {
-  const g = c.ctx; g.save(); g.font = '11px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'bottom';
-  c.getDatasetMeta(0).data.forEach((pt, i) => { if (hot[i]) g.fillText('🌡', pt.x, pt.y - 5); });
-  g.restore();
-} });
+const HOT = '#d64545';
 // Sotto il grafico: le uscite del giorno toccato (ognuna apre il suo dettaglio) o un invito a toccare
 function efList(ctx, rides, i, tag, onBack) {
   const el = $('efRides');
@@ -453,7 +449,7 @@ function efCard(ctx) {
     <div class="pmc-box" style="--c:#1f9d55"><span>EF</span><b>–</b><i></i></div>
     <div class="pmc-box" style="--c:#d98a00"><span>Disaccopp.</span><b>–</b><i></i></div>
     <div class="pmc-box" style="--c:#2f6fde"><span>Media 6</span><b>–</b><i></i></div></div>
-    <div class="hint">Punti: singole uscite, ${cw('verdi', '#1f9d55')} se il disaccoppiamento è sotto il 5%, ${cw('arancio', '#d98a00')} se sopra, ${cw('grigi', '#888')} se non valutabile (VI oltre ${String(DEC_VI).replace('.', ',')} o almeno ${DEC_COAST}% del tempo a pedali fermi: troppi saliscendi o soste)${mode === 'all' ? "; ■ indoor, ● all'aperto" : ''}${hot.some(Boolean) ? '; 🌡 caldo (almeno 3 °C sopra il tuo solito)' : ''}. Linea ${cw('blu', '#2f6fde')}: media delle ultime 6; tratteggio: tendenza (sale = stai migliorando). Sui rulli il caldo alza il disaccoppiamento: confronta Indoor e Outdoor.</div>`;
+    <div class="hint">Punti: singole uscite, ${cw('verdi', '#1f9d55')} se il disaccoppiamento è sotto il 5%, ${cw('arancio', '#d98a00')} se sopra, ${cw('grigi', '#888')} se non valutabile (VI oltre ${String(DEC_VI).replace('.', ',')} o almeno ${DEC_COAST}% del tempo a pedali fermi: troppi saliscendi o soste)${mode === 'all' ? "; ■ indoor, ● all'aperto" : ''}${hot.some(Boolean) ? `; bordo ${cw('rosso', HOT)} = caldo (almeno 3 °C sopra il tuo solito)` : ''}. Linea ${cw('blu', '#2f6fde')}: media delle ultime 6; tratteggio: tendenza (sale = stai migliorando). Sui rulli il caldo alza il disaccoppiamento: confronta Indoor e Outdoor.</div>`;
   const decTxt = a => { const e = ev.get(a); return !e ? '–' : e.ok ? `${Math.abs(a.decoupling).toFixed(1)}%` : 'n.v.'; };
   let efSel = null;
   const efShow = i => {
@@ -472,15 +468,16 @@ function efCard(ctx) {
     set(1, decTxt(a), e && !e.ok ? e.why : e ? (Math.abs(a.decoupling) < 5 ? '✓ sotto 5%' : '⚠ sopra 5%') : '');
     set(2, roll[i].toFixed(2), `tendenza ${fit[i].toFixed(2)}`);
     $('efAt').textContent = '';
-    efList(ctx, rides, i, a.temp != null ? ` · ${degTxt(a.temp)}${hot[i] ? ' 🌡' : ''}` : '', () => efShow(null));
+    efList(ctx, rides, i, a.temp != null ? ` · ${degTxt(a.temp)}${hot[i] ? ' · caldo' : ''}` : '', () => efShow(null));
   };
   efShow(null);
   ctx.chart('efChart', {
-    type: 'line', plugins: [selLine(() => efSel), hotMark(hot)],
+    type: 'line', plugins: [selLine(() => efSel)],
     data: { labels: rides.map(a => dShort(a.date)), datasets: [
       { label: 'EF uscita', data: rides.map(a => +a.ef.toFixed(2)), showLine: false, pointRadius: 3.5,
         pointStyle: rides.map(a => (mode === 'all' && a.indoor ? 'rect' : 'circle')),
-        pointBackgroundColor: rides.map(a => !ev.get(a)?.ok ? '#8889' : Math.abs(a.decoupling) < 5 ? '#1f9d55bb' : '#d98a00bb'), borderColor: 'transparent' },
+        pointBackgroundColor: rides.map(a => !ev.get(a)?.ok ? '#8889' : Math.abs(a.decoupling) < 5 ? '#1f9d55bb' : '#d98a00bb'), borderColor: 'transparent',
+        pointBorderColor: hot.map(h => (h ? HOT : 'transparent')), pointBorderWidth: hot.map(h => (h ? 2.5 : 0)) },
       { label: 'Tendenza', data: fit.map(v => +v.toFixed(3)), borderColor: ch == null ? '#8888' : ch >= 2 ? '#1f9d55' : ch <= -2 ? '#d98a00' : '#888', borderDash: [6, 4], pointRadius: 0, borderWidth: 2 },
       { label: 'Media 6 uscite', data: roll.map(v => +v.toFixed(2)), borderColor: '#2f6fde', pointRadius: 0, tension: .3, borderWidth: 2 },
     ] },
@@ -524,7 +521,7 @@ function fcView(ctx, mode, view, heat) {
   };
   const envs = [true, false].map(f => [f, avgOf(f)]).filter(([, m]) => m);
   $('efInfo').innerHTML = `<div class="pmc-leg ef-leg" id="efLeg">${'<div class="pmc-box"><span></span><b>–</b><i></i></div>'.repeat(3)}</div>
-    <div class="hint">Battito medio nei tratti a potenza stabile tra ${band} (${f1 * 100}–${f2 * 100}% della FTP ${ftp} W), almeno 5′ per uscita, senza i primi 10′. Più basso = più in forma. ${cw('■ rulli', ENV.true[1])}, ${cw('○ esterno', ENV.false[1])}; linee: media delle ultime 6${hot.some(Boolean) ? '; 🌡 caldo (almeno 3 °C sopra il tuo solito)' : ''}.</div>${waitTxt}`;
+    <div class="hint">Battito medio nei tratti a potenza stabile tra ${band} (${f1 * 100}–${f2 * 100}% della FTP ${ftp} W), almeno 5′ per uscita, senza i primi 10′. Più basso = più in forma. ${cw('■ rulli', ENV.true[1])}, ${cw('○ esterno', ENV.false[1])}; linee: media delle ultime 6${hot.some(Boolean) ? `; ${cw('rossi', HOT)} = caldo (almeno 3 °C sopra il tuo solito)` : ''}.</div>${waitTxt}`;
   let sel = null;
   const show = i => {
     sel = i;
@@ -541,18 +538,18 @@ function fcView(ctx, mode, view, heat) {
     const a = rides[i], v = val[i], t = tOf(a, i), h = hr[i], env = ENV[!!a.indoor];
     set(0, 'FC', `${Math.round(v.hr)} bpm`, env[2], env[1]);
     set(1, 'Watt', `${Math.round(v.p)} W`, `${Math.round(v.n / 60)}′ stabili`, '#888');
-    set(2, 'Temp.', t != null ? degTxt(t) : '–', t == null ? 'non registrata' : h ? `${h.hot ? '🌡 caldo · ' : ''}solito ${degTxt(h.base)}` : '', h?.hot ? '#d64545' : '#888');
+    set(2, 'Temp.', t != null ? degTxt(t) : '–', t == null ? 'non registrata' : h ? `${h.hot ? 'caldo · ' : ''}solito ${degTxt(h.base)}` : '', h?.hot ? '#d64545' : '#888');
     $('efAt').textContent = '';
     efList(ctx, rides, i, '', () => show(null));
   };
   show(null);
   const ds = envs.map(([f, m]) => ({ label: `Media 6 ${ENV[f][2]}`, data: m.out, borderColor: ENV[f][1], spanGaps: true, pointRadius: 0, tension: .3, borderWidth: 2 }));
   ctx.chart('efChart', {
-    type: 'line', plugins: [selLine(() => sel), hotMark(hot)],
+    type: 'line', plugins: [selLine(() => sel)],
     data: { labels: rides.map(a => dShort(a.date)), datasets: [
       { label: 'FC', data: val.map(v => +v.hr.toFixed(1)), showLine: false,
         pointStyle: rides.map(a => (a.indoor ? 'rect' : 'circle')), pointRadius: rides.map(a => (a.indoor ? 3.5 : 4)), pointBorderWidth: 1.5,
-        pointBackgroundColor: rides.map(a => (a.indoor ? ENV.true[1] + 'bb' : 'transparent')), pointBorderColor: rides.map(a => ENV[!!a.indoor][1]) },
+        pointBackgroundColor: rides.map((a, i) => (a.indoor ? (hot[i] ? HOT : ENV.true[1] + 'bb') : 'transparent')), pointBorderColor: rides.map((a, i) => (hot[i] ? HOT : ENV[!!a.indoor][1])) },
       ...ds,
     ] },
     options: { interaction: { mode: 'index', intersect: false }, layout: { padding: { top: 18 } },
