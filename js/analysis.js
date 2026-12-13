@@ -473,17 +473,18 @@ function efCard(ctx) {
   efShow(null);
   ctx.chart('efChart', {
     type: 'line', plugins: [selLine(() => efSel)],
-    data: { labels: rides.map(a => dShort(a.date)), datasets: [
+    data: { labels: rides.map(a => dShort(a.date)).concat(['', '']), datasets: [
       { label: 'EF uscita', data: rides.map(a => +a.ef.toFixed(2)), showLine: false, pointRadius: 3.5,
         pointStyle: rides.map(a => (mode === 'all' && a.indoor ? 'rect' : 'circle')),
         pointBackgroundColor: rides.map(a => !ev.get(a)?.ok ? '#8889' : Math.abs(a.decoupling) < 5 ? '#1f9d55bb' : '#d98a00bb'), borderColor: 'transparent',
         pointBorderColor: hot.map(h => (h ? HOT : 'transparent')), pointBorderWidth: hot.map(h => (h ? 2.5 : 0)) },
-      { label: 'Tendenza', data: fit.map(v => +v.toFixed(3)), borderColor: ch == null ? '#8888' : ch >= 2 ? '#1f9d55' : ch <= -2 ? '#d98a00' : '#888', borderDash: [6, 4], pointRadius: 0, borderWidth: 2 },
+      // la retta prosegue di 2 posti vuoti a destra (al passo medio tra le uscite)
+      { label: 'Tendenza', data: fit.concat([1, 2].map(k => my + slope * (span + k * span / Math.max(1, rides.length - 1) - mx))).map(v => +v.toFixed(3)), borderColor: ch == null ? '#8888' : ch >= 2 ? '#1f9d55' : ch <= -2 ? '#d98a00' : '#888', borderDash: [6, 4], pointRadius: 0, borderWidth: 2 },
       { label: 'Media 6 uscite', data: roll.map(v => +v.toFixed(2)), borderColor: '#2f6fde', pointRadius: 0, tension: .3, borderWidth: 2 },
     ] },
     options: { interaction: { mode: 'index', intersect: false }, layout: { padding: { top: 18 } },
       // la scelta resta anche togliendo il dito, così si può toccare l'uscita sotto il grafico
-      onHover: (e, els, c) => { if (els.length && els[0].index !== efSel) { efShow(els[0].index); c.draw(); } },
+      onHover: (e, els, c) => { const i = els.length ? Math.min(els[0].index, rides.length - 1) : null; if (i != null && i !== efSel) { efShow(i); c.draw(); } },
       plugins: { legend: { display: false }, tooltip: { enabled: false } },
       scales: { x: { ticks: { maxTicksLimit: 6 } } } },
   });
@@ -520,8 +521,21 @@ function fcView(ctx, mode, view, heat) {
     return idx.length ? { out, last: out[idx[idx.length - 1]], n: idx.length } : null;
   };
   const envs = [true, false].map(f => [f, avgOf(f)]).filter(([, m]) => m);
+  // Tendenza (retta sui giorni) per rulli ed esterno, con almeno 4 uscite; a destra 2 posti vuoti dove la retta prosegue
+  const EXT = 2, N = rides.length, gap = N > 1 ? (rides[N - 1].date - rides[0].date) / (N - 1) : D;
+  const tAt = i => (i < N ? rides[i].date : rides[N - 1].date + (i - N + 1) * gap);
+  const trends = envs.map(([f]) => {
+    const idx = rides.map((a, i) => (!!a.indoor === f ? i : -1)).filter(i => i >= 0);
+    if (idx.length < 4) return null;
+    const xs = idx.map(i => rides[i].date / D), ys = idx.map(i => val[i].hr), mx = avg(xs), my = avg(ys);
+    const sxx = xs.reduce((s, x) => s + (x - mx) ** 2, 0); if (!sxx) return null;
+    const b = xs.reduce((s, x, k) => s + (x - mx) * (ys[k] - my), 0) / sxx, at = i => +(my + b * (tAt(i) / D - mx)).toFixed(1);
+    const data = Array(N + EXT).fill(null); for (const i of idx) data[i] = at(i); for (let i = N; i < N + EXT; i++) data[i] = at(i);
+    return { f, data, month: b * 30 };
+  }).filter(Boolean);
+  const trTxt = trends.map(({ f, month: m }) => `${cw(ENV[f][0], ENV[f][1])} ${Math.abs(m) < 0.5 ? 'stabile' : `${m > 0 ? '+' : '−'}${Math.abs(m).toFixed(1).replace('.', ',')} bpm al mese, ${m < 0 ? 'in miglioramento' : 'in peggioramento'}`}`).join(' · ');
   $('efInfo').innerHTML = `<div class="pmc-leg ef-leg" id="efLeg">${'<div class="pmc-box"><span></span><b>–</b><i></i></div>'.repeat(3)}</div>
-    <div class="hint">Battito medio nei tratti a potenza stabile tra ${band} (${f1 * 100}–${f2 * 100}% della FTP ${ftp} W), almeno 5′ per uscita, senza i primi 10′. Più basso = più in forma. ${cw('■ rulli', ENV.true[1])}, ${cw('○ esterno', ENV.false[1])}; linee: media delle ultime 6${hot.some(Boolean) ? `; ${cw('rossi', HOT)} = caldo (almeno 3 °C sopra il tuo solito)` : ''}.</div>${waitTxt}`;
+    <div class="hint">Battito medio nei tratti a potenza stabile tra ${band} (${f1 * 100}–${f2 * 100}% della FTP ${ftp} W), almeno 5′ per uscita, senza i primi 10′. Più basso = più in forma. ${cw('■ rulli', ENV.true[1])}, ${cw('○ esterno', ENV.false[1])}; linee: media delle ultime 6${trends.length ? '; tratteggio: tendenza' : ''}${hot.some(Boolean) ? `; ${cw('rossi', HOT)} = caldo (almeno 3 °C sopra il tuo solito)` : ''}.</div>${trTxt ? `<div class="hint">Tendenza: ${trTxt}.</div>` : ''}${waitTxt}`;
   let sel = null;
   const show = i => {
     sel = i;
@@ -543,17 +557,18 @@ function fcView(ctx, mode, view, heat) {
     efList(ctx, rides, i, '', () => show(null));
   };
   show(null);
-  const ds = envs.map(([f, m]) => ({ label: `Media 6 ${ENV[f][2]}`, data: m.out, borderColor: ENV[f][1], spanGaps: true, pointRadius: 0, tension: .3, borderWidth: 2 }));
+  const ds = envs.map(([f, m]) => ({ label: `Media 6 ${ENV[f][2]}`, data: m.out, borderColor: ENV[f][1], spanGaps: true, pointRadius: 0, tension: .3, borderWidth: 2 }))
+    .concat(trends.map(t => ({ label: `Tendenza ${ENV[t.f][2]}`, data: t.data, borderColor: ENV[t.f][1] + 'aa', borderDash: [6, 4], spanGaps: true, pointRadius: 0, borderWidth: 1.5 })));
   ctx.chart('efChart', {
     type: 'line', plugins: [selLine(() => sel)],
-    data: { labels: rides.map(a => dShort(a.date)), datasets: [
+    data: { labels: rides.map(a => dShort(a.date)).concat(Array(EXT).fill('')), datasets: [
       { label: 'FC', data: val.map(v => +v.hr.toFixed(1)), showLine: false,
         pointStyle: rides.map(a => (a.indoor ? 'rect' : 'circle')), pointRadius: rides.map(a => (a.indoor ? 3.5 : 4)), pointBorderWidth: 1.5,
         pointBackgroundColor: rides.map((a, i) => (a.indoor ? (hot[i] ? HOT : ENV.true[1] + 'bb') : 'transparent')), pointBorderColor: rides.map((a, i) => (hot[i] ? HOT : ENV[!!a.indoor][1])) },
       ...ds,
     ] },
     options: { interaction: { mode: 'index', intersect: false }, layout: { padding: { top: 18 } },
-      onHover: (e, els, c) => { if (els.length && els[0].index !== sel) { show(els[0].index); c.draw(); } },
+      onHover: (e, els, c) => { const i = els.length ? Math.min(els[0].index, N - 1) : null; if (i != null && i !== sel) { show(i); c.draw(); } },
       plugins: { legend: { display: false }, tooltip: { enabled: false } },
       scales: { x: { ticks: { maxTicksLimit: 6 } }, y: { grace: '10%', ticks: { callback: v => `${v}` } } } },
   });
