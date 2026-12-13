@@ -17,10 +17,13 @@
     .g-hero h1 { margin: 0; font-size: 26px; }
     .g-hero p { margin: 2px 0 0; color: var(--muted); }
     .g-back { display: inline-block; margin: 14px 0 4px; color: var(--accent); text-decoration: none; font-weight: 600; }
-    .toc { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0 18px; }
+    /* barra fissa in alto, piena: sull'iPhone copre la zona della barra di stato, così il testo non ci scorre sotto sfocato */
+    .g-top { position: sticky; top: 0; z-index: 5; background: var(--bg); margin: 0 -16px; padding: calc(10px + env(safe-area-inset-top)) 16px 10px; border-bottom: 1px solid var(--line); }
+    .g-top .g-back { margin: 0; }
+    .toc { position: static; display: flex; flex-wrap: wrap; justify-content: flex-start; gap: 6px; margin: 12px 0 18px; padding: 0; background: none; border: 0; overflow: visible; } /* non la barra fissa dell'app */
     .toc a { text-decoration: none; color: var(--text); background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 5px 12px; font-size: 13px; }
     .toc a:hover { border-color: var(--accent); color: var(--accent); }
-    section.g { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 18px; margin-bottom: 16px; scroll-margin-top: 12px; }
+    section.g { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 18px; margin-bottom: 16px; scroll-margin-top: calc(60px + env(safe-area-inset-top)); }
     section.g > h2 { font-size: 19px; color: var(--text); margin: 0 0 4px; display: flex; align-items: center; gap: 8px; }
     section.g > .lead { color: var(--muted); margin: 0 0 12px; }
     h3 { font-size: 15px; margin: 18px 0 6px; }
@@ -47,7 +50,7 @@
 </head>
 <body>
 <div class="guide">
-  <a class="g-back" href="./">← Torna all'app</a>
+  <div class="g-top"><a class="g-back" href="./">← Torna all'app</a></div>
   <div class="g-hero">
     <img src="icon.svg" alt="">
     <div><h1>Guida di Kairos</h1><p>Il momento giusto per spingere, il momento giusto per recuperare.</p></div>
