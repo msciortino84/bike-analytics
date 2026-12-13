@@ -716,8 +716,27 @@ const CITIES = [
   ['Tashkent', 41.299, 69.240], ['Samarcanda', 39.654, 66.976], ['Bishkek', 42.875, 74.570], ['Ürümqi', 43.825, 87.617], ['Novosibirsk', 55.008, 82.935],
   ['Ulan Bator', 47.886, 106.906], ['Lanzhou', 36.061, 103.834], ["Xi'an", 34.341, 108.940], ['Ekaterinburg', 56.838, 60.597], ['Kazan', 55.796, 49.108],
   ['Murmansk', 68.970, 33.075], ['Tromsø', 69.649, 18.956], ['Rovaniemi', 66.503, 25.729], ['Riga', 56.950, 24.105], ['Minsk', 53.900, 27.567],
+  // mete lontane e città di passaggio sulle loro rotte
+  ['Tunisi', 36.806, 10.181], ['Tripoli', 32.887, 13.191], ['Il Cairo', 30.044, 31.236], ['Gerusalemme', 31.768, 35.214], ['Riad', 24.713, 46.675],
+  ['Dubai', 25.205, 55.271], ['Karachi', 24.861, 67.010], ['Nuova Delhi', 28.614, 77.209], ['Mumbai', 19.076, 72.878], ['Kathmandu', 27.717, 85.324],
+  ['Calcutta', 22.573, 88.364], ['Dacca', 23.810, 90.413], ['Bangkok', 13.756, 100.502], ['Hanoi', 21.028, 105.854], ['Kuala Lumpur', 3.139, 101.687],
+  ['Singapore', 1.352, 103.820], ['Giacarta', -6.208, 106.846], ['Manila', 14.600, 120.984], ['Hong Kong', 22.320, 114.169], ['Shanghai', 31.230, 121.474],
+  ['Seul', 37.567, 126.978], ['Tokyo', 35.676, 139.650], ['Vladivostok', 43.116, 131.886], ['Irkutsk', 52.287, 104.305], ['Jakutsk', 62.035, 129.675],
+  ['Darwin', -12.463, 130.845], ['Alice Springs', -23.698, 133.880], ['Perth', -31.951, 115.861], ['Sydney', -33.869, 151.209], ['Brisbane', -27.470, 153.026],
+  ['Auckland', -36.848, 174.763], ['Port Moresby', -9.443, 147.180], ['Nouméa', -22.276, 166.458],
+  ['Algeri', 36.754, 3.059], ['Marrakech', 31.629, -7.981], ['Dakar', 14.716, -17.467], ['Timbuctù', 16.766, -3.003], ['Niamey', 13.512, 2.112],
+  ['Lagos', 6.524, 3.379], ['Kinshasa', -4.441, 15.266], ['Khartum', 15.501, 32.560], ['Addis Abeba', 9.030, 38.740], ['Nairobi', -1.286, 36.817],
+  ['Dar es Salaam', -6.792, 39.208], ['Luanda', -8.839, 13.289], ['Lusaka', -15.387, 28.323], ['Windhoek', -22.560, 17.066], ['Johannesburg', -26.204, 28.047],
+  ['Città del Capo', -33.925, 18.424], ['Antananarivo', -18.879, 47.508],
+  ['Reykjavik', 64.147, -21.943], ['Azzorre', 37.741, -25.676], ['Capo Verde', 14.933, -23.513], ['Nuuk', 64.181, -51.694], ['Terranova', 47.562, -52.713],
+  ['Montréal', 45.502, -73.567], ['Boston', 42.360, -71.059], ['New York', 40.713, -74.006], ['Chicago', 41.878, -87.630], ['Denver', 39.739, -104.990],
+  ['Las Vegas', 36.170, -115.140], ['Los Angeles', 34.052, -118.244], ['San Francisco', 37.775, -122.419], ['Città del Messico', 19.433, -99.133],
+  ['Miami', 25.762, -80.192], ['Caracas', 10.481, -66.904], ['Recife', -8.048, -34.877], ['Salvador', -12.977, -38.501], ['Rio de Janeiro', -22.907, -43.173],
+  ['San Paolo', -23.551, -46.633], ['Montevideo', -34.901, -56.164], ['Buenos Aires', -34.604, -58.382], ['Brasilia', -15.794, -47.882], ['Manaus', -3.119, -60.022],
 ];
-const DESTS = ['Roma', 'Milano', 'Parigi', 'Berlino', 'Londra', 'Madrid', 'Lisbona', 'Vienna', 'Istanbul', 'Atene', 'Mosca', 'Capo Nord', 'Pechino'];
+const DESTS = ['Roma', 'Milano', 'Parigi', 'Berlino', 'Londra', 'Madrid', 'Lisbona', 'Vienna', 'Istanbul', 'Atene', 'Mosca', 'Capo Nord', 'Pechino',
+  'Il Cairo', 'Reykjavik', 'Dubai', 'Nairobi', 'Nuova Delhi', 'New York', 'Città del Capo', 'Rio de Janeiro', 'Singapore', 'Tokyo', 'Los Angeles',
+  'Buenos Aires', 'Sydney', 'Auckland'];
 const rad = d => d * Math.PI / 180, deg = r => r * 180 / Math.PI;
 function gcDist(a, b) {
   const [l1, g1] = [rad(a[0]), rad(a[1])], [l2, g2] = [rad(b[0]), rad(b[1])];
@@ -740,14 +759,20 @@ function tripCard(ctx) {
   let from = 'Palermo', to = 'Pechino';
   try { from = localStorage.getItem('tripFrom') || from; to = localStorage.getItem('tripTo') || to; } catch { /* predefiniti */ }
   const city = n => CITIES.find(c => c[0] === n);
-  const A = city(from) || CITIES[0], B = city(to) || city('Parigi');
-  const total = gcDist([A[1], A[2]], [B[1], B[2]]);
+  const A = city(from) || CITIES[0], dA = c => gcDist([A[1], A[2]], [c[1], c[2]]);
+  let B = city(to) || city('Parigi'), passed = null;
+  // meta raggiunta: si passa da soli alla prossima meta più lontana (la scelta salvata resta quella)
+  if (dA(B) <= km) {
+    const next = DESTS.filter(n => n !== A[0]).map(city).filter(c => dA(c) > km).sort((p, q) => dA(p) - dA(q))[0];
+    if (next) { passed = B[0]; B = next; }
+  }
+  const total = dA(B);
   const f = Math.min(1, km / total), pos = gcPoint([A[1], A[2]], [B[1], B[2]], f);
   const near = CITIES.filter(c => c[0] !== B[0]).map(c => ({ c, d: gcDist(pos, [c[1], c[2]]) })).sort((x, z) => x.d - z.d)[0];
   const fmt = v => Math.round(v).toLocaleString('it-IT');
   const opt = (list, sel) => list.map(n => `<option${n === sel ? ' selected' : ''}>${n}</option>`).join('');
   const where = f >= 1 ? `<b>Sei arrivato a ${B[0]}!</b> E ti avanzano ancora <b>${fmt(km - total)} km</b>: scegli una meta più lontana.`
-    : `Saresti ${near.d < 40 ? `a <b>${near.c[0]}</b>` : `a ${fmt(near.d)} km da <b>${near.c[0]}</b>`}, al <b>${Math.round(f * 100)}%</b> del viaggio: mancano <b>${fmt(total - km)} km</b> a ${B[0]}.`;
+    : `${passed ? `<b>${passed}</b> raggiunta ✓, prossima meta <b>${B[0]}</b>. ` : ''}Saresti ${near.d < 40 ? `a <b>${near.c[0]}</b>` : `a ${fmt(near.d)} km da <b>${near.c[0]}</b>`}, al <b>${Math.round(f * 100)}%</b> del viaggio: mancano <b>${fmt(total - km)} km</b> a ${B[0]}.`;
   $('tripBody').innerHTML = `<div class="trip-form">
       <label>Partenza <select id="tripFrom">${opt(CITIES.map(c => c[0]).sort((p, q) => p.localeCompare(q)), A[0])}</select></label>
       <label>Meta <select id="tripTo">${opt(DESTS.filter(n => n !== A[0]), B[0])}</select></label></div>
