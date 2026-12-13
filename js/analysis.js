@@ -777,8 +777,13 @@ function tripCard(ctx) {
       <label>Partenza <select id="tripFrom">${opt(CITIES.map(c => c[0]).sort((p, q) => p.localeCompare(q)), A[0])}</select></label>
       <label>Meta <select id="tripTo">${opt(DESTS.filter(n => n !== A[0]), B[0])}</select></label></div>
     <p class="trip-txt">Con i <b>${fmt(km)} km</b> pedalati quest'anno, partendo da ${A[0]} in linea retta verso ${B[0]} (${fmt(total)} km): ${where}</p>
-    <div class="trip-reach">${DESTS.filter(n => n !== A[0]).map(n => { const c = city(n), d = gcDist([A[1], A[2]], [c[1], c[2]]);
-      return { n, d }; }).sort((p, q) => p.d - q.d).map(({ n, d }) => `<span class="${d <= km ? 'ok' : ''}">${d <= km ? '✓' : '○'} ${n} <small>${fmt(d)} km</small></span>`).join('')}</div>
+    <div class="trip-reach">${(() => {
+      // solo le ultime 3 mete raggiunte e quelle che mancano; le altre raggiunte in un numero
+      const all = DESTS.filter(n => n !== A[0]).map(n => ({ n, d: dA(city(n)) })).sort((p, q) => p.d - q.d);
+      const ok = all.filter(x => x.d <= km), hid = Math.max(0, ok.length - 3);
+      return (hid ? `<span class="ok">✓ altre ${hid} mete</span>` : '')
+        + all.slice(hid).map(({ n, d }) => `<span class="${d <= km ? 'ok' : ''}">${d <= km ? '✓' : '○'} ${n} <small>${fmt(d)} km</small></span>`).join('');
+    })()}</div>
     <div id="tripMap" class="trip-map"></div>
     <div class="hint">Distanze in linea d'aria dalla città di partenza: su strada sarebbero circa un quarto in più.</div>`;
   $('tripFrom').onchange = e => { try { localStorage.setItem('tripFrom', e.target.value); } catch { /* ok */ } tripCard(ctx); };
