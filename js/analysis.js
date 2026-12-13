@@ -1,4 +1,4 @@
-import { decEval, DEC_VI, DEC_COAST } from './metrics.js';
+import { decEval, DEC_VI, DEC_COAST, hrAtPower } from './metrics.js';
 import { GOAL_TYPES, GOAL_STYLES, goalCheck, goalRef, hoursLoad, lastYearRef, HOURS_RAMP, HOURS_FULL, SAFE_RAMP, EASY_RAMP, cycleAvgOf, autoCycleInfo, noteCycleChange, yearMode, yearRows, seasonYear, yearProjection, YEAR_P, YEAR_W, YEAR_PCT, YEAR_BASE } from './plan.js';
 // Analisi avanzate (scheda "Analisi"; ogni scheda si può portare in Dashboard dalle Impostazioni).
 // CP e W′, efficienza aerobica, durabilità, pianificatore obiettivo (mostrato nella pagina Piano), anno a quadretti, record.
@@ -222,16 +222,63 @@ async function cpCard(ctx) {
   });
 }
 
-// ---------- Efficienza aerobica: EF (NP ÷ FC) e disaccoppiamento delle uscite di fondo ----------
+// ---------- Efficienza aerobica: EF (NP ÷ FC) e disaccoppiamento delle uscite di fondo; FC a potenza di riferimento ----------
+const cleanN = n => String(n ?? '').replace(/^(MyWhoosh\s*-\s*)?\d{4}-\d{2}-\d{2}\s*-?\s*/, (x, p) => (p ? 'MyWhoosh · ' : ''));
+// Caldo: almeno 3 °C sopra la mediana delle tue uscite dei 90 giorni prima (rulli ed esterno separati, servono
+// almeno 5 uscite con la temperatura). Ritorna { hot, base } o null se non si può dire.
+function heatRef(acts) {
+  const by = new Map([[true, []], [false, []]]);
+  for (const a of acts) if (a.temp != null) by.get(!!a.indoor).push([a.date, a.temp]);
+  return (a, t) => {
+    if (t == null) return null;
+    const xs = by.get(!!a.indoor).filter(([d]) => d < a.date && d >= a.date - 90 * D).map(x => x[1]).sort((x, y) => x - y);
+    if (xs.length < 5) return null;
+    const h = xs.length >> 1, base = xs.length % 2 ? xs[h] : (xs[h - 1] + xs[h]) / 2;
+    return { hot: t >= base + 3, base };
+  };
+}
+const degTxt = t => `${Math.round(t)} °C`;
+// Grafico: linea tratteggiata sull'uscita scelta e 🌡 sopra le uscite col caldo
+const selLine = get => ({ id: 'efLine', afterDatasetsDraw(c) {
+  const i = get(); if (i == null) return;
+  const pt = c.getDatasetMeta(0).data[i]; if (!pt) return;
+  const { top, bottom } = c.chartArea, g = c.ctx;
+  g.save(); g.strokeStyle = '#8888'; g.lineWidth = 1; g.setLineDash([3, 3]);
+  g.beginPath(); g.moveTo(pt.x, top); g.lineTo(pt.x, bottom); g.stroke(); g.restore();
+} });
+const hotMark = hot => ({ id: 'hotMark', afterDatasetsDraw(c) {
+  const g = c.ctx; g.save(); g.font = '11px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'bottom';
+  c.getDatasetMeta(0).data.forEach((pt, i) => { if (hot[i]) g.fillText('🌡', pt.x, pt.y - 5); });
+  g.restore();
+} });
+// Sotto il grafico: le uscite del giorno toccato (ognuna apre il suo dettaglio) o un invito a toccare
+function efList(ctx, rides, i, tag, onBack) {
+  const el = $('efRides');
+  if (i == null) el.innerHTML = '<span class="hint">Tocca un punto per vedere l’uscita</span>';
+  else {
+    const a = rides[i], day = startOfDayT(a.date), same = rides.filter(r => startOfDayT(r.date) === day);
+    el.innerHTML = `<div class="ef-rh"><b>${dShort(a.date)}</b> · ${same.length > 1 ? `${same.length} uscite` : 'uscita'}${tag}<button type="button" class="ef-x" title="Torna al periodo">✕</button></div>` + same.map(r => `<button type="button" class="ef-ride" data-i="${rides.indexOf(r)}">${cleanN(r.name)} ›</button>`).join('');
+  }
+  const tap = e => {
+    const b = e.target.closest('.ef-ride'); if (b) return ctx.openDetail?.(rides[+b.dataset.i]);
+    if (e.target.closest('.ef-x')) onBack();
+  };
+  // su iPhone il primo tocco dopo aver scorso il grafico può non diventare un click: si apre già al rilascio del dito
+  el.onpointerup = e => { if (e.pointerType !== 'mouse') { e.preventDefault(); tap(e); } };
+  el.onclick = e => { if (!e.pointerType || e.pointerType === 'mouse') tap(e); };
+}
 function efCard(ctx) {
   const R = ctx.R;
-  // Filtro Tutte / Indoor / Outdoor (ricordato sul dispositivo)
-  let mode = 'all';
-  try { mode = localStorage.getItem('efMode') || 'all'; } catch { /* predefinito */ }
-  $('efMode').querySelectorAll('button').forEach(b => {
-    b.classList.toggle('on', b.dataset.m === mode);
-    b.onclick = () => { try { localStorage.setItem('efMode', b.dataset.m); } catch { /* ok */ } efCard(ctx); };
-  });
+  // Filtro Tutte / Indoor / Outdoor e vista EF / FC Z2 / FC Z3 (ricordati sul dispositivo)
+  const pref = (k, d, ok) => { try { const v = localStorage.getItem(k); return ok.includes(v) ? v : d; } catch { return d; } };
+  const mode = pref('efMode', 'all', ['all', 'in', 'out']), view = pref('efView', 'ef', ['ef', 'z2', 'z3']);
+  for (const [id, cur, attr] of [['efMode', mode, 'm'], ['efView', view, 'v']])
+    $(id).querySelectorAll('button').forEach(b => {
+      b.classList.toggle('on', b.dataset[attr] === cur);
+      b.onclick = () => { try { localStorage.setItem(id, b.dataset[attr]); } catch { /* ok */ } efCard(ctx); };
+    });
+  const heat = heatRef(ctx.acts);
+  if (view !== 'ef') return fcView(ctx, mode, view, heat);
   const rides = ctx.acts.filter(a => a.ef > 0 && a.date >= R.from && a.date < R.to + D && (a.movingTime || 0) >= 2700 && (a.ifactor ?? 1) <= 0.85
     && (mode === 'all' || (mode === 'in') === !!a.indoor))
     .sort((a, b) => a.date - b.date);
@@ -254,6 +301,7 @@ function efCard(ctx) {
   const decs = rides.filter(a => ev.get(a)?.ok).map(a => Math.abs(a.decoupling));
   const nNo = rides.filter(a => ev.get(a) && !ev.get(a).ok).length;
   const dAvg = avg(decs), dOk = decs.filter(x => x < 5).length;
+  const hot = rides.map(a => !!heat(a, a.temp)?.hot);
   // Verdetto in due righe: motore (EF) e resistenza (disaccoppiamento)
   const eng = ch == null ? ['', '→', 'Motore: servono almeno 5 uscite su 2 settimane per vedere la tendenza.']
     : ch >= 2 ? ['good', '↑', `Motore in crescita: +${ch.toFixed(0)}% di watt a parità di battito in ${wk} settimane.`]
@@ -272,8 +320,7 @@ function efCard(ctx) {
     <div class="pmc-box" style="--c:#1f9d55"><span>EF</span><b>–</b><i></i></div>
     <div class="pmc-box" style="--c:#d98a00"><span>Disaccopp.</span><b>–</b><i></i></div>
     <div class="pmc-box" style="--c:#2f6fde"><span>Media 6</span><b>–</b><i></i></div></div>
-    <div class="hint">Punti: singole uscite, verdi se il disaccoppiamento è sotto il 5%, arancio se sopra, grigi se non valutabile (VI oltre ${String(DEC_VI).replace('.', ',')} o almeno ${DEC_COAST}% del tempo a pedali fermi: troppi saliscendi o soste)${mode === 'all' ? "; ■ indoor, ● all'aperto" : ''}. Linea blu: media delle ultime 6; tratteggio: tendenza (sale = stai migliorando). Sui rulli il caldo alza il disaccoppiamento: confronta Indoor e Outdoor.</div>`;
-  const cleanN = n => String(n ?? '').replace(/^(MyWhoosh\s*-\s*)?\d{4}-\d{2}-\d{2}\s*-?\s*/, (x, p) => (p ? 'MyWhoosh · ' : ''));
+    <div class="hint">Punti: singole uscite, verdi se il disaccoppiamento è sotto il 5%, arancio se sopra, grigi se non valutabile (VI oltre ${String(DEC_VI).replace('.', ',')} o almeno ${DEC_COAST}% del tempo a pedali fermi: troppi saliscendi o soste)${mode === 'all' ? "; ■ indoor, ● all'aperto" : ''}${hot.some(Boolean) ? '; 🌡 caldo (almeno 3 °C sopra il tuo solito)' : ''}. Linea blu: media delle ultime 6; tratteggio: tendenza (sale = stai migliorando). Sui rulli il caldo alza il disaccoppiamento: confronta Indoor e Outdoor.</div>`;
   const decTxt = a => { const e = ev.get(a); return !e ? '–' : e.ok ? `${Math.abs(a.decoupling).toFixed(1)}%` : 'n.v.'; };
   let efSel = null;
   const efShow = i => {
@@ -284,34 +331,19 @@ function efCard(ctx) {
       set(1, dAvg != null ? dAvg.toFixed(1) + '%' : '–', decs.length ? `${dOk}/${decs.length} sotto 5%` : nNo ? 'non valutabile' : '');
       set(2, roll[lastI].toFixed(2), 'ultime 6');
       $('efAt').innerHTML = `<b>${rides.length}</b> uscite di fondo`;
-      $('efRides').innerHTML = '<span class="hint">Tocca un punto per vedere l’uscita</span>';
+      efList(ctx, rides, null);
       return;
     }
-    const a = rides[i], e = ev.get(a), day = startOfDayT(a.date);
+    const a = rides[i], e = ev.get(a);
     set(0, a.ef.toFixed(2), 'uscita');
     set(1, decTxt(a), e && !e.ok ? e.why : e ? (Math.abs(a.decoupling) < 5 ? '✓ sotto 5%' : '⚠ sopra 5%') : '');
     set(2, roll[i].toFixed(2), `tendenza ${fit[i].toFixed(2)}`);
     $('efAt').textContent = '';
-    const same = rides.filter(r => startOfDayT(r.date) === day);
-    $('efRides').innerHTML = `<div class="ef-rh"><b>${dShort(a.date)}</b> · ${same.length > 1 ? `${same.length} uscite` : 'uscita'}<button type="button" class="ef-x" title="Torna al periodo">✕</button></div>` + same.map(r => `<button type="button" class="ef-ride" data-i="${rides.indexOf(r)}">${cleanN(r.name)} ›</button>`).join('');
-  };
-  // su iPhone il primo tocco dopo aver scorso il grafico può non diventare un click: si apre già al rilascio del dito
-  $('efRides').onpointerup = e => { if (e.pointerType !== 'mouse') { e.preventDefault(); efTap(e); } };
-  $('efRides').onclick = e => { if (!e.pointerType || e.pointerType === 'mouse') efTap(e); };
-  const efTap = e => {
-    const b = e.target.closest('.ef-ride'); if (b) return ctx.openDetail?.(rides[+b.dataset.i]);
-    if (e.target.closest('.ef-x')) efShow(null);
+    efList(ctx, rides, i, a.temp != null ? ` · ${degTxt(a.temp)}${hot[i] ? ' 🌡' : ''}` : '', () => efShow(null));
   };
   efShow(null);
-  const efLine = { id: 'efLine', afterDatasetsDraw(c) {
-    if (efSel == null) return;
-    const pt = c.getDatasetMeta(0).data[efSel]; if (!pt) return;
-    const { top, bottom } = c.chartArea, g = c.ctx;
-    g.save(); g.strokeStyle = '#8888'; g.lineWidth = 1; g.setLineDash([3, 3]);
-    g.beginPath(); g.moveTo(pt.x, top); g.lineTo(pt.x, bottom); g.stroke(); g.restore();
-  } };
   ctx.chart('efChart', {
-    type: 'line', plugins: [efLine],
+    type: 'line', plugins: [selLine(() => efSel), hotMark(hot)],
     data: { labels: rides.map(a => dShort(a.date)), datasets: [
       { label: 'EF uscita', data: rides.map(a => +a.ef.toFixed(2)), showLine: false, pointRadius: 3.5,
         pointStyle: rides.map(a => (mode === 'all' && a.indoor ? 'rect' : 'circle')),
@@ -324,6 +356,76 @@ function efCard(ctx) {
       onHover: (e, els, c) => { if (els.length && els[0].index !== efSel) { efShow(els[0].index); c.draw(); } },
       plugins: { legend: { display: false }, tooltip: { enabled: false } },
       scales: { x: { ticks: { maxTicksLimit: 6 } } } },
+  });
+}
+
+// FC a potenza di riferimento: battito medio nei tratti a potenza stabile in Z2 (65–75% FTP) o Z3 (80–90%), almeno
+// 5′ per uscita (riassunto salvato con l'uscita: hrPowerBins). Stessi watt per tutte le uscite = si vede la forma;
+// rulli ed esterno separati (sui rulli il battito è più alto), con la temperatura di quei tratti.
+const FC_BAND = { z2: [0.65, 0.75], z3: [0.80, 0.90] };
+const ENV = { true: ['Rulli', '#2f6fde', 'rulli'], false: ['Esterno', '#1f9d55', "all'aperto"] };
+function fcView(ctx, mode, view, heat) {
+  const R = ctx.R, ftp = ctx.settings?.ftp, [f1, f2] = FC_BAND[view];
+  const lo = Math.round((ftp || 0) * f1), hi = Math.floor((ftp || 0) * f2), band = `${lo}–${hi} W`;
+  const kind = mode === 'in' ? ' sui rulli' : mode === 'out' ? " all'aperto" : '';
+  const inP = ctx.acts.filter(a => a.date >= R.from && a.date < R.to + D && (mode === 'all' || (mode === 'in') === !!a.indoor));
+  const rides = [], val = [];
+  if (ftp) for (const a of [...inP].sort((x, y) => x.date - y.date)) { const v = hrAtPower(a.hrp, lo, hi); if (v) { rides.push(a); val.push(v); } }
+  // uscite non ancora lette (si scaricano un po' alla volta, fino a 12 mesi indietro)
+  const wait = inP.filter(a => !a.hrp && a.source === 'intervals' && a.avgHr > 0 && a.avgPower > 0 && (a.movingTime || 0) >= 1500 && a.date >= Date.now() - 365 * D).length;
+  const waitTxt = wait ? `<p class="hint">Ancora da leggere: ${wait} uscite del periodo, arrivano con le prossime sincronizzazioni.</p>` : '';
+  if (rides.length < 3) {
+    $('efInfo').innerHTML = `<p class="hint">${!ftp ? 'Imposta la FTP: la fascia di watt parte da lì.' : `Nel periodo ${rangeLbl(R)} ci sono meno di 3 uscite${kind} con almeno 5′ stabili a ${band}: allarga il periodo${mode !== 'all' ? ' o scegli Tutte' : ''}.`}</p>${waitTxt}`;
+    $('efAt').textContent = ''; $('efRides').innerHTML = '';
+    ctx.chart('efChart', { type: 'line', data: { labels: [], datasets: [] } });
+    return;
+  }
+  const tOf = (a, i) => val[i].temp ?? a.temp ?? null;
+  const hr = rides.map((a, i) => heat(a, tOf(a, i)));
+  const hot = hr.map(h => !!h?.hot);
+  // media delle ultime 6, separata per rulli ed esterno
+  const avgOf = flag => {
+    const idx = rides.map((a, i) => (!!a.indoor === flag ? i : -1)).filter(i => i >= 0), out = rides.map(() => null);
+    idx.forEach((i, k) => { out[i] = +avg(idx.slice(Math.max(0, k - 5), k + 1).map(j => val[j].hr)).toFixed(1); });
+    return idx.length ? { out, last: out[idx[idx.length - 1]], n: idx.length } : null;
+  };
+  const envs = [true, false].map(f => [f, avgOf(f)]).filter(([, m]) => m);
+  $('efInfo').innerHTML = `<div class="pmc-leg ef-leg" id="efLeg">${'<div class="pmc-box"><span></span><b>–</b><i></i></div>'.repeat(3)}</div>
+    <div class="hint">Battito medio nei tratti a potenza stabile tra ${band} (${f1 * 100}–${f2 * 100}% della FTP ${ftp} W), almeno 5′ per uscita, senza i primi 10′. Più basso = più in forma. ■ rulli, ○ esterno; linee: media delle ultime 6${hot.some(Boolean) ? '; 🌡 caldo (almeno 3 °C sopra il tuo solito)' : ''}.</div>${waitTxt}`;
+  let sel = null;
+  const show = i => {
+    sel = i;
+    const box = [...$('efLeg').querySelectorAll('.pmc-box')];
+    const set = (k, lbl, v, sub, c) => { box[k].style.setProperty('--c', c); box[k].querySelector('span').textContent = lbl; box[k].querySelector('b').textContent = v; box[k].querySelector('i').textContent = sub; };
+    if (i == null) {
+      envs.forEach(([f, m], k) => set(k, ENV[f][0], `${Math.round(m.last)} bpm`, 'media ultime 6', ENV[f][1]));
+      if (envs.length < 2) set(1, 'Uscite', String(rides.length), `con 5′ a ${band}`, '#888');
+      set(2, 'Fascia', band, `FTP ${ftp} W`, '#888');
+      $('efAt').innerHTML = `<b>${rides.length}</b> uscite`;
+      efList(ctx, rides, null);
+      return;
+    }
+    const a = rides[i], v = val[i], t = tOf(a, i), h = hr[i], env = ENV[!!a.indoor];
+    set(0, 'FC', `${Math.round(v.hr)} bpm`, env[2], env[1]);
+    set(1, 'Watt', `${Math.round(v.p)} W`, `${Math.round(v.n / 60)}′ stabili`, '#888');
+    set(2, 'Temp.', t != null ? degTxt(t) : '–', t == null ? 'non registrata' : h ? `${h.hot ? '🌡 caldo · ' : ''}solito ${degTxt(h.base)}` : '', h?.hot ? '#d64545' : '#888');
+    $('efAt').textContent = '';
+    efList(ctx, rides, i, '', () => show(null));
+  };
+  show(null);
+  const ds = envs.map(([f, m]) => ({ label: `Media 6 ${ENV[f][2]}`, data: m.out, borderColor: ENV[f][1], spanGaps: true, pointRadius: 0, tension: .3, borderWidth: 2 }));
+  ctx.chart('efChart', {
+    type: 'line', plugins: [selLine(() => sel), hotMark(hot)],
+    data: { labels: rides.map(a => dShort(a.date)), datasets: [
+      { label: 'FC', data: val.map(v => +v.hr.toFixed(1)), showLine: false,
+        pointStyle: rides.map(a => (a.indoor ? 'rect' : 'circle')), pointRadius: rides.map(a => (a.indoor ? 3.5 : 4)), pointBorderWidth: 1.5,
+        pointBackgroundColor: rides.map(a => (a.indoor ? ENV.true[1] + 'bb' : 'transparent')), pointBorderColor: rides.map(a => ENV[!!a.indoor][1]) },
+      ...ds,
+    ] },
+    options: { interaction: { mode: 'index', intersect: false }, layout: { padding: { top: 18 } },
+      onHover: (e, els, c) => { if (els.length && els[0].index !== sel) { show(els[0].index); c.draw(); } },
+      plugins: { legend: { display: false }, tooltip: { enabled: false } },
+      scales: { x: { ticks: { maxTicksLimit: 6 } }, y: { grace: '10%', ticks: { callback: v => `${v}` } } } },
   });
 }
 

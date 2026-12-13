@@ -101,6 +101,7 @@ export async function fetchActivitiesRange(settings, from, to) {
       indoor: a.trainer === true || /Virtual/i.test(a.type || ''),
       decoupling: a.decoupling ?? null,      // % di deriva del battito a parità di potenza
       ef: a.icu_efficiency_factor ?? null,   // efficienza: NP / FC media
+      temp: a.average_temp ?? null,          // °C medi registrati dal ciclocomputer (se ha il sensore)
       ...dupInfo(a),                         // dupOf: doppione di un'altra (nascosto); dups: i suoi doppioni
     }));
   rides.dayLoads = dayLoads;
@@ -144,19 +145,20 @@ export async function fetchWellness(settings, days = 180) {
 // Stream secondo per secondo di una singola attività.
 export async function fetchStreams(settings, activityId) {
   const id = String(activityId).replace(/^icu-/, '');
-  const list = await callRaw(settings, `/activity/${id}/streams?types=time,watts,heartrate,altitude,distance,cadence,latlng`);
+  const list = await callRaw(settings, `/activity/${id}/streams?types=time,watts,heartrate,altitude,distance,cadence,latlng,temp`);
   const get = t => list.find(s => s.type === t)?.data || [];
   const ll = list.find(s => s.type === 'latlng');
   return { time: get('time'), power: get('watts'), hr: get('heartrate'), alt: get('altitude'), dist: get('distance'), cad: get('cadence'),
-    lat: ll?.data || [], lng: ll?.data2 || [], v: 2 };
+    lat: ll?.data || [], lng: ll?.data2 || [], temp: get('temp'), v: 2 };
 }
 
-// Solo tempo e watt di un'uscita (pochi dati): per ricostruire i blocchi alla sincronizzazione
-export async function fetchWatts(settings, activityId) {
+// Solo tempo e watt di un'uscita (pochi dati): per ricostruire i blocchi alla sincronizzazione; con withHr anche
+// battito, cadenza e temperatura, per la FC a potenza di riferimento
+export async function fetchWatts(settings, activityId, withHr = false) {
   const id = String(activityId).replace(/^icu-/, '');
-  const list = await callRaw(settings, `/activity/${id}/streams?types=time,watts`);
+  const list = await callRaw(settings, `/activity/${id}/streams?types=time,watts${withHr ? ',heartrate,cadence,temp' : ''}`);
   const get = t => list.find(s => s.type === t)?.data || [];
-  return { time: get('time'), power: get('watts') };
+  return { time: get('time'), power: get('watts'), ...(withHr ? { hr: get('heartrate'), cad: get('cadence'), temp: get('temp') } : {}) };
 }
 
 // Crea un allenamento pianificato nel calendario di intervals.

@@ -1,5 +1,5 @@
 import { parseFit } from './fit.js';
-import { analyzeRecords, pmc, CURVE_DURATIONS, POWER_ZONES, startOfDay, bestEfforts, normalizedPower, powerZones, decEval } from './metrics.js';
+import { analyzeRecords, pmc, CURVE_DURATIONS, POWER_ZONES, startOfDay, bestEfforts, normalizedPower, powerZones, decEval, hrPowerBins, HRP_V } from './metrics.js';
 import { SPORT, fetchAthlete, fetchActivities, fetchActivitiesRange, fetchEvents, fetchPowerCurve, fetchWellness, fetchStreams, fetchWatts, createWorkout, createRace, moveEventDate, putWellness, deleteEvent, eventFit, activityFit, updateWorkout, oauthUrl, oauthToken } from './intervals.js';
 import { initPrefSync } from './prefsync.js';
 import { workoutOptions, stats as wkStats } from './wkedit.js';
@@ -13,7 +13,7 @@ import { fuelPlan, fuelHtml, setStartHabits } from './fuel.js';
 import { renderAnalysis, goalCard } from './analysis.js';
 import { habits, renderHabits, buildPlan, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v262';
+const APP_VERSION = 'v263';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -388,23 +388,37 @@ async function sync({ auto = false } = {}) {
   }
 }
 
-// L'uscita riscaricata da intervals tiene quello che c'era solo qui: gli stream del dettaglio e i blocchi
-const keepLocal = (a, p) => (p?.streams || p?.blk ? { ...a, ...(p.streams ? { streams: p.streams } : {}), ...(p.blk ? { blk: p.blk } : {}) } : a);
-// Blocchi delle uscite fatte (calendario, piano, dettaglio), ricostruiti dai watt una volta per uscita e salvati con
-// l'uscita. Quelle delle ultime 8 settimane si scaricano (solo tempo e watt, pochi dati); quelle più vecchie quando
-// le apri; quelle con gli stream già salvati (aperte prima o da file) si calcolano qui senza rete.
+// L'uscita riscaricata da intervals tiene quello che c'era solo qui: gli stream del dettaglio, i blocchi, la FC per potenza
+const keepLocal = (a, p) => (p?.streams || p?.blk || p?.hrp ? { ...a, ...(p.streams ? { streams: p.streams } : {}), ...(p.blk ? { blk: p.blk } : {}), ...(p.hrp ? { hrp: p.hrp } : {}) } : a);
+// Blocchi (calendario, piano, dettaglio) e FC a potenza di riferimento (scheda Efficienza) delle uscite fatte, calcolati
+// una volta per uscita e salvati con l'uscita. Ultime 8 settimane: si scaricano subito (tempo e watt, più battito,
+// cadenza e temperatura se manca la FC). Fino a 12 mesi indietro: solo per la FC, al massimo 20 uscite per
+// sincronizzazione, dalle più recenti. Quelle con gli stream già salvati (aperte prima o da file) si calcolano senza rete.
+const HRP_DAYS = 365, HRP_BATCH = 20;
 async function fillBlocks() {
-  const from = Date.now() - 56 * 864e5;
-  let n = 0;
-  for (const a of await getAll()) {
+  const now = Date.now(), from = now - 56 * 864e5, old = now - HRP_DAYS * 864e5;
+  let n = 0, net = 0;
+  for (const a of (await getAll()).sort((x, y) => y.date - x.date)) {
+    if (a.sport || a.planned || a.dupOf) continue;
     const ftp = a.ftp || settings.ftp;
-    if (a.sport || a.planned || a.dupOf || a.blk?.v === BLK_V || !ftp) continue;
-    let s = a.streams;
-    if (!s?.time?.length) {
-      if (a.source !== 'intervals' || a.date < from || !(a.avgPower > 0)) continue;
-      try { s = await fetchWatts(settings, a.id); } catch { break; } // rete o accesso: si riprova alla prossima sincronizzazione
-    }
-    await putAct({ ...a, blk: rideBlocks(movingWatts(s.time, s.power || []), ftp, !!a.indoor) }); n++;
+    const needB = !!ftp && a.blk?.v !== BLK_V;
+    const needH = a.hrp?.v !== HRP_V && a.avgHr > 0 && a.avgPower > 0 && (a.movingTime || 0) >= 1500;
+    if (!needB && !needH) continue;
+    const st = a.streams?.time?.length ? a.streams : null;
+    const stH = !!st && (a.source !== 'intervals' || 'temp' in st); // stream salvati prima della temperatura: si riscaricano
+    const icu = a.source === 'intervals' && a.avgPower > 0;
+    let s = null, withH = stH;
+    try {
+      if (needH && !stH && icu && (a.date >= from || (a.date >= old && net < HRP_BATCH))) { net++; s = await fetchWatts(settings, a.id, true); withH = true; }
+      else if (st) s = st;
+      else if (needB && icu && a.date >= from) s = await fetchWatts(settings, a.id);
+    } catch (e) { if (e.status === 404) continue; break; } // rete o accesso: si riprova alla prossima sincronizzazione
+    if (!s?.time) continue;
+    const upd = {};
+    if (needB) upd.blk = rideBlocks(movingWatts(s.time, s.power || []), ftp, !!a.indoor);
+    if (needH && withH) upd.hrp = hrPowerBins(s);
+    if (!upd.blk && !upd.hrp) continue;
+    await putAct({ ...a, ...upd }); n++;
   }
   return n > 0;
 }
@@ -418,7 +432,7 @@ async function backfillHistory() {
   if (h.athlete !== who) h = { athlete: who, to: Date.now() - SYNC_DAYS * 864e5, empty: 0, n: 0 };
   if (h.done) return false;
   const stop = new Date(1995, 0, 1).getTime();
-  const withStreams = new Map((await getAll()).filter(a => a.streams || a.blk).map(a => [a.id, a]));
+  const withStreams = new Map((await getAll()).filter(a => a.streams || a.blk || a.hrp).map(a => [a.id, a]));
   while (h.empty < 3 && h.to > stop) {
     const from = h.to - 365 * 864e5;
     status(`Scarico lo storico completo: ${new Date(from).getFullYear()}–${new Date(h.to).getFullYear()} · ${h.n} uscite finora…`);
@@ -461,9 +475,11 @@ async function importFiles(files) {
         const streams = {
           time: rs.map(r => Math.round((r.t - t0) / 1000)), power: rs.map(r => r.power), hr: rs.map(r => r.hr),
           alt: rs.map(r => r.alt), dist: rs.map(r => r.dist), cad: rs.map(r => r.cad),
-          lat: rs.map(r => r.lat), lng: rs.map(r => r.lng), v: 2,
+          lat: rs.map(r => r.lat), lng: rs.map(r => r.lng), temp: rs.map(r => r.temp), v: 2,
         };
-        await putAct({ ...a, id: 'fit-' + a.date, source: 'fit', name: f.name.replace(/\.fit$/i, ''), streams });
+        const tl = rs.map(r => r.temp).filter(x => x != null);
+        await putAct({ ...a, id: 'fit-' + a.date, source: 'fit', name: f.name.replace(/\.fit$/i, ''), streams,
+          ...(tl.length ? { temp: Math.round(tl.reduce((x, y) => x + y, 0) / tl.length * 10) / 10 } : {}) });
         ok++;
       } else if (/\.json$/i.test(f.name)) {
         const data = JSON.parse(await f.text());

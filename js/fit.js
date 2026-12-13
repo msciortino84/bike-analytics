@@ -69,6 +69,7 @@ export function parseFit(buffer) {
         speed: v[73] != null ? v[73] / 1000 : v[6] != null ? v[6] / 1000 : null, // m/s
         dist: v[5] != null ? v[5] / 100 : null, // m
         alt: v[78] != null ? v[78] / 5 - 500 : v[2] != null ? v[2] / 5 - 500 : null,
+        temp: v[13] ?? null, // °C
       });
     } else if (msg.global === 18) {
       session = {

@@ -141,6 +141,63 @@ export function coastPct(s) {
   }
   return pedal + coast ? coast / (pedal + coast) * 100 : null;
 }
+// ---------- FC a potenza di riferimento ----------
+// Riassunto di un'uscita, salvato con l'uscita: per ogni fascia di 5 W i secondi "stabili", con la somma della FC
+// (media di 30″) e della temperatura. Stabile = dopo i primi 10′ e prima degli ultimi 5′, pedalando (cadenza media
+// dei 30″ ≥ 70, se c'è), potenza regolare (variazione nei 30″ ≤ 20% della media), battito valido. La fascia di
+// watt si sceglie dopo, dalla FTP, così cambiando FTP non serve riscaricare nulla.
+export const HRP_V = 1;
+export function hrPowerBins(s) {
+  const T = s?.time, P = s?.power, H = s?.hr, C = s?.cad, M = s?.temp;
+  const none = { v: HRP_V, none: true };
+  if (!T?.length || !P?.some(w => w > 0) || !H?.some(h => h > 0)) return none;
+  const N = Math.min(T[T.length - 1] + 1, 86400);
+  if (N < 1500) return none;
+  const nan = () => new Float64Array(N).fill(NaN);
+  const p = nan(), h = nan(), c = nan(), m = nan();
+  const hasC = !!C?.some(x => x > 0), hasM = !!M?.some(x => x != null);
+  for (let i = 0; i < T.length; i++) {
+    const k = T[i]; if (!(k >= 0 && k < N)) continue;
+    if (P[i] != null) p[k] = P[i];
+    if (H[i] > 0) h[k] = H[i];
+    if (hasC && C[i] != null) c[k] = C[i];
+    if (hasM && M[i] != null) m[k] = M[i];
+  }
+  // buchi del battito fino a 3″: si uniscono con una retta
+  for (let a = -1, k = 0; k < N; k++) if (!isNaN(h[k])) {
+    if (a >= 0 && k - a > 1 && k - a <= 4) for (let j = a + 1; j < k; j++) h[j] = h[a] + (h[k] - h[a]) * (j - a) / (k - a);
+    a = k;
+  }
+  // medie mobili centrate di 30″ sui valori presenti (almeno 24 su 30)
+  const roll = (x, sq = false) => {
+    const cs = new Float64Array(N + 1), cn = new Float64Array(N + 1);
+    for (let k = 0; k < N; k++) { const ok = !isNaN(x[k]); cs[k + 1] = cs[k] + (ok ? (sq ? x[k] * x[k] : x[k]) : 0); cn[k + 1] = cn[k] + ok; }
+    const out = nan();
+    for (let k = 0; k < N; k++) { const lo = Math.max(0, k - 15), hi = Math.min(N, k + 15), n = cn[hi] - cn[lo]; if (n >= 24) out[k] = (cs[hi] - cs[lo]) / n; }
+    return out;
+  };
+  const p30 = roll(p), p2 = roll(p, true), h30 = roll(h), c30 = hasC ? roll(c) : null;
+  const bins = new Map();
+  for (let k = 600; k <= N - 301; k++) {
+    if (!(p[k] > 0) || !(h[k] >= 60 && h[k] <= 220) || isNaN(h30[k]) || !(p30[k] > 0)) continue;
+    if (hasC && !(c30[k] >= 70)) continue;
+    if (Math.sqrt(Math.max(p2[k] - p30[k] * p30[k], 0)) / p30[k] > 0.2) continue;
+    const w = Math.round(p30[k] / 5) * 5, b = bins.get(w) || [w, 0, 0, 0, 0];
+    b[1]++; b[2] += h30[k];
+    if (!isNaN(m[k])) { b[3] += m[k]; b[4]++; }
+    bins.set(w, b);
+  }
+  if (!bins.size) return none;
+  const r1 = x => Math.round(x * 10) / 10;
+  return { v: HRP_V, b: [...bins.values()].sort((x, y) => x[0] - y[0]).map(([w, n, hs, ts, tn]) => (tn ? [w, n, r1(hs), r1(ts), tn] : [w, n, r1(hs)])) };
+}
+// FC media nei secondi stabili tra lo e hi watt (almeno 5′), con potenza e temperatura di quei secondi
+export function hrAtPower(hrp, lo, hi, min = 300) {
+  if (!hrp?.b) return null;
+  let n = 0, hs = 0, ws = 0, ts = 0, tn = 0;
+  for (const [w, k, h, t, m] of hrp.b) if (w >= lo && w <= hi) { n += k; hs += h; ws += w * k; if (m) { ts += t; tn += m; } }
+  return n >= min ? { hr: hs / n, p: ws / n, temp: tn >= n / 2 ? ts / tn : null, n } : null;
+}
 export function decEval(a) {
   if (a.decoupling == null) return null;
   const vi = a.np && a.avgPower ? a.np / a.avgPower : null;

@@ -893,6 +893,7 @@ button.pmc-box { font: inherit; color: inherit; cursor: pointer; text-align: lef
 .ana-nums span { display: block; line-height: 1.25; margin-top: 2px; }
 .ana-nums span i { display: block; font-style: normal; font-size: 10.5px; opacity: .8; }
 /* Efficienza aerobica: caselline con i valori, uscite del giorno toccato sotto il grafico */
+.ef-view { display: flex; width: max-content; margin: 2px 0 4px; }
 .ef-leg { gap: 6px; }
 .ef-leg .pmc-box { flex-direction: column; align-items: flex-start; gap: 0; padding: 4px 8px; min-width: 0; }
 .ef-leg .pmc-box span { font-size: 11px; }
