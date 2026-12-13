@@ -317,9 +317,9 @@ export async function powerCurveCard(ctx) {
   $('curveLeg').onclick = e => { const b = e.target.closest('.cp-day'), a = b && ctx.acts.find(x => x.id === b.dataset.act); if (a) ctx.openDetail?.(a); };
   // Sotto il grafico: FTP stimata e W′ col calcolo della scheda CP; l'eFTP di intervals (modello a un parametro) solo per confronto
   const ef = !!(E.curP?._eftp || C.curP?._eftp), kj = X => (X.cur ? `${(X.cur.wp / 1000).toFixed(1)} kJ` : '–');
-  const row = (col, lbl, X, pts, r) => `<span class="pc-nm"><i class="pc-dot" style="background:${col}"></i>${lbl}<small>${rl(r)}</small></span>${!pts.length ? '<em>nessun dato</em>'
+  const row = (col, lbl, X, pts, r) => `<span class="pc-nm"><i class="pc-dot" style="background:${col}"></i>${lbl}<small>${rl(r).replace(' – ', '–')}</small></span>${!pts.length ? '<em>nessun dato</em>'
     : `<b>${X.est ? `${X.est} W` : '–'}</b><b>${kj(X)}</b>${ef ? `<span>${X.curP?._eftp ? `${X.curP._eftp} W` : '–'}</span>` : ''}`}`;
-  $('curveFoot').innerHTML = `<div class="pc-tb${ef ? '' : ' pc-tb3'}"><span></span><span class="pc-h">FTP stimata</span><span class="pc-h">W′</span>${ef ? '<span class="pc-h">eFTP</span>' : ''}${row(PC_COL, 'Periodo', E, P, R)}${row(PC_COL2, name, C, Q, RC)}</div>`;
+  $('curveFoot').innerHTML = `<div class="pc-tb${ef ? '' : ' pc-tb3'}"><span></span><span class="pc-h">FTP<br>stimata</span><span class="pc-h">W′</span>${ef ? '<span class="pc-h">eFTP</span>' : ''}${row(PC_COL, 'Periodo', E, P, R)}${row(PC_COL2, name, C, Q, RC)}</div>`;
   const ftp = ctx.settings?.ftp;
   const vline = { id: 'pcLine', afterDatasetsDraw(c) {
     const x = c.scales.x.getPixelForValue(sel), g = c.ctx, { top, bottom } = c.chartArea;
