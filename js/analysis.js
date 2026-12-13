@@ -284,7 +284,7 @@ export async function powerCurveCard(ctx) {
   const name = ever ? 'Storica' : 'Anno scorso';
   if (!P.length) {
     $('curveInfo').innerHTML = '<p class="hint">Nessun dato di potenza nel periodo.</p>';
-    $('curveAt').textContent = ''; $('curveFoot').innerHTML = '';
+    $('curveFoot').innerHTML = '';
     ctx.chart('curveChart', { type: 'line', data: { datasets: [] } });
     return;
   }
@@ -311,7 +311,6 @@ export async function powerCurveCard(ctx) {
     const d = p && q ? p.w - q.w : null, pct = d != null ? d / q.w * 100 : null, sg = x => (x >= 0 ? '+' : '−');
     set(2, 'Differenza', pct == null ? '–' : `${sg(pct)}${Math.abs(Math.round(pct))}%`, d == null ? '' : `${sg(d)}${Math.abs(Math.round(d))} W`,
       pct == null || Math.abs(pct) < 1 ? '#888' : pct > 0 ? '#1f9d55' : '#d64545');
-    $('curveAt').innerHTML = `<b>${secLbl(t)}</b>`;
   };
   show(sel);
   $('curveLeg').onclick = e => { const b = e.target.closest('.cp-day'), a = b && ctx.acts.find(x => x.id === b.dataset.act); if (a) ctx.openDetail?.(a); };
@@ -326,6 +325,12 @@ export async function powerCurveCard(ctx) {
     g.save(); g.strokeStyle = '#8888'; g.lineWidth = 1; g.setLineDash([3, 3]);
     g.beginPath(); g.moveTo(x, top); g.lineTo(x, bottom); g.stroke(); g.setLineDash([]);
     for (const [pts, col] of [[P, PC_COL], [Q, PC_COL2]]) { const v = pcAt(pts, sel); if (v) { g.fillStyle = col; g.beginPath(); g.arc(x, c.scales.y.getPixelForValue(v.w), 4, 0, 2 * Math.PI); g.fill(); } }
+    // la durata scelta, in un'etichetta sopra la linea: la segue mentre scorri (dentro i bordi del grafico)
+    const css = getComputedStyle(c.canvas), txt = secLbl(sel);
+    g.font = `700 12px ${css.fontFamily}`;
+    const w = g.measureText(txt).width + 14, h = 20, lx = Math.min(c.chartArea.right - w / 2, Math.max(c.chartArea.left + w / 2, x));
+    g.fillStyle = css.getPropertyValue('--text').trim() || '#222'; g.beginPath(); g.roundRect(lx - w / 2, top - h - 4, w, h, 10); g.fill();
+    g.fillStyle = css.getPropertyValue('--card').trim() || '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(txt, lx, top - h / 2 - 4);
     g.restore();
   } };
   const TK = [1, 5, 15, 30, 60, 120, 300, 600, 1200, 3600, 7200, 14400, 28800].filter(v => v <= xMax * 1.05);
@@ -336,7 +341,7 @@ export async function powerCurveCard(ctx) {
       { label: name, data: Q.map(p => ({ x: p.s, y: Math.round(p.w) })), borderColor: PC_COL2, borderWidth: 2, pointRadius: 0, cubicInterpolationMode: 'monotone' },
       ...(ftp ? [{ label: 'FTP', data: [{ x: 1, y: ftp }, { x: xMax, y: ftp }], borderColor: '#8891a0', borderDash: [5, 5], borderWidth: 1, pointRadius: 0 }] : []),
     ] },
-    options: { parsing: false, normalized: true, layout: { padding: { top: 18 } }, interaction: { mode: 'nearest', axis: 'x', intersect: false },
+    options: { parsing: false, normalized: true, layout: { padding: { top: 28 } }, interaction: { mode: 'nearest', axis: 'x', intersect: false },
       // col dito (o il mouse) si scorre la curva: la durata segue il dito, senza saltare da un punto all'altro
       onHover: (e, els, c) => {
         const a = c.chartArea; if (e.x == null || e.x < a.left || e.x > a.right) return;
