@@ -1440,7 +1440,9 @@ export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = 
   if (forced && wkStart === mondayOf(Date.now())) deloadAlert = { forced: true };
   else if (signals?.level && wkStart === mondayOf(Date.now()) && !inDeload && !taperWk && !trans) {
     const nxt = S?.at(addDays(wkStart, 7));
-    deloadAlert = { level: signals.level, list: signals.list, nextDeload: !!nxt && ['deload', 'taper'].includes(nxt.type) };
+    // settimana già chiusa (niente più da fare da oggi): lo scarico si propone dalla settimana prossima, il fatto non si tocca
+    const tdy = sod(now), left = plan.some(d => d.date >= tdy && d.state !== 'done');
+    deloadAlert = { level: signals.level, list: signals.list, nextDeload: !!nxt && ['deload', 'taper'].includes(nxt.type), next: !left };
   }
   if (trans) notes.push({ level: 'good', text: 'Settimana di transizione dopo l’obiettivo: solo uscite facili e corte per recuperare, poi si riparte.' });
   if (yFree && !inDeload) notes.push({ level: 'good', text: `Transizione: uscite libere e facili, a sensazione${yRow?.w !== 'free' ? '' : ', niente lavori'}. Circa ${fmtH(Math.round(yH * 2) / 2 * 3600)} a settimana (${yRow.vol}% delle tue ore).` });
@@ -2002,10 +2004,11 @@ export function renderPlan(el, plan, { svg = () => '', blocksOf = () => [], ftp 
   const da = plan.deloadAlert;
   // scarico anticipato: anche lui un pulsantino sotto il titolo
   const dlChip = da?.forced && onDeload ? '<button class="pl-wm on" data-dl="undo" title="Scarico anticipato da te · tocca per tornare al piano">↺ Annulla scarico</button>' : '';
-  const dlHtml = !da || !onDeload || da.forced ? '' : `<div class="ana-note ${da.level === 'must' ? 'bad' : 'warn'} pl-dl"><b>${da.level === 'must' ? 'Scarico da fare' : 'Scarico consigliato'}</b>
+  const dlHtml = !da || !onDeload || da.forced ? '' : `<div class="ana-note ${da.level === 'must' ? 'bad' : 'warn'} pl-dl"><b>${da.level === 'must' ? 'Scarico da fare' : 'Scarico consigliato'}${da.next ? ' dalla settimana prossima' : ''}</b>
       <ul>${da.list.map(x => `<li>${x.grave ? '<b>' : ''}${esc(x.text)}${x.grave ? '</b>' : ''}</li>`).join('')}</ul>
-      <span class="hint">${da.nextDeload ? 'La settimana prossima è già di scarico: puoi anticiparlo da oggi.' : `Anticipando, questa settimana diventa di scarico (uscite più corte, ${plan.dlEasy ? 'tutte facili' : 'solo richiami leggeri'})${plan.goal ? ' e i blocchi ripartono dalla settimana prossima' : ''}.`}</span>
-      <button class="pl-dl-b" data-dl="now">Anticipa lo scarico</button></div>`;
+      ${da.next ? (da.nextDeload ? '<span class="hint">La settimana prossima è già di scarico.</span>' : '<button class="pl-dl-b" data-dl="next">Fai scarico la prossima settimana</button>')
+      : `<span class="hint">${da.nextDeload ? 'La settimana prossima è già di scarico: puoi anticiparlo da oggi.' : `Anticipando, i giorni che mancano diventano di scarico (uscite più corte, ${plan.dlEasy ? 'tutte facili' : 'solo richiami leggeri'})${plan.goal ? ' e i blocchi ripartono dalla settimana prossima' : ''}.`}</span>
+      <button class="pl-dl-b" data-dl="now">Anticipa lo scarico</button>`}</div>`;
   // "Fai scarico" / "Fai carico" su questa settimana o su una futura (con la stagione): i blocchi dopo si riadattano
   const wm = plan.wkMode, curWk = mondayOf(today);
   // scarico/carico deciso da te: un pulsantino sulla riga sotto il titolo (la spiegazione nel suggerimento)
@@ -2013,7 +2016,7 @@ export function renderPlan(el, plan, { svg = () => '', blocksOf = () => [], ftp 
     : wm.user ? `<button class="pl-wm on" data-wm="undo" title="${wm.user === 'deload' ? 'Scarico deciso da te' : 'Carico deciso da te: lo scarico passa alla settimana dopo'} · tocca per tornare al piano">↺ Annulla ${wm.user === 'deload' ? 'scarico' : 'carico'}</button>`
     : wm.type === 'deload' && !wm.post && wm.season ? '<button class="pl-wm" data-wm="load" title="Lo scarico passa alla settimana dopo">Fai carico</button>'
     : wm.type === 'load' ? `<button class="pl-wm" data-wm="deload" title="Questa settimana di scarico${wm.season ? ': i blocchi dopo ripartono da qui' : ''}">Fai scarico</button>` : '';
-  const urgent = pct > 115 ? `<div class="ana-note bad">Settimana del ${pct - 100}% sopra il carico giusto: rischio di sovraccarico. Tocca un giorno e riducilo con <b>↓ Riduci</b>.</div>` : '';
+  const urgent = pct > 115 && plan.days.some(d => d.date >= sod(Date.now()) && d.state !== 'done') ? `<div class="ana-note bad">Settimana del ${pct - 100}% sopra il carico giusto: rischio di sovraccarico. Tocca un giorno e riducilo con <b>↓ Riduci</b>.</div>` : '';
   const notes = plan.notes.filter(n => n.text);
   const hasWarn = notes.some(n => n.level === 'warn');
   // date corte su una riga: "17–23 mag" o "28 dic – 3 gen"
@@ -2108,6 +2111,7 @@ export function renderPlan(el, plan, { svg = () => '', blocksOf = () => [], ftp 
       el._open = {};
       onEdit(k, { ...rest, mod: true, ...(nm ? { tname: nm } : b.dataset.tk ? { tk: b.dataset.tk } : {}) });
     }
+    else if (b.dataset.dl === 'next') { el._open = {}; onWeekMode?.(addDays(plan.wkStart, 7), 'deload'); }
     else if (b.dataset.dl) { el._open = {}; onDeload?.(b.dataset.dl === 'now'); }
     else if (b.dataset.wsave) { // testo scritto a mano: sostituisce la proposta e il giorno resta confermato
       const k = b.dataset.wsave, text = el.querySelector('[data-wta]')?.value || '';
