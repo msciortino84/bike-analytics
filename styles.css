@@ -283,8 +283,10 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 100%; }
 .cal-inline .cal-detail { margin: 2px 0 6px; padding: 10px; border: 1px solid var(--accent); box-shadow: none; }
 .cal-inline .cal-detail h2 { display: none; }
 .cal-inline .cal-detail .name { font-size: 15px; }
-/* uscita fatta (col workout previsto o da sola): sfondo coi colori di KAIROS, molto sfumati */
-.cal-ev.done, .cal-act { background: linear-gradient(100deg, #1f9d5526, #2f6fde26 28%, #7b3fbf26 52%, #d6454522 76%, #d98a0026), var(--card); border: 1px solid color-mix(in srgb, #7b3fbf 28%, var(--line)); }
+/* giorno con un'uscita fatta: tutta l'area del giorno sfumata coi colori di KAIROS; il nome con la ✓ verde davanti */
+.cal-day:has(.cal-ev.done, .cal-act) { background: linear-gradient(100deg, #1f9d5524, #2f6fde24 28%, #7b3fbf24 52%, #d6454520 76%, #d98a0024), var(--bg); }
+.cal-act { background: var(--card); border: 1px solid var(--line); }
+.cal-ok { color: var(--good); font-weight: 800; margin-right: 3px; }
 .cal-ev.sel, .cal-act.sel { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 .cal-done { color: var(--good); font-weight: 600; }
 .cal-day:has(.cal-trash) .cal-date { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
