@@ -908,7 +908,12 @@ button.pmc-box { font: inherit; color: inherit; cursor: pointer; text-align: lef
 .pc-all.on { background: #d6609a; border-color: #d6609a; color: #fff; font-weight: 600; }
 .pc-nm small { margin-left: 5px; font-size: 10.5px; }
 .pc-tb .pc-h { line-height: 1.2; }
-#curveLeg .pmc-box i { display: block; white-space: nowrap; -webkit-line-clamp: unset; }
+#curveLeg .pmc-box i { display: block; white-space: nowrap; -webkit-line-clamp: unset; min-height: 1.2em; }
+/* nome a sinistra e W/kg a destra sulla stessa riga; se non c'è posto i W/kg vanno a capo, mai sovrapposti */
+#curveLeg .pmc-box { flex-direction: row; flex-wrap: wrap; justify-content: space-between; align-items: baseline; column-gap: 3px; padding: 4px 7px; }
+#curveLeg .pmc-box b, #curveLeg .pmc-box i { flex-basis: 100%; }
+#curveLeg .pc-kg { margin-left: auto; font-size: 10px; color: var(--muted); white-space: nowrap; }
+#curveLeg .pc-kg:empty { display: none; }
 #curveLeg .cp-day { font-size: 11px; padding: 2px 0; }
 .pc-rg .pc-dot { width: 7px; height: 7px; }
 .ef-view { display: flex; width: max-content; margin: 2px 0 4px; }
