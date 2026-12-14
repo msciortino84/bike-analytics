@@ -286,6 +286,9 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 100%; }
 /* giorno con un'uscita fatta: tutta l'area del giorno sfumata coi colori di KAIROS; il nome con la ✓ verde davanti */
 .cal-day:has(.cal-ev.done, .cal-act) { background: linear-gradient(100deg, #1f9d5524, #2f6fde24 28%, #7b3fbf24 52%, #d6454520 76%, #d98a0024), var(--bg); }
 .cal-act { background: var(--card); border: 1px solid var(--line); }
+/* sul tema scuro la sfumatura più forte, altrimenti non si vede */
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .cal-day:has(.cal-ev.done, .cal-act) { background: linear-gradient(100deg, #1f9d5550, #2f6fde50 28%, #7b3fbf55 52%, #d645454a 76%, #d98a0050), var(--bg); } }
+:root[data-theme="dark"] .cal-day:has(.cal-ev.done, .cal-act) { background: linear-gradient(100deg, #1f9d5550, #2f6fde50 28%, #7b3fbf55 52%, #d645454a 76%, #d98a0050), var(--bg); }
 .cal-ok { color: var(--good); font-weight: 800; margin-right: 3px; }
 .cal-ev.sel, .cal-act.sel { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 .cal-done { color: var(--good); font-weight: 600; }
