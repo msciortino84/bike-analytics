@@ -13,7 +13,7 @@ import { fuelPlan, fuelHtml, setStartHabits } from './fuel.js';
 import { renderAnalysis, goalCard, powerCurveCard } from './analysis.js';
 import { habits, renderHabits, buildPlan, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v272';
+const APP_VERSION = 'v273';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -1478,9 +1478,9 @@ async function render() {
     if ((i === pmcIdx && !force) || !pR.length) return;
     pmcIdx = i; const d = pR[i] || {};
     $('pmcLeg').querySelectorAll('.pmc-box b').forEach((el, k) => { const v = k === 2 && d.ctl != null && d.atl != null ? Math.round(d.ctl) - Math.round(d.atl) : d[PMC_S[k][1]]; el.textContent = v == null ? '–' : (k === 2 && v > 0 ? '+' : '') + Math.round(v); }); // forma = fitness − fatica mostrate
-    // Forma: la casellina prende il colore della zona e ne dice il nome
+    // Forma: la casellina prende il colore della zona (senza nome: basta il colore)
     const fb = $('pmcLeg').querySelector('.pmc-box[data-k="2"]'), fv = d.ctl != null && d.atl != null ? Math.round(d.ctl) - Math.round(d.atl) : d.tsb;
-    if (fb && fv != null) { const z = formZone(Math.round(fv)); fb.style.setProperty('--c', z[1]); fb.querySelector('span').innerHTML = `Forma<small class="fz">${z[2]}</small>`; }
+    if (fb && fv != null) { const z = formZone(Math.round(fv)); fb.style.setProperty('--c', z[1]); fb.querySelector('span').textContent = 'Forma'; }
     $('pmcDay').innerHTML = `${i === pR.length - 1 ? 'oggi' : pmcLbl[i]} · <b>${Math.round(d.load || 0)}</b> TSS${pmcWk ? ` · settimana <b class="wk">${Math.round(wkTot.get(wkOfIdx[i]) || 0)}</b>` : ''}`;
   };
   const pmcLast = () => pmcShow(pR.length - 1);
@@ -2329,7 +2329,7 @@ function drawPlanPmc(plan, src) {
   const show = i => {
     const x = i < 0 ? endPt : S[i];
     leg.innerHTML = SER.map(([l, k, c], j) => { const v = j === 2 ? Math.round(x.ctl) - Math.round(x.atl) : Math.round(x[k]); /* la forma torna con i numeri mostrati */ const z = j === 2 ? zone(v) : null;
-      return `<div class="pmc-box" style="--c:${z ? z[1] : c}"><span>${l}${z ? `<small class="fz">${z[2]}</small>` : ''}</span><b>${j === 2 && v > 0 ? '+' : ''}${v}</b></div>`; }).join('');
+      return `<div class="pmc-box" style="--c:${z ? z[1] : c}"><span>${l}</span><b>${j === 2 && v > 0 ? '+' : ''}${v}</b></div>`; }).join('');
     if (i < 0) { day.innerHTML = `<span>fine settimana · <b>${L.date < today ? 'fatto' : 'previsto'}</b></span><span>tocca un giorno</span>`; return; }
     const nm = new Date(x.date).toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric' });
     day.innerHTML = `<span>${nm} · <b>${i < cut ? 'fatto' : 'previsto'}</b></span><span><b>${Math.round(x.load)}</b> TSS</span>`;
