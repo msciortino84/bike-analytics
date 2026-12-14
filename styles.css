@@ -1005,7 +1005,6 @@ button.pmc-box { font: inherit; color: inherit; cursor: pointer; text-align: lef
 .oauth-on { margin: 0 0 4px; font-size: 16px; }
 .oauth-on b { font-weight: 700; }
 #oauthBox .linkbtn { margin-left: 0; }
-#apiKeyToggle { margin-top: 6px; }
 #prefSyncState { margin-top: 10px; }
 #prefSyncState:empty { display: none; }
 

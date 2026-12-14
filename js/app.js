@@ -13,7 +13,7 @@ import { fuelPlan, fuelHtml, setStartHabits } from './fuel.js';
 import { renderAnalysis, goalCard, powerCurveCard } from './analysis.js';
 import { habits, renderHabits, buildPlan, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v277';
+const APP_VERSION = 'v278';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -52,7 +52,7 @@ function saveSettings(s) {
   kvSet('settings', s).catch(() => {});
 }
 let settings = loadSettings();
-// Collegato a intervals: con "Accedi con intervals.icu" (token) oppure con la chiave API
+// Collegato a intervals: con "Accedi con intervals.icu" (token) o con la vecchia chiave API già salvata
 const loggedIn = () => !!(settings.token || settings.apiKey);
 if (!settings.apiKey && !settings.token) {
   const saved = await kvGet('settings').catch(() => null);
@@ -186,39 +186,22 @@ function placeRangeBar(tab) {
 
 // ---------- Impostazioni ----------
 function fillSettings() {
-  for (const k of ['athleteId', 'apiKey', 'proxyUrl', 'ftp', 'lthr', 'weight']) $(k).value = settings[k] ?? '';
+  for (const k of ['ftp', 'lthr', 'weight']) $(k).value = settings[k] ?? '';
 }
-function storeLogin() {
-  settings = { ...settings, athleteId: $('athleteId').value.trim(), apiKey: $('apiKey').value.trim(), proxyUrl: $('proxyUrl').value.trim() };
-  saveSettings(settings);
-}
-// Invio del form: il browser lo vede come un accesso e propone di salvare la password.
-$('loginForm').addEventListener('submit', e => {
-  e.preventDefault();
-  storeLogin();
-  if (!settings.apiKey) { status('Inserisci la chiave API.'); return; }
-  document.querySelector('[data-tab=dash]').click();
-  $('syncBtn').click();
-});
-// Salvataggio automatico appena scrivi (anche quando il portachiavi compila i campi).
-for (const k of ['athleteId', 'apiKey', 'proxyUrl']) $(k).addEventListener('change', storeLogin);
 
 // ---------- Accedi con intervals.icu (OAuth) ----------
-// Il Client ID è pubblico (è nell'indirizzo di accesso); finché è vuoto resta solo la chiave API.
+// Unico accesso: OAuth. Il Client ID è pubblico (è nell'indirizzo di accesso).
+// Chi era già collegato con la vecchia chiave API continua a funzionare finché non accede qui.
 const OAUTH_ID = '2245';
 const OAUTH_SCOPE = 'ACTIVITY:READ,WELLNESS:WRITE,CALENDAR:WRITE,SETTINGS:WRITE';
 // indirizzo di ritorno registrato su intervals: la cartella dell'app, senza index.html
 const OAUTH_BACK = location.origin + location.pathname.replace(/index\.html$/, '');
 function drawLogin() {
-  const on = !!OAUTH_ID, tok = !!settings.token;
-  $('oauthBox').hidden = !on;
+  const tok = !!settings.token;
   $('oauthOut').hidden = tok; $('oauthIn').hidden = !tok;
+  $('oauthOld').hidden = tok || !settings.apiKey;
   $('oauthName').textContent = settings.athleteName || 'il tuo account';
-  // con il login attivo la chiave API resta nascosta (si apre a richiesta), a meno che sia già in uso
-  $('apiKeyFields').hidden = on && !settings.apiKey && !$('apiKeyFields').dataset.open;
-  $('apiKeyToggle').hidden = !on || tok || !$('apiKeyFields').hidden;
 }
-$('apiKeyToggle').onclick = () => { $('apiKeyFields').dataset.open = '1'; drawLogin(); };
 $('oauthLogin').onclick = async () => {
   const o = await oauthUrl({ clientId: OAUTH_ID, redirect: OAUTH_BACK, scope: OAUTH_SCOPE });
   try { localStorage.setItem('oauthPending', JSON.stringify({ verifier: o.verifier, state: o.state, at: Date.now() })); } catch { /* ok */ }
@@ -243,7 +226,7 @@ async function oauthReturn() {
   try {
     status('Collegamento a intervals…');
     const r = await oauthToken({ clientId: OAUTH_ID, code: q.get('code'), verifier: p.verifier });
-    settings = { ...settings, token: r.token, athleteId: r.athleteId || '0', athleteName: r.name, oauthScope: r.scope };
+    settings = { ...settings, apiKey: null, token: r.token, athleteId: r.athleteId || '0', athleteName: r.name, oauthScope: r.scope };
     saveSettings(settings);
     status(`Collegato a intervals come ${r.name || 'atleta'}.`);
     return true;
@@ -310,7 +293,7 @@ function parseHealthCsv(text) {
 $('healthCsv').onchange = async e => {
   const f = e.target.files[0]; e.target.value = '';
   if (!f) return;
-  if (!loggedIn()) return status('Prima accedi con ID atleta e chiave di intervals.');
+  if (!loggedIn()) return status('Prima accedi a intervals in Impostazioni.');
   const rows = parseHealthCsv(await f.text());
   if (!rows.length) return status('Nel file non ho trovato righe valide (data;hrv;fc_riposo;sonno_ore).');
   const fmt = ([d, r]) => `${d.split('-').reverse().join('/')}: ${[r.hrv && `HRV ${r.hrv}`, r.restingHR && `FC ${r.restingHR}`, r.sleepSecs && `sonno ${(r.sleepSecs / 3600).toFixed(1)} h`].filter(Boolean).join(', ')}`;
@@ -1320,7 +1303,7 @@ async function render() {
   $('workout').hidden = !!plannedToday && acts.length > 0;
   if (!acts.length) {
     $('workout').innerHTML = `<h2>Benvenuto</h2>
-      <div>Per iniziare vai in <b>Impostazioni</b>, inserisci ID atleta e chiave di intervals.icu e premi <b>Accedi e sincronizza</b>.
+      <div>Per iniziare vai in <b>Impostazioni</b> e premi <b>Accedi con intervals.icu</b>.
       In alternativa carica i tuoi file .fit nella scheda Attività.</div>
       <button class="primary" onclick="document.querySelector('[data-tab=set]').click()">Vai alle impostazioni</button>`;
   } else $('workout').innerHTML = `
