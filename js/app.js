@@ -13,7 +13,7 @@ import { fuelPlan, fuelHtml, setStartHabits } from './fuel.js';
 import { renderAnalysis, goalCard, powerCurveCard } from './analysis.js';
 import { habits, renderHabits, buildPlan, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v276';
+const APP_VERSION = 'v277';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -1957,8 +1957,9 @@ async function uploadPlan(days, redraw) {
 // Anteprima: la scheda Analisi compare aprendo l'app con ?beta (poi resta attiva su questo dispositivo; ?beta=0 la toglie)
 const BETA = true; // scheda Analisi e schede spostabili: pubblicate per tutti
 // La Readiness non è spostabile: resta sempre in cima alla Dashboard
-const DASH_DEFAULT = ['kpis', 'workout', 'pmc', 'advice', 'year', 'radarPower', 'radarHr', 'well', 'week', 'month', 'curve', 'zones'];
-const CARD_ORDER = [...DASH_DEFAULT, 'cp', 'ef', 'dur', 'climb', 'trip', 'heat', 'rec']; // l'obiettivo sta nella pagina Piano
+// disposizione di partenza (chi non ha mai spostato le schede); chi le ha sistemate tiene la sua
+const DASH_DEFAULT = ['kpis', 'workout', 'pmc', 'advice', 'well', 'cp', 'curve', 'ef', 'dur', 'week'];
+const CARD_ORDER = [...DASH_DEFAULT, 'zones', 'month', 'year', 'rec', 'radarPower', 'radarHr', 'climb', 'trip', 'heat']; // l'obiettivo sta nella pagina Piano
 const NEW_CARDS = new Set(['climb', 'trip']);
 function dashCards() {
   if (BETA) try { const v = JSON.parse(localStorage.getItem('dashCards')); if (Array.isArray(v)) return new Set(v); } catch { /* predefinite */ }
