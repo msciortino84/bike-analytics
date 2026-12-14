@@ -1242,8 +1242,16 @@ export function makeWorkout(kind, secs, ftp, opts = {}) {
     desc.push('Defaticamento', '- 10m 50%');
     params = { sets: n, work, pct, rec, v: opts.v || 0, label, variant: v, ...['series', 'reps', 'ext', 'climb'].reduce((o, k) => (opts[k] ? { ...o, [k]: opts[k] } : o), {}), ...(mic || {}) };
   }
-  // testo per intervals generato dai blocchi: le coppie che si ripetono diventano "Nx"
-  if (B.length) { desc.length = 0; desc.push(...stepsText(B)); }
+  // cadenza in ogni blocco: quella del lavoro se c'è, altrimenti 85–95 rpm (95–105 dal 106% FTP in su)
+  for (const b of B) if (!b.rpm) b.rpm = Math.max(b.from, b.to) >= 106 ? '95-105rpm' : '85-95rpm';
+  // testo per intervals generato dai blocchi: le coppie che si ripetono diventano "Nx"; i titoli di riscaldamento e defaticamento
+  if (B.length) {
+    desc.length = 0; desc.push(...stepsText(B));
+    const L = B[B.length - 1];
+    if (B.length > 2 && desc[0].startsWith('-') && (B[0].from !== B[0].to || B[0].from < 76)) { desc.unshift('Riscaldamento'); if (desc[2]?.startsWith('-')) desc.splice(2, 0, ''); }
+    if (B.length > 2 && L.from < 60 && L.to < 60 && desc[desc.length - 1].startsWith('-') && desc[desc.length - 2] !== '') desc.splice(desc.length - 1, 0, '', 'Defaticamento');
+    else if (B.length > 2 && L.from < 60 && desc[desc.length - 2] === '') desc.splice(desc.length - 1, 0, 'Defaticamento');
+  }
   const T = B.reduce((x, b) => x + b.secs, 0);
   const IF = blocksIF(B); // come la potenza normalizzata di intervals (media mobile di 30″)
   return { kind, params, name: params?.recall ? RECALL_NAME : KIND_NAME[kind], short, blocks: B, description: desc.join('\n'), secs: T, tss: Math.round(T / 3600 * IF * IF * 100), IF: +IF.toFixed(2) };

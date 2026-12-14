@@ -13,6 +13,13 @@ const zoneOf = p => ZONES.find(z => p < z.max);
 const COLORS = ['#8891a0', '#2f6fde', '#1f9d55', '#d98a00', '#e0662b', '#d64545', '#7b3fbf'];
 // sweet spot (88–94% FTP, tra Z3 e Z4): colore e nome suoi
 const isSS = p => p >= 88 && p < 95;
+// cadenza del passo ("85-95rpm" dopo la %): scritta accanto ai watt, scelte rapide sul blocco selezionato
+const CAD_RE = /\s*\b(\d{2,3}(?:-\d{2,3})?)\s*rpm\b/i;
+const cadOf = l => (String(l.after || '').match(CAD_RE) || [])[1] || null;
+const setCad = (l, v) => { l.after = String(l.after || '').replace(CAD_RE, '') + (v ? ` ${v}rpm` : ''); };
+const cadTxt = v => `${v.replace('-', '–')} rpm`;
+const CADS = ['50-60', '85-95', '95-105', '105-110'];
+const cadDef = p => (p >= 106 ? '95-105' : '85-95'); // blocchi nuovi
 const colorOf = p => (isSS(p) ? '#e3b505' : COLORS[ZONES.indexOf(zoneOf(p))]);
 const fmtDur = s => { const h = Math.floor(s / 3600), m = Math.round((s % 3600) / 60); return h ? `${h}h${String(m).padStart(2, '0')}` : `${m}′`; };
 const durLbl = s => (s >= 3600 ? fmtDur(s) : s >= 60 ? `${Math.floor(s / 60)}′${s % 60 ? String(s % 60).padStart(2, '0') + '″' : ''}` : `${s}″`);
@@ -86,11 +93,13 @@ export function guidedEditor(box, { text, ftp, title = '', saveLabel = 'Salva', 
   const watts = p => (ftp ? ` · ${Math.round(ftp * p / 100)} W` : '');
   function row(l, ref, ctx) {
     const p = (l.from + l.to) / 2, zn = zoneOf(p), pct = l.from !== l.to ? `${Math.round(l.from)}→${Math.round(l.to)}` : `${Math.round(l.from)}%`;
-    const extra = (l.after || '').trim();
+    const cad = cadOf(l), extra = String(l.after || '').replace(CAD_RE, '').trim();
+    const cads = sel === ref ? ['', ...CADS, ...(cad && !CADS.includes(cad) ? [cad] : [])] : null;
     return `<div class="wg-row${sel === ref ? ' sel' : ''}" data-ref="${ref}"><span class="wg-z" style="background:${colorOf(p)}"></span>
-      <div class="wg-nm"><b>${esc(nameOf(l, ctx))}${l.inl ? ` <em>${l.inl}×</em>` : ''}</b><small>${zoneOf(Math.min(l.from, l.to)) !== zoneOf(Math.max(l.from, l.to)) ? `${zoneOf(l.from).z}→${zoneOf(l.to).z}` : isSS(p) ? 'Z3–Z4' : zn.z}${l.from === l.to ? watts(p) : ''}${extra ? ' · ' + esc(extra) : ''}</small></div>
+      <div class="wg-nm"><b>${esc(nameOf(l, ctx))}${l.inl ? ` <em>${l.inl}×</em>` : ''}</b><small>${zoneOf(Math.min(l.from, l.to)) !== zoneOf(Math.max(l.from, l.to)) ? `${zoneOf(l.from).z}→${zoneOf(l.to).z}` : isSS(p) ? 'Z3–Z4' : zn.z}${l.from === l.to ? watts(p) : ''}${cad ? ' · ' + cadTxt(cad) : ''}${extra ? ' · ' + esc(extra) : ''}</small></div>
       <div class="wg-ctl wg-d"><button data-a="dur" data-d="-1" aria-label="Più corto">−</button><span class="wg-pin" data-a="durin" role="button" tabindex="0" title="Tocca per scrivere la durata">${durLbl(l.secs)}</span><button data-a="dur" data-d="1" aria-label="Più lungo">+</button></div>
-      <div class="wg-ctl wg-p"><button data-a="pct" data-d="-1" aria-label="Meno intenso">−</button><span class="wg-pin" data-a="pctin" role="button" tabindex="0" title="Tocca per scrivere la %">${pct}</span><button data-a="pct" data-d="1" aria-label="Più intenso">+</button></div></div>`;
+      <div class="wg-ctl wg-p"><button data-a="pct" data-d="-1" aria-label="Meno intenso">−</button><span class="wg-pin" data-a="pctin" role="button" tabindex="0" title="Tocca per scrivere la %">${pct}</span><button data-a="pct" data-d="1" aria-label="Più intenso">+</button></div>${cads ? `
+      <div class="wg-cad" role="group" aria-label="Cadenza">${cads.map(v => `<button data-a="cad" data-v="${v}" class="${(cad || '') === v ? 'on' : ''}">${v ? cadTxt(v) : 'libera'}</button>`).join('')}</div>` : ''}</div>`;
   }
   function warnings(st) {
     const w = [];
@@ -117,7 +126,7 @@ export function guidedEditor(box, { text, ftp, title = '', saveLabel = 'Salva', 
         });
         body += '</div>';
       } else if (it.type === 'step') body += row(it, `${i}`, { first: `${i}` === firstRef, last: `${i}` === lastRef });
-      else if (it.raw.trim()) body += `<div class="wg-txt">${esc(it.raw.trim())}</div>`;
+      else if (it.raw.trim() && !/^(riscaldamento|defaticamento)$/i.test(it.raw.trim())) body += `<div class="wg-txt">${esc(it.raw.trim())}</div>`; // i titoli restano nel testo, i blocchi hanno già il nome
     });
     box.innerHTML = `<div class="wk-ed wg">
       <div class="wk-h">✎ Modifica il workout${title ? ` <small>${esc(title)}</small>` : ''}</div>
@@ -143,14 +152,14 @@ export function guidedEditor(box, { text, ftp, title = '', saveLabel = 'Salva', 
   function insert(zk) {
     const z = ZONES[zk], [gi, gj] = sel ? String(sel).split('.').map(Number) : [];
     if (gj != null && where === 'in') { // dentro la serie, dopo il blocco selezionato
-      const step = { ...parse(`- ${items[gi].list[gj].secs <= 600 ? '3m' : '10m'} ${z.add}%`)[0] };
+      const step = { ...parse(`- ${items[gi].list[gj].secs <= 600 ? '3m' : '10m'} ${z.add}% ${cadDef(z.add)}rpm`)[0] };
       items[gi].list.splice(gj + 1, 0, step); sel = `${gi}.${gj + 1}`; return;
     }
-    place({ ...parse(`- 10m ${z.add}%`)[0] });
+    place({ ...parse(`- 10m ${z.add}% ${cadDef(z.add)}rpm`)[0] });
   }
   // nuova serie: 4 × (4′ fuori soglia + 4′ recupero), poi si sistema con + e −
   function insertGroup() {
-    place({ kind: 'group', head: '', n: 4, list: parse(`- 4m ${ZONES[4].add}%\n- 4m ${ZONES[0].add}%`) });
+    place({ kind: 'group', head: '', n: 4, list: parse(`- 4m ${ZONES[4].add}% ${cadDef(ZONES[4].add)}rpm\n- 4m ${ZONES[0].add}% ${cadDef(ZONES[0].add)}rpm`) });
     sel = `${sel}.0`;
   }
   function place(it) {
@@ -233,6 +242,7 @@ export function guidedEditor(box, { text, ftp, title = '', saveLabel = 'Salva', 
       if (lo + sh >= PMIN && Math.max(l.from, l.to) + sh <= PMAX) { l.from += sh; l.to += sh; }
       sel = ref;
     }
+    else if (a === 'cad') { setCad(get(ref), b.dataset.v || null); sel = ref; }
     else if (a === 'rep') { const g = items[+b.dataset.g]; g.n = Math.max(1, Math.min(MAX_REP, g.n + d)); }
     else if (a === 'add') { adding = !adding; where = 'after'; }
     else if (a === 'where') where = b.dataset.w;
