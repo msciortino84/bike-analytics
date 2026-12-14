@@ -292,9 +292,6 @@ export async function powerCurveCard(ctx) {
   // il giorno dello sforzo, sempre con l'anno: toccandolo si apre l'uscita
   const dayOf = id => { const a = id ? ctx.acts.find(x => x.id === 'icu-' + id || x.id === id) : null;
     return a ? `<button type="button" class="cp-day" data-act="${String(a.id).replace(/"/g, '&quot;')}">${dShort(a.date)}</button>` : ''; };
-  // le date dei due periodi, sotto il grafico accanto ai nomi (l'anno una volta sola se è lo stesso)
-  const rl = r => { const a = new Date(r.from), b = new Date(r.to), dm = d => d.toLocaleDateString('it-IT', { day: 'numeric', month: 'short' });
-    return `${a.getFullYear() === b.getFullYear() ? dm(a) : dShort(a)} – ${dShort(b)}`; };
   $('curveInfo').innerHTML = `<div class="pmc-leg ef-leg" id="curveLeg">${'<div class="pmc-box"><span></span><b>–</b><small class="pc-kg"></small><i></i></div>'.repeat(3)}</div>`
     + `<div class="pc-rg"><button type="button" class="pc-all${ever ? ' on' : ''}" aria-pressed="${ever}">Storica</button></div>`;
   $('curveInfo').querySelector('.pc-all').onclick = () => {
@@ -305,22 +302,24 @@ export async function powerCurveCard(ctx) {
   const show = t => {
     sel = t;
     const p = pcAt(P, t), q = pcAt(Q, t), box = [...$('curveLeg').querySelectorAll('.pmc-box')];
-    // i W/kg sotto i watt (col peso attuale)
+    // i W/kg sotto i watt (col peso attuale); il giorno dello sforzo va sotto il grafico, accanto al nome
     const kgOf = x => (x && wkg ? `${(x.w / wkg).toFixed(1).replace('.', ',')} W/kg` : '');
     const set = (k, lbl, v, sub, c, kg = '') => { box[k].style.setProperty('--c', c); box[k].querySelector('span').textContent = lbl; box[k].querySelector('.pc-kg').textContent = kg; box[k].querySelector('b').textContent = v; box[k].querySelector('i').innerHTML = sub; };
-    set(0, 'Periodo', p ? `${Math.round(p.w)} W` : '–', p ? dayOf(p.id) : 'nessuno sforzo così lungo', PC_COL, kgOf(p));
-    set(1, name, q ? `${Math.round(q.w)} W` : '–', q ? dayOf(q.id) : Q.length ? 'nessuno sforzo così lungo' : 'nessun dato', PC_COL2, kgOf(q));
+    set(0, 'Periodo', p ? `${Math.round(p.w)} W` : '–', '', PC_COL, kgOf(p));
+    set(1, name, q ? `${Math.round(q.w)} W` : '–', '', PC_COL2, kgOf(q));
+    const when = [...document.querySelectorAll('#curveFoot .pc-when')];
+    if (when.length) [[p, P], [q, Q]].forEach(([x, X], k) => { when[k].innerHTML = x ? (x.id && dayOf(x.id) ? `sforzo del ${dayOf(x.id)}` : '') : X.length ? 'nessuno sforzo così lungo' : ''; });
     const d = p && q ? p.w - q.w : null, pct = d != null ? d / q.w * 100 : null, sg = x => (x >= 0 ? '+' : '−');
     set(2, 'Differenza', pct == null ? '–' : `${sg(pct)}${Math.abs(Math.round(pct))}%`, d == null ? '' : `${sg(d)}${Math.abs(Math.round(d))} W`,
       pct == null || Math.abs(pct) < 1 ? '#888' : pct > 0 ? '#1f9d55' : '#d64545');
   };
-  show(sel);
-  $('curveLeg').onclick = e => { const b = e.target.closest('.cp-day'), a = b && ctx.acts.find(x => x.id === b.dataset.act); if (a) ctx.openDetail?.(a); };
+  $('curveFoot').onclick = e => { const b = e.target.closest('.cp-day'), a = b && ctx.acts.find(x => x.id === b.dataset.act); if (a) ctx.openDetail?.(a); };
   // Sotto il grafico: FTP stimata e W′ col calcolo della scheda CP; l'eFTP di intervals (modello a un parametro) solo per confronto
   const ef = !!(E.curP?._eftp || C.curP?._eftp), kj = X => (X.cur ? `${(X.cur.wp / 1000).toFixed(1)} kJ` : '–');
-  const row = (col, lbl, X, pts, r) => `<span class="pc-nm"><i class="pc-dot" style="background:${col}"></i>${lbl}<small>${rl(r).replace(' – ', '–')}</small></span>${!pts.length ? '<em>nessun dato</em>'
+  const row = (col, lbl, X, pts) => `<span class="pc-nm"><i class="pc-dot" style="background:${col}"></i>${lbl}<small class="pc-when"></small></span>${!pts.length ? '<em>nessun dato</em>'
     : `<b>${X.est ? `${X.est} W` : '–'}</b><b>${kj(X)}</b>${ef ? `<span>${X.curP?._eftp ? `${X.curP._eftp} W` : '–'}</span>` : ''}`}`;
-  $('curveFoot').innerHTML = `<div class="pc-tb${ef ? '' : ' pc-tb3'}"><span></span><span class="pc-h">FTP<br>stimata</span><span class="pc-h">W′</span>${ef ? '<span class="pc-h">eFTP</span>' : ''}${row(PC_COL, 'Periodo', E, P, R)}${row(PC_COL2, name, C, Q, RC)}</div>`;
+  $('curveFoot').innerHTML = `<div class="pc-tb${ef ? '' : ' pc-tb3'}"><span></span><span class="pc-h">FTP<br>stimata</span><span class="pc-h">W′</span>${ef ? '<span class="pc-h">eFTP</span>' : ''}${row(PC_COL, 'Periodo', E, P)}${row(PC_COL2, name, C, Q)}</div>`;
+  show(sel);
   const ftp = ctx.settings?.ftp;
   const vline = { id: 'pcLine', afterDatasetsDraw(c) {
     const x = c.scales.x.getPixelForValue(sel), g = c.ctx, { top, bottom } = c.chartArea;
