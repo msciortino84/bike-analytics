@@ -2076,10 +2076,10 @@ export function renderPlan(el, plan, { svg = () => '', blocksOf = () => [], ftp 
     </div>
     ${dlHtml}${urgent}
     <div class="pl-list">${rows}</div>
-    <div class="pp" data-ppmc><div class="pp-t">📈 Fitness · Fatica · Forma</div><div class="pmc-leg"></div><div class="pp-day"></div><div class="pp-c"><canvas id="planPmcChart"></canvas></div><div class="pp-k"><span><i></i>fatto</span><span><i class="d"></i>col piano</span><span><i class="b"></i>TSS del giorno</span></div></div>
-    ${notes.length ? `<div class="pl-notes${el._notes ? ' open' : ''}"><button class="pl-notes-btn" data-notes>ⓘ ${notes.length === 1 ? '1 nota' : `${notes.length} note`} sulla settimana${hasWarn ? ' <i class="pl-dot"></i>' : ''} <span>${el._notes ? '▴' : '▾'}</span></button>${el._notes ? `<div class="pl-notes-body"><p class="hint">${esc(P.text)}</p>${notes.map(n => `<div class="ana-note ${n.level}">${n.text}</div>`).join('')}</div>` : ''}</div>` : ''}
     ${onUpload && toSend.length ? `<button class="primary pl-send" data-send>Carica su intervals (${toSend.length})</button>` : ''}
-    ${onUpload && proposed.length && !toSend.length ? `<p class="hint pl-send-hint">Conferma con <b>OK</b> i giorni da caricare su intervals.</p>` : ''}`;
+    ${onUpload && proposed.length && !toSend.length ? `<p class="hint pl-send-hint">Conferma con <b>OK</b> i giorni da caricare su intervals.</p>` : ''}
+    <div class="pp" data-ppmc><div class="pp-t">📈 Fitness · Fatica · Forma</div><div class="pmc-leg"></div><div class="pp-day"></div><div class="pp-c"><canvas id="planPmcChart"></canvas></div><div class="pp-k"><span><i></i>fatto</span><span><i class="d"></i>col piano</span><span><i class="b"></i>TSS del giorno</span></div></div>
+    ${notes.length ? `<div class="pl-notes${el._notes ? ' open' : ''}"><button class="pl-notes-btn" data-notes>ⓘ ${notes.length === 1 ? '1 nota' : `${notes.length} note`} sulla settimana${hasWarn ? ' <i class="pl-dot"></i>' : ''} <span>${el._notes ? '▴' : '▾'}</span></button>${el._notes ? `<div class="pl-notes-body"><p class="hint">${esc(P.text)}</p>${notes.map(n => `<div class="ana-note ${n.level}">${n.text}</div>`).join('')}</div>` : ''}</div>` : ''}`;
   // editor guidato: blocchi con − / +, ripetizioni, aggiungi blocco scegliendo la zona
   const wbox = el.querySelector('[data-wbox]');
   if (wbox) {
