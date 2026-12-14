@@ -95,7 +95,7 @@ export function stepsHtml(groups, ftp) {
   const W = p => (ftp ? Math.round(ftp * p / 100 / 5) * 5 : null);
   const row = st => {
     const mid = (st.from + st.to) / 2, ramp = st.ramp && st.from !== st.to;
-    const z = !ramp && mid >= 56 && mid < 106 ? `Z${zoneOf(mid)} ` : '';
+    const z = !ramp && mid >= 56 && mid < 106 ? (mid >= 88 && mid < 95 ? 'SS ' : `Z${zoneOf(mid)} `) : '';
     const pct = ramp ? `${Math.round(st.from)}→${Math.round(st.to)}%` : `${Math.round(mid)}%`;
     const w = ftp ? (ramp ? `${W(st.from)}–${W(st.to)} W` : `${W(mid)} W`) : '';
     return `<span class="ws-z"><i style="background:${zoneColor(mid)}"></i>${z}${pct}${st.cad ? ` <small>${esc(st.cad)} rpm</small>` : ''}</span><span class="ws-w">${w}</span>`;
@@ -140,16 +140,17 @@ export function parseDescription(text) {
   return out;
 }
 
+// sweet spot (88–94% FTP, a cavallo tra Z3 e Z4): un colore suo, giallo ambra
 const zoneColor = pct =>
-  pct < 56 ? '#8891a0' : pct < 76 ? '#2f6fde' : pct < 91 ? '#1f9d55' : pct < 106 ? '#d98a00' : pct < 121 ? '#e0662b' : pct < 151 ? '#d64545' : '#7b3fbf';
+  pct < 56 ? '#8891a0' : pct < 76 ? '#2f6fde' : pct < 88 ? '#1f9d55' : pct < 95 ? '#e3b505' : pct < 106 ? '#d98a00' : pct < 121 ? '#e0662b' : pct < 151 ? '#d64545' : '#7b3fbf';
 // la stessa zona più scura: il bordo superiore dei blocchi dell'uscita
 const zoneDark = pct =>
-  pct < 56 ? '#5d6573' : pct < 76 ? '#1d4fa8' : pct < 91 ? '#126b39' : pct < 106 ? '#9a6200' : pct < 121 ? '#a8461a' : pct < 151 ? '#a02f2f' : '#572b8a';
+  pct < 56 ? '#5d6573' : pct < 76 ? '#1d4fa8' : pct < 88 ? '#126b39' : pct < 95 ? '#9c7c00' : pct < 106 ? '#9a6200' : pct < 121 ? '#a8461a' : pct < 151 ? '#a02f2f' : '#572b8a';
 
 // dentro la zona il colore scurisce con la potenza: un over in cima alla zona è più scuro dell'under alla base
-const ZB = [0, 56, 76, 91, 106, 121, 151, 200];
+const ZB = [0, 56, 76, 88, 95, 106, 121, 151, 200];
 const zoneShade = pct => {
-  const f = ZB.findIndex(b => pct < b), i = f < 0 ? 6 : Math.max(0, f - 1), t = i ? Math.min(1, Math.max(0, (pct - ZB[i]) / (ZB[i + 1] - ZB[i]))) : 0; // oltre il 200%: la più scura della Z7
+  const f = ZB.findIndex(b => pct < b), i = f < 0 ? ZB.length - 2 : Math.max(0, f - 1), t = i ? Math.min(1, Math.max(0, (pct - ZB[i]) / (ZB[i + 1] - ZB[i]))) : 0; // oltre il 200%: la più scura della Z7
   const a = zoneColor(pct), b = zoneDark(pct), c = k => { const A = parseInt(a.slice(k, k + 2), 16), L = A + (255 - A) * 0.3, B = parseInt(b.slice(k, k + 2), 16), v = i ? (t < 0.5 ? L + (A - L) * t * 2 : A + (B - A) * (t - 0.5) * 2) : A; return Math.round(v).toString(16).padStart(2, '0'); };
   return `#${c(1)}${c(3)}${c(5)}`;
 };
@@ -188,7 +189,7 @@ export function movingWatts(time, watts) {
 // nel blocco intorno tornano blocchi a sé. Ritorna { v, ftp, b: [[secondi, watt medi], …] } da salvare con l'uscita,
 // o { v, none: true } senza potenza.
 export const BLK_V = 5;
-const ZMAX = [56, 76, 91, 106, 121, 151, 1e9]; // limiti delle zone in % FTP, come i colori di workoutSvg
+const ZMAX = [56, 76, 88, 95, 106, 121, 151, 1e9]; // limiti dei colori in % FTP (con la banda sweet spot), come workoutSvg
 export function rideBlocks(sec, ftp, indoor = false) {
   if (!ftp || !sec.some(w => w > 0)) return { v: BLK_V, none: true };
   const bin = 10, minBins = 3, n = Math.ceil(sec.length / bin), b = [];

@@ -11,7 +11,9 @@ const ZONES = [ // limite superiore in % FTP, nome corto, % proposta per un bloc
 ];
 const zoneOf = p => ZONES.find(z => p < z.max);
 const COLORS = ['#8891a0', '#2f6fde', '#1f9d55', '#d98a00', '#e0662b', '#d64545', '#7b3fbf'];
-const colorOf = p => COLORS[ZONES.indexOf(zoneOf(p))];
+// sweet spot (88–94% FTP, tra Z3 e Z4): colore e nome suoi
+const isSS = p => p >= 88 && p < 95;
+const colorOf = p => (isSS(p) ? '#e3b505' : COLORS[ZONES.indexOf(zoneOf(p))]);
 const fmtDur = s => { const h = Math.floor(s / 3600), m = Math.round((s % 3600) / 60); return h ? `${h}h${String(m).padStart(2, '0')}` : `${m}′`; };
 const durLbl = s => (s >= 3600 ? fmtDur(s) : s >= 60 ? `${Math.floor(s / 60)}′${s % 60 ? String(s % 60).padStart(2, '0') + '″' : ''}` : `${s}″`);
 const esc = t => String(t ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -64,7 +66,7 @@ function nameOf(l, { first, last, inGroup, prevWork }) {
   if (first && (l.ramp || p < 76)) return 'Riscaldamento';
   if (last && p < 60) return 'Defaticamento';
   if (inGroup && prevWork && p < 66) return 'Recupero';
-  return zoneOf(p).name;
+  return isSS(p) ? 'Sweet spot' : zoneOf(p).name;
 }
 
 // Modifica in corso, salvata a ogni tocco: tornando sull'app (o se iOS l'ha chiusa) l'editor si riapre com'era.
@@ -86,7 +88,7 @@ export function guidedEditor(box, { text, ftp, title = '', saveLabel = 'Salva', 
     const p = (l.from + l.to) / 2, zn = zoneOf(p), pct = l.from !== l.to ? `${Math.round(l.from)}→${Math.round(l.to)}` : `${Math.round(l.from)}%`;
     const extra = (l.after || '').trim();
     return `<div class="wg-row${sel === ref ? ' sel' : ''}" data-ref="${ref}"><span class="wg-z" style="background:${colorOf(p)}"></span>
-      <div class="wg-nm"><b>${esc(nameOf(l, ctx))}${l.inl ? ` <em>${l.inl}×</em>` : ''}</b><small>${zoneOf(Math.min(l.from, l.to)) !== zoneOf(Math.max(l.from, l.to)) ? `${zoneOf(l.from).z}→${zoneOf(l.to).z}` : zn.z}${l.from === l.to ? watts(p) : ''}${extra ? ' · ' + esc(extra) : ''}</small></div>
+      <div class="wg-nm"><b>${esc(nameOf(l, ctx))}${l.inl ? ` <em>${l.inl}×</em>` : ''}</b><small>${zoneOf(Math.min(l.from, l.to)) !== zoneOf(Math.max(l.from, l.to)) ? `${zoneOf(l.from).z}→${zoneOf(l.to).z}` : isSS(p) ? 'Z3–Z4' : zn.z}${l.from === l.to ? watts(p) : ''}${extra ? ' · ' + esc(extra) : ''}</small></div>
       <div class="wg-ctl wg-d"><button data-a="dur" data-d="-1" aria-label="Più corto">−</button><span class="wg-pin" data-a="durin" role="button" tabindex="0" title="Tocca per scrivere la durata">${durLbl(l.secs)}</span><button data-a="dur" data-d="1" aria-label="Più lungo">+</button></div>
       <div class="wg-ctl wg-p"><button data-a="pct" data-d="-1" aria-label="Meno intenso">−</button><span class="wg-pin" data-a="pctin" role="button" tabindex="0" title="Tocca per scrivere la %">${pct}</span><button data-a="pct" data-d="1" aria-label="Più intenso">+</button></div></div>`;
   }

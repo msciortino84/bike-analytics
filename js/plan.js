@@ -952,7 +952,7 @@ export const PHASES = {
 };
 
 // ---------- Allenamenti: blocchi in % FTP, testo per intervals, nome breve con i watt ----------
-const ZONE = p => (p < 56 ? 'Z1' : p < 76 ? 'Z2' : p < 91 ? 'Z3' : p < 106 ? 'Z4' : p < 121 ? 'Z5' : 'Z6');
+const ZONE = p => (p < 56 ? 'Z1' : p < 76 ? 'Z2' : p < 88 ? 'Z3' : p < 95 ? 'SS' : p < 106 ? 'Z4' : p < 121 ? 'Z5' : 'Z6');
 const SETS = { // durata serie, % FTP, recupero, serie min/max
   tempo: { name: 'Tempo', work: 15, pct: 83, rec: 5, min: 2, max: 4 },
   sweetspot: { name: 'Sweet spot', work: 12, pct: 90, rec: 5, min: 2, max: 4 },

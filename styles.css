@@ -690,7 +690,7 @@ h1.brand .brand-ver { align-self: flex-start; margin: 2px 0 0 -5px; font-size: 1
 #dTitle .d-dup { margin-top: 6px; font-size: 12.5px; font-weight: 500; line-height: 1.35; }
 .pl-b .wo-svg { height: 22px; margin-top: 4px; }
 .pl-k { display: inline-block; font-size: 11px; font-weight: 700; padding: 1px 6px; border-radius: 4px; color: #fff; background: #2f6fde; margin-right: 4px; }
-.pl-k.k-recovery { background: #8891a0; } .pl-k.k-long { background: #1d4fa8; } .pl-k.k-tempo, .pl-k.k-sweetspot { background: #1f9d55; }
+.pl-k.k-recovery { background: #8891a0; } .pl-k.k-long { background: #1d4fa8; } .pl-k.k-tempo { background: #1f9d55; } .pl-k.k-sweetspot { background: #e3b505; color: #2b2300; }
 .pl-k.k-threshold { background: #d98a00; } .pl-k.k-vo2 { background: #e0662b; } .pl-k.k-openers { background: #7b3fbf; } .pl-k.k-strength { background: #2f8f83; }
 .pl-k.k-sprint { background: #7b3fbf; }
 .pl-k .pl-km { font-style: normal; font-size: 10px; margin-left: 3px; opacity: .85; }
