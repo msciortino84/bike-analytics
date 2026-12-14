@@ -305,10 +305,11 @@ export async function powerCurveCard(ctx) {
   const show = t => {
     sel = t;
     const p = pcAt(P, t), q = pcAt(Q, t), box = [...$('curveLeg').querySelectorAll('.pmc-box')];
-    // i W/kg nell'angolo in alto a destra del riquadro, accanto al nome
+    // i W/kg nell'angolo in alto a destra del riquadro, accanto al nome (col peso attuale)
+    const kgOf = x => (x && wkg ? `${(x.w / wkg).toFixed(1).replace('.', ',')} W/kg` : '');
     const set = (k, lbl, v, sub, c, kg = '') => { box[k].style.setProperty('--c', c); box[k].querySelector('span').textContent = lbl; box[k].querySelector('.pc-kg').textContent = kg; box[k].querySelector('b').textContent = v; box[k].querySelector('i').innerHTML = sub; };
-    set(0, 'Periodo', p ? `${Math.round(p.w)} W` : '–', p ? dayOf(p.id) : 'nessuno sforzo così lungo', PC_COL, p && wkg ? `${(p.w / wkg).toFixed(1).replace('.', ',')} W/kg` : '');
-    set(1, name, q ? `${Math.round(q.w)} W` : '–', q ? dayOf(q.id) : Q.length ? 'nessuno sforzo così lungo' : 'nessun dato', PC_COL2);
+    set(0, 'Periodo', p ? `${Math.round(p.w)} W` : '–', p ? dayOf(p.id) : 'nessuno sforzo così lungo', PC_COL, kgOf(p));
+    set(1, name, q ? `${Math.round(q.w)} W` : '–', q ? dayOf(q.id) : Q.length ? 'nessuno sforzo così lungo' : 'nessun dato', PC_COL2, kgOf(q));
     const d = p && q ? p.w - q.w : null, pct = d != null ? d / q.w * 100 : null, sg = x => (x >= 0 ? '+' : '−');
     set(2, 'Differenza', pct == null ? '–' : `${sg(pct)}${Math.abs(Math.round(pct))}%`, d == null ? '' : `${sg(d)}${Math.abs(Math.round(d))} W`,
       pct == null || Math.abs(pct) < 1 ? '#888' : pct > 0 ? '#1f9d55' : '#d64545');
