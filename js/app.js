@@ -13,7 +13,7 @@ import { fuelPlan, fuelHtml, setStartHabits } from './fuel.js';
 import { renderAnalysis, goalCard, powerCurveCard } from './analysis.js';
 import { habits, renderHabits, buildPlan, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v294';
+const APP_VERSION = 'v295';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -1847,6 +1847,8 @@ async function render() {
         onMenu: (slot, d) => {
           const ev = d.state === 'fixed' ? d.event : d.doneEvent, act = d.state === 'done' ? acts.find(a => d.rideIds?.includes(a.id)) : null;
           const row = slot.closest('.pl-day');
+          // giorno fatto: subito il dettaglio dell'uscita (lì ⬇ FIT), senza pulsanti nel Piano
+          if (act) { $('planBody')._sel = null; row?.classList.remove('sel'); slot.remove(); return openDetail(act); }
           if (loggedIn() && ev && act) {
             const grp = document.createElement('span');
             grp.className = 'fit-grp'; grp.textContent = '⬇ FIT';
@@ -2115,8 +2117,8 @@ function drawCalendar(acts, events) {
     else calWeeks.from = addWeeks(calWeeks.from, -1);
     drawCalendar(acts, events);
   });
-  // Tocco su un allenamento o un'uscita: si evidenzia e compaiono i pulsanti (Elimina, ⬇ FIT, Dettagli);
-  // il dettaglio si apre solo con "Dettagli". Ritoccando si chiude.
+  // Tocco su un allenamento previsto: si evidenzia e compaiono i pulsanti (Elimina, Dettagli, modifica);
+  // il dettaglio si apre solo con "Dettagli". Ritoccando si chiude. Su un'uscita fatta si apre subito il suo dettaglio.
   const closeSel = () => {
     if (draftGet()?.kind === 'ev') draftDrop();
     $('calView').querySelectorAll('.cal-inline, .cal-menu, .cal-trash').forEach(x => x.remove());
@@ -2129,6 +2131,9 @@ function drawCalendar(acts, events) {
     const ev = b.dataset.ev != null ? events.find(x => String(x.id) === b.dataset.ev) : null;
     const act = b.dataset.open != null ? acts.find(a => String(a.id) === b.dataset.open) : null;
     if (!ev && !act) return;
+    // uscita fatta (da sola o col workout previsto): si apre subito il dettaglio, con lì ⬇ FIT
+    const doneAct = ev && b.dataset.act != null ? acts.find(a => String(a.id) === b.dataset.act) : null;
+    if (act || doneAct) { closeSel(); return openDetail(act || doneAct); }
     const wasSel = b.classList.contains('sel');
     closeSel();
     if (wasSel) return;
@@ -2138,19 +2143,8 @@ function drawCalendar(acts, events) {
     // Elimina: solo il cestino, sotto la data a sinistra (finché l'allenamento è selezionato)
     if (ev && loggedIn()) b.closest('.cal-day')?.querySelector('.cal-date')?.append(btn('cal-trash', '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg>', 'Elimina dal calendario',
       async x => { x.disabled = true; if (!(await removeEvent(ev))) x.disabled = false; }));
-    // allenamento già fatto: due FIT, quello del workout e quello dell'uscita registrata
-    const doneAct = ev && b.dataset.act != null ? acts.find(a => String(a.id) === b.dataset.act) : null;
-    if (loggedIn() && ev?.category === 'WORKOUT' && doneAct) { // "⬇ FIT" una volta sola: workout · uscita
-      const grp = document.createElement('span');
-      grp.className = 'fit-grp'; grp.textContent = '⬇ FIT';
-      grp.append(fitButton(() => eventFit(settings, ev.id), fitName(ev.date, ev.name), 'pl-fit cal-rm', 'workout'),
-        fitButton(() => activityFit(settings, doneAct.id), fitName(doneAct.date, doneAct.name), 'pl-fit cal-rm', 'uscita'));
-      menu.append(grp);
-    } // il FIT dell'allenamento previsto sta nel dettaglio, accanto al nome
-    if (loggedIn() && act?.id && !act.planned) menu.append(fitButton(() => activityFit(settings, act.id), fitName(act.date, act.name), 'pl-fit cal-rm'));
+    // il FIT dell'allenamento previsto sta nel dettaglio, accanto al nome
     menu.append(btn('pl-fit pl-det cal-rm', 'Dettagli', 'Mostra i dettagli', x => {
-      if (act) return openDetail(act);
-      if (doneAct) return openDetail(doneAct); // allenamento fatto: il dettaglio dell'uscita registrata
       if ($('calView').querySelector('.cal-inline')) { $('calView').querySelector('.cal-inline').remove(); x.classList.remove('on'); return; }
       x.classList.add('on');
       if (!matchMedia('(max-width: 700px)').matches) return renderEventDetail($('calDetail'), ev, settings, { actions: evFit(ev) });
@@ -2160,7 +2154,7 @@ function drawCalendar(acts, events) {
       b.after(box);
       renderEventDetail(box, ev, settings, { actions: evFit(ev) });
     }));
-    if (!doneAct) wkButtons(menu, ev, () => {
+    wkButtons(menu, ev, () => {
       $('calView').querySelector('.cal-inline')?.remove();
       menu.querySelector('.pl-det')?.classList.remove('on');
       if (!matchMedia('(max-width: 700px)').matches) { const d = $('calDetail'); d.innerHTML = ''; const box = document.createElement('div'); d.append(box); return box; }
@@ -2763,7 +2757,19 @@ async function openDetail(a) {
   dName.className = 'd-name'; dSub.className = 'd-sub';
   dName.textContent = String(a.name ?? '').replace(/^(MyWhoosh\s*-\s*)?\d{4}-\d{2}-\d{2}\s*-?\s*/, (x, p) => (p ? 'MyWhoosh · ' : '')) || 'Uscita';
   dSub.textContent = fmtDate(a.date);
-  if (loggedIn() && a.id && !a.planned) dSub.append(' ', fitButton(() => activityFit(settings, a.id), fitName(a.date, a.name), 'pl-fit d-fit'));
+  if (loggedIn() && a.id && !a.planned) {
+    const one = fitButton(() => activityFit(settings, a.id), fitName(a.date, a.name), 'pl-fit d-fit');
+    dSub.append(' ', one);
+    // con un allenamento previsto quel giorno: "⬇ FIT workout · uscita", come prima nel calendario
+    plannedFor(a).then(ev => {
+      if (seq !== detailSeq || !ev || ev.id == null || ev.local || !one.isConnected) return;
+      const grp = document.createElement('span');
+      grp.className = 'fit-grp d-fitgrp'; grp.textContent = '⬇ FIT';
+      grp.append(fitButton(() => eventFit(settings, ev.id), fitName(ev.date, ev.name), 'pl-fit', 'workout'),
+        fitButton(() => activityFit(settings, a.id), fitName(a.date, a.name), 'pl-fit', 'uscita'));
+      one.replaceWith(grp);
+    }).catch(() => {});
+  }
   $('dTitle').replaceChildren(dName, dSub);
   if (a.dups?.length) { const w = document.createElement('div'); w.className = 'd-dup'; w.textContent = dupText(a.dups); $('dTitle').append(w); }
   $('dBest').innerHTML = '<p class="hint">Caricamento…</p>';
@@ -2984,10 +2990,11 @@ async function openDetail(a) {
   const pwOut = () => { const c = charts.dPowerChart; if (c) { c.setActiveElements([]); c.update('none'); } pwShow(-1); mapScrub(null); blkOut?.(); };
   pwCv.onmouseleave = pwOut; pwCv.ontouchend = pwOut; pwCv.ontouchcancel = pwOut;
   // dai blocchi: la stessa linea sul grafico (e il pallino sulla mappa); null = finito
+  // (con Potenza e battito chiuso il grafico non c'è ancora: la mappa segue lo stesso)
   pwSync = e => {
-    const c = charts.dPowerChart; if (!c) return;
-    if (e == null) { c.setActiveElements([]); c.update('none'); pwShow(-1); mapScrub(null); return; }
-    const i = at(e), k = c.data.datasets.findIndex((_, j) => c.isDatasetVisible(j));
+    const c = charts.dPowerChart;
+    if (e == null) { if (c) { c.setActiveElements([]); c.update('none'); } pwShow(-1); mapScrub(null); return; }
+    const i = at(e), k = c ? c.data.datasets.findIndex((_, j) => c.isDatasetVisible(j)) : -1;
     if (k >= 0) { c.setActiveElements([{ datasetIndex: k, index: i }]); c.update('none'); }
     pwShow(i); mapScrub(i * step);
   };

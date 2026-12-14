@@ -1880,10 +1880,10 @@
       <ul class="pts">
         <li><b>A cosa serve</b>: vedere e gestire quello che hai fatto o hai già in calendario, come nel Calendario.</li>
         <li><b>Giorni passati</b>: restano visibili (fatto o «Nessuna uscita») e contano nel totale.</li>
-        <li><b>Tocca un giorno ✓ fatto o 📌 in calendario</b>: compare il profilo dell'allenamento e questi pulsanti:
+        <li><b>Tocca un giorno ✓ fatto</b>: si apre subito il <a href="#dettaglio">dettaglio dell'uscita</a> (<b>← Piano</b> riporta qui); lì trovi <b>⬇ FIT</b>.</li>
+        <li><b>Tocca un giorno 📌 in calendario</b>: compare il profilo dell'allenamento e questi pulsanti:
           <ul>
-            <li><b>⬇ FIT</b> (sui giorni fatti): con <b>workout</b> e <b>uscita</b> se quel giorno avevi un allenamento in calendario e l'hai fatto.</li>
-            <li><b>Dettagli</b>: apre il dettaglio dell'uscita (<b>← Piano</b> riporta qui) o lo schema dell'allenamento sotto il giorno.</li>
+            <li><b>Dettagli</b>: lo schema dell'allenamento sotto il giorno.</li>
             <li><b class="c-r">🗑</b> (a destra): elimina l'allenamento da intervals, dopo la conferma; la settimana si ricalcola.</li>
           </ul></li>
         <li><b>Doppione</b>: se la stessa uscita è su intervals due volte (es. da due dispositivi), la riga lo segnala: conta una volta sola, cancellala su intervals.</li>
@@ -2087,12 +2087,12 @@
         <li><b>Da dove si apre</b>:
           <ul>
             <li><b>Attività</b>: tocca la scheda dell'uscita.</li>
-            <li><b>Calendario</b> e <b>Piano</b>: tocca l'uscita, poi <b>Dettagli</b>.</li>
+            <li><b>Calendario</b> e <b>Piano</b>: tocca l'uscita fatta, si apre subito.</li>
             <li><b>Dashboard</b> e <b>Analisi</b>: tocca un'uscita citata in una scheda (curva di potenza, CP, efficienza, durabilità, anno a quadretti, bacheca dei record).</li>
           </ul></li>
         <li><b>Pulsante ←</b>: in alto, porta il nome della pagina da cui arrivi (per esempio <b>← Storico</b> o <b>← Calendario</b>) e ti riporta lì, allo stesso punto della pagina.</li>
         <li><b>Titolo</b>: il nome dell'uscita e sotto la data.</li>
-        <li><b>⬇ FIT</b> accanto alla data: scarica il file FIT completo dell'uscita da intervals.icu (se manca, il file originale). Compare solo se sei collegato a intervals.</li>
+        <li><b>⬇ FIT</b> accanto alla data: scarica il file FIT completo dell'uscita da intervals.icu (se manca, il file originale). Se quel giorno avevi un allenamento in calendario diventa <b>⬇ FIT workout · uscita</b>: il file dell'allenamento previsto o quello dell'uscita. Compare solo se sei collegato a intervals.</li>
         <li><b>⚠︎ Doppione</b>: se intervals ha la stessa uscita anche da un'altra fonte, sotto il titolo compare l'avviso (vedi <a href="#attivita">Doppioni</a>).</li>
         <li><b>Prima apertura</b>: Kairos scarica da intervals i dati secondo per secondo e li salva. La volta dopo il dettaglio si apre subito, anche senza rete.</li>
         <li><b>Messaggi</b>:
@@ -2193,7 +2193,7 @@
             <li><b class="c-g">cadenza</b>: rpm medi, senza i tratti a pedali fermi.</li>
           </ul>
           <p class="after">Senza tocco vedi gli stessi valori per l'<b>uscita intera</b>.</p></li>
-        <li><b>Insieme a Potenza e battito</b>: i blocchi stanno sullo stesso tempo e sulla stessa larghezza del grafico sotto, così lo stesso minuto è sulla stessa verticale. Scorrendo su uno dei due la linea si muove anche sull'altro (e il pallino sulla mappa).
+        <li><b>Insieme a Potenza e battito</b>: i blocchi stanno sullo stesso tempo e sulla stessa larghezza del grafico sotto, così lo stesso minuto è sulla stessa verticale. Scorrendo su uno dei due la linea si muove anche sull'altro e il pallino sulla mappa, anche con Potenza e battito chiuso.
           <ul>
             <li><b>Pause</b>: restano vuote, come nel grafico sotto; toccandole vedi <b>Pausa · durata</b>.</li>
             <li><b>Potenza e battito chiuso</b>: i blocchi tornano a tutta larghezza. Sul telefono i numeri degli assi stanno dentro il grafico, così tutti e due occupano tutta la scheda.</li>
@@ -2417,12 +2417,11 @@
 
     <div class="gc"><h3>👆 Toccare un allenamento o un'uscita</h3>
       <ul class="pts">
-        <li><b>A cosa serve</b>: aprire i comandi di quell'allenamento o di quell'uscita.</li>
-        <li><b>Primo tocco</b>: l'elemento si evidenzia e compaiono i pulsanti. <b>Ritoccandolo</b> si chiude.</li>
+        <li><b>Uscita fatta</b> (sfondo sfumato, ✓): il tocco apre subito il <a href="#dettaglio">dettaglio dell'uscita</a>, con <b>⬇ FIT</b>.</li>
+        <li><b>Allenamento da fare</b>: al primo tocco si evidenzia e compaiono i pulsanti. <b>Ritoccandolo</b> si chiude.</li>
         <li><b>I pulsanti</b>:
           <ul>
-            <li><b>Dettagli</b>: su un workout da fare apre lo schema sotto (vedi sotto); su un'uscita o un allenamento fatto apre il <a href="#dettaglio">dettaglio dell'uscita</a>.</li>
-            <li><b>⬇ FIT</b>: scarica il file FIT (vedi <i>File FIT</i>).</li>
+            <li><b>Dettagli</b>: apre lo schema sotto (vedi sotto), dove trovi anche <b>⬇ FIT</b>.</li>
             <li><b style="color:#c0392b">🗑</b>: sotto la data, a sinistra (solo eventi in calendario, solo se sei collegato). Dopo la conferma toglie l'evento anche da intervals.icu (e da Garmin, se collegato lì).</li>
             <li><b>↓ Riduci</b>, <b>↑ Aumenta</b>, <b>✎ Modifica</b>: per i workout da oggi in poi non ancora fatti, se sei collegato (Riduci e Aumenta solo se Kairos riconosce i passi del workout). Cambiano lo stesso evento su intervals: vedi <a href="#piano">Modificare un allenamento già in calendario</a>.</li>
           </ul></li>
@@ -2443,7 +2442,7 @@
           <ul>
             <li><b>Workout pianificato</b>: il file FIT strutturato, con i watt di intervals.icu.</li>
             <li><b>Uscita fatta</b>: il file FIT completo dell'uscita.</li>
-            <li><b>Allenamento fatto</b>: due pulsanti, <b>⬇ FIT workout</b> e <b>⬇ FIT uscita</b>.</li>
+            <li><b>Allenamento fatto</b>: nel dettaglio dell'uscita, <b>⬇ FIT workout · uscita</b>.</li>
           </ul></li>
         <li><b>Su iPhone</b>: si apre la condivisione: <i>Salva in File</i>, oppure apri in Garmin Connect, Wahoo…</li>
         <li><b>Scritte del pulsante</b>:
