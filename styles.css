@@ -1217,3 +1217,8 @@ button.linklike { background: none; border: 0; padding: 0; margin: 0; color: var
 .cd-top .name { flex: 1; min-width: 0; }
 .cd-act:empty { display: none; }
 .cd-act .cd-fit { margin: 0; flex: none; white-space: nowrap; }
+
+/* App, non pagina: il tocco lungo su grafici e riquadri non seleziona testo né apre il menu Copia/Cerca.
+   Nei campi di testo si può ancora scrivere e selezionare. */
+body.app { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+body.app input, body.app textarea, body.app [contenteditable] { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
