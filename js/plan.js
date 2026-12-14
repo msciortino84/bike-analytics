@@ -1708,6 +1708,7 @@ export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = 
     }
     // mai oltre il TSS massimo di un giorno (lo stesso limite di "↑ Aumenta")
     const cap = dayTssCap(C0, d.kind === 'long' || satLong);
+    d.atCap = wo.tss > cap; // al tetto del giorno: per l'avviso sul carico della settimana
     if (wo.tss > cap) wo = makeWorkout(d.kind, Math.round(secs * cap / wo.tss / m(5)) * m(5), ftp, { v: lv, ...q, ...(pct ? { pct } : {}) });
     return Object.assign(d, wo);
   };
@@ -1790,7 +1791,22 @@ export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = 
   const WDN = ['lunedì', 'martedì', 'mercoledì', 'giovedì', 'venerdì', 'sabato', 'domenica'];
   if (added.length) notes.push({ level: '', text: `Con i tuoi giorni abituali non arrivavi al carico ${taperWk ? 'dello scarico' : 'dell’obiettivo'}: ho aggiunto un’uscita di fondo ${LIST(added.map(d => WDN[d.wd]))}. Se non puoi, tocca <b>Non posso</b>.` });
   if (unreachable) notes.push({ level: '', text: `Con ${fmtH(Math.round(Math.min(hoursOf(wkStart), capH) * 2) / 2 * 3600)} a settimana la fitness voluta non ci sta: il piano fa il massimo sostenibile (${Math.round(target)} TSS questa settimana). Nella scheda Obiettivo trovi dove arrivi e quante ore servirebbero.` });
-  if (total < target * 0.9 && !taperWk && !inDeload && !trans && !yFree) {
+  // previsione all'obiettivo (la stessa simulazione della scheda Obiettivo, ripartendo da come finisce la settimana)
+  let atGoal = null;
+  if (g && !Y) {
+    const eve = plan.find(d => d.date === addDays(g.date, -1)); // obiettivo dentro la settimana: fitness della vigilia
+    atGoal = eve?.ctl ?? end.ctl;
+    if (g.days > 7) {
+      const st2 = { ws: addDays(wkStart, 7), c: end.ctl, recent: [...st.recent.slice(1), total] };
+      atGoal = Math.max(Math.min(g.ctl, weekPlanTarget(goal, st2, { rate, hoursOf: t => Math.min(hoursOf(t), capH), maxH: capH, lostH: ref?.lostH, now }).reach), loadWk || inDeload ? 0 : end.ctl);
+    }
+  }
+  const reached = atGoal != null && Math.round(atGoal) >= g.ctl - 1;
+  // settimana sotto il carico: se all'obiettivo arrivi comunque non è un problema (niente avviso), altrimenti
+  // l'avviso dice il motivo vero: ore piene, uscite già al massimo della crescita graduale o giorni che mancano
+  let short = false;
+  if (total < target * 0.9 && !taperWk && !inDeload && !trans && !yFree && !reached) {
+    short = true;
     // un'altra strada darebbe più carico con gli stessi giorni? si prova e, se conviene, si propone
     let alt = null;
     if (g && !Y && !noAlt) for (const style of Object.keys(GOAL_STYLES)) {
@@ -1799,20 +1815,15 @@ export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = 
       if (t > total * 1.05 && (!alt || t > alt.t)) alt = { style, t };
     }
     const byH = hoursCap && plan.reduce((t, x) => t + rideSecs(x), 0) >= hoursCap - m(15);
-    notes.push({ level: 'warn', text: `Con i tuoi tempi arrivi a ${Math.round(total)} TSS su ${Math.round(target)}.${alt
+    const rides = flex().filter(d => d.bnd && d.state === 'free' && d.date >= today);
+    const atMax = rides.length && rides.every(d => d.atCap || d.secs >= secsAt(d, 10) - m(5)); // ogni giorno già alla durata massima che il piano gli dà
+    notes.push({ level: 'warn', text: `Questa settimana arrivi a ${Math.round(total)} TSS su ${Math.round(target)}.${alt
       ? ` Con la strada <b>${GOAL_STYLES[alt.style]}</b> arriveresti a circa ${Math.round(alt.t)}. <button class="pl-style" data-style="${alt.style}">Passa a ${GOAL_STYLES[alt.style].split(' (')[0]}</button>`
-      : byH ? ` Le ${fmtH(hoursCap)} della settimana sono piene: per crescere servono più ore nell’obiettivo.` : userDays ? ' Per restare nel piano aggiungi un giorno nell’obiettivo, allunga qualche uscita o abbassa la fitness voluta.' : ' Per restare nel piano allunga qualche uscita o abbassa la fitness voluta.'}` });
+      : byH ? ` Le ${fmtH(hoursCap)} della settimana sono piene: per crescere servono più ore nell’obiettivo.`
+      : atMax ? ` Le uscite sono già al massimo per la tua fitness di oggi: crescono un po’ alla volta, senza salti.${userDays ? ' Per arrivarci prima aggiungi un giorno nell’obiettivo.' : ''}`
+      : userDays ? ' Per restare nel piano aggiungi un giorno nell’obiettivo, allunga qualche uscita o abbassa la fitness voluta.' : ' Per restare nel piano allunga qualche uscita o abbassa la fitness voluta.'}` });
   }
-  if (g && !Y) {
-    const eve = plan.find(d => d.date === addDays(g.date, -1)); // obiettivo dentro la settimana: fitness della vigilia
-    // dopo questa settimana: la stessa simulazione della scheda Obiettivo, ripartendo da come finisce la settimana
-    let atGoal = eve?.ctl ?? end.ctl;
-    if (g.days > 7) {
-      const st2 = { ws: addDays(wkStart, 7), c: end.ctl, recent: [...st.recent.slice(1), total] };
-      atGoal = Math.max(Math.min(g.ctl, weekPlanTarget(goal, st2, { rate, hoursOf: t => Math.min(hoursOf(t), capH), maxH: capH, lostH: ref?.lostH, now }).reach), loadWk || inDeload ? 0 : end.ctl);
-    }
-    notes.push({ level: Math.round(atGoal) >= g.ctl - 1 ? 'good' : '', text: `Tenendo questo ritmo arrivi ${g.name ? `a ${esc(g.name)} ` : ''}con fitness circa <b>${Math.round(atGoal)}</b> al picco (obiettivo ${g.ctl}).` });
-  }
+  if (atGoal != null) notes.push({ level: reached ? 'good' : '', text: `Tenendo questo ritmo arrivi ${g.name ? `a ${esc(g.name)} ` : ''}con fitness circa <b>${Math.round(atGoal)}</b> al picco (obiettivo ${g.ctl})${reached && total < target * 0.9 && !taperWk && !inDeload ? `, anche con ${Math.round(total)} TSS questa settimana: le uscite crescono un po’ alla volta` : ''}.` });
   const wkName = inDeload ? `${P.name} · scarico` : loadWk ? `${P.name} · settimana ${wk.j + 1} di ${wk.L}` : P.name;
   const yName = yRow && yRow.w !== 'free' && !taperWk ? `${YEAR_W[yRow.w].toLowerCase()}${yRow.pct ? ` ${yRow.pct}%` : ''}` : null;
   // settimana già chiusa (da oggi niente più da fare: solo riposi, «non posso» o palestra), oppure il fatto arriva già
@@ -1828,7 +1839,7 @@ export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = 
     }
     deloadAlert.next = next;
   }
-  return { days: plan, wkStart, deload: inDeload, dlEasy, deloadAlert, wkMode: { type: taperWk ? 'taper' : trans || yFree ? 'free' : inDeload ? 'deload' : 'load', user: userDl ? 'deload' : userLd ? 'load' : null, post: !!wk?.post, season: !!S }, ready: ready ? { score: ready.score, layoff: !!ready.layoff, tss: todayTss(ready.score, ready.layoff, pmc[pmc.length - 1]?.ctl).tss } : null, target: Math.round(target), total: Math.round(total), phase: phaseKey, themeName: theme ? thName : yName, phaseInfo: { name: wkName, text: inDeload ? 'settimana di scarico: stesse uscite, più corte' : trans ? 'dopo l’obiettivo: uscite facili' : `${themeKey ? `tema del blocco: ${thName} · ` : yName ? `lavoro del mese: ${yName} · ` : ''}${phaseText(P, plan)}` }, year: Y ? { row: yRow, hours: yH } : null, goal: g, ctl0: C0, ctlEnd: end.ctl, tsbEnd: end.tsb, notes };
+  return { days: plan, wkStart, deload: inDeload, dlEasy, deloadAlert, wkMode: { type: taperWk ? 'taper' : trans || yFree ? 'free' : inDeload ? 'deload' : 'load', user: userDl ? 'deload' : userLd ? 'load' : null, post: !!wk?.post, season: !!S }, ready: ready ? { score: ready.score, layoff: !!ready.layoff, tss: todayTss(ready.score, ready.layoff, pmc[pmc.length - 1]?.ctl).tss } : null, target: Math.round(target), total: Math.round(total), phase: phaseKey, themeName: theme ? thName : yName, phaseInfo: { name: wkName, text: inDeload ? 'settimana di scarico: stesse uscite, più corte' : trans ? 'dopo l’obiettivo: uscite facili' : `${themeKey ? `tema del blocco: ${thName} · ` : yName ? `lavoro del mese: ${yName} · ` : ''}${phaseText(P, plan)}` }, year: Y ? { row: yRow, hours: yH } : null, goal: g, ctl0: C0, ctlEnd: end.ctl, tsbEnd: end.tsb, short, enough: reached, notes };
 }
 export const dayKey = t => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -2064,7 +2075,7 @@ export function renderPlan(el, plan, { svg = () => '', blocksOf = () => [], ftp 
   const dates = d0.getMonth() === d1.getMonth() ? `${d0.getDate()}–${d1.getDate()} ${mo(d1)}` : `${d0.getDate()} ${mo(d0)} – ${d1.getDate()} ${mo(d1)}`;
   const wkTag = offset < 0 ? '<span class="pl-wtag">passata</span>' : offset > 0 ? '<span class="pl-wtag">provvisoria</span>' : '';
   // totale TSS e "?" sulla riga del titolo della scheda: la riga in grassetto ha tutto lo spazio
-  const totHtml = `<span class="pl-tot ${pct > 115 ? 'high' : pct >= 90 || plan.deload ? 'ok' : 'low'}"><b>${plan.total}${hasWarn ? '<i class="pl-dot" title="C’è una nota sulla settimana"></i>' : ''}</b><span>/ ${plan.target} TSS</span></span><a class="pl-help" href="guida.html#piano" target="_blank" rel="noopener" title="Come funziona il Piano" aria-label="Come funziona il Piano">?</a>`;
+  const totHtml = `<span class="pl-tot ${pct > 115 ? 'high' : pct >= 90 || plan.deload || plan.enough ? 'ok' : 'low'}"><b>${plan.total}${hasWarn ? '<i class="pl-dot" title="C’è una nota sulla settimana"></i>' : ''}</b><span>/ ${plan.target} TSS</span></span><a class="pl-help" href="guida.html#piano" target="_blank" rel="noopener" title="Come funziona il Piano" aria-label="Come funziona il Piano">?</a>`;
   const tot = el.parentElement?.querySelector('#planTot');
   if (tot) tot.innerHTML = totHtml;
   const nw = t => `<span class="nw">${t}</span>`;
