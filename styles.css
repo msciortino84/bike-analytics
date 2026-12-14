@@ -108,7 +108,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 100%; }
 .range-dates input { display: inline-block; width: auto; margin: 0; padding: 4px 6px; font-size: 14px; }
 .range-info { font-size: 12px; color: var(--muted); margin-left: auto; }
 @media (max-width: 700px) {
-  .range-dates { width: 100%; } .range-dates label { flex: 1; } .range-dates input { flex: 1; min-width: 0; }
+  .range-dates { width: 100%; min-width: 0; } .range-dates label { flex: 1 1 0; min-width: 0; } .range-dates input { flex: 1 1 0; min-width: 0; width: 100%; }
   .range-info { margin-left: 0; }
 }
 @media (min-width: 700px) { .kpis { grid-template-columns: repeat(4, 1fr); } }
@@ -1003,11 +1003,11 @@ button.pmc-box { font: inherit; color: inherit; cursor: pointer; text-align: lef
 /* Telefono e tablet stretto: intestazione fissa in alto con logo e pulsanti, e il menu sotto (sulla stessa fascia) */
 @media (max-width: 899px) {
   body.fixed-head header { position: sticky; top: 0; z-index: 6; background: var(--bg); border-bottom: 1px solid var(--line);
-    display: grid; grid-template-columns: 1fr auto; grid-template-areas: "brand acts" "nav nav"; align-items: center;
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "brand acts" "nav nav"; align-items: center;
     padding: calc(10px + env(safe-area-inset-top)) 0 0; }
   body.fixed-head header .brand { grid-area: brand; padding-left: 16px; }
   body.fixed-head header .head-actions { grid-area: acts; padding-right: 16px; }
-  body.fixed-head header nav { grid-area: nav; position: static; border-bottom: 0; margin-top: 4px; }
+  body.fixed-head header nav { grid-area: nav; position: static; border-bottom: 0; margin-top: 4px; min-width: 0; }
 }
 
 /* Accedi con intervals.icu e stato della sincronizzazione delle personalizzazioni */
@@ -1232,5 +1232,7 @@ button.linklike { background: none; border: 0; padding: 0; margin: 0; color: var
 
 /* App, non pagina: il tocco lungo su grafici e riquadri non seleziona testo né apre il menu Copia/Cerca.
    Nei campi di testo si può ancora scrivere e selezionare. */
+/* rete di sicurezza: niente scorrimento di lato della pagina (Android lo mostra), senza togliere la barra fissa */
+body.app { overflow-x: clip; }
 body.app { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 body.app input, body.app textarea, body.app [contenteditable] { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
