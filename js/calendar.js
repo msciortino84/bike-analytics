@@ -311,7 +311,19 @@ export function rideSvg(blk, sec, plan = null, h = 130) {
   // ogni blocco con un filo del colore della scheda ai lati (due blocchi vicini dello stesso colore restano distinti) e il
   // bordo superiore più scuro (il gradino di un over sull'under si vede netto)
   const box = (x0, w, p, sep) => `<rect x="${x0.toFixed(2)}" y="${y(p)}" width="${w.toFixed(2)}" height="${(h - y(p)).toFixed(1)}" fill="${zoneShade(p)}"${sep ? ' style="stroke:var(--card)" stroke-width="1" vector-effect="non-scaling-stroke"' : ''}/><path d="M${x0.toFixed(2)} ${y(p)}H${(x0 + w).toFixed(2)}" stroke="${zoneDark(p)}" stroke-width="2" vector-effect="non-scaling-stroke"/>`;
-  const thin = [], rects = blocks.map(bk => { const w = +X(bk.secs), x0 = +X(x), r = w < 0.8 ? (thin.push(box(Math.max(0, x0 + w / 2 - 0.4), 0.8, bk.from, false)), '') : box(x0, w, bk.from, true); x += bk.secs; return r; }).join('') + thin.join('');
+  // più sforzi brevi di fila (uno scatto e subito dopo un tratto diverso) si mettono uno accanto all'altro, in ordine,
+  // centrati dove stanno davvero: mai uno sopra l'altro
+  const pos = blocks.map(bk => { const r = { x0: +X(x), w: +X(bk.secs), p: bk.from }; x += bk.secs; return r; });
+  const thin = [];
+  for (let i = 0; i < pos.length;) {
+    if (pos[i].w >= 0.8) { i++; continue; }
+    let j = i; while (j < pos.length && pos[j].w < 0.8) j++;
+    const run = pos.slice(i, j), a = run[0].x0, b = run[run.length - 1].x0 + run[run.length - 1].w, wc = 0.8 * run.length;
+    let x1 = Math.max(0, Math.min(100 - wc, (a + b) / 2 - wc / 2));
+    for (const r of run) { thin.push(box(x1, 0.8, r.p, run.length > 1)); x1 += 0.8; }
+    i = j;
+  }
+  const rects = pos.map(r => (r.w < 0.8 ? '' : box(r.x0, r.w, r.p, true))).join('') + thin.join('');
   const pts = line.map((p, k) => `${X(k / Math.max(1, N - 1) * done)},${y(p)}`).join(' ');
   let ghost = '';
   if (pl) { // contorno a gradini del workout previsto: ogni passo piatto alla sua potenza media (anche intervalli e rampe)
