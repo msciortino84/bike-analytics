@@ -134,10 +134,9 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 100%; }
 .cal-dname { display: none; }
 .cal-ev, .cal-act { border-radius: 6px; padding: 4px 5px; margin-bottom: 3px; cursor: pointer; font-size: 12px; line-height: 1.25; }
 .cal-ev.plan { background: var(--card); border: 1px solid var(--line); }
-.cal-day.past .cal-ev.plan { opacity: .7; }
+.cal-day.past .cal-ev.plan:not(.done) { opacity: .7; }
 .cal-ev.race { background: color-mix(in srgb, #d64545 12%, var(--card)); border: 1px solid #d6454566; }
 .cal-ev.note { background: transparent; color: var(--muted); }
-.cal-act { background: color-mix(in srgb, var(--accent) 14%, var(--card)); border-left: 3px solid var(--accent); }
 .cal-ev-t { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cal-ev-s { color: var(--muted); font-size: 11px; }
 .wo-svg { display: block; width: 100%; height: 24px; margin: 3px 0 2px; border-radius: 3px; background: color-mix(in srgb, var(--muted) 10%, transparent); }
@@ -159,7 +158,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 100%; }
 @media (max-width: 700px) {
   .cal-dow { display: none; }
   .cal-week { grid-template-columns: 1fr; gap: 3px; margin-bottom: 14px; }
-  .cal-day { min-height: 0; display: grid; grid-template-columns: 56px 1fr; gap: 2px 8px; align-items: start; }
+  .cal-day { min-height: 0; display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 2px 8px; align-items: start; }
   .cal-day > :not(.cal-date) { grid-column: 2; }
   .cal-day.out { display: none; }
   .cal-day:not(:has(.cal-ev, .cal-act)) { opacity: .55; }
@@ -284,8 +283,9 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 100%; }
 .cal-inline .cal-detail { margin: 2px 0 6px; padding: 10px; border: 1px solid var(--accent); box-shadow: none; }
 .cal-inline .cal-detail h2 { display: none; }
 .cal-inline .cal-detail .name { font-size: 15px; }
+/* uscita fatta (col workout previsto o da sola): sfondo coi colori di KAIROS, molto sfumati */
+.cal-ev.done, .cal-act { background: linear-gradient(100deg, #1f9d5526, #2f6fde26 28%, #7b3fbf26 52%, #d6454522 76%, #d98a0026), var(--card); border: 1px solid color-mix(in srgb, #7b3fbf 28%, var(--line)); }
 .cal-ev.sel, .cal-act.sel { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
-.cal-ok { display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; margin-left: 4px; border-radius: 50%; background: var(--good); color: #fff; font-size: 10px; font-weight: 700; vertical-align: 1px; }
 .cal-done { color: var(--good); font-weight: 600; }
 .cal-day:has(.cal-trash) .cal-date { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
 /* griglia (tablet, telefono in orizzontale): colonne strette, pulsanti uno sotto l'altro */

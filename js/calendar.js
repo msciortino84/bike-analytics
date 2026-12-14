@@ -462,8 +462,8 @@ export function renderCalendar(el, { month, acts, events, reverse = false, weeks
           pTss += e.load || 0; pTime += secs || 0;
           if (d <= today) { pTssNow += e.load || 0; pTimeNow += secs || 0; }
           const done = e.category === 'WORKOUT' ? rides[wos.indexOf(e)] : null;
-          html += `<div class="cal-ev ${isRace ? 'race' : 'plan'}${done ? ' done' : ''}" data-ev="${esc(e.id)}"${done ? ` data-act="${esc(done.id)}"` : ''}>
-            <div class="cal-ev-t">${isRace ? '🏁 ' : ''}${esc(clean(e.name))}${done ? ' <span class="cal-ok" title="Fatto">✓</span>' : ''}</div>
+          html += `<div class="cal-ev ${isRace ? 'race' : 'plan'}${done ? ' done' : ''}" data-ev="${esc(e.id)}"${done ? ` data-act="${esc(done.id)}" title="Fatto"` : ''}>
+            <div class="cal-ev-t">${isRace ? '🏁 ' : ''}${esc(clean(e.name))}</div>
             ${blocks.length ? workoutSvg(blocks) : done?.blk?.b ? workoutSvg(blkBlocks(done.blk)) : ''}
             <div class="cal-ev-s">${secs ? fmtDur(secs) : ''}${e.load ? ` · ${e.load} TSS` : ''}${done ? ` · <b class="cal-done">fatto ${fmtDur(done.movingTime)}${done.tss ? ` · ${Math.round(done.tss)} TSS` : ''}</b>` : ''}</div></div>`;
         } else if (e.category === 'NOTE') {
@@ -479,7 +479,7 @@ export function renderCalendar(el, { month, acts, events, reverse = false, weeks
           continue;
         }
         html += `<div class="cal-act" data-open="${esc(a.id)}">
-          <div class="cal-ev-t">✓ ${esc(clean(a.name))}</div>${a.blk?.b ? workoutSvg(blkBlocks(a.blk)) : ''}
+          <div class="cal-ev-t">${esc(clean(a.name))}</div>${a.blk?.b ? workoutSvg(blkBlocks(a.blk)) : ''}
           <div class="cal-ev-s">${fmtDur(a.movingTime)} · ${(a.distance / 1000).toFixed(0)} km${a.tss ? ` · ${a.tss} TSS` : ''}</div></div>`;
       }
       html += '</div>';
