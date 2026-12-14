@@ -8,12 +8,12 @@ import { showNews, watchUpdates } from './news.js';
 import { wellnessStatus, suggestWorkout } from './advice.js';
 import { structuredAdvice } from './coach.js';
 import { computeReadiness, readinessHistory, PILLARS, FEEL, todayTss, markRhr } from './readiness.js';
-import { renderCalendar, renderEventDetail, mondayOf, addWeeks, workoutSvg, workoutBlocks, stepsBlock, movingWatts, rideBlocks, rideSvg, BLK_V } from './calendar.js';
+import { renderCalendar, renderEventDetail, mondayOf, addWeeks, workoutSvg, workoutBlocks, stepsBlock, movingWatts, movingClock, rideBlocks, rideSvg, BLK_V } from './calendar.js';
 import { fuelPlan, fuelHtml, setStartHabits } from './fuel.js';
 import { renderAnalysis, goalCard, powerCurveCard } from './analysis.js';
 import { habits, renderHabits, buildPlan, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v287';
+const APP_VERSION = 'v288';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -2696,15 +2696,20 @@ function blkLegend(hasPlan) {
 }
 
 // Scorrimento sui blocchi: la linea segue il dito (o il mouse) e sopra il grafico compaiono i valori medi del blocco:
-// potenza (% FTP), battito (% della FC di soglia) e cadenza (senza i tratti a pedali fermi); senza tocco, l'uscita intera
-function blkScrub(blk, sec, s) {
+// potenza (% FTP), battito (% della FC di soglia) e cadenza (senza i tratti a pedali fermi); senza tocco, l'uscita intera.
+// I blocchi stanno sullo stesso tempo del grafico Potenza e battito (pause comprese) e la linea si muove insieme alla sua
+let blkAt = null, blkOut = null, pwSync = null;
+function blkScrub(blk, sec, s, clock) {
   const wrap = $('dBlk'), svg = wrap.querySelector('svg'), info = $('dBlkInfo');
+  blkAt = blkOut = null;
   if (!svg) { info.innerHTML = ''; return; }
   const hr = movingWatts(s.time, s.hr || []), cad = movingWatts(s.time, s.cad || []);
   const nz = (v, a, b) => { let t = 0, n = 0; for (let i = a; i < b && i < v.length; i++) if (v[i] > 0) { t += v[i]; n++; } return n ? t / n : null; };
   const segs = []; let t0 = 0;
   for (const [secs, w] of blk.b) { segs.push({ a: t0, b: t0 + secs, w }); t0 += secs; }
   const total = +svg.dataset.total || t0, lthr = settings.lthr;
+  // dal secondo dall'inizio (pause comprese) al secondo in movimento
+  const mov = e => { if (!clock?.length) return e; let lo = 0, hi = clock.length - 1; while (lo < hi) { const m = (lo + hi) >> 1; if (clock[m] < e) lo = m + 1; else hi = m; } return lo; };
   const dur = x => { x = Math.round(x); return x < 60 ? `${x}″` : x < 3600 ? `${Math.floor(x / 60)}′${x % 60 ? String(x % 60).padStart(2, '0') + '″' : ''}` : fmtDur(x); };
   const show = (label, a, b, w) => {
     const h = nz(hr, a, b), c = nz(cad, a, b);
@@ -2713,24 +2718,43 @@ function blkScrub(blk, sec, s) {
   const cur = document.createElement('div');
   cur.className = 'blk-cur'; cur.hidden = true; wrap.append(cur);
   const whole = () => { cur.hidden = true; show('Uscita intera', 0, sec.length, sec.reduce((x, y) => x + y, 0) / (sec.length || 1)); };
-  const pick = e => {
-    const r = svg.getBoundingClientRect(), f = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), t = f * total;
-    const k = segs.findIndex(x => t < x.b), i = k < 0 ? segs.length - 1 : k;
-    Object.assign(cur.style, { left: `${f * 100}%`, top: `${r.top - wrap.getBoundingClientRect().top}px`, height: `${r.height}px` }); cur.hidden = false;
+  // linea al secondo e (dall'inizio) e valori del blocco lì sotto
+  const at = e => {
+    const r = svg.getBoundingClientRect(), wr = wrap.getBoundingClientRect(), f = Math.min(1, Math.max(0, e / total));
+    const t = mov(e), k = segs.findIndex(x => t < x.b), i = k < 0 ? segs.length - 1 : k;
+    Object.assign(cur.style, { left: `${r.left - wr.left + f * r.width}px`, top: `${r.top - wr.top}px`, height: `${r.height}px` }); cur.hidden = false;
+    const m = mov(e);
+    if (clock?.length && m > 0 && clock[m] - e > 1 && clock[m] - clock[m - 1] > 5) { info.innerHTML = `<div>Pausa · ${dur(clock[m] - clock[m - 1])}</div><div>&nbsp;</div>`; return; }
     show(`Blocco ${i + 1}/${segs.length}`, segs[i].a, segs[i].b, segs[i].w);
   };
+  const pick = ev => { const r = svg.getBoundingClientRect(), e = Math.min(1, Math.max(0, (ev.clientX - r.left) / r.width)) * total; at(e); pwSync?.(e); };
   let down = false;
   wrap.onpointerdown = e => { down = true; pick(e); };
   wrap.onpointermove = e => { if (down || e.pointerType === 'mouse') pick(e); };
   wrap.onpointerup = wrap.onpointercancel = () => { down = false; };
-  wrap.onpointerleave = e => { down = false; if (e.pointerType === 'mouse') whole(); };
+  wrap.onpointerleave = e => { down = false; if (e.pointerType === 'mouse') { whole(); pwSync?.(null); } };
+  blkAt = at; blkOut = whole;
   whole();
 }
+// i blocchi larghi quanto l'area del grafico Potenza e battito: lo stesso minuto sta sulla stessa verticale
+function alignBlk() {
+  const c = charts.dPowerChart, w = $('dBlk'), N = c?.data.labels.length;
+  if (!c || !w || $('dBlkCard').hidden || N < 2) return;
+  const r1 = c.canvas.getBoundingClientRect(), r2 = w.getBoundingClientRect();
+  if (!r2.width || !r1.width) return;
+  const p0 = c.scales.x.getPixelForValue(0), p1 = c.scales.x.getPixelForValue(N - 1);
+  const pl = Math.round(r1.left + p0 - r2.left), pr = Math.round(r2.right - (r1.left + p0 + (p1 - p0) * N / (N - 1)));
+  const ok = pl >= 0 && pr >= 0 && pl < 150 && pr < 150; // stessa colonna: altrimenti niente
+  const pad = ok ? `0 ${pr}px 0 ${pl}px` : '';
+  if (w.style.padding !== pad) w.style.padding = pad;
+}
+let blkRO = null;
 
 let detailSeq = 0;
 async function openDetail(a) {
   if (!a) return;
   const seq = ++detailSeq; // se nel frattempo apri un'altra uscita, la risposta di questa viene ignorata
+  blkAt = blkOut = pwSync = null; // niente collegamenti con l'uscita aperta prima
   showTab('detail');
   // Titolo in evidenza: nome dell'uscita grande, sotto la data e il pulsante FIT
   const dName = document.createElement('span'), dSub = document.createElement('span');
@@ -2767,9 +2791,10 @@ async function openDetail(a) {
     if (blk?.b && hasPower) {
       const ev = await plannedFor(a); if (seq !== detailSeq) return;
       const plan = ev ? workoutBlocks(ev) : [];
-      $('dBlk').innerHTML = rideSvg(blk, sec, plan);
+      const clock = movingClock(s.time);
+      $('dBlk').innerHTML = rideSvg(blk, sec, plan, 130, clock);
       blkLegend(plan.length > 0);
-      blkScrub(blk, sec, s);
+      blkScrub(blk, sec, s, clock);
     }
   }
   const np = hasPower ? Math.round(normalizedPower(resample(s.time, s.power || [], true))) : a.np;
@@ -2878,9 +2903,9 @@ async function openDetail(a) {
       layout: { padding: { top: 22 } }, // spazio per minuto e FTP nell'angolo
       // Scorrendo sul grafico (mouse o dito) il pallino si muove sulla mappa
       onHover: (e, _els, c) => {
-        if (e.type === 'mouseout') { pwShow(-1); return mapScrub(null); }
+        if (e.type === 'mouseout') { pwShow(-1); blkOut?.(); return mapScrub(null); }
         const i = Math.round(c.scales.x.getValueForPixel(e.x));
-        if (i >= 0 && i < N) { mapScrub(i * step); pwShow(i); }
+        if (i >= 0 && i < N) { mapScrub(i * step); pwShow(i); blkAt?.(i * step); }
       },
       interaction: { mode: 'index', intersect: false },
       // niente fumetto: i valori del punto toccato scorrono nelle caselline sopra il grafico
@@ -2920,7 +2945,7 @@ async function openDetail(a) {
           ctx.restore();
         }
       },
-    }, vLinePlugin],
+    }, vLinePlugin, { id: 'blkAlign', afterLayout: () => requestAnimationFrame(alignBlk) }],
   };
   // Caselline-legenda come in Fitness · Fatica · Forma: valore del punto toccato, senza tocco i valori dell'uscita
   const hasAlt = altS.some(v => v != null), hasHr = hr.some(Boolean);
@@ -2943,8 +2968,19 @@ async function openDetail(a) {
   if (PB.length) wireBoxes($('dPwLeg'), 'dPowerChart', pwCfg, PB.map(x => x.ds), 'dPwHide' + PB.map(x => x.l[0]).join(''))();
   chart('dPowerChart', pwCfg);
   const pwCv = $('dPowerChart');
-  const pwOut = () => { const c = charts.dPowerChart; if (c) { c.setActiveElements([]); c.update('none'); } pwShow(-1); mapScrub(null); };
+  const pwOut = () => { const c = charts.dPowerChart; if (c) { c.setActiveElements([]); c.update('none'); } pwShow(-1); mapScrub(null); blkOut?.(); };
   pwCv.onmouseleave = pwOut; pwCv.ontouchend = pwOut; pwCv.ontouchcancel = pwOut;
+  // dai blocchi: la stessa linea sul grafico (e il pallino sulla mappa); null = finito
+  pwSync = e => {
+    const c = charts.dPowerChart; if (!c) return;
+    if (e == null) { c.setActiveElements([]); c.update('none'); pwShow(-1); mapScrub(null); return; }
+    const i = at(e), k = c.data.datasets.findIndex((_, j) => c.isDatasetVisible(j));
+    if (k >= 0) { c.setActiveElements([{ datasetIndex: k, index: i }]); c.update('none'); }
+    pwShow(i); mapScrub(i * step);
+  };
+  // si riallinea anche quando cambia la larghezza dei blocchi (scheda riaperta, finestra più larga)
+  blkRO?.disconnect(); blkRO = window.ResizeObserver ? new ResizeObserver(() => requestAnimationFrame(alignBlk)) : null; blkRO?.observe($('dBlkCard'));
+  requestAnimationFrame(alignBlk);
   // Momenti chiave in un'area richiudibile: chiusa mostra solo un'anteprima dei numeri
   $('dKeys').innerHTML = keys.length ? `<details class="keys-box">
     <summary><span class="kb-nums">${keys.map(k => `<span class="num" style="--c:${pal[k.series]}">${k.n}</span>`).join('')}</span>
