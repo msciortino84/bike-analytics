@@ -1917,7 +1917,7 @@ export function adjustOptions(d, dir, ftp, ctl = 0, plan = null) {
 
 // ---------- Scheda "Prossimi 7 giorni" ----------
 const WD = ['Lun', 'Mar', 'Mer', 'Gio', 'Ven', 'Sab', 'Dom'];
-export function renderPlan(el, plan, { svg = () => '', blocksOf = () => [], ftp = null, onEdit = null, onUpload = null, onGoal = null, onDeleteEvent = null, onWeek = null, offset = 0, onMenu = null, limits = null, onDeload = null, onMove = null, onWeekMode = null } = {}) {
+export function renderPlan(el, plan, { svg = () => '', blocksOf = () => [], ftp = null, onEdit = null, onUpload = null, onGoal = null, onDeleteEvent = null, onWeek = null, offset = 0, onMenu = null, limits = null, onDeload = null, onMove = null, onWeekMode = null, onUnpin = null } = {}) {
   const P = plan.phaseInfo || PHASES[plan.phase];
   const today = sod(Date.now());
   const dayLbl = d => d.date === today ? 'Oggi' : d.date === addDays(today, 1) ? 'Domani' : `${WD[d.wd]} ${new Date(d.date).getDate()}`;
@@ -2031,6 +2031,9 @@ export function renderPlan(el, plan, { svg = () => '', blocksOf = () => [], ftp 
       <button class="pl-dl-b" data-dl="now">Anticipa lo scarico</button>`}</div>`;
   // "Fai scarico" / "Fai carico" su questa settimana o su una futura (con la stagione): i blocchi dopo si riadattano
   const wm = plan.wkMode, curWk = mondayOf(today);
+  // ↺ Ricalcola: almeno due allenamenti già su intervals (da oggi) da togliere insieme, tornano proposte
+  const pins = plan.days.filter(d => d.state === 'fixed' && d.date >= today && d.event?.category === 'WORKOUT' && !d.event.local).length;
+  const unpinHtml = onUnpin && pins >= 2 ? '<button class="pl-wm" data-unpin title="Togli gli allenamenti già su intervals: i giorni tornano proposte da confermare">↺ Ricalcola</button>' : '';
   // scarico/carico deciso da te: un pulsantino sulla riga sotto il titolo (la spiegazione nel suggerimento)
   const wmHtml = !onWeekMode || !wm || plan.wkStart < curWk || (da && plan.wkStart === curWk) ? ''
     : wm.user ? `<button class="pl-wm on" data-wm="undo" title="${wm.user === 'deload' ? 'Scarico deciso da te' : 'Carico deciso da te: lo scarico passa alla settimana dopo'} · tocca per tornare al piano">↺ Annulla ${wm.user === 'deload' ? 'scarico' : 'carico'}</button>`
@@ -2051,7 +2054,7 @@ export function renderPlan(el, plan, { svg = () => '', blocksOf = () => [], ftp 
   // frecce delle settimane in cima: restano ferme cambiando settimana, gli avvisi stanno sotto
   el.innerHTML = `${onWeek ? `<div class="pl-nav"><button data-wk="-1" aria-label="Settimana precedente">‹</button><div class="pl-nav-mid"><b>${dates}</b>${wkTag}</div><button data-wk="1" aria-label="Settimana successiva">›</button><button data-wk="0" class="pl-today"${offset ? '' : ' disabled'}>Oggi</button></div>` : ''}
     <div class="pl-head">
-      <div><b>${P.name}${plan.themeName && !plan.deload ? ` · ${plan.themeName}` : ''}</b>${plan.goal || wmHtml || dlChip ? `<div class="pl-sub"><span>${plan.goal ? `${plan.goal.days} gg all'obiettivo` : ''}</span>${dlChip || wmHtml}</div>` : ''}</div>
+      <div><b>${P.name}${plan.themeName && !plan.deload ? ` · ${plan.themeName}` : ''}</b>${plan.goal || wmHtml || dlChip || unpinHtml ? `<div class="pl-sub"><span>${plan.goal ? `${plan.goal.days} gg all'obiettivo` : ''}</span><div class="pl-bt">${unpinHtml}${dlChip || wmHtml}</div></div>` : ''}</div>
       ${tot ? '' : totHtml}
     </div>
     ${dlHtml}${urgent}
@@ -2155,6 +2158,7 @@ export function renderPlan(el, plan, { svg = () => '', blocksOf = () => [], ftp 
       onMove(A, B, moveSpec(plan, A), moveSpec(plan, B), moveWarn(plan, A, B), others);
     }
     else if (b.dataset.wm) { el._open = {}; onWeekMode?.(plan.wkStart, b.dataset.wm); }
+    else if (b.dataset.unpin != null) { el._open = {}; onUnpin?.(); }
     else if (b.dataset.skip) { el._open = {}; onEdit(b.dataset.skip, { skip: true }); }
     // ↺ annulla la modifica (un allenamento spostato torna com'era spostato); Rigenera torna sempre alla proposta
     else if (b.dataset.undo) { el._open = {}; onEdit(b.dataset.undo, null, { regen: !!b.dataset.regen }); }

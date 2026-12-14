@@ -1706,6 +1706,35 @@ async function render() {
         }
         return { plan, src };
       };
+      // di KAIROS: caricato dal Piano (anche se poi spostato con ↑ ↓, che non tiene il segno) o con il nome che dà KAIROS
+      const oursOf = all => {
+        const KN = [...Object.values(KIND_NAME), 'Richiamo leggero', ...Object.values(all).map(x => x?.tname).filter(Boolean)]; // anche i nomi scritti da te
+        return d => all[dayKey(d.date)]?.sent || KN.some(n => String(d.event.name || '').startsWith(n + ' · '));
+      };
+      // ↺ Ricalcola: gli allenamenti della settimana già su intervals (da oggi) si tolgono tutti insieme (anche da Garmin);
+      // i giorni tornano proposte del Piano, da confermare con OK e caricare di nuovo
+      const unpinWeek = async off => {
+        const today = sod(Date.now()), all = planEdits(), ours = oursOf(all);
+        const fixed = weekPlan(off).plan.days.filter(d => d.state === 'fixed' && d.date >= today && d.event?.category === 'WORKOUT' && !d.event.local);
+        if (!fixed.length) return;
+        const wd = t => new Date(t).toLocaleDateString('it-IT', { weekday: 'short' }).replace('.', '');
+        const line = d => `• ${wd(d.date)} ${cleanName(d.event.name || 'allenamento')} (${Math.round(d.tss || 0)} TSS)`;
+        const pick = await askSwap(fixed.filter(ours), fixed.filter(d => !ours(d)), '', line,
+          { sub: 'Li tolgo da intervals (e da Garmin): i giorni tornano proposte da confermare con <b>OK</b>.', ok: 'Togli' });
+        if (!pick.length) return;
+        let n = 0, err = '';
+        for (const d of pick) {
+          try { await deleteEvent(settings, d.event.id); n++; } catch (e) { err = e.message; continue; }
+          delete all[dayKey(d.date)]; // niente segno «caricato»: il giorno torna una proposta nuova
+        }
+        const ids = new Set(pick.map(d => String(d.event.id)));
+        await kvSet('events', ((await kvGet('events')) || []).filter(x => !ids.has(String(x.id))));
+        savePlanEdits(all);
+        render();
+        const msg = err ? `Tolti ${n} su ${pick.length}: ${err}` : `${n === 1 ? '1 allenamento tolto' : `${n} allenamenti tolti`} da intervals: conferma con OK i giorni da caricare.`;
+        status(msg);
+        sync().finally(() => status(msg));
+      };
       // Scarico o carico deciso da te: gli allenamenti della settimana già su intervals (da oggi, non fatti) si
       // sostituiscono con la nuova proposta, aggiornando gli stessi eventi (arrivano cambiati anche a Garmin).
       // Quelli caricati da KAIROS con una conferma; quelli creati fuori da KAIROS solo con una seconda conferma.
@@ -1717,8 +1746,7 @@ async function render() {
         const wd = t => new Date(t).toLocaleDateString('it-IT', { weekday: 'short' }).replace('.', '');
         const line = d => `• ${wd(d.date)} ${cleanName(d.event.name || 'allenamento')} (${Math.round(d.tss || 0)} TSS)`;
         // di KAIROS: caricato dal Piano (anche se poi spostato con ↑ ↓, che non tiene il segno) o con il nome che dà KAIROS
-        const KN = [...Object.values(KIND_NAME), 'Richiamo leggero', ...Object.values(all).map(x => x?.tname).filter(Boolean)]; // anche i nomi scritti da te
-        const ours = d => all[dayKey(d.date)]?.sent || KN.some(n => String(d.event.name || '').startsWith(n + ' · '));
+        const ours = oursOf(all);
         const mine = fixed.filter(ours), other = fixed.filter(d => !ours(d));
         const pick = await askSwap(mine, other, label === 'scarico' ? 'scarico' : 'carico', line);
         if (!pick.length) return 'cancel';
@@ -1830,6 +1858,7 @@ async function render() {
           if (moved) render(); else { drawGoal(); drawPlan(); }
         },
         onUpload: loggedIn() ? days => uploadPlan(days, drawPlan) : null,
+        onUnpin: loggedIn() ? () => unpinWeek(off).catch(e => status(`Non riesco a toglierli: ${e.message}`)) : null,
         onDeleteEvent: loggedIn() ? removeEvent : null,
         // giorno fatto o già in calendario: ⬇ FIT e Dettagli, come nel calendario
         onMenu: (slot, d) => {
@@ -2283,7 +2312,7 @@ function readyMsg(r) {
 let wkRestore = null;
 // Finestra dell'app (non il confirm di sistema, che su iPhone dopo un ridisegno può non rispondere): allenamenti
 // già su intervals da sostituire, quelli di KAIROS già spuntati, gli altri da spuntare. Risponde con la scelta.
-function askSwap(mine, other, what, line) {
+function askSwap(mine, other, what, line, { sub = null, ok = 'Sostituisci' } = {}) {
   return new Promise(resolve => {
     const ov = document.createElement('div');
     ov.className = 'news-ov';
@@ -2291,12 +2320,12 @@ function askSwap(mine, other, what, line) {
     const all = [...mine, ...other];
     ov.innerHTML = `<div class="news sw" role="dialog" aria-modal="true" aria-labelledby="swT">
       <h3 id="swT">Allenamenti già su intervals</h3>
-      <div class="news-s">Li sostituisco con la versione di <b>${what}</b>?</div>
+      <div class="news-s">${sub || `Li sostituisco con la versione di <b>${what}</b>?`}</div>
       ${mine.length ? `<div class="sw-g">Caricati da KAIROS</div>${mine.map((d, i) => item(d, true, i)).join('')}` : ''}
       ${other.length ? `<div class="sw-g">Creati fuori da KAIROS</div>${other.map((d, i) => item(d, false, mine.length + i)).join('')}` : ''}
-      <div class="sw-b"><button class="sw-no">Annulla</button><button class="primary sw-ok">Sostituisci</button></div></div>`;
+      <div class="sw-b"><button class="sw-no">Annulla</button><button class="primary sw-ok">${ok}</button></div></div>`;
     const done = v => { ov.classList.add('out'); setTimeout(() => ov.remove(), 180); resolve(v); };
-    const upd = () => { const n = ov.querySelectorAll('.sw-it input:checked').length; const b = ov.querySelector('.sw-ok'); b.disabled = !n; b.textContent = n ? `Sostituisci (${n})` : 'Sostituisci'; };
+    const upd = () => { const n = ov.querySelectorAll('.sw-it input:checked').length; const b = ov.querySelector('.sw-ok'); b.disabled = !n; b.textContent = n ? `${ok} (${n})` : ok; };
     ov.onchange = upd;
     ov.onclick = e => {
       if (e.target.closest('.sw-ok')) done([...ov.querySelectorAll('.sw-it input:checked')].map(x => all[+x.dataset.i]));
