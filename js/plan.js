@@ -1397,6 +1397,10 @@ export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = 
     if (habitTss(use) < 0.85 * (selTarget - locked)) use = free.filter(d => d.habit.kind !== 'rare');
     if (!use.length && target - locked > 0) use = free.slice(0, 3);
   }
+  // Solo OK (la proposta confermata così com'è): nella scelta dei lavori il giorno conta come una proposta del piano,
+  // così confermarlo non rimescola gli altri giorni; la versione confermata torna prima delle durate
+  const okOnly = free.filter(d => d.edit?.ok && !['mod', 'moved', 'fz', 'text', 'skip', 'add', 'sent'].some(k => d.edit[k]) && d.edit.kind);
+  for (const d of okOnly) { d.okEdit = d.edit; d.edit = null; }
   // Modifiche dell'utente: "non posso" toglie il giorno (il piano si ridistribuisce), "esco" lo aggiunge, un tipo scelto resta
   use = use.filter(d => !d.edit?.skip && d.edit?.kind !== 'rest');
   for (const d of free) if (!d.edit?.skip && (d.edit?.add || (d.edit?.kind && d.edit.kind !== 'rest')) && !use.includes(d)) use.push(d);
@@ -1609,6 +1613,11 @@ export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = 
     const d = plan.find(x => x.date === today);
     if (d.state === 'free' && !d.edit?.kind && d.kind === 'strength' && ready.score < 25) { d.kind = 'rest'; d.why = `Readiness ${ready.score}: oggi riposo`; }
     else if (d.state === 'free' && !d.edit?.kind && d.kind && d.kind !== 'rest' && d.kind !== 'strength') { d.kind = ready.score < 25 ? 'rest' : ready.score < 40 ? 'recovery' : d.kind === 'openers' ? d.kind : 'endurance'; d.lowCap = true; d.why = ready.layoff && ready.score >= 60 ? `rientro dopo ${ready.layoff.days} giorni di fermo: prima fondo` : `Readiness ${ready.score}: oggi leggero`; }
+  }
+  for (const d of okOnly) {
+    d.edit = d.okEdit; delete d.okEdit;
+    if (d.kind !== d.edit.kind) { for (const k of ['q', 'light', 'recall', 'roadQ', 'lowCap', 'why', 'holiday']) delete d[k]; d.kind = d.edit.kind; }
+    if (d.kind !== 'rest' && !use.includes(d)) { use.push(d); use.sort((a, b) => a.date - b.date); }
   }
 
   // Durate. Per ogni giorno: un minimo, la durata abituale e un massimo. Sui rulli 1h (1h30 nelle settimane più cariche,
