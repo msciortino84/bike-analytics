@@ -281,7 +281,7 @@ export async function powerCurveCard(ctx) {
   if (ctx.stale?.() || my !== pcSeq) return; // nel frattempo è cambiato il periodo
   const files = r => ctx.acts.filter(a => a.source !== 'intervals' && a.curve && a.date >= r.from && a.date < r.to + D1);
   const P = pcPoints(E.curP, files(R)), Q = pcPoints(C.curP, files(RC));
-  const name = ever ? 'Storica' : 'Anno scorso';
+  const name = ever ? 'Storica' : 'Anno prec.';
   if (!P.length) {
     $('curveInfo').innerHTML = '<p class="hint">Nessun dato di potenza nel periodo.</p>';
     $('curveFoot').innerHTML = '';
@@ -295,7 +295,7 @@ export async function powerCurveCard(ctx) {
   // le date dei due periodi, sotto il grafico accanto ai nomi (l'anno una volta sola se è lo stesso)
   const rl = r => { const a = new Date(r.from), b = new Date(r.to), dm = d => d.toLocaleDateString('it-IT', { day: 'numeric', month: 'short' });
     return `${a.getFullYear() === b.getFullYear() ? dm(a) : dShort(a)} – ${dShort(b)}`; };
-  $('curveInfo').innerHTML = `<div class="pmc-leg ef-leg" id="curveLeg">${'<div class="pmc-box"><span></span><small class="pc-kg"></small><b>–</b><i></i></div>'.repeat(3)}</div>`
+  $('curveInfo').innerHTML = `<div class="pmc-leg ef-leg" id="curveLeg">${'<div class="pmc-box"><span></span><b>–</b><small class="pc-kg"></small><i></i></div>'.repeat(3)}</div>`
     + `<div class="pc-rg"><button type="button" class="pc-all${ever ? ' on' : ''}" aria-pressed="${ever}">Storica</button></div>`;
   $('curveInfo').querySelector('.pc-all').onclick = () => {
     try { localStorage.setItem('curveAll', ever ? '0' : '1'); } catch { /* ok */ }
@@ -305,7 +305,7 @@ export async function powerCurveCard(ctx) {
   const show = t => {
     sel = t;
     const p = pcAt(P, t), q = pcAt(Q, t), box = [...$('curveLeg').querySelectorAll('.pmc-box')];
-    // i W/kg nell'angolo in alto a destra del riquadro, accanto al nome (col peso attuale)
+    // i W/kg sotto i watt (col peso attuale)
     const kgOf = x => (x && wkg ? `${(x.w / wkg).toFixed(1).replace('.', ',')} W/kg` : '');
     const set = (k, lbl, v, sub, c, kg = '') => { box[k].style.setProperty('--c', c); box[k].querySelector('span').textContent = lbl; box[k].querySelector('.pc-kg').textContent = kg; box[k].querySelector('b').textContent = v; box[k].querySelector('i').innerHTML = sub; };
     set(0, 'Periodo', p ? `${Math.round(p.w)} W` : '–', p ? dayOf(p.id) : 'nessuno sforzo così lungo', PC_COL, kgOf(p));
@@ -536,7 +536,7 @@ function fcView(ctx, mode, view, heat) {
     return { f, data, month: b * 30 };
   }).filter(Boolean);
   const trTxt = trends.map(({ f, month: m }) => `${cw(ENV[f][0], ENV[f][1])} ${Math.abs(m) < 0.5 ? 'stabile' : `${m > 0 ? '+' : '−'}${Math.abs(m).toFixed(1).replace('.', ',')} bpm al mese, ${m < 0 ? 'in miglioramento' : 'in peggioramento'}`}`).join(' · ');
-  $('efInfo').innerHTML = `<div class="pmc-leg ef-leg" id="efLeg">${'<div class="pmc-box"><span></span><small class="pc-kg"></small><b>–</b><i></i></div>'.repeat(3)}</div>
+  $('efInfo').innerHTML = `<div class="pmc-leg ef-leg" id="efLeg">${'<div class="pmc-box"><span></span><b>–</b><small class="pc-kg"></small><i></i></div>'.repeat(3)}</div>
     <div class="hint">Battito medio nei tratti a potenza stabile tra ${band} (${f1 * 100}–${f2 * 100}% della FTP ${ftp} W), almeno 5′ per uscita, senza i primi 10′. Più basso = più in forma. ${cw('■ rulli', ENV.true[1])}, ${cw('○ esterno', ENV.false[1])}; linee: media delle ultime 6${trends.length ? '; tratteggio: tendenza' : ''}${hot.some(Boolean) ? `; ${cw('rossi', HOT)} = caldo (almeno 3 °C sopra il tuo solito)` : ''}.</div>${trTxt ? `<div class="hint">Tendenza: ${trTxt}.</div>` : ''}${waitTxt}`;
   let sel = null;
   const show = i => {
