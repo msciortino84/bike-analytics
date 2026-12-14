@@ -8,12 +8,12 @@ import { showNews, watchUpdates } from './news.js';
 import { wellnessStatus, suggestWorkout } from './advice.js';
 import { structuredAdvice } from './coach.js';
 import { computeReadiness, readinessHistory, PILLARS, FEEL, todayTss, markRhr } from './readiness.js';
-import { renderCalendar, renderEventDetail, mondayOf, addWeeks, workoutSvg, workoutBlocks, stepsBlock, movingWatts, movingClock, rideBlocks, rideSvg, BLK_V } from './calendar.js';
+import { renderCalendar, renderEventDetail, mondayOf, addWeeks, workoutSvg, workoutBlocks, stepsBlock, movingWatts, movingClock, rideBlocks, rideSvg, blkSimplify, BLK_V } from './calendar.js';
 import { fuelPlan, fuelHtml, setStartHabits } from './fuel.js';
 import { renderAnalysis, goalCard, powerCurveCard } from './analysis.js';
 import { habits, renderHabits, buildPlan, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v289';
+const APP_VERSION = 'v290';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -2740,6 +2740,8 @@ function blkScrub(blk, sec, s, clock) {
 function alignBlk() {
   const c = charts.dPowerChart, w = $('dBlk'), N = c?.data.labels.length;
   if (!c || !w || $('dBlkCard').hidden || N < 2) return;
+  // Potenza e battito chiuso: niente da allineare, i blocchi a tutta larghezza
+  if (c.canvas.closest('.card')?.classList.contains('collapsed') || !c.canvas.offsetParent) { if (w.style.padding) w.style.padding = ''; return; }
   const r1 = c.canvas.getBoundingClientRect(), r2 = w.getBoundingClientRect();
   if (!r2.width || !r1.width) return;
   const p0 = c.scales.x.getPixelForValue(0), p1 = c.scales.x.getPixelForValue(N - 1);
@@ -2748,13 +2750,13 @@ function alignBlk() {
   const pad = ok ? `0 ${pr}px 0 ${pl}px` : '';
   if (w.style.padding !== pad) w.style.padding = pad;
 }
-let blkRO = null;
+let blkRO = null, blkDraw = null;
 
 let detailSeq = 0;
 async function openDetail(a) {
   if (!a) return;
   const seq = ++detailSeq; // se nel frattempo apri un'altra uscita, la risposta di questa viene ignorata
-  blkAt = blkOut = pwSync = null; // niente collegamenti con l'uscita aperta prima
+  blkAt = blkOut = pwSync = blkDraw = null; // niente collegamenti con l'uscita aperta prima
   showTab('detail');
   // Titolo in evidenza: nome dell'uscita grande, sotto la data e il pulsante FIT
   const dName = document.createElement('span'), dSub = document.createElement('span');
@@ -2791,10 +2793,19 @@ async function openDetail(a) {
     if (blk?.b && hasPower) {
       const ev = await plannedFor(a); if (seq !== detailSeq) return;
       const plan = ev ? workoutBlocks(ev) : [];
-      const clock = movingClock(s.time);
-      $('dBlk').innerHTML = rideSvg(blk, sec, plan, 130, clock);
-      blkLegend(plan.length > 0);
-      blkScrub(blk, sec, s, clock);
+      const clock = movingClock(s.time), all = blk.b.reduce((t, x) => t + x[0], 0);
+      // sul telefono i blocchi più stretti di 9 px si uniscono al vicino (solo il disegno); si ridisegna se cambia la larghezza
+      let lastMin = null;
+      blkDraw = () => {
+        const W = $('dBlk').clientWidth, min = W && W < 600 ? Math.round(all * 9 / W) : 0;
+        if (lastMin != null && (min === lastMin || (min && lastMin && Math.abs(min - lastMin) < 0.2 * lastMin))) return;
+        lastMin = min;
+        const view = min ? blkSimplify(blk, min) : blk;
+        $('dBlk').innerHTML = rideSvg(view, sec, plan, 130, clock);
+        blkLegend(plan.length > 0);
+        blkScrub(view, sec, s, clock);
+      };
+      blkDraw();
     }
   }
   const np = hasPower ? Math.round(normalizedPower(resample(s.time, s.power || [], true))) : a.np;
@@ -2886,6 +2897,7 @@ async function openDetail(a) {
   // Evidenzia sulla potenza i tratti dei migliori sforzi
   const highlight = pw.map((_, i) => (keys.some(k => k.from != null && k.from <= i * step && i * step <= k.to) ? pw[i] : null));
   const pal = { p: '#7b3fbf', h: '#d64545' };
+  const narrow = matchMedia('(max-width: 600px)').matches;
   const pwCfg = {
     type: 'line',
     data: { labels, datasets: [
@@ -2911,7 +2923,8 @@ async function openDetail(a) {
       // niente fumetto: i valori del punto toccato scorrono nelle caselline sopra il grafico
       plugins: { legend: { display: false }, tooltip: { enabled: false } },
       // Spazio libero in alto per i segnaposto numerati
-      scales: { x: { ticks: { maxTicksLimit: 8 } }, y: { beginAtZero: true, grace: '35%' }, y2: { position: 'right', grid: { display: false }, grace: '35%' },
+      // sul telefono i numeri degli assi dentro il grafico: l'area (e i blocchi sopra) a tutta larghezza
+      scales: { x: { ticks: { maxTicksLimit: 8 } }, y: { beginAtZero: true, grace: '35%', ticks: { mirror: narrow } }, y2: { position: 'right', grid: { display: false }, grace: '35%', ticks: { mirror: narrow } },
         // L'altimetria occupa al massimo i 2/3 inferiori, per non coprire le curve
         y3: { display: false, min: altMin, max: altMin + (altMax - altMin) * 1.6 || 1 } },
     },
@@ -2979,7 +2992,8 @@ async function openDetail(a) {
     pwShow(i); mapScrub(i * step);
   };
   // si riallinea anche quando cambia la larghezza dei blocchi (scheda riaperta, finestra più larga)
-  blkRO?.disconnect(); blkRO = window.ResizeObserver ? new ResizeObserver(() => requestAnimationFrame(alignBlk)) : null; blkRO?.observe($('dBlkCard'));
+  blkRO?.disconnect(); blkRO = window.ResizeObserver ? new ResizeObserver(() => requestAnimationFrame(() => { blkDraw?.(); alignBlk(); })) : null;
+  blkRO?.observe($('dBlkCard')); const pwCard = pwCv.closest('.card'); if (pwCard) blkRO?.observe(pwCard);
   requestAnimationFrame(alignBlk);
   // Momenti chiave in un'area richiudibile: chiusa mostra solo un'anteprima dei numeri
   $('dKeys').innerHTML = keys.length ? `<details class="keys-box">

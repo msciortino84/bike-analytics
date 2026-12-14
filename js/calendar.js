@@ -292,6 +292,24 @@ export function rideBlocks(sec, ftp, indoor = false) {
   parts = join(parts);
   return { v: BLK_V, ftp, b: parts.map(([a, b]) => [b - a, Math.round(mean(a, b))]) };
 }
+// Solo per disegnare su uno schermo stretto (i blocchi salvati non cambiano): un blocco più corto di minSecs si unisce
+// al vicino con i watt più simili (la potenza del pezzo unito è la media vera); gli scatti da Z6 in su restano a sé.
+export function blkSimplify(blk, minSecs) {
+  if (!blk?.b?.length || !(minSecs > 0)) return blk;
+  const keep = w => 100 * w / blk.ftp >= ZMAX[5];
+  const b = blk.b.map(([s, w]) => [s, w]);
+  for (;;) {
+    let k = -1;
+    b.forEach(([s, w], i) => { if (s < minSecs && !keep(w) && (k < 0 || s < b[k][0])) k = i; });
+    if (k < 0 || b.length < 2) break;
+    const L = b[k - 1], R = b[k + 1], w = b[k][1], ok = x => x && !keep(x[1]);
+    const cand = [L, R].filter(ok), pool = cand.length ? cand : [L, R].filter(Boolean);
+    const t = pool.reduce((m, x) => (Math.abs(x[1] - w) < Math.abs(m[1] - w) ? x : m));
+    t[1] = (t[0] * t[1] + b[k][0] * w) / (t[0] + b[k][0]); t[0] += b[k][0];
+    b.splice(k, 1);
+  }
+  return { ...blk, b: b.map(([s, w]) => [s, Math.round(w)]) };
+}
 // nel formato dei workout ({ secs, from, to } in % FTP), per workoutSvg
 export const blkBlocks = blk => (blk?.b || []).map(([secs, w]) => { const p = Math.round(100 * w / blk.ftp); return { secs, from: p, to: p }; });
 // Grafico grande: i blocchi e sopra la tua potenza (media di 30″), sulla stessa scala. plan = i blocchi del workout

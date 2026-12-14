@@ -89,6 +89,13 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 100%; }
 .best .bz:not([style]) b { color: var(--text); }
 .best b { display: block; font-size: 17px; color: var(--z); font-variant-numeric: tabular-nums; line-height: 1.25; }
 .best span { display: block; font-size: 11.5px; color: var(--muted); white-space: nowrap; }
+/* su PC una riga per zona: il nome a sinistra, le durate in fila (sul telefono le cornici vanno a capo come capita) */
+@media (min-width: 601px) {
+  .best { flex-direction: column; gap: 6px; }
+  .best .bz { display: flex; align-items: center; gap: 6px; border-top: 0; border-left: 3px solid var(--z); padding: 5px 6px; }
+  .best .bz-h { flex: 0 0 86px; white-space: normal; padding: 0 2px; line-height: 1.25; }
+  .best .bz-r { flex: 1; min-width: 0; }
+}
 /* Barra intervallo di date (resta visibile scorrendo) */
 .range-bar { position: sticky; top: var(--nav-h, 0px); z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px;
   background: var(--bg);
