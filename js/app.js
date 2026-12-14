@@ -13,7 +13,7 @@ import { fuelPlan, fuelHtml, setStartHabits } from './fuel.js';
 import { renderAnalysis, goalCard, powerCurveCard } from './analysis.js';
 import { habits, renderHabits, buildPlan, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v288';
+const APP_VERSION = 'v289';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -2998,14 +2998,16 @@ async function openDetail(a) {
   if (hasPower) {
     const be = bestEfforts(power);
     const icuCurve = (await kvGet('curve')) || {};
-    $('dBest').innerHTML = '<div class="best">' + Object.entries(be).map(([d, w]) => {
-      const rec = icuCurve[d];
-      const pct = rec ? Math.round((w / rec) * 100) : null;
-      const wkg = settings.weight ? ` · ${(w / settings.weight).toFixed(1)} W/kg` : '';
-      // Colore della zona di potenza in cui cade lo sforzo (rispetto alla FTP)
+    // raggruppati per zona (una cornice col nome della zona, anche se lo sforzo è uno solo); 🏆 = record dei 90 giorni
+    const items = Object.entries(be).map(([d, w]) => {
+      const rec = icuCurve[d], top = rec && w >= rec;
       const zi = settings.ftp ? POWER_ZONES.findIndex(z => w / settings.ftp <= z.max) : -1;
-      const zc = zi >= 0 ? ZONE_COLORS[zi] : null;
-      return `<div${zc ? ` class="zoned" style="--z:${zc}" title="${POWER_ZONES[zi].name}"` : ''}><span>${lbl(+d)}</span><b>${w} W</b>${zc ? `<em>${POWER_ZONES[zi].name.split(' ')[0]}</em>` : ''}<span>${wkg.slice(3)}${pct ? `<br>${pct >= 100 ? '🏆 record 90 gg' : pct + '% del record'}` : ''}</span></div>`;
+      return { zi, html: `<div${top ? ' title="Record degli ultimi 90 giorni"' : ''}><span>${lbl(+d)}${top ? ' 🏆' : ''}</span><b>${w} W</b>${settings.weight ? `<span>${(w / settings.weight).toFixed(1)} W/kg</span>` : ''}</div>` };
+    });
+    const groups = []; for (const it of items) { const g = groups[groups.length - 1]; if (g && g.zi === it.zi) g.list.push(it); else groups.push({ zi: it.zi, list: [it] }); }
+    $('dBest').innerHTML = '<div class="best">' + groups.map(g => {
+      const z = g.zi >= 0 ? POWER_ZONES[g.zi] : null;
+      return `<div class="bz"${z ? ` style="--z:${ZONE_COLORS[g.zi]}"` : ''}>${z ? `<div class="bz-h">${z.name}</div>` : ''}<div class="bz-r">${g.list.map(x => x.html).join('')}</div></div>`;
     }).join('') + '</div>';
     const z = powerZones(power, settings.ftp);
     chart('dZoneChart', {
