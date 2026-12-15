@@ -156,19 +156,33 @@ const zoneShade = pct => {
 };
 
 // Mini grafico SVG: larghezza = durata, altezza = % FTP, colore = zona.
+// Riquadri arrotondati staccati, a colore pieno della zona, alti quanto la % FTP (le rampe inclinate) e con la % dentro
+// quando c'è posto. Gli sforzi brevissimi (allunghi, scatti) più alti dei vicini non spezzano il blocco sotto: sono
+// lineette sopra, nel loro punto. h non serve più (l'altezza la dà il CSS): resta per chi lo passa.
 export function workoutSvg(blocks, h = 34) {
   const total = blocks.reduce((s, b) => s + b.secs, 0);
   if (!total) return '';
-  const max = Math.max(130, ...blocks.map(b => Math.max(b.from, b.to)));
-  let x = 0;
-  const shapes = blocks.map(b => {
-    const w = (b.secs / total) * 100;
-    const y1 = h - (b.from / max) * h, y2 = h - (b.to / max) * h;
-    const poly = `<polygon points="${x},${h} ${x},${y1} ${x + w},${y2} ${x + w},${h}" fill="${zoneColor((b.from + b.to) / 2)}"/>`;
-    x += w;
-    return poly;
+  const lv = b => Math.max(b.from, b.to), base = [], bars = [];
+  let t = 0;
+  blocks.forEach((b, i) => {
+    const prev = blocks[i - 1], next = blocks[i + 1];
+    const spike = b.secs / total < 0.009 && b.from === b.to && (prev || next) && lv(b) > Math.max(prev ? lv(prev) : 0, next ? lv(next) : 0);
+    if (spike) { bars.push({ at: (t + b.secs / 2) / total, p: b.from }); if (base.length) Object.assign(base[base.length - 1], { secs: base[base.length - 1].secs + b.secs, spk: true }); else base.push({ ...next, secs: b.secs, lead: true, spk: true }); }
+    else { const l = base[base.length - 1];
+      if (l?.lead) { l.lead = false; l.secs += b.secs; } // l'allungo in testa si unisce al blocco dopo
+      else if (l && l.from === b.from && l.to === b.to) l.secs += b.secs; // lo stesso livello di qua e di là dall'allungo: un blocco solo
+      else base.push({ ...b }); }
+    t += b.secs;
+  });
+  // la scala la danno i blocchi (non gli scatti: un allungo al 300% schiaccerebbe tutto il resto), le lineette arrivano in cima
+  const max = Math.max(130, ...base.map(lv)), pct = v => (Math.min(v, max) / max * 100).toFixed(1);
+  const boxes = base.map(b => {
+    const hi = lv(b), lab = b.spk ? '' : b.from === b.to ? `${b.from}%` : `${b.from}–${b.to}%`; // con le lineette sopra niente scritta
+    const clip = b.from !== b.to ? `clip-path:polygon(0 ${Math.round((1 - Math.min(b.from, b.to) / hi) * 100)}%,100% 0,100% 100%,0 100%);${b.from > b.to ? 'transform:scaleX(-1);' : ''}` : '';
+    return `<i class="wo-bk l${lab.length}" style="flex:${b.secs} 1 0;height:${pct(hi)}%;background:${zoneColor((b.from + b.to) / 2)};${clip}"><span${b.from > b.to ? ' style="transform:scaleX(-1)"' : ''}>${lab}</span></i>`;
   }).join('');
-  return `<svg class="wo-svg" viewBox="0 0 100 ${h}" preserveAspectRatio="none" aria-hidden="true">${shapes}</svg>`;
+  const over = bars.map(x => `<i class="wo-x" style="left:${(x.at * 100).toFixed(2)}%;height:${pct(x.p)}%;background:${zoneColor(x.p)}"></i>`).join('');
+  return `<div class="wo-svg wo-b" aria-hidden="true">${boxes}${over}</div>`;
 }
 
 export const blocksDuration = blocks => blocks.reduce((s, b) => s + b.secs, 0);

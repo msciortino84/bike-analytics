@@ -142,7 +142,7 @@ export function guidedEditor(box, { text, ftp, title = '', saveLabel = 'Salva', 
     </div>`;
     onChange?.(txt);
     // tocco sul profilo: seleziona il blocco corrispondente
-    const svg = box.querySelector('.wg-svg svg');
+    const svg = box.querySelector('.wg-svg .wo-svg');
     if (svg) svg.onclick = e => {
       e.stopPropagation();
       const r = svg.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * st.secs;
