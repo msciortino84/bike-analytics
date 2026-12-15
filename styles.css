@@ -980,8 +980,9 @@ button.pmc-box { font: inherit; color: inherit; cursor: pointer; text-align: lef
 .wk-foot button { font: inherit; font-size: 13px; padding: 5px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--card); color: var(--text); cursor: pointer; }
 .wk-foot .wk-save { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
 .wk-foot .wk-close { margin-left: auto; }
-.wk-row { display: flex; gap: 6px; flex: 1 1 100%; width: 100%; }
-.wk-row .wk-b { flex: 1 1 0; margin: 0; }
+/* Riduci · Aumenta · Modifica: larghi quanto la scritta; se non ci stanno in una riga vanno a capo (mai tagliati) */
+.wk-row { display: flex; flex-wrap: wrap; gap: 5px; flex: 1 1 100%; width: 100%; }
+.wk-row .wk-b { flex: 1 1 auto; justify-content: center; margin: 0; padding: 5px 8px; max-width: none; overflow: visible; }
 .wk-foot button { padding: 5px 10px; }
 @media (pointer: coarse) { .trip-form select { font-size: 16px; } } /* 16px: niente zoom automatico di iOS */
 #pmcLeg .pmc-box, [data-ppmc] .pmc-box { padding: 2px 8px; } /* caselle basse: la forma si legge dal colore */
