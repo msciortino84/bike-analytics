@@ -1187,6 +1187,7 @@ button.linklike { background: none; border: 0; padding: 0; margin: 0; color: var
 .ws-rep { display: contents; }
 .ws-x { grid-column: 1; align-self: stretch; display: flex; align-items: center; color: var(--bad); font-size: 13px; border-left: 3px solid #d6454566; padding-left: 3px; }
 .ws-note { margin: 4px 0 0; }
+.ws-sep { grid-column: 1 / -1; height: 1px; margin: 1px 0; background: var(--line); }
 /* telefono in verticale: il grafico grande del dettaglio no, c'è già quello della casella */
 @media (max-width: 700px) and (orientation: portrait) { .cal-detail .wo-svg.big { display: none; } }
 /* integrazione: 4 valori su una riga e tre elenchi brevi */

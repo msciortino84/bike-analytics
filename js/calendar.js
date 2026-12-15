@@ -100,10 +100,10 @@ export function stepsHtml(groups, ftp) {
     const w = ftp ? (ramp ? `${W(st.from)}–${W(st.to)} W` : `${W(mid)} W`) : '';
     return `<span class="ws-z"><i style="background:${zoneColor(mid)}"></i>${z}${pct}${st.cad ? ` <small>${esc(st.cad)} rpm</small>` : ''}</span><span class="ws-w">${w}</span>`;
   };
-  return `<div class="wsteps">${groups.map(g => {
-    if (g.reps > 1) return `<div class="ws-rep"><b class="ws-x" style="grid-row:span ${g.steps.length}">${g.reps}×</b>${g.steps.map(st => `<span class="ws-d">${fmtStep(st.secs)}</span>${row(st)}`).join('')}</div>`;
-    return `<span class="ws-d">${fmtStep(g.steps[0].secs)}</span>${row(g.steps[0])}`;
-  }).join('')}</div>`;
+  // una linea sottile tra un blocco e l'altro (un passo da solo o una serie di ripetute)
+  return `<div class="wsteps">${groups.map((g, k) => (k ? '<i class="ws-sep"></i>' : '') + (g.reps > 1
+    ? `<div class="ws-rep"><b class="ws-x" style="grid-row:span ${g.steps.length}">${g.reps}×</b>${g.steps.map(st => `<span class="ws-d">${fmtStep(st.secs)}</span>${row(st)}`).join('')}</div>`
+    : `<span class="ws-d">${fmtStep(g.steps[0].secs)}</span>${row(g.steps[0])}`)).join('')}</div>`;
 }
 
 // Sintassi testuale di intervals: "- 10m 55%", "- 15m ramp 50-75%", righe "3x" per le ripetute,
