@@ -116,6 +116,25 @@ export function stepsHtml(groups, ftp) {
     ? `<div class="ws-rep"><b class="ws-x" data-k="g${k}" data-o="${occ[k].all}" style="grid-row:span ${g.steps.length}">${g.reps}×</b>${g.steps.map((st, j) => cells(st, occ[k].steps[j])).join('')}</div>`
     : cells(g.steps[0], occ[k].steps[0]))).join('')}</div>`;
 }
+// Cursore su un grafico del workout: una barretta verticale al punto x (px dal bordo sinistro) e sopra la durata e la %
+// del passo che c'è lì. x null toglie il cursore.
+export function barCursor(bar, x) {
+  bar.querySelector('.wo-cur')?.remove();
+  if (x == null || !bar.dataset.bl) return;
+  const boxes = [...bar.querySelectorAll('.wo-bk')].map(el => ({ a: +el.dataset.a, b: +el.dataset.b, x: el.offsetLeft, w: el.offsetWidth }));
+  if (!boxes.length) return;
+  const bx = boxes.find(q => x <= q.x + q.w + 1) || boxes[boxes.length - 1];
+  const t = bx.a + Math.min(1, Math.max(0, (x - bx.x) / (bx.w || 1))) * (bx.b - bx.a);
+  let t0 = 0, st = null;
+  for (const it of bar.dataset.bl.split(',')) { const [secs, from, to] = it.split(':').map(Number); if (t < t0 + secs || !st) st = { secs, from, to }; if (t < t0 + secs) break; t0 += secs; }
+  if (!st) return;
+  const el = document.createElement('i');
+  el.className = 'wo-cur'; el.style.left = `${Math.round(x)}px`;
+  el.innerHTML = `<em>${fmtStep(st.secs)} · ${st.from !== st.to ? `${Math.round(st.from)}→${Math.round(st.to)}` : Math.round(st.from)}%</em>`;
+  bar.append(el);
+  const tip = el.firstChild, w = bar.clientWidth, half = tip.offsetWidth / 2; // il fumetto resta dentro il grafico
+  tip.style.marginLeft = `${Math.round(Math.min(Math.max(-half, -x), w - x - 2 * half))}px`;
+}
 // Elenco dei passi e grafico grande del workout insieme: passando sopra una riga (o toccandola) si evidenziano i suoi
 // blocchi nel grafico, toccando "3×" tutta la serie. Un secondo tocco sulla stessa riga toglie l'evidenza.
 export function linkSteps(root) {
@@ -223,7 +242,8 @@ export function workoutSvg(blocks, h = 34) {
     return `<i class="wo-bk l${lab.length}"${at} style="flex:${b.secs} 1 0;height:${pct(hi)}%;background:${zoneColor((b.from + b.to) / 2)};${clip}"><span${b.from > b.to ? ' style="transform:scaleX(-1)"' : ''}>${lab}</span></i>`;
   }).join('');
   const over = bars.map(x => `<i class="wo-x" style="left:${(x.at * 100).toFixed(2)}%;height:${pct(x.p)}%;background:${zoneColor(x.p)}"></i>`).join('');
-  return `<div class="wo-svg wo-b" data-total="${total}" aria-hidden="true">${boxes}${over}</div>`;
+  const bl = blocks.map(x => `${x.secs}:${x.from}:${x.to}`).join(','); // i passi veri, per il cursore (barCursor)
+  return `<div class="wo-svg wo-b" data-total="${total}" data-bl="${bl}" aria-hidden="true">${boxes}${over}</div>`;
 }
 
 export const blocksDuration = blocks => blocks.reduce((s, b) => s + b.secs, 0);

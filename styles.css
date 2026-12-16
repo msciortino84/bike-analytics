@@ -992,6 +992,9 @@ button.pmc-box { font: inherit; color: inherit; cursor: pointer; text-align: lef
 .wk-opt small { font-size: 11.5px; color: var(--muted); }
 .wk-opt .wo-svg { width: 100%; height: 32px; }
 .wk-opt:disabled { opacity: .5; }
+/* cursore sul grafico di una scelta: barretta e fumetto con durata e % del passo */
+.wo-b .wo-cur { position: absolute; top: 0; bottom: 0; width: 0; border-left: 1.5px solid var(--text); z-index: 3; pointer-events: none; font-style: normal; }
+.wo-b .wo-cur em { position: absolute; bottom: calc(100% + 2px); left: 0; white-space: nowrap; font-style: normal; font-size: 11px; font-weight: 700; line-height: 1; padding: 3px 6px; border-radius: 5px; background: var(--text); color: var(--card); }
 .wk-ta { width: 100%; box-sizing: border-box; font: 16px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; padding: 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--text); resize: vertical; }
 .wk-prev { display: grid; gap: 3px; }
 .wk-prev small, .wk-warn { font-size: 12px; color: var(--muted); }
