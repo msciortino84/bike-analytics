@@ -111,9 +111,9 @@ export function workoutOptions(text, dir, { maxTss = Infinity } = {}) {
   // 4) troppo: tutto in fondo Z2, stessa durata (restano le note in cima)
   if (dir === 'less' && base.some(isWork)) {
     const notes = [];
-    for (const l of base) { if (l.type === 'text') notes.push(l.raw); else if (l.type !== 'blank') break; }
+    for (const l of base) { if (l.type === 'text') { if (!/^\s*(warm ?up|riscaldamento)\s*$/i.test(l.raw)) notes.push(l.raw); } else if (l.type !== 'blank') break; } // il titolo del riscaldamento non si ripete
     const mid = Math.max(600, cur.secs - 900);
-    add('Tutto in fondo Z2, stessa durata', parse(`${notes.length ? notes.join('\n') + '\n\n' : ''}Warmup\n- 10m ramp 50-65%\n\n- ${durTxt(mid)} 65-72%\n\nCooldown\n- 5m ramp 60-45%`));
+    add('Tutto in fondo Z2, stessa durata', parse(`${notes.length ? notes.join('\n') + '\n\n' : ''}Riscaldamento\n- 10m ramp 50-65% 85-95rpm\n\n- ${durTxt(mid)} 65-72% 85-95rpm\n\nDefaticamento\n- 5m ramp 60-45% 85-95rpm`));
   }
   // 5) 15′ di fondo in meno / in più
   const en = base.filter(isEndur).sort((a, b) => b.secs - a.secs)[0];
@@ -124,7 +124,7 @@ export function workoutOptions(text, dir, { maxTss = Infinity } = {}) {
   } else if (dir === 'more') {
     // nessun tratto di fondo: si aggiunge prima del defaticamento
     const L = clone(base), cd = L.findIndex(l => l.type === 'text' && /cool\s*down|defatic/i.test(l.raw));
-    const step = parse('- 15m 65-72%')[0];
+    const step = parse('- 15m 65-72% 85-95rpm')[0];
     if (cd > 0) L.splice(cd, 0, step, { type: 'blank', raw: '' }); else L.push({ type: 'blank', raw: '' }, step);
     add('15′ di fondo in più', L);
   }

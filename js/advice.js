@@ -37,15 +37,15 @@ const WORKOUTS = {
   recovery: { name: 'Recupero attivo', minutes: 45, text: '45 minuti molto facili in Z1, cadenza agile.',
     description: '- 45m 50% 90rpm' },
   endurance: { name: 'Endurance Z2', minutes: 90, text: '1h30 costante in Z2, la base della resistenza aerobica.',
-    description: 'Warmup\n- 10m ramp 50-65%\n\nMain set\n- 70m 65-72%\n\nCooldown\n- 10m 50%' },
+    description: 'Warmup\n- 10m ramp 50-65% 85-95rpm\n\nMain set\n- 70m 65-72% 85-95rpm\n\nCooldown\n- 10m 50% 85-95rpm' },
   sweetspot: { name: 'Sweet Spot 3x12', minutes: 75, text: '3 ripetute da 12 minuti all\'88-92% FTP con 5 minuti di recupero.',
-    description: 'Warmup\n- 15m ramp 50-75%\n\nMain set 3x\n- 12m 88-92%\n- 5m 55%\n\nCooldown\n- 9m 50%' },
+    description: 'Warmup\n- 15m ramp 50-75% 85-95rpm\n\nMain set 3x\n- 12m 88-92% 85-95rpm\n- 5m 55% 85-95rpm\n\nCooldown\n- 9m 50% 85-95rpm' },
   threshold: { name: 'Soglia 2x20', minutes: 80, text: '2 ripetute da 20 minuti al 95-100% FTP con 8 minuti di recupero.',
-    description: 'Warmup\n- 15m ramp 50-75%\n- 3x 1m 110% 1m 50%\n\nMain set 2x\n- 20m 95-100%\n- 8m 55%\n\nCooldown\n- 5m 50%' },
+    description: 'Warmup\n- 15m ramp 50-75% 85-95rpm\n\n3x\n- 1m 110% 95-105rpm\n- 1m 50% 85-95rpm\n\nMain set 2x\n- 20m 95-100% 85-95rpm\n- 8m 55% 85-95rpm\n\nCooldown\n- 5m 50% 85-95rpm' },
   vo2: { name: 'VO2max 5x4', minutes: 70, text: '5 ripetute da 4 minuti al 110-120% FTP con 4 minuti di recupero.',
-    description: 'Warmup\n- 15m ramp 50-75%\n- 2x 30s 120% 1m30s 50%\n\nMain set 5x\n- 4m 110-120%\n- 4m 50%\n\nCooldown\n- 10m 50%' },
+    description: 'Warmup\n- 15m ramp 50-75% 85-95rpm\n\n2x\n- 30s 120% 95-105rpm\n- 1m30s 50% 85-95rpm\n\nMain set 5x\n- 4m 110-120% 95-105rpm\n- 4m 50% 85-95rpm\n\nCooldown\n- 10m 50% 85-95rpm' },
   openers: { name: 'Attivazione pre-gara', minutes: 45, text: '45 minuti facili con 3 brevi accelerazioni per arrivare brillante alla gara.',
-    description: '- 20m 60%\n\n3x\n- 1m 105%\n- 3m 55%\n\n- 13m 55%' },
+    description: '- 20m 60% 85-95rpm\n\n3x\n- 1m 105% 85-95rpm\n- 3m 55% 85-95rpm\n\n- 13m 55% 85-95rpm' },
 };
 
 export function suggestWorkout(pmcData, activities, events, wstat, ready) {
