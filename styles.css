@@ -1273,6 +1273,10 @@ button.linklike { background: none; border: 0; padding: 0; margin: 0; color: var
 .cd-bar .wk-row .wk-b { flex: 0 0 auto; padding: 4px 12px; }
 .cd-bar .pl-fit { margin: 0; }
 .cal-detail:has(> .cd-wk:not(:empty)) > .cd-cols { display: none; }
+/* in modifica (Riduci, Aumenta, Modifica) il grafico dell'allenamento passa in secondo piano, grigio */
+.pl-day:has(> .pl-in[data-k="wk"]) > .pl-b > :is(.wo-svg, .pl-s),
+.cal-ev:has(> .cal-in[data-k="wk"]) > :is(.wo-svg, .cal-ev-s),
+.cal-detail:has(> .cd-wk:not(:empty)) > :is(.wo-svg, .cd-sum) { filter: grayscale(1); opacity: .3; transition: opacity .2s; }
 .cd-act:empty { display: none; }
 .cd-act .cd-fit { margin: 0; flex: none; white-space: nowrap; }
 
