@@ -298,6 +298,9 @@ svg.wo-svg { background: color-mix(in srgb, var(--muted) 10%, transparent); }
 .cal-inline .cal-detail { margin: 2px 0 6px; padding: 10px; border: 1px solid var(--accent); box-shadow: none; }
 .cal-inline .cal-detail h2 { display: none; }
 .cal-inline .cal-detail .name { font-size: 15px; }
+/* Dettaglio sul posto: nome e durata/TSS sono già nella riga sopra → resta solo il FIT, a destra */
+.cal-inline .cal-detail .cd-top .name, .cal-inline .cal-detail .cd-sum { display: none; }
+.cal-inline .cal-detail .cd-top { justify-content: flex-end; }
 /* giorno con un'uscita fatta: tutta l'area del giorno sfumata coi colori di KAIROS; il nome con la ✓ verde davanti */
 .cal-day:has(.cal-ev.done, .cal-act) { background: linear-gradient(100deg, #1f9d5524, #2f6fde24 28%, #7b3fbf24 52%, #d6454520 76%, #d98a0024), var(--bg); }
 .cal-act { background: var(--card); border: 1px solid var(--line); }
