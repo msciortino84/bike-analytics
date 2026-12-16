@@ -8,12 +8,12 @@ import { showNews, watchUpdates } from './news.js';
 import { wellnessStatus, suggestWorkout } from './advice.js';
 import { structuredAdvice } from './coach.js';
 import { computeReadiness, readinessHistory, PILLARS, FEEL, todayTss, markRhr } from './readiness.js';
-import { renderCalendar, renderEventDetail, detailCols, linkSteps, barCursor, mondayOf, addWeeks, workoutSvg, workoutBlocks, stepsBlock, movingWatts, movingClock, rideBlocks, rideSvg, blkSimplify, blkSeries, BLK_V } from './calendar.js';
+import { renderCalendar, renderEventDetail, detailCols, linkSteps, barCursor, setCursorFtp, mondayOf, addWeeks, workoutSvg, workoutBlocks, stepsBlock, movingWatts, movingClock, rideBlocks, rideSvg, blkSimplify, blkSeries, BLK_V } from './calendar.js';
 import { fuelPlan, fuelHtml, setStartHabits } from './fuel.js';
 import { renderAnalysis, goalCard, powerCurveCard } from './analysis.js';
 import { habits, renderHabits, buildPlan, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v314';
+const APP_VERSION = 'v315';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -3073,10 +3073,11 @@ document.addEventListener('click', e => {
   document.querySelectorAll('.has-tip.tip-on').forEach(x => x !== k && x.classList.remove('tip-on'));
   if (k) k.classList.toggle('tip-on');
 });
-// Scelte di Riduci / Aumenta (col mouse): passando sul grafico di una scelta, barretta e durata del passo sotto il cursore
+// Ogni grafico a blocchi (col mouse): passandoci sopra, barretta con durata, % e watt del passo sotto il cursore
 let curBar = null;
 document.addEventListener('mousemove', e => {
-  const bar = e.target.closest?.('.wk-opt .wo-b');
+  const bar = e.target.closest?.('.wo-b[data-bl]');
+  if (bar) setCursorFtp(settings.ftp);
   if (curBar && curBar !== bar) { barCursor(curBar, null); curBar = null; }
   if (!bar) return;
   curBar = bar; barCursor(bar, e.clientX - bar.getBoundingClientRect().left);

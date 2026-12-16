@@ -117,7 +117,9 @@ export function stepsHtml(groups, ftp) {
     : cells(g.steps[0], occ[k].steps[0]))).join('')}</div>`;
 }
 // Cursore su un grafico del workout: una barretta verticale al punto x (px dal bordo sinistro) e sopra la durata e la %
-// del passo che c'è lì. x null toglie il cursore.
+// del passo che c'è lì, con i watt. x null toglie il cursore.
+let curFtp = 0; // FTP per i watt nel cursore (dalle Impostazioni)
+export const setCursorFtp = f => { curFtp = +f || 0; };
 export function barCursor(bar, x) {
   bar.querySelector('.wo-cur')?.remove();
   if (x == null || !bar.dataset.bl) return;
@@ -128,7 +130,8 @@ export function barCursor(bar, x) {
   if (!st) return;
   const el = document.createElement('i');
   el.className = 'wo-cur'; el.style.left = `${Math.round(x)}px`;
-  el.innerHTML = `<em>${fmtStep(st.secs)} · ${st.from !== st.to ? `${Math.round(st.from)}→${Math.round(st.to)}` : Math.round(st.from)}%</em>`;
+  const W = p => Math.round(p * curFtp / 100 / 5) * 5, rng = (f, g) => (st.from !== st.to ? `${f(st.from)}→${f(st.to)}` : f(st.from));
+  el.innerHTML = `<em>${fmtStep(st.secs)} · ${rng(Math.round)}%${curFtp ? ` · ${rng(W)} W` : ''}</em>`;
   bar.append(el);
   const tip = el.firstChild, w = bar.clientWidth, half = tip.offsetWidth / 2; // il fumetto resta dentro il grafico
   tip.style.marginLeft = `${Math.round(Math.min(Math.max(-half, -x), w - x - 2 * half))}px`;
@@ -174,8 +177,8 @@ export function linkSteps(root) {
     const c = [...list.querySelectorAll('.ws-d[data-o]')].find(el => el.dataset.o.split(',').some(p => { const [a, b] = p.split('-').map(Number); return t >= a && t < b; }));
     return [x, c ? c.dataset.k : null];
   };
-  bar.addEventListener('mousemove', e => { const [x, k] = stepAt(e); if (pinned == null) show(k); barCursor(bar, x); });
-  bar.addEventListener('mouseleave', () => { barCursor(bar, null); show(pinned); });
+  bar.addEventListener('mousemove', e => { const [, k] = stepAt(e); if (pinned == null) show(k); }); // la barretta la mette l'app (su ogni grafico)
+  bar.addEventListener('mouseleave', () => show(pinned));
   bar.addEventListener('click', e => { const [, k] = stepAt(e); pinned = k == null || k === pinned ? null : k; show(pinned); });
   list.classList.add('ws-link');
 }
