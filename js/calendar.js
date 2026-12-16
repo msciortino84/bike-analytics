@@ -310,14 +310,16 @@ export function rideBlocks(sec, ftp, indoor = false) {
 // al vicino con i watt più simili (la potenza del pezzo unito è la media vera); gli scatti da Z6 in su restano a sé.
 export function blkSimplify(blk, minSecs) {
   if (!blk?.b?.length || !(minSecs > 0)) return blk;
-  const keep = w => 100 * w / blk.ftp >= ZMAX[5];
-  const b = blk.b.map(([s, w]) => [s, w]);
+  const pc = w => 100 * w / blk.ftp, b = blk.b.map(([s, w]) => [s, w]);
+  // restano: da Z6 in su, e i picchi da Z3 in su che stanno sopra a entrambi i vicini di almeno il 12% della FTP (es. gli allunghi)
+  b.forEach((x, i) => { x.k = pc(x[1]) >= ZMAX[5] || (pc(x[1]) >= ZMAX[1] && [b[i - 1], b[i + 1]].every(y => !y || pc(x[1]) - pc(y[1]) >= 12)); });
+  const keepAt = i => b[i].k;
   for (;;) {
     let k = -1;
-    b.forEach(([s, w], i) => { if (s < minSecs && !keep(w) && (k < 0 || s < b[k][0])) k = i; });
+    b.forEach(([s], i) => { if (s < minSecs && !keepAt(i) && (k < 0 || s < b[k][0])) k = i; });
     if (k < 0 || b.length < 2) break;
-    const L = b[k - 1], R = b[k + 1], w = b[k][1], ok = x => x && !keep(x[1]);
-    const cand = [L, R].filter(ok), pool = cand.length ? cand : [L, R].filter(Boolean);
+    const w = b[k][1], near = [k - 1, k + 1].filter(j => b[j]);
+    const cand = near.filter(j => !keepAt(j)).map(j => b[j]), pool = cand.length ? cand : near.map(j => b[j]);
     const t = pool.reduce((m, x) => (Math.abs(x[1] - w) < Math.abs(m[1] - w) ? x : m));
     t[1] = (t[0] * t[1] + b[k][0] * w) / (t[0] + b[k][0]); t[0] += b[k][0];
     b.splice(k, 1);
@@ -329,7 +331,7 @@ export const blkBlocks = blk => (blk?.b || []).map(([secs, w]) => { const p = Ma
 // Grafico grande: i blocchi e sopra la tua potenza (media di 30″), sulla stessa scala. plan = i blocchi del workout
 // previsto (in % FTP): sovrapposto come contorno tratteggiato, allineato dove la tua potenza gli somiglia di più
 // (se l'hai cominciato dopo un riscaldamento tuo). Livelli: data-l 0 blocchi, 1 potenza, 2 workout previsto.
-export function rideSvg(blk, sec, plan = null, h = 130, clock = null) {
+export function rideSvg(blk, sec, plan = null, h = 130, clock = null, minW = 0.8) {
   const blocks = blkBlocks(blk), done = blocksDuration(blocks);
   if (!done) return '';
   // clock: il secondo dall'inizio per ogni secondo in movimento (movingClock); le pause restano vuote
@@ -354,7 +356,7 @@ export function rideSvg(blk, sec, plan = null, h = 130, clock = null) {
   const top = Math.max(115, ...blocks.map(x => x.from), ...(pl || []).map(b => (b.from + b.to) / 2), [...line].sort((x, y) => x - y)[Math.floor(N * 0.995)] || 0);
   const y = p => (h - Math.min(p, top) / top * h).toFixed(1);
   let x = 0;
-  // gli sforzi brevi restano visibili anche su un'uscita lunga: almeno lo 0,8% della larghezza, disegnati sopra i vicini
+  // gli sforzi brevi restano visibili anche su un'uscita lunga: almeno minW % della larghezza (0,8%, sul telefono 5 px), disegnati sopra i vicini
   // ogni blocco con un filo del colore della scheda ai lati (due blocchi vicini dello stesso colore restano distinti) e il
   // bordo superiore più scuro (il gradino di un over sull'under si vede netto)
   const box = (x0, w, p, sep) => `<rect x="${x0.toFixed(2)}" y="${y(p)}" width="${w.toFixed(2)}" height="${(h - y(p)).toFixed(1)}" fill="${zoneShade(p)}"${sep ? ' style="stroke:var(--card)" stroke-width="1" vector-effect="non-scaling-stroke"' : ''}/><path d="M${x0.toFixed(2)} ${y(p)}H${(x0 + w).toFixed(2)}" stroke="${zoneDark(p)}" stroke-width="2" vector-effect="non-scaling-stroke"/>`;
@@ -368,18 +370,18 @@ export function rideSvg(blk, sec, plan = null, h = 130, clock = null) {
     const r = { x0: +X(el(a)), w: +X(elEnd(b)) - +X(el(a)), p: bk.from, pcs }; x += bk.secs; return r; });
   const thin = [];
   for (let i = 0; i < pos.length;) {
-    if (pos[i].w >= 0.8) { i++; continue; }
-    let j = i; while (j < pos.length && pos[j].w < 0.8) j++;
+    if (pos[i].w >= minW) { i++; continue; }
+    let j = i; while (j < pos.length && pos[j].w < minW) j++;
     // sforzo: sopra i blocchi lunghi intorno al gruppo (una pausa ci torna sotto o vicino)
     const base = Math.max(pos[i - 1]?.p ?? 0, pos[j]?.p ?? 0) + 5;
-    const run = pos.slice(i, j).map(r => ({ ...r, dw: r.p > base ? 0.8 : r.w }));
+    const run = pos.slice(i, j).map(r => ({ ...r, dw: r.p > base ? minW : r.w }));
     const a = run[0].x0, b = run[run.length - 1].x0 + run[run.length - 1].w, wc = run.reduce((t, r) => t + r.dw, 0);
     let x1 = wc <= b - a ? a : Math.max(0, Math.min(100 - wc, (a + b) / 2 - wc / 2));
     const k = wc <= b - a ? (b - a) / wc : 1; // c'è posto: si riempie lo spazio vero, in proporzione
     for (const r of run) { const w = r.dw * k; if (w > 0.05) thin.push(box(x1, w, r.p, false)); x1 += w; }
     i = j;
   }
-  const rects = pos.map(r => (r.w < 0.8 ? '' : r.pcs.filter(q => q.w > 0.02).map(q => box(q.x0, q.w, r.p, true)).join(''))).join('') + thin.join('');
+  const rects = pos.map(r => (r.w < minW ? '' : r.pcs.filter(q => q.w > 0.02).map(q => box(q.x0, q.w, r.p, true)).join(''))).join('');
   // la tua potenza: un tratto per ogni pezzo tra una pausa e l'altra (nella pausa niente linea)
   const runs = [[]]; let prevM = null;
   line.forEach((p, k) => { const m = k / Math.max(1, N - 1) * (done - 1);
@@ -393,7 +395,7 @@ export function rideSvg(blk, sec, plan = null, h = 130, clock = null) {
     const d = pp.join(' ');
     ghost = `<g data-l="2"><polyline points="${d}" fill="none" stroke="#fff" stroke-opacity=".75" stroke-width="3.5" stroke-linejoin="round" vector-effect="non-scaling-stroke"/><polyline points="${d}" fill="none" stroke="#c2185b" stroke-width="1.8" stroke-dasharray="5 3" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></g>`;
   }
-  return `<svg class="wo-svg ride" data-total="${total}" viewBox="0 0 100 ${h}" preserveAspectRatio="none" aria-hidden="true"><g data-l="0">${rects}</g>${ghost}<g data-l="1">${runs.filter(r => r.length > 1).map(r => `<polyline points="${r.join(' ')}" fill="none" stroke="currentColor" stroke-opacity=".8" stroke-width="1.2" vector-effect="non-scaling-stroke"/>`).join('')}</g></svg>`; // la potenza sopra il tratteggio
+  return `<svg class="wo-svg ride" data-total="${total}" viewBox="0 0 100 ${h}" preserveAspectRatio="none" aria-hidden="true"><g data-l="0">${rects}</g>${ghost}${thin.length ? `<g data-l="0">${thin.join('')}</g>` : ''}<g data-l="1">${runs.filter(r => r.length > 1).map(r => `<polyline points="${r.join(' ')}" fill="none" stroke="currentColor" stroke-opacity=".8" stroke-width="1.2" vector-effect="non-scaling-stroke"/>`).join('')}</g></svg>`; // gli sforzi brevi e la potenza sopra il tratteggio
 }
 
 // ---------- Vista mensile ----------

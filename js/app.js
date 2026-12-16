@@ -13,7 +13,7 @@ import { fuelPlan, fuelHtml, setStartHabits } from './fuel.js';
 import { renderAnalysis, goalCard, powerCurveCard } from './analysis.js';
 import { habits, renderHabits, buildPlan, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v301';
+const APP_VERSION = 'v302';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -2807,7 +2807,7 @@ async function openDetail(a) {
         if (lastMin != null && (min === lastMin || (min && lastMin && Math.abs(min - lastMin) < 0.2 * lastMin))) return;
         lastMin = min;
         const view = min ? blkSimplify(blk, min) : blk;
-        $('dBlk').innerHTML = rideSvg(view, sec, plan, 130, clock);
+        $('dBlk').innerHTML = rideSvg(view, sec, plan, 130, clock, W ? Math.max(0.8, 500 / W) : 0.8);
         blkLegend(plan.length > 0);
         blkScrub(view, sec, s, clock);
       };
