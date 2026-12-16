@@ -13,7 +13,7 @@ import { fuelPlan, fuelHtml, setStartHabits } from './fuel.js';
 import { renderAnalysis, goalCard, powerCurveCard } from './analysis.js';
 import { habits, renderHabits, buildPlan, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v312';
+const APP_VERSION = 'v313';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -1870,7 +1870,7 @@ async function render() {
             if (inBox()?.dataset.k === 'det') return closeIn();
             const box = openIn('det');
             row.classList.add('pl-open'); det.classList.add('on'); det.textContent = 'Chiudi dettagli';
-            fit = evFit(ev); if (fit) { fit.classList.add('cal-rm'); det.after(fit); }
+            fit = evFit(ev); if (fit) { fit.classList.add('cal-rm'); (row.querySelector('.pl-n') || det).prepend(fit); } // ⬇ FIT sulla riga del titolo, a destra
             box.innerHTML = `<div class="cal-detail">${detailCols(ev, settings)}</div>`;
             linkSteps(row);
           };
@@ -2161,7 +2161,7 @@ function drawCalendar(acts, events) {
     menu.className = 'cal-menu';
     // Elimina: il cestino nel riquadro, a sinistra sulla riga di Dettagli (finché l'allenamento è selezionato)
     // Telefono: il dettaglio si apre sul posto, dentro il riquadro dell'allenamento toccato (un solo grafico, quello del
-    // riquadro, più alto; ⬇ FIT accanto a Dettagli).
+    // riquadro, più alto; ⬇ FIT sulla riga del titolo, a destra).
     let fit = null;
     const closeIn = () => {
       $('calView').querySelector('.cal-inline')?.remove(); b.classList.remove('cal-open'); b.querySelectorAll('.wo-hl').forEach(x => x.remove());
@@ -2173,7 +2173,7 @@ function drawCalendar(acts, events) {
       if (x.classList.contains('on')) return closeIn();
       const box = openIn('det');
       b.classList.add('cal-open'); x.classList.add('on'); x.textContent = 'Chiudi dettagli';
-      fit = evFit(ev); if (fit) { fit.classList.add('cal-rm'); x.after(fit); }
+      fit = evFit(ev); if (fit) { fit.classList.add('cal-rm'); (b.querySelector('.cal-ev-t') || x).prepend(fit); } // ⬇ FIT sulla riga del titolo, a destra
       box.innerHTML = `<div class="cal-detail">${detailCols(ev, settings)}</div>`;
       linkSteps(b);
     }));

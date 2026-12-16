@@ -121,10 +121,8 @@ export function stepsHtml(groups, ftp) {
 export function barCursor(bar, x) {
   bar.querySelector('.wo-cur')?.remove();
   if (x == null || !bar.dataset.bl) return;
-  const boxes = [...bar.querySelectorAll('.wo-bk')].map(el => ({ a: +el.dataset.a, b: +el.dataset.b, x: el.offsetLeft, w: el.offsetWidth }));
-  if (!boxes.length) return;
-  const bx = boxes.find(q => x <= q.x + q.w + 1) || boxes[boxes.length - 1];
-  const t = bx.a + Math.min(1, Math.max(0, (x - bx.x) / (bx.w || 1))) * (bx.b - bx.a);
+  const t = barTime(bar, x);
+  if (t == null) return;
   let t0 = 0, st = null;
   for (const it of bar.dataset.bl.split(',')) { const [secs, from, to] = it.split(':').map(Number); if (t < t0 + secs || !st) st = { secs, from, to }; if (t < t0 + secs) break; t0 += secs; }
   if (!st) return;
@@ -135,8 +133,16 @@ export function barCursor(bar, x) {
   const tip = el.firstChild, w = bar.clientWidth, half = tip.offsetWidth / 2; // il fumetto resta dentro il grafico
   tip.style.marginLeft = `${Math.round(Math.min(Math.max(-half, -x), w - x - 2 * half))}px`;
 }
+// secondi dall'inizio del workout al punto x (px) del grafico
+const barTime = (bar, x) => {
+  const boxes = [...bar.querySelectorAll('.wo-bk')].map(el => ({ a: +el.dataset.a, b: +el.dataset.b, x: el.offsetLeft, w: el.offsetWidth }));
+  if (!boxes.length) return null;
+  const bx = boxes.find(q => x <= q.x + q.w + 1) || boxes[boxes.length - 1];
+  return bx.a + Math.min(1, Math.max(0, (x - bx.x) / (bx.w || 1))) * (bx.b - bx.a);
+};
 // Elenco dei passi e grafico grande del workout insieme: passando sopra una riga (o toccandola) si evidenziano i suoi
 // blocchi nel grafico, toccando "3×" tutta la serie. Un secondo tocco sulla stessa riga toglie l'evidenza.
+// Al contrario, passando sul grafico: barretta con durata e % del passo, e si evidenzia la sua riga (toccando resta).
 export function linkSteps(root) {
   const list = root.querySelector('.wsteps'), bar = root.querySelector('.wo-svg.wo-b[data-total]');
   if (!list || !bar || +list.dataset.total !== +bar.dataset.total) return;
@@ -161,6 +167,16 @@ export function linkSteps(root) {
   list.addEventListener('mouseover', e => { if (pinned == null) show(keyOf(e)); });
   list.addEventListener('mouseleave', () => show(pinned));
   list.addEventListener('click', e => { const k = keyOf(e); pinned = k == null || k === pinned ? null : k; show(pinned); });
+  // dal grafico alla riga: il passo che contiene l'istante sotto il cursore
+  const stepAt = e => {
+    const x = e.clientX - bar.getBoundingClientRect().left, t = barTime(bar, x);
+    if (t == null) return [x, null];
+    const c = [...list.querySelectorAll('.ws-d[data-o]')].find(el => el.dataset.o.split(',').some(p => { const [a, b] = p.split('-').map(Number); return t >= a && t < b; }));
+    return [x, c ? c.dataset.k : null];
+  };
+  bar.addEventListener('mousemove', e => { const [x, k] = stepAt(e); if (pinned == null) show(k); barCursor(bar, x); });
+  bar.addEventListener('mouseleave', () => { barCursor(bar, null); show(pinned); });
+  bar.addEventListener('click', e => { const [, k] = stepAt(e); pinned = k == null || k === pinned ? null : k; show(pinned); });
   list.classList.add('ws-link');
 }
 

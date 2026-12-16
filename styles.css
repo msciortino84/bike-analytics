@@ -347,6 +347,8 @@ svg.wo-svg { background: color-mix(in srgb, var(--muted) 10%, transparent); }
 }
 .cal-menu .pl-fit, .cal-menu .pl-rm { margin: 0; }
 .pl-det.on { background: var(--accent); color: #fff; }
+/* ⬇ FIT del dettaglio aperto: sulla riga del titolo, tutto a destra (Dettagli / Chiudi dettagli resta fermo) */
+.pl-n > .cd-fit, .cal-ev-t > .cd-fit { float: right; margin: 0 0 2px 6px; }
 .cal-rm { margin-top: 5px; padding: 3px 8px; font-size: 11px; }
 
 /* Migliori sforzi colorati per zona */
