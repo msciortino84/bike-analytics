@@ -13,7 +13,7 @@ import { fuelPlan, fuelHtml, setStartHabits } from './fuel.js';
 import { renderAnalysis, goalCard, powerCurveCard } from './analysis.js';
 import { habits, renderHabits, buildPlan, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v306';
+const APP_VERSION = 'v307';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -2120,8 +2120,9 @@ function drawCalendar(acts, events) {
     else calWeeks.from = addWeeks(calWeeks.from, -1);
     drawCalendar(acts, events);
   });
-  // Tocco su un allenamento previsto: si evidenzia e compaiono i pulsanti (Elimina, Dettagli, modifica);
-  // il dettaglio si apre solo con "Dettagli". Ritoccando si chiude. Su un'uscita fatta si apre subito il suo dettaglio.
+  // Tocco su un allenamento previsto: si evidenzia; sullo schermo largo si apre subito il dettaglio sotto il calendario
+  // (con i pulsanti), sul telefono compaiono i pulsanti nel riquadro e il dettaglio si apre con "Dettagli".
+  // Ritoccando si chiude. Su un'uscita fatta si apre subito il suo dettaglio.
   const closeSel = () => {
     if (draftGet()?.kind === 'ev') draftDrop();
     $('calView').querySelectorAll('.cal-inline, .cal-menu, .cal-trash').forEach(x => x.remove());
@@ -2141,35 +2142,43 @@ function drawCalendar(acts, events) {
     closeSel();
     if (wasSel) return;
     b.classList.add('sel');
+    const phone = () => matchMedia('(max-width: 700px)').matches;
+    const trash = () => btn('cal-trash', '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg>', 'Elimina dal calendario',
+      async x => { x.disabled = true; if (!(await removeEvent(ev))) x.disabled = false; });
+    // Schermo largo: il dettaglio si apre subito sotto il calendario, con tutti i pulsanti accanto al nome (Riduci,
+    // Aumenta, Modifica, ⬇ FIT, cestino); le scelte di Riduci / Aumenta / Modifica si aprono lì al posto dei passi
+    if (!phone()) {
+      const bar = document.createElement('span'); bar.className = 'cd-bar';
+      wkButtons(bar, ev, () => {
+        const card = $('calDetail').querySelector('.cal-detail'); card.querySelector('.cd-wk')?.remove();
+        const box = document.createElement('div'); box.className = 'cd-wk'; card.querySelector('.cd-cols').before(box); return box;
+      });
+      const f = evFit(ev); if (f) bar.append(f);
+      if (ev && loggedIn()) bar.append(trash());
+      return renderEventDetail($('calDetail'), ev, settings, { actions: bar });
+    }
     const menu = document.createElement('div');
     menu.className = 'cal-menu';
     // Elimina: solo il cestino, sotto la data a sinistra (finché l'allenamento è selezionato)
-    if (ev && loggedIn()) b.closest('.cal-day')?.querySelector('.cal-date')?.append(btn('cal-trash', '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg>', 'Elimina dal calendario',
-      async x => { x.disabled = true; if (!(await removeEvent(ev))) x.disabled = false; }));
+    if (ev && loggedIn()) b.closest('.cal-day')?.querySelector('.cal-date')?.append(trash());
     // Telefono: il dettaglio si apre sul posto, dentro il riquadro dell'allenamento toccato (un solo grafico, quello del
-    // riquadro, più alto; ⬇ FIT accanto a Dettagli). Schermo largo: sotto il calendario, col FIT accanto al nome.
-    const phone = () => matchMedia('(max-width: 700px)').matches;
+    // riquadro, più alto; ⬇ FIT accanto a Dettagli).
     let fit = null;
     const closeIn = () => {
       $('calView').querySelector('.cal-inline')?.remove(); b.classList.remove('cal-open'); b.querySelectorAll('.wo-hl').forEach(x => x.remove());
       const d = menu.querySelector('.pl-det'); if (d) { d.classList.remove('on'); d.textContent = 'Dettagli'; }
       fit?.remove(); fit = null;
-      if (!phone() && $('calDetail')) $('calDetail').innerHTML = '';
     };
     const openIn = k => { closeIn(); const box = document.createElement('div'); box.className = 'cal-inline cal-in'; box.dataset.k = k; b.append(box); return box; };
     menu.append(btn('pl-fit pl-det cal-rm', 'Dettagli', 'Mostra i dettagli', x => {
       if (x.classList.contains('on')) return closeIn();
-      if (!phone()) { closeIn(); x.classList.add('on'); return renderEventDetail($('calDetail'), ev, settings, { actions: evFit(ev) }); }
       const box = openIn('det');
       b.classList.add('cal-open'); x.classList.add('on'); x.textContent = 'Chiudi dettagli';
       fit = evFit(ev); if (fit) { fit.classList.add('cal-rm'); x.after(fit); }
       box.innerHTML = `<div class="cal-detail">${detailCols(ev, settings)}</div>`;
       linkSteps(b);
     }));
-    wkButtons(menu, ev, () => {
-      if (!phone()) { closeIn(); const d = $('calDetail'); d.innerHTML = ''; const box = document.createElement('div'); d.append(box); return box; }
-      return openIn('wk');
-    });
+    wkButtons(menu, ev, () => openIn('wk'));
     b.appendChild(menu);
   });
   restoreWk('cal', $('tab-cal'));

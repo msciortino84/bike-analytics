@@ -1267,6 +1267,12 @@ button.linklike { background: none; border: 0; padding: 0; margin: 0; color: var
 .rm-x em b { color: var(--text); }
 .cd-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
 .cd-top .name { flex: 1; min-width: 0; }
+/* Calendario su schermo largo: i pulsanti dell'allenamento accanto al nome; le scelte al posto dei passi */
+.cd-bar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.cd-bar .wk-row { width: auto; flex: 0 1 auto; flex-wrap: nowrap; }
+.cd-bar .wk-row .wk-b { flex: 0 0 auto; padding: 4px 12px; }
+.cd-bar .pl-fit { margin: 0; }
+.cal-detail:has(> .cd-wk:not(:empty)) > .cd-cols { display: none; }
 .cd-act:empty { display: none; }
 .cd-act .cd-fit { margin: 0; flex: none; white-space: nowrap; }
 
