@@ -167,7 +167,11 @@ export async function putWellness(settings, date, rec) {
   return call(settings, `/wellness/${date}`, { method: 'PUT', body: rec });
 }
 
+// Cadenza verso intervals come valore singolo (il centro dell'intervallo: 85-95rpm → 90rpm). Gli intervalli di cadenza
+// intervals li legge, ma MyWhoosh e il Garmin li perdevano: col valore singolo l'indicazione arriva sul dispositivo
+export const singleRpm = t => (t == null ? t : String(t).replace(/\b(\d{2,3})\s*-\s*(\d{2,3})\s*rpm\b/gi, (m, a, b) => `${Math.round((+a + +b) / 2)}rpm`));
 export async function createWorkout(settings, { date, name, description, type = 'Ride', secs, load }) {
+  description = singleRpm(description);
   const d = new Date(date);
   const local = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}T00:00:00`;
   return call(settings, '/events', { method: 'POST', body: { category: 'WORKOUT', type, start_date_local: local, name, description, ...(secs ? { moving_time: secs } : {}), ...(load ? { icu_training_load: load } : {}) } });
@@ -188,6 +192,7 @@ export async function createRace(settings, { date, name, cat, secs }) {
 // Modifica i passi di un allenamento già in calendario (stesso evento: arriva aggiornato anche a MyWhoosh/Garmin).
 // Durata e carico li ricalcola intervals dai passi; risponde con l'evento aggiornato.
 export async function updateWorkout(settings, id, { description, name }) {
+  description = singleRpm(description);
   const e = await call(settings, `/events/${encodeURIComponent(id)}`, { method: 'PUT', body: { description, ...(name ? { name } : {}) } });
   return e?.id != null ? mapEvent(e) : null;
 }
