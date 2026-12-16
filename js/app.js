@@ -13,7 +13,7 @@ import { fuelPlan, fuelHtml, setStartHabits } from './fuel.js';
 import { renderAnalysis, goalCard, powerCurveCard } from './analysis.js';
 import { habits, renderHabits, buildPlan, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v310';
+const APP_VERSION = 'v311';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -2159,7 +2159,7 @@ function drawCalendar(acts, events) {
     }
     const menu = document.createElement('div');
     menu.className = 'cal-menu';
-    // Elimina: il cestino nel riquadro, a destra sulla riga di Dettagli (finché l'allenamento è selezionato)
+    // Elimina: il cestino nel riquadro, a sinistra sulla riga di Dettagli (finché l'allenamento è selezionato)
     // Telefono: il dettaglio si apre sul posto, dentro il riquadro dell'allenamento toccato (un solo grafico, quello del
     // riquadro, più alto; ⬇ FIT accanto a Dettagli).
     let fit = null;

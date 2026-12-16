@@ -337,11 +337,12 @@ svg.wo-svg { background: color-mix(in srgb, var(--muted) 10%, transparent); }
   .cal-trash svg { width: 16px; height: 16px; }
 }
 .cal-menu { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
-/* telefono: l'allenamento selezionato si allarga a tutta la riga, sotto il giorno; il cestino a destra nel riquadro */
+/* telefono: l'allenamento selezionato si allarga a tutta la riga, sotto il giorno; nel riquadro il cestino a sinistra, Dettagli a destra */
 @media (max-width: 700px) {
   .cal-day:has(> .cal-ev.sel) .cal-date { grid-row: auto; }
   .cal-day > .cal-ev.sel { grid-column: 1 / -1; }
-  .cal-menu .cal-trash { order: 1; margin: 0 0 0 auto; width: 30px; height: 30px; }
+  .cal-menu .cal-trash { order: -1; margin: 0; width: 30px; height: 30px; }
+  .cal-menu .cal-trash ~ .pl-det, .cal-menu .pl-det:has(~ .cal-trash) { margin-left: auto; }
   .cal-menu .wk-row { order: 2; }
 }
 .cal-menu .pl-fit, .cal-menu .pl-rm { margin: 0; }
