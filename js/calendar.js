@@ -574,14 +574,14 @@ export function renderCalendar(el, { month, acts, events, reverse = false, weeks
 }
 
 // Passi in elenco compatto (al posto del testo di intervals; le righe di testo libero restano come nota) e integrazione
-// per l'allenamento previsto (intensità dal TSS pianificato: IF = √(TSS / ore / 100)), chiusa all'apertura. Su schermo largo affiancati.
+// per l'allenamento previsto (intensità dal TSS pianificato: IF = √(TSS / ore / 100)). Su schermo largo affiancati.
 export function detailCols(e, athlete = {}) {
   const blocks = workoutBlocks(e), secs = e.duration || blocksDuration(blocks);
   const IF = e.load && secs ? Math.sqrt(e.load / (secs / 3600) / 100) : null;
   const fuel = /WORKOUT|RACE/.test(e.category || '') && secs
     ? fuelPlan({ secs, ifactor: IF, weight: athlete.weight, kj: athlete.ftp && IF ? athlete.ftp * IF * secs / 1000 : null, date: e.date }) : null;
   return `<div class="cd-cols"><div class="cd-steps">${stepsBlock(e, athlete.ftp)}</div>
-    ${fuel ? `<details class="fuel-box"><summary>🍌 Integrazione consigliata</summary>${fuelHtml(fuel, { planned: true })}</details>` : ''}</div>`;
+    ${fuel ? `<details class="fuel-box" open><summary>🍌 Integrazione consigliata</summary>${fuelHtml(fuel, { planned: true })}</details>` : ''}</div>`;
 }
 export function renderEventDetail(el, e, athlete = {}, { onDelete = null, actions = null } = {}) {
   const blocks = workoutBlocks(e);
