@@ -86,26 +86,36 @@ export function workoutOptions(text, dir, { maxTss = Infinity } = {}) {
     out.push({ label, desc, ...st });
   };
   const sign = dir === 'less' ? -1 : 1;
-  const workReps = base.filter(l => l.type === 'rep' && base.some(s => s.group === base.indexOf(l) && isWork(s)));
-  const inlWork = base.filter(l => isWork(l) && l.inl);
+  // pezzi di lavoro: gruppi di ripetute, passi "Nx" e passi singoli, con il loro tempo totale di lavoro.
+  // Quelli prima della serie principale (es. gli allunghi del riscaldamento) restano come sono
+  const units = [];
+  base.forEach((l, i) => {
+    if (l.type === 'rep') { const w = base.filter(s => s.group === i && isWork(s)).reduce((a, s) => a + s.secs * (s.inl || 1), 0); if (w) units.push({ i, w: w * l.n }); }
+    else if (isWork(l) && l.group == null) units.push({ i, w: l.secs * (l.inl || 1) });
+  });
+  const big = Math.max(0, ...units.map(u => u.w)), first = units.find(u => u.w >= big / 2);
+  const skip = new Set(units.filter(u => first && u.i < first.i).flatMap(u => [u.i, ...base.map((s, j) => (s.group === u.i ? j : -1)).filter(j => j >= 0)]));
+  const isMain = l => isWork(l) && !skip.has(base.indexOf(l));
+  const workReps = base.filter((l, i) => l.type === 'rep' && !skip.has(i) && base.some(s => s.group === i && isWork(s)));
+  const inlWork = base.filter(l => isMain(l) && l.inl);
   // 1) una ripetuta in meno / in più
   if (workReps.length || inlWork.length) {
     const L = clone(base);
     let ok = false;
-    L.forEach(l => {
-      if (l.type === 'rep' && workReps.some(r => r.raw === l.raw)) { const n = l.n + sign; if (n >= 1) { l.n = n; ok = true; } }
-      if (isWork(l) && l.inl) { const n = l.inl + sign; if (n >= 1) { l.inl = n; ok = true; } }
+    L.forEach((l, i) => {
+      if (l.type === 'rep' && workReps.includes(base[i])) { const n = l.n + sign; if (n >= 1) { l.n = n; ok = true; } }
+      if (isMain(base[i]) && l.inl) { const n = l.inl + sign; if (n >= 1) { l.inl = n; ok = true; } }
     });
     if (ok) add(dir === 'less' ? 'Una ripetuta in meno' : 'Una ripetuta in più', L);
   }
   // 2) blocchi di lavoro più corti / più lunghi
-  if (base.some(isWork)) {
+  if (base.some(isMain)) {
     const L = clone(base);
-    L.forEach(l => { if (isWork(l)) l.secs = roundDur(l.secs * (dir === 'less' ? 0.75 : 1.25)); });
+    L.forEach((l, i) => { if (isMain(base[i])) l.secs = roundDur(l.secs * (dir === 'less' ? 0.75 : 1.25)); });
     add(dir === 'less' ? 'Blocchi di lavoro più corti' : 'Blocchi di lavoro più lunghi', L);
     // 3) intensità un po' più bassa / più alta
     const L2 = clone(base);
-    L2.forEach(l => { if (isWork(l)) { l.from = Math.max(WORK, l.from + 3 * sign); l.to = Math.max(WORK, l.to + 3 * sign); } });
+    L2.forEach((l, i) => { if (isMain(base[i])) { l.from = Math.max(WORK, l.from + 3 * sign); l.to = Math.max(WORK, l.to + 3 * sign); } });
     add(dir === 'less' ? 'Intensità un po’ più bassa (−3%)' : 'Intensità un po’ più alta (+3%)', L2);
   }
   // 4) troppo: tutto in fondo Z2, stessa durata (restano le note in cima)
@@ -115,8 +125,11 @@ export function workoutOptions(text, dir, { maxTss = Infinity } = {}) {
     const mid = Math.max(600, cur.secs - 900);
     add('Tutto in fondo Z2, stessa durata', parse(`${notes.length ? notes.join('\n') + '\n\n' : ''}Riscaldamento\n- 10m ramp 50-65% 85-95rpm\n\n- ${durTxt(mid)} 65-72% 85-95rpm\n\nDefaticamento\n- 5m ramp 60-45% 85-95rpm`));
   }
-  // 5) 15′ di fondo in meno / in più
-  const en = base.filter(isEndur).sort((a, b) => b.secs - a.secs)[0];
+  // 5) 15′ di fondo in meno / in più: solo un tratto di fondo vero, non il recupero dentro le ripetute
+  // né il riscaldamento o il defaticamento (i passi sotto quei titoli, fino alla riga vuota)
+  let sec = false;
+  const wu = new Set(base.filter(l => { if (l.type === 'text') sec = /warm ?up|riscald|cool\s*down|defatic/i.test(l.raw); else if (l.type === 'blank') sec = false; return sec && l.type === 'step'; }));
+  const en = base.filter(l => isEndur(l) && l.group == null && !l.inl && !wu.has(l)).sort((a, b) => b.secs - a.secs)[0];
   if (en && (dir === 'more' || en.secs >= 1500)) {
     const L = clone(base), t = L[base.indexOf(en)];
     t.secs += 900 * sign;
