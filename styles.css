@@ -298,6 +298,11 @@ svg.wo-svg { background: color-mix(in srgb, var(--muted) 10%, transparent); }
 .cal-inline .cal-detail { margin: 2px 0 6px; padding: 10px; border: 1px solid var(--accent); box-shadow: none; }
 .cal-inline .cal-detail h2 { display: none; }
 .cal-inline .cal-detail .name { font-size: 15px; }
+/* Piano: dettaglio dentro la riga del giorno (un solo grafico, quello della riga, più alto) */
+.pl-day > .pl-in { grid-column: 1 / -1; border-top: 1px solid var(--line); padding-top: 6px; margin-top: 2px; }
+.pl-day > .pl-in .cal-detail { margin: 0; padding: 0; border: 0; background: none; box-shadow: none; }
+.pl-day.pl-open .pl-b .wo-svg { height: 70px; margin: 8px 0 6px; }
+@media (max-width: 700px) { .pl-day.pl-open .pl-b .wo-svg { height: 46px; margin: 6px 0 4px; } }
 /* Dettaglio sul posto: nome e durata/TSS sono già nella riga sopra → resta solo il FIT, a destra */
 .cal-inline .cal-detail .cd-top .name, .cal-inline .cal-detail .cd-sum { display: none; }
 .cal-inline .cal-detail .cd-top { justify-content: flex-end; }

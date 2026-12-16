@@ -553,21 +553,24 @@ export function renderCalendar(el, { month, acts, events, reverse = false, weeks
   el.innerHTML = html;
 }
 
-export function renderEventDetail(el, e, athlete = {}, { onDelete = null, actions = null } = {}) {
-  const blocks = workoutBlocks(e);
-  // passi in elenco compatto (al posto del testo di intervals); le righe di testo libero restano come nota
-  // Integrazione per l'allenamento previsto: intensità dal TSS pianificato (IF = √(TSS / ore / 100))
-  const secs = e.duration || blocksDuration(blocks);
+// Passi in elenco compatto (al posto del testo di intervals; le righe di testo libero restano come nota) e integrazione
+// per l'allenamento previsto (intensità dal TSS pianificato: IF = √(TSS / ore / 100)). Su schermo largo affiancati.
+export function detailCols(e, athlete = {}) {
+  const blocks = workoutBlocks(e), secs = e.duration || blocksDuration(blocks);
   const IF = e.load && secs ? Math.sqrt(e.load / (secs / 3600) / 100) : null;
   const fuel = /WORKOUT|RACE/.test(e.category || '') && secs
     ? fuelPlan({ secs, ifactor: IF, weight: athlete.weight, kj: athlete.ftp && IF ? athlete.ftp * IF * secs / 1000 : null, date: e.date }) : null;
+  return `<div class="cd-cols"><div class="cd-steps">${stepsBlock(e, athlete.ftp)}</div>
+    ${fuel ? `<details class="fuel-box" open><summary>🍌 Integrazione consigliata</summary>${fuelHtml(fuel, { planned: true })}</details>` : ''}</div>`;
+}
+export function renderEventDetail(el, e, athlete = {}, { onDelete = null, actions = null } = {}) {
+  const blocks = workoutBlocks(e);
   el.innerHTML = `<div class="card cal-detail">
     <h2>${new Date(e.date).toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' })}</h2>
     <div class="cd-top"><div class="name">${esc(clean(e.name))}</div><span class="cd-act"></span></div>
     ${blocks.length ? workoutSvg(blocks, 60).replace('wo-svg', 'wo-svg big') : ''}
     <div class="hint cd-sum">${e.duration || blocks.length ? fmtDur(e.duration || blocksDuration(blocks)) : ''}${e.load ? ` · ${e.load} TSS previsti` : ''}</div>
-    <div class="cd-cols"><div class="cd-steps">${stepsBlock(e, athlete.ftp)}</div>
-    ${fuel ? `<details class="fuel-box" open><summary>🍌 Integrazione consigliata</summary>${fuelHtml(fuel, { planned: true })}</details>` : ''}</div>
+    ${detailCols(e, athlete)}
     ${onDelete ? '<button class="cal-del" data-delev>🗑 Elimina dal calendario</button>' : ''}
   </div>`;
   if (actions) el.querySelector('.cd-act').append(actions); // es. ⬇ FIT accanto al nome

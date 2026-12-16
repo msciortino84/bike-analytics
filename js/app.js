@@ -8,7 +8,7 @@ import { showNews, watchUpdates } from './news.js';
 import { wellnessStatus, suggestWorkout } from './advice.js';
 import { structuredAdvice } from './coach.js';
 import { computeReadiness, readinessHistory, PILLARS, FEEL, todayTss, markRhr } from './readiness.js';
-import { renderCalendar, renderEventDetail, mondayOf, addWeeks, workoutSvg, workoutBlocks, stepsBlock, movingWatts, movingClock, rideBlocks, rideSvg, blkSimplify, BLK_V } from './calendar.js';
+import { renderCalendar, renderEventDetail, detailCols, linkSteps, mondayOf, addWeeks, workoutSvg, workoutBlocks, stepsBlock, movingWatts, movingClock, rideBlocks, rideSvg, blkSimplify, BLK_V } from './calendar.js';
 import { fuelPlan, fuelHtml, setStartHabits } from './fuel.js';
 import { renderAnalysis, goalCard, powerCurveCard } from './analysis.js';
 import { habits, renderHabits, buildPlan, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange } from './plan.js';
@@ -1856,23 +1856,26 @@ async function render() {
               fitButton(() => activityFit(settings, act.id), fitName(act.date, act.name), 'pl-fit cal-rm', 'uscita'));
             slot.append(grp);
           } else if (loggedIn() && act) slot.append(fitButton(() => activityFit(settings, act.id), fitName(act.date, act.name), 'pl-fit cal-rm'));
+          // il dettaglio si apre dentro la riga stessa: un solo grafico (quello della riga, più alto), sotto i pulsanti
+          // i passi e l'integrazione; Riduci / Aumenta / Modifica si aprono allo stesso posto
           const det = document.createElement('button');
           det.className = 'pl-fit pl-det cal-rm'; det.textContent = 'Dettagli';
+          let fit = null;
+          const inBox = () => row.querySelector(':scope > .pl-in');
+          const closeIn = () => { inBox()?.remove(); row.classList.remove('pl-open'); row.querySelectorAll('.wo-hl').forEach(x => x.remove()); det.classList.remove('on'); det.textContent = 'Dettagli'; fit?.remove(); fit = null; };
+          const openIn = k => { closeIn(); const box = document.createElement('div'); box.className = 'cal-inline pl-in'; box.dataset.k = k; row.append(box); return box; };
           det.onclick = e => {
             e.stopPropagation();
             if (act) return openDetail(act); // ← riporta al Piano
-            const open = row.nextElementSibling?.classList.contains('cal-inline');
-            if (open) { row.nextElementSibling.remove(); det.classList.remove('on'); return; }
-            det.classList.add('on');
-            const box = document.createElement('div'); box.className = 'cal-inline';
-            row.after(box); renderEventDetail(box, ev, settings, { actions: evFit(ev) });
+            if (inBox()?.dataset.k === 'det') return closeIn();
+            const box = openIn('det');
+            row.classList.add('pl-open'); det.classList.add('on'); det.textContent = 'Chiudi dettagli';
+            fit = evFit(ev); if (fit) { fit.classList.add('cal-rm'); det.after(fit); }
+            box.innerHTML = `<div class="cal-detail">${detailCols(ev, settings)}</div>`;
+            linkSteps(row);
           };
           slot.append(det);
-          if (d.state === 'fixed') wkButtons(slot, ev, () => {
-            if (row.nextElementSibling?.classList.contains('cal-inline')) row.nextElementSibling.remove();
-            det.classList.remove('on');
-            const box = document.createElement('div'); box.className = 'cal-inline'; row.after(box); return box;
-          });
+          if (d.state === 'fixed') wkButtons(slot, ev, () => openIn('wk'));
         },
         // un pulsante del piano cambia l'obiettivo (es. "Passa a Più intensità"): si aggiornano scheda obiettivo e piano
         onGoal: change => {
