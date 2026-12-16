@@ -383,6 +383,12 @@ svg.wo-svg { background: color-mix(in srgb, var(--muted) 10%, transparent); }
 .fuel-box > summary::-webkit-details-marker { display: none; }
 .fuel-box > summary::after { content: " ▾"; } .fuel-box[open] > summary::after { content: " ▴"; }
 .cal-detail .fuel-box { margin-top: 10px; border-top: 1px solid var(--line); padding-top: 8px; }
+/* browser largo: passi del workout e integrazione affiancati */
+@media (min-width: 900px) {
+  .cd-cols:has(> .fuel-box) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 22px; align-items: start; }
+  .cd-cols > .fuel-box { margin-top: 0; border-top: 0; padding: 0 0 0 22px; border-left: 1px solid var(--line); }
+  .cd-cols > .fuel-box .fu-lists { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
+}
 .fuel { margin-top: 10px; }
 .fuel-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
 @media (max-width: 700px) { .fuel-grid { grid-template-columns: repeat(2, 1fr); } }

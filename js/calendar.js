@@ -525,8 +525,8 @@ export function renderEventDetail(el, e, athlete = {}, { onDelete = null, action
     <div class="cd-top"><div class="name">${esc(clean(e.name))}</div><span class="cd-act"></span></div>
     ${blocks.length ? workoutSvg(blocks, 60).replace('wo-svg', 'wo-svg big') : ''}
     <div class="hint">${e.duration || blocks.length ? fmtDur(e.duration || blocksDuration(blocks)) : ''}${e.load ? ` · ${e.load} TSS previsti` : ''}</div>
-    ${stepsBlock(e, athlete.ftp)}
-    ${fuel ? `<details class="fuel-box" open><summary>🍌 Integrazione consigliata</summary>${fuelHtml(fuel, { planned: true })}</details>` : ''}
+    <div class="cd-cols"><div class="cd-steps">${stepsBlock(e, athlete.ftp)}</div>
+    ${fuel ? `<details class="fuel-box" open><summary>🍌 Integrazione consigliata</summary>${fuelHtml(fuel, { planned: true })}</details>` : ''}</div>
     ${onDelete ? '<button class="cal-del" data-delev>🗑 Elimina dal calendario</button>' : ''}
   </div>`;
   if (actions) el.querySelector('.cd-act').append(actions); // es. ⬇ FIT accanto al nome
