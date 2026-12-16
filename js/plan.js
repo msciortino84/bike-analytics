@@ -2140,6 +2140,7 @@ export function renderPlan(el, plan, { svg = () => '', blocksOf = () => [], ftp 
     const b = e.target.closest('button');
     if (!b) { // tocco su una giornata: la seleziona (o deseleziona) e mostra i comandi
       const row = e.target.closest('.pl-day[data-day]');
+      if (row?.classList.contains('sel') && e.target.closest('.wo-b')) return; // tocco sul grafico: la barretta, la riga resta ferma
       if (row) { el._sel = el._sel === row.dataset.day ? null : row.dataset.day; if (el._open?.key !== el._sel) el._open = {}; redraw(); }
       return;
     }

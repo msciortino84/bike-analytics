@@ -13,7 +13,7 @@ import { fuelPlan, fuelHtml, setStartHabits } from './fuel.js';
 import { renderAnalysis, goalCard, powerCurveCard } from './analysis.js';
 import { habits, renderHabits, buildPlan, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v316';
+const APP_VERSION = 'v317';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -2132,6 +2132,7 @@ function drawCalendar(acts, events) {
   const btn = (cls, html, title, fn) => { const x = document.createElement('button'); x.className = cls; x.innerHTML = html; x.title = title; x.setAttribute('aria-label', title); x.onclick = e => { e.stopPropagation(); fn(x); }; return x; };
   $('calView').querySelectorAll('[data-ev], [data-open]').forEach(b => b.onclick = e => {
     if (e.target.closest('.cal-menu, .cal-inline')) return;
+    if (b.classList.contains('sel') && e.target.closest('.wo-b')) return; // tocco sul grafico: la barretta, il riquadro resta fermo
     const ev = b.dataset.ev != null ? events.find(x => String(x.id) === b.dataset.ev) : null;
     const act = b.dataset.open != null ? acts.find(a => String(a.id) === b.dataset.open) : null;
     if (!ev && !act) return;
@@ -3075,14 +3076,26 @@ document.addEventListener('click', e => {
 });
 // Ogni grafico a blocchi (col mouse): passandoci sopra, barretta con durata, % e watt del passo sotto il cursore
 let curBar = null;
-// solo col mouse vero: su iPhone il tocco simula un movimento del mouse e la barretta restava lì
+// Col dito (telefono): toccando il grafico di un allenamento già selezionato o aperto la barretta va lì e resta ferma
+// (il riquadro non si chiude); trascinando la segue; un tocco fuori la toglie. Il primo tocco seleziona come sempre.
+const TOUCH_BAR = '.cal-ev.sel .wo-b[data-bl], .pl-day.sel .wo-b[data-bl], .cal-detail .wo-b[data-bl]';
+let touchBar = null;
+const curAt = (bar, e) => {
+  if (curBar && curBar !== bar) barCursor(curBar, null);
+  curBar = bar; setCursorFtp(settings.ftp); barCursor(bar, e.clientX - bar.getBoundingClientRect().left);
+};
+document.addEventListener('pointerdown', e => {
+  if (e.pointerType === 'mouse') return;
+  touchBar = e.target.closest?.(TOUCH_BAR) || null;
+  if (touchBar) curAt(touchBar, e); else if (curBar) { barCursor(curBar, null); curBar = null; }
+});
+document.addEventListener('pointerup', () => { touchBar = null; });
+document.addEventListener('pointercancel', () => { touchBar = null; });
 document.addEventListener('pointermove', e => {
-  if (e.pointerType !== 'mouse') { if (curBar) { barCursor(curBar, null); curBar = null; } return; }
+  if (e.pointerType !== 'mouse') { if (touchBar?.isConnected) curAt(touchBar, e); return; } // il tocco simula il mouse: si ignora
   const bar = e.target.closest?.('.wo-b[data-bl]');
-  if (bar) setCursorFtp(settings.ftp);
   if (curBar && curBar !== bar) { barCursor(curBar, null); curBar = null; }
-  if (!bar) return;
-  curBar = bar; barCursor(bar, e.clientX - bar.getBoundingClientRect().left);
+  if (bar) curAt(bar, e);
 });
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
