@@ -167,8 +167,8 @@ export function linkSteps(root) {
     }
   };
   const keyOf = e => e.target.closest?.('[data-k]')?.dataset.k ?? null;
-  list.addEventListener('mouseover', e => { if (pinned == null) show(keyOf(e)); });
-  list.addEventListener('mouseleave', () => show(pinned));
+  list.addEventListener('pointerover', e => { if (e.pointerType === 'mouse' && pinned == null) show(keyOf(e)); });
+  list.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') show(pinned); });
   list.addEventListener('click', e => { const k = keyOf(e); pinned = k == null || k === pinned ? null : k; show(pinned); });
   // dal grafico alla riga: il passo che contiene l'istante sotto il cursore
   const stepAt = e => {
@@ -177,8 +177,9 @@ export function linkSteps(root) {
     const c = [...list.querySelectorAll('.ws-d[data-o]')].find(el => el.dataset.o.split(',').some(p => { const [a, b] = p.split('-').map(Number); return t >= a && t < b; }));
     return [x, c ? c.dataset.k : null];
   };
-  bar.addEventListener('mousemove', e => { const [, k] = stepAt(e); if (pinned == null) show(k); }); // la barretta la mette l'app (su ogni grafico)
-  bar.addEventListener('mouseleave', () => show(pinned));
+  // col mouse vero (sul telefono si tocca: resta evidenziato finché non ritocchi); la barretta la mette l'app
+  bar.addEventListener('pointermove', e => { if (e.pointerType !== 'mouse') return; const [, k] = stepAt(e); if (pinned == null) show(k); });
+  bar.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') show(pinned); });
   bar.addEventListener('click', e => { const [, k] = stepAt(e); pinned = k == null || k === pinned ? null : k; show(pinned); });
   list.classList.add('ws-link');
 }

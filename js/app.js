@@ -13,7 +13,7 @@ import { fuelPlan, fuelHtml, setStartHabits } from './fuel.js';
 import { renderAnalysis, goalCard, powerCurveCard } from './analysis.js';
 import { habits, renderHabits, buildPlan, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v315';
+const APP_VERSION = 'v316';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -3075,7 +3075,9 @@ document.addEventListener('click', e => {
 });
 // Ogni grafico a blocchi (col mouse): passandoci sopra, barretta con durata, % e watt del passo sotto il cursore
 let curBar = null;
-document.addEventListener('mousemove', e => {
+// solo col mouse vero: su iPhone il tocco simula un movimento del mouse e la barretta restava lì
+document.addEventListener('pointermove', e => {
+  if (e.pointerType !== 'mouse') { if (curBar) { barCursor(curBar, null); curBar = null; } return; }
   const bar = e.target.closest?.('.wo-b[data-bl]');
   if (bar) setCursorFtp(settings.ftp);
   if (curBar && curBar !== bar) { barCursor(curBar, null); curBar = null; }
