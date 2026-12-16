@@ -2,7 +2,7 @@ import { parseFit } from './fit.js';
 import { analyzeRecords, pmc, POWER_ZONES, startOfDay, bestEfforts, normalizedPower, powerZones, decEval, hrPowerBins, HRP_V } from './metrics.js';
 import { SPORT, fetchAthlete, fetchActivities, fetchActivitiesRange, fetchEvents, fetchPowerCurve, fetchWellness, fetchStreams, fetchWatts, createWorkout, createRace, moveEventDate, putWellness, deleteEvent, eventFit, activityFit, updateWorkout, oauthUrl, oauthToken } from './intervals.js';
 import { initPrefSync } from './prefsync.js';
-import { workoutOptions, stats as wkStats } from './wkedit.js';
+import { workoutOptions, stats as wkStats, wkName } from './wkedit.js';
 import { guidedEditor, draftGet, draftSet, draftDrop } from './wkguide.js';
 import { showNews, watchUpdates } from './news.js';
 import { wellnessStatus, suggestWorkout } from './advice.js';
@@ -13,7 +13,7 @@ import { fuelPlan, fuelHtml, setStartHabits } from './fuel.js';
 import { renderAnalysis, goalCard, powerCurveCard } from './analysis.js';
 import { habits, renderHabits, buildPlan, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v313';
+const APP_VERSION = 'v314';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -2438,14 +2438,15 @@ function wkPanel(box, ev, mode, draft) {
     if (!confirm(`Aggiorno ${nm} di ${dd} su intervals?`)) return;
     if (btn) btn.disabled = true;
     let upd;
-    try { upd = await updateWorkout(settings, ev.id, { description: desc }); }
+    const name = wkName(ev.name, desc, settings.ftp); // il nome segue i passi nuovi (blocchi, watt, cadenza)
+    try { upd = await updateWorkout(settings, ev.id, { description: desc, ...(name !== ev.name ? { name } : {}) }); }
     catch (e) { if (btn) btn.disabled = false; return status(`Non riesco a modificarlo: ${e.message}`); }
     const o = wkOrig();
     if (o[ev.id] == null) o[ev.id] = ev.description; // la prima versione, per ↺
     if (o[ev.id] === desc) delete o[ev.id]; // tornato all'originale
     try { localStorage.setItem('wkOrig', JSON.stringify(o)); } catch { /* ok */ }
     draftDrop();
-    const st = wkStats(desc), nev = upd || { ...ev, description: desc, steps: null, duration: st.secs, load: st.tss };
+    const st = wkStats(desc), nev = upd || { ...ev, name, description: desc, steps: null, duration: st.secs, load: st.tss };
     await kvSet('events', ((await kvGet('events')) || []).map(x => (String(x.id) === String(ev.id) ? { ...x, ...nev } : x)));
     status(`Workout aggiornato: ${fmtDur(st.secs)} · circa ${st.tss} TSS.`);
     render();

@@ -143,3 +143,28 @@ export function workoutOptions(text, dir, { maxTss = Infinity } = {}) {
   }
   return { list: out, blocked };
 }
+
+// Nome dopo una modifica (Riduci / Aumenta / Modifica): resta il tipo (il nome fino a « · »), il resto si riscrive dai
+// passi nuovi: i pezzi di lavoro principali (almeno un quarto del lavoro del pezzo più grande) e gli sforzi da Z6 in su
+// (es. le spinte massimali), con durata, watt e la cadenza se non è quella normale (85–100 rpm). Es. «Sweet spot ·
+// 8×10″ a 390 W a 45 rpm + 3×9′ a 220 W»; senza lavoro il tratto più lungo. Un nome senza « · » (non di KAIROS) resta com'è.
+const dShort = s => { const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60; return h ? `${h}h${m ? String(m).padStart(2, '0') : ''}` : m ? `${m}′${x ? `${String(x).padStart(2, '0')}″` : ''}` : `${x}″`; };
+export function wkName(name, text, ftp) {
+  const nm = String(name || ''), cut = nm.indexOf(' · ');
+  if (cut < 0 || !ftp) return nm;
+  const L = parse(text), units = [];
+  const cad = l => { const m = l.after.match(/(\d+)(?:-(\d+))?\s*rpm/i); if (!m) return ''; const a = +m[1], b = +(m[2] || m[1]); return a >= 85 && b <= 100 ? '' : ` a ${a}${m[2] ? `–${b}` : ''} rpm`; };
+  const one = l => `${dShort(l.secs)} a ${Math.round(avgP(l) * ftp / 100 / 5) * 5} W${cad(l)}`;
+  L.forEach((l, i) => {
+    if (l.type === 'rep') { const ws = L.filter(s => s.group === i && isWork(s)); if (ws.length) units.push({ w: l.n * ws.reduce((a, s) => a + s.secs * (s.inl || 1), 0), p: Math.max(...ws.map(avgP)), txt: `${l.n}×${ws.length > 1 ? `(${ws.map(one).join(' + ')})` : one(ws[0])}` }); }
+    else if (isWork(l) && l.group == null) units.push({ w: l.secs * (l.inl || 1), p: avgP(l), txt: `${l.inl ? `${l.inl}×` : ''}${one(l)}` });
+  });
+  const big = Math.max(0, ...units.map(u => u.w)), keep = units.filter(u => u.w >= big / 4 || u.p >= 121);
+  if (!keep.length) { // senza lavoro (fondo, recupero): il tratto più lungo, es. «2h05 Z2 a 160 W», «45′ Z1 sotto 135 W»
+    const l = L.filter(x => x.type === 'step' && !x.ramp).sort((x, y) => y.secs * (y.inl || 1) - x.secs * (x.inl || 1))[0];
+    if (!l) return nm;
+    const W = Math.round(avgP(l) * ftp / 100 / 5) * 5;
+    return `${nm.slice(0, cut)} · ${dShort(l.secs * (l.inl || 1))} ${avgP(l) < 56 ? `Z1 sotto ${Math.round(0.55 * ftp / 5) * 5} W` : `Z2 a ${W} W`}${cad(l)}`;
+  }
+  return `${nm.slice(0, cut)} · ${keep.map(u => u.txt).join(' + ')}`;
+}
