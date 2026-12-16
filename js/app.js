@@ -13,7 +13,7 @@ import { fuelPlan, fuelHtml, setStartHabits } from './fuel.js';
 import { renderAnalysis, goalCard, powerCurveCard } from './analysis.js';
 import { habits, renderHabits, buildPlan, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v317';
+const APP_VERSION = 'v318';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -2125,8 +2125,10 @@ function drawCalendar(acts, events) {
   // Ritoccando si chiude. Su un'uscita fatta si apre subito il suo dettaglio.
   const closeSel = () => {
     if (draftGet()?.kind === 'ev') draftDrop();
-    $('calView').querySelectorAll('.cal-inline, .cal-menu, .cal-trash').forEach(x => x.remove());
-    $('calView').querySelectorAll('.cal-ev.sel, .cal-act.sel').forEach(x => x.classList.remove('sel'));
+    // tutto quello che l'allenamento aperto aveva aggiunto: dettaglio o editor, pulsanti, ⬇ FIT sul titolo, evidenze e
+    // barretta sul grafico, grafico più alto (altrimenti, passando a un altro giorno, restavano lì)
+    $('calView').querySelectorAll('.cal-inline, .cal-menu, .cal-trash, .cal-rm, .wo-hl, .wo-cur').forEach(x => x.remove());
+    $('calView').querySelectorAll('.cal-ev.sel, .cal-act.sel, .cal-open').forEach(x => x.classList.remove('sel', 'cal-open'));
     if ($('calDetail')) $('calDetail').innerHTML = '';
   };
   const btn = (cls, html, title, fn) => { const x = document.createElement('button'); x.className = cls; x.innerHTML = html; x.title = title; x.setAttribute('aria-label', title); x.onclick = e => { e.stopPropagation(); fn(x); }; return x; };
@@ -2182,6 +2184,8 @@ function drawCalendar(acts, events) {
     wkButtons(menu, ev, () => openIn('wk'));
     b.appendChild(menu);
   });
+  // tocco sul giorno (la data): si chiude l'allenamento aperto e il calendario torna compatto
+  $('calView').querySelectorAll('.cal-date').forEach(d => d.onclick = () => { if ($('calView').querySelector('.cal-ev.sel, .cal-act.sel')) closeSel(); });
   restoreWk('cal', $('tab-cal'));
 }
 // ⬇ FIT: scarica il file e lo apre nel foglio di condivisione (iPhone: Salva in File, Garmin Connect…), altrimenti download.

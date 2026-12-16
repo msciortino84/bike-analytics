@@ -344,6 +344,7 @@ svg.wo-svg { background: color-mix(in srgb, var(--muted) 10%, transparent); }
 /* telefono: l'allenamento selezionato si allarga a tutta la riga, sotto il giorno; nel riquadro il cestino a sinistra, Dettagli a destra */
 @media (max-width: 700px) {
   .cal-day:has(> .cal-ev.sel) .cal-date { grid-row: auto; }
+  .cal-day:has(> .cal-ev.sel) .cal-date { cursor: pointer; } /* toccando la data si richiude */
   .cal-day > .cal-ev.sel { grid-column: 1 / -1; }
   .cal-menu .cal-trash { order: -1; margin: 0; width: 30px; height: 30px; }
   .cal-menu .cal-trash ~ .pl-det, .cal-menu .pl-det:has(~ .cal-trash) { margin-left: auto; }
