@@ -13,7 +13,7 @@ import { fuelPlan, fuelHtml, setStartHabits } from './fuel.js';
 import { renderAnalysis, goalCard, powerCurveCard } from './analysis.js';
 import { habits, renderHabits, buildPlan, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v305';
+const APP_VERSION = 'v306';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -2146,22 +2146,29 @@ function drawCalendar(acts, events) {
     // Elimina: solo il cestino, sotto la data a sinistra (finché l'allenamento è selezionato)
     if (ev && loggedIn()) b.closest('.cal-day')?.querySelector('.cal-date')?.append(btn('cal-trash', '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg>', 'Elimina dal calendario',
       async x => { x.disabled = true; if (!(await removeEvent(ev))) x.disabled = false; }));
-    // il FIT dell'allenamento previsto sta nel dettaglio, accanto al nome
+    // Telefono: il dettaglio si apre sul posto, dentro il riquadro dell'allenamento toccato (un solo grafico, quello del
+    // riquadro, più alto; ⬇ FIT accanto a Dettagli). Schermo largo: sotto il calendario, col FIT accanto al nome.
+    const phone = () => matchMedia('(max-width: 700px)').matches;
+    let fit = null;
+    const closeIn = () => {
+      $('calView').querySelector('.cal-inline')?.remove(); b.classList.remove('cal-open'); b.querySelectorAll('.wo-hl').forEach(x => x.remove());
+      const d = menu.querySelector('.pl-det'); if (d) { d.classList.remove('on'); d.textContent = 'Dettagli'; }
+      fit?.remove(); fit = null;
+      if (!phone() && $('calDetail')) $('calDetail').innerHTML = '';
+    };
+    const openIn = k => { closeIn(); const box = document.createElement('div'); box.className = 'cal-inline cal-in'; box.dataset.k = k; b.append(box); return box; };
     menu.append(btn('pl-fit pl-det cal-rm', 'Dettagli', 'Mostra i dettagli', x => {
-      if ($('calView').querySelector('.cal-inline')) { $('calView').querySelector('.cal-inline').remove(); x.classList.remove('on'); return; }
-      x.classList.add('on');
-      if (!matchMedia('(max-width: 700px)').matches) return renderEventDetail($('calDetail'), ev, settings, { actions: evFit(ev) });
-      // Telefono: il dettaglio si apre sul posto, sotto l'allenamento toccato
-      const box = document.createElement('div');
-      box.className = 'cal-inline';
-      b.after(box);
-      renderEventDetail(box, ev, settings, { actions: evFit(ev) });
+      if (x.classList.contains('on')) return closeIn();
+      if (!phone()) { closeIn(); x.classList.add('on'); return renderEventDetail($('calDetail'), ev, settings, { actions: evFit(ev) }); }
+      const box = openIn('det');
+      b.classList.add('cal-open'); x.classList.add('on'); x.textContent = 'Chiudi dettagli';
+      fit = evFit(ev); if (fit) { fit.classList.add('cal-rm'); x.after(fit); }
+      box.innerHTML = `<div class="cal-detail">${detailCols(ev, settings)}</div>`;
+      linkSteps(b);
     }));
     wkButtons(menu, ev, () => {
-      $('calView').querySelector('.cal-inline')?.remove();
-      menu.querySelector('.pl-det')?.classList.remove('on');
-      if (!matchMedia('(max-width: 700px)').matches) { const d = $('calDetail'); d.innerHTML = ''; const box = document.createElement('div'); d.append(box); return box; }
-      const box = document.createElement('div'); box.className = 'cal-inline'; b.after(box); return box;
+      if (!phone()) { closeIn(); const d = $('calDetail'); d.innerHTML = ''; const box = document.createElement('div'); d.append(box); return box; }
+      return openIn('wk');
     });
     b.appendChild(menu);
   });

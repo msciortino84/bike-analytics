@@ -303,6 +303,10 @@ svg.wo-svg { background: color-mix(in srgb, var(--muted) 10%, transparent); }
 .pl-day > .pl-in .cal-detail { margin: 0; padding: 0; border: 0; background: none; box-shadow: none; }
 .pl-day.pl-open .pl-b .wo-svg { height: 70px; margin: 8px 0 6px; }
 @media (max-width: 700px) { .pl-day.pl-open .pl-b .wo-svg { height: 46px; margin: 6px 0 4px; } }
+/* Calendario sul telefono: dettaglio dentro il riquadro dell'allenamento */
+.cal-ev > .cal-in { border-top: 1px solid var(--line); margin-top: 6px; padding-top: 6px; font-size: 14px; cursor: auto; }
+.cal-ev > .cal-in .cal-detail { margin: 0; padding: 0; border: 0; background: none; box-shadow: none; }
+.cal-ev.cal-open .wo-svg { height: 46px; margin: 6px 0 4px; }
 /* Dettaglio sul posto: nome e durata/TSS sono già nella riga sopra → resta solo il FIT, a destra */
 .cal-inline .cal-detail .cd-top .name, .cal-inline .cal-detail .cd-sum { display: none; }
 .cal-inline .cal-detail .cd-top { justify-content: flex-end; }
