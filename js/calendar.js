@@ -100,10 +100,49 @@ export function stepsHtml(groups, ftp) {
     const w = ftp ? (ramp ? `${W(st.from)}–${W(st.to)} W` : `${W(mid)} W`) : '';
     return `<span class="ws-z"><i style="background:${zoneColor(mid)}"></i>${z}${pct}${st.cad ? ` <small>${esc(st.cad)} rpm</small>` : ''}</span><span class="ws-w">${w}</span>`;
   };
+  // dove cade ogni passo (data-o: "inizio-fine" in secondi, una coppia per ripetuta) e ogni serie: col grafico grande
+  // accanto (linkSteps) toccando una riga si evidenziano i suoi blocchi
+  let t = 0, n = 0;
+  const occ = groups.map(g => {
+    const len = g.steps.reduce((x, st) => x + st.secs, 0), g0 = t;
+    const steps = g.steps.map((st, j) => { const off = g.steps.slice(0, j).reduce((x, y) => x + y.secs, 0);
+      return Array.from({ length: g.reps }, (_, r) => `${g0 + r * len + off}-${g0 + r * len + off + st.secs}`).join(','); });
+    t += len * g.reps;
+    return { all: `${g0}-${t}`, steps };
+  });
+  const cells = (st, o) => { const k = n++; return row(st).replace(/^<span class="ws-z"/, `<span class="ws-z" data-k="${k}" data-o="${o}"`).replace(/<span class="ws-w"/, `<span class="ws-w" data-k="${k}" data-o="${o}"`).replace(/^/, `<span class="ws-d" data-k="${k}" data-o="${o}">${fmtStep(st.secs)}</span>`); };
   // una linea sottile tra un blocco e l'altro (un passo da solo o una serie di ripetute)
-  return `<div class="wsteps">${groups.map((g, k) => (k ? '<i class="ws-sep"></i>' : '') + (g.reps > 1
-    ? `<div class="ws-rep"><b class="ws-x" style="grid-row:span ${g.steps.length}">${g.reps}×</b>${g.steps.map(st => `<span class="ws-d">${fmtStep(st.secs)}</span>${row(st)}`).join('')}</div>`
-    : `<span class="ws-d">${fmtStep(g.steps[0].secs)}</span>${row(g.steps[0])}`)).join('')}</div>`;
+  return `<div class="wsteps" data-total="${t}">${groups.map((g, k) => (k ? '<i class="ws-sep"></i>' : '') + (g.reps > 1
+    ? `<div class="ws-rep"><b class="ws-x" data-k="g${k}" data-o="${occ[k].all}" style="grid-row:span ${g.steps.length}">${g.reps}×</b>${g.steps.map((st, j) => cells(st, occ[k].steps[j])).join('')}</div>`
+    : cells(g.steps[0], occ[k].steps[0]))).join('')}</div>`;
+}
+// Elenco dei passi e grafico grande del workout insieme: passando sopra una riga (o toccandola) si evidenziano i suoi
+// blocchi nel grafico, toccando "3×" tutta la serie. Un secondo tocco sulla stessa riga toglie l'evidenza.
+export function linkSteps(root) {
+  const list = root.querySelector('.wsteps'), bar = root.querySelector('.wo-svg.wo-b[data-total]');
+  if (!list || !bar || +list.dataset.total !== +bar.dataset.total) return;
+  let pinned = null;
+  const show = k => {
+    bar.querySelectorAll('.wo-hl').forEach(x => x.remove());
+    list.querySelectorAll('.ws-on').forEach(x => x.classList.remove('ws-on'));
+    if (k == null || !bar.offsetWidth) return;
+    const cells = list.querySelectorAll(`[data-k="${k}"]`);
+    cells.forEach(x => x.classList.add('ws-on'));
+    if (String(k).startsWith('g')) list.querySelectorAll(`.ws-x[data-k="${k}"] ~ [data-k]`).forEach(x => x.classList.add('ws-on'));
+    const boxes = [...bar.querySelectorAll('.wo-bk')].map(el => ({ a: +el.dataset.a, b: +el.dataset.b, x: el.offsetLeft, w: el.offsetWidth }));
+    const px = s => { const bx = boxes.find(q => s <= q.b) || boxes[boxes.length - 1]; return bx.x + (Math.min(Math.max(s, bx.a), bx.b) - bx.a) / (bx.b - bx.a || 1) * bx.w; };
+    for (const pair of (cells[0]?.dataset.o || '').split(',')) {
+      const [a, b] = pair.split('-').map(Number); if (!(b > a)) continue;
+      const x0 = px(a), x1 = Math.max(px(b), x0 + 4), hl = document.createElement('i');
+      hl.className = 'wo-hl'; hl.style.left = `${x0 - 2}px`; hl.style.width = `${x1 - x0 + 4}px`;
+      bar.prepend(hl);
+    }
+  };
+  const keyOf = e => e.target.closest?.('[data-k]')?.dataset.k ?? null;
+  list.addEventListener('mouseover', e => { if (pinned == null) show(keyOf(e)); });
+  list.addEventListener('mouseleave', () => show(pinned));
+  list.addEventListener('click', e => { const k = keyOf(e); pinned = k == null || k === pinned ? null : k; show(pinned); });
+  list.classList.add('ws-link');
 }
 
 // Sintassi testuale di intervals: "- 10m 55%", "- 15m ramp 50-75%", righe "3x" per le ripetute,
@@ -176,13 +215,15 @@ export function workoutSvg(blocks, h = 34) {
   });
   // la scala la danno i blocchi (non gli scatti: un allungo al 300% schiaccerebbe tutto il resto), le lineette arrivano in cima
   const max = Math.max(130, ...base.map(lv)), pct = v => (Math.min(v, max) / max * 100).toFixed(1);
+  let t0 = 0; // inizio e fine di ogni riquadro in secondi (data-a, data-b): per evidenziare un passo dell'elenco
   const boxes = base.map(b => {
+    const at = ` data-a="${t0}" data-b="${(t0 += b.secs)}"`;
     const hi = lv(b), lab = b.spk ? '' : b.from === b.to ? `${b.from}%` : `${b.from}–${b.to}%`; // con le lineette sopra niente scritta
     const clip = b.from !== b.to ? `clip-path:polygon(0 ${Math.round((1 - Math.min(b.from, b.to) / hi) * 100)}%,100% 0,100% 100%,0 100%);${b.from > b.to ? 'transform:scaleX(-1);' : ''}` : '';
-    return `<i class="wo-bk l${lab.length}" style="flex:${b.secs} 1 0;height:${pct(hi)}%;background:${zoneColor((b.from + b.to) / 2)};${clip}"><span${b.from > b.to ? ' style="transform:scaleX(-1)"' : ''}>${lab}</span></i>`;
+    return `<i class="wo-bk l${lab.length}"${at} style="flex:${b.secs} 1 0;height:${pct(hi)}%;background:${zoneColor((b.from + b.to) / 2)};${clip}"><span${b.from > b.to ? ' style="transform:scaleX(-1)"' : ''}>${lab}</span></i>`;
   }).join('');
   const over = bars.map(x => `<i class="wo-x" style="left:${(x.at * 100).toFixed(2)}%;height:${pct(x.p)}%;background:${zoneColor(x.p)}"></i>`).join('');
-  return `<div class="wo-svg wo-b" aria-hidden="true">${boxes}${over}</div>`;
+  return `<div class="wo-svg wo-b" data-total="${total}" aria-hidden="true">${boxes}${over}</div>`;
 }
 
 export const blocksDuration = blocks => blocks.reduce((s, b) => s + b.secs, 0);
@@ -530,6 +571,7 @@ export function renderEventDetail(el, e, athlete = {}, { onDelete = null, action
     ${onDelete ? '<button class="cal-del" data-delev>🗑 Elimina dal calendario</button>' : ''}
   </div>`;
   if (actions) el.querySelector('.cd-act').append(actions); // es. ⬇ FIT accanto al nome
+  linkSteps(el);
   const del = el.querySelector('[data-delev]');
   if (del) del.onclick = async () => { del.disabled = true; if (!(await onDelete(e))) del.disabled = false; };
   el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });

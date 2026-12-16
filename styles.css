@@ -150,6 +150,12 @@ svg.wo-svg { background: color-mix(in srgb, var(--muted) 10%, transparent); }
 @container (max-width: 36px) { .wo-bk.l4 span, .wo-bk.l5 span, .wo-bk.l6 span, .wo-bk.l7 span, .wo-bk.l8 span, .wo-bk.l9 span { display: none; } }
 @container (max-width: 52px) { .wo-bk.l6 span, .wo-bk.l7 span, .wo-bk.l8 span, .wo-bk.l9 span { display: none; } }
 .wo-svg.big { height: 70px; margin: 8px 0; }
+/* passo dell'elenco evidenziato nel grafico grande */
+.wo-b .wo-hl { position: absolute; top: -4px; bottom: -3px; border-radius: 6px; background: color-mix(in srgb, #f2d200 30%, transparent); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, #d9a400 70%, transparent); pointer-events: none; }
+.wo-b .wo-bk { position: relative; z-index: 1; }
+.wo-b .wo-x { z-index: 2; }
+.ws-link [data-k] { cursor: pointer; }
+.wsteps .ws-on { --hlc: color-mix(in srgb, #f2d200 24%, var(--card)); background: var(--hlc); box-shadow: 0 0 0 3px var(--hlc); }
 .wo-svg.ride { height: 130px; margin: 4px 0 6px; color: var(--text); }
 #dBlk { position: relative; touch-action: pan-y; cursor: crosshair; }
 .blk-cur { position: absolute; width: 0; border-left: 1.5px solid var(--text); pointer-events: none; }
