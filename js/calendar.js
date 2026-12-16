@@ -289,7 +289,7 @@ export function movingClock(time) {
 // i tratti vicini della stessa zona diventano un blocco solo; poi gli sforzi brevi (allunghi, scatti, strappi) assorbiti
 // nel blocco intorno tornano blocchi a sé. Ritorna { v, ftp, b: [[secondi, watt medi], …] } da salvare con l'uscita,
 // o { v, none: true } senza potenza.
-export const BLK_V = 5;
+export const BLK_V = 6;
 const ZMAX = [56, 76, 88, 95, 106, 121, 151, 1e9]; // limiti dei colori in % FTP (con la banda sweet spot), come workoutSvg
 export function rideBlocks(sec, ftp, indoor = false) {
   if (!ftp || !sec.some(w => w > 0)) return { v: BLK_V, none: true };
@@ -381,7 +381,85 @@ export function rideBlocks(sec, ftp, indoor = false) {
     parts.splice(k, 1); k--;
   }
   parts = join(parts);
+  // Serie di ripetute brevi (30/15, 40/20…): i tratti si rifanno sulla potenza vera, una ripetuta forte e una facile alla
+  // volta, così il grafico le mostra uguali e in fila invece di pezzi da 20–50″ mescolati
+  for (const st of microSets(sec, ftp)) {
+    const out = [];
+    for (const q of parts) {
+      const [a, b] = q;
+      if (b <= st.s || a >= st.e) { out.push(q); continue; }
+      if (a < st.s) out.push([a, st.s]);
+      if (b > st.e) out.push([st.e, b]);
+    }
+    const k = out.findIndex(([a]) => a >= st.e), at = k < 0 ? out.length : k;
+    out.splice(at, 0, ...st.ph.map(([a, b]) => [a, b, 2]));
+    // ritagli di meno di 20″ ai bordi della serie: col blocco fuori accanto
+    parts = out.filter(([a, b, f], i) => {
+      if (f === 2 || b - a >= 20) return true;
+      const L = out[i - 1], R = out[i + 1];
+      if (L && L[2] !== 2) { L[1] = b; return false; }
+      if (R && R[2] !== 2) { R[0] = a; return false; }
+      return true;
+    });
+  }
   return { v: BLK_V, ftp, b: parts.map(([a, b]) => [b - a, Math.round(mean(a, b))]) };
+}
+// Ripetute brevi in serie sulla potenza secondo per secondo (media di 3″): forte o facile rispetto al punto medio tra
+// il massimo e il minimo del minuto e mezzo intorno, dove lì la potenza oscilla di almeno il 25% della FTP; i pezzetti
+// sotto i 5″ vanno col tratto prima. Serie: almeno 4 tratti forti di fila, alternati a facili, ognuno al massimo 90″,
+// simili tra loro (durata entro ±35% / ±50% della mediana, watt entro il 12% / 15% della FTP) e i forti almeno il 15%
+// della FTP sopra i facili. Va dal primo forte all'ultimo. Ritorna [{ s, e, ph: [[inizio, fine], …] }].
+function microSets(sec, ftp) {
+  const n = sec.length, W = 45, sm = sec.map((_, i) => { let t = 0, c = 0; for (let k = Math.max(0, i - 1); k <= Math.min(n - 1, i + 1); k++) { t += sec[k]; c++; } return t / c; });
+  // massimo e minimo scorrevoli (finestra ±45″) con una coda monotona
+  const roll = cmp => { const out = new Float64Array(n), q = []; let h = 0;
+    for (let i = 0, j = 0; i < n; i++) {
+      for (; j < n && j <= i + W; j++) { while (q.length > h && cmp(sm[j], sm[q[q.length - 1]])) q.pop(); q.push(j); }
+      while (q[h] < i - W) h++;
+      out[i] = sm[q[h]];
+    } return out; };
+  const hi = roll((x, y) => x >= y), lo = roll((x, y) => x <= y);
+  const st = i => (hi[i] - lo[i] < 0.25 * ftp ? 0 : sm[i] > (hi[i] + lo[i]) / 2 ? 2 : 1); // 0 piatto, 1 facile, 2 forte
+  const ph = [];
+  for (let i = 0; i < n;) { const v = st(i); let j = i; while (j < n && st(j) === v) j++; ph.push([i, j, v]); i = j; }
+  for (let k = 1; k < ph.length; k++) if (ph[k][1] - ph[k][0] < 5 || ph[k][2] === ph[k - 1][2]) { ph[k - 1][1] = ph[k][1]; ph.splice(k, 1); k--; }
+  for (let k = 1; k < ph.length; k++) if (ph[k][2] === ph[k - 1][2]) { ph[k - 1][1] = ph[k][1]; ph.splice(k, 1); k--; }
+  const C = [0]; for (const w of sec) C.push(C[C.length - 1] + w);
+  const mean = (a, b) => (C[b] - C[a]) / (b - a), med = v => { const x = [...v].sort((p, q) => p - q); return x[x.length >> 1]; };
+  const ok = run => {
+    const on = run.filter(p => p[2] === 2), off = run.filter(p => p[2] === 1);
+    if (on.length < 4) return false;
+    const dOn = med(on.map(p => p[1] - p[0])), dOff = med(off.map(p => p[1] - p[0])), wOn = med(on.map(p => mean(p[0], p[1]))), wOff = med(off.map(p => mean(p[0], p[1])));
+    return wOn - wOff >= 0.15 * ftp && on.every(p => Math.abs(p[1] - p[0] - dOn) <= 0.35 * dOn && Math.abs(mean(p[0], p[1]) - wOn) <= 0.12 * ftp)
+      && off.every(p => Math.abs(p[1] - p[0] - dOff) <= 0.5 * dOff && Math.abs(mean(p[0], p[1]) - wOff) <= 0.15 * ftp);
+  };
+  const sets = [];
+  for (let k = 0; k < ph.length;) {
+    if (ph[k][2] !== 2 || ph[k][1] - ph[k][0] > 90) { k++; continue; }
+    let j = k + 1; // alternati, ognuno al massimo 90″, e simili al primo della serie
+    while (j < ph.length && ph[j][2] && ph[j][1] - ph[j][0] <= 90) j++;
+    let run = ph.slice(k, j);
+    while (run.length && run[run.length - 1][2] !== 2) run.pop();
+    // un tratto molto diverso spezza la serie: si tiene il pezzo più lungo che va bene, dall'inizio
+    while (run.length >= 7 && !ok(run)) { run = run.slice(0, -2); }
+    if (ok(run)) { sets.push({ s: run[0][0], e: run[run.length - 1][1], ph: run.map(p => [p[0], p[1]]) }); k += run.length; } else k++;
+  }
+  return sets;
+}
+// Serie di ripetute tra i blocchi salvati: blocchi di al massimo 90″ alternati forte / facile (almeno 4 forti), i forti
+// simili tra loro e almeno il 15% della FTP sopra i facili accanto. Ritorna [[primo, ultimo+1], …] (indici dei blocchi).
+export function blkSeries(blk) {
+  const b = blk?.b || [], f = blk?.ftp || 1, out = [];
+  const alt = (i, j) => Math.abs(b[i][1] - b[j][1]) >= 0.15 * f;
+  for (let i = 0; i < b.length;) {
+    if (b[i][0] > 90 || !(b[i + 1] && b[i + 1][1] < b[i][1] && alt(i, i + 1))) { i++; continue; }
+    let j = i + 1;
+    while (j < b.length && b[j][0] <= 90 && alt(j, j - 1) && (b[j][1] > b[j - 1][1]) === ((j - i) % 2 === 0)
+      && (j - i < 2 || (Math.abs(b[j][1] - b[j - 2][1]) <= 0.15 * f && b[j][0] <= 1.7 * b[j - 2][0] && b[j][0] >= b[j - 2][0] / 1.7))) j++;
+    if ((j - i) % 2 === 0) j--; // finisce con un forte
+    if ((j - i + 1) / 2 >= 4) { out.push([i, j]); i = j; } else i++;
+  }
+  return out;
 }
 // Solo per disegnare su uno schermo stretto (i blocchi salvati non cambiano): un blocco più corto di minSecs si unisce
 // al vicino con i watt più simili (la potenza del pezzo unito è la media vera); gli scatti da Z6 in su restano a sé.
@@ -390,6 +468,7 @@ export function blkSimplify(blk, minSecs) {
   const pc = w => 100 * w / blk.ftp, b = blk.b.map(([s, w]) => [s, w]);
   // restano: da Z6 in su, e i picchi da Z3 in su che stanno sopra a entrambi i vicini di almeno il 12% della FTP (es. gli allunghi)
   b.forEach((x, i) => { x.k = pc(x[1]) >= ZMAX[5] || (pc(x[1]) >= ZMAX[1] && [b[i - 1], b[i + 1]].every(y => !y || pc(x[1]) - pc(y[1]) >= 12)); });
+  for (const [i, j] of blkSeries(blk)) for (let k = i; k < j; k++) b[k].k = true; // le serie di ripetute restano intere
   const keepAt = i => b[i].k;
   for (;;) {
     let k = -1;
@@ -445,10 +524,14 @@ export function rideSvg(blk, sec, plan = null, h = 130, clock = null, minW = 0.8
   const pos = blocks.map(bk => { const a = x, b = x + bk.secs, cut = [a, ...pause.filter(m => m > a && m < b), b];
     const pcs = cut.slice(1).map((e, k) => ({ x0: +X(el(cut[k])), w: +X(elEnd(e)) - +X(el(cut[k])) }));
     const r = { x0: +X(el(a)), w: +X(elEnd(b)) - +X(el(a)), p: bk.from, pcs }; x += bk.secs; return r; });
+  // Serie di ripetute (30/15…): ogni ripetuta larga quanto dura davvero, senza larghezza minima né fili ai lati; sopra
+  // la serie quante sono e quanto durano di solito («13× 28″/17″»)
+  const ser = blkSeries(blk);
+  for (const [i, j] of ser) for (let k = i; k < j; k++) pos[k].ser = true;
   const thin = [];
   for (let i = 0; i < pos.length;) {
-    if (pos[i].w >= minW) { i++; continue; }
-    let j = i; while (j < pos.length && pos[j].w < minW) j++;
+    if (pos[i].w >= minW || pos[i].ser) { i++; continue; }
+    let j = i; while (j < pos.length && pos[j].w < minW && !pos[j].ser) j++;
     // sforzo: sopra i blocchi lunghi intorno al gruppo (una pausa ci torna sotto o vicino)
     const base = Math.max(pos[i - 1]?.p ?? 0, pos[j]?.p ?? 0) + 5;
     const run = pos.slice(i, j).map(r => ({ ...r, dw: r.p > base ? minW : r.w }));
@@ -458,7 +541,14 @@ export function rideSvg(blk, sec, plan = null, h = 130, clock = null, minW = 0.8
     for (const r of run) { const w = r.dw * k; if (w > 0.05) thin.push(box(x1, w, r.p, false)); x1 += w; }
     i = j;
   }
-  const rects = pos.map(r => (r.w < minW ? '' : r.pcs.filter(q => q.w > 0.02).map(q => box(q.x0, q.w, r.p, true)).join(''))).join('');
+  const rects = pos.map(r => (r.ser ? r.pcs.filter(q => q.w > 0.02).map(q => box(q.x0, q.w, r.p, false)).join('') : r.w < minW ? '' : r.pcs.filter(q => q.w > 0.02).map(q => box(q.x0, q.w, r.p, true)).join(''))).join('');
+  const sDur = x => (x < 60 ? `${x}″` : `${Math.floor(x / 60)}′${x % 60 ? `${String(x % 60).padStart(2, '0')}″` : ''}`);
+  const medS = v => { const q = [...v].sort((m, n) => m - n); return q[q.length >> 1]; };
+  const serLbl = ser.map(([i, j]) => {
+    const bs = blk.b.slice(i, j), on = bs.filter((_, k) => k % 2 === 0).map(x => x[0]), off = bs.filter((_, k) => k % 2).map(x => x[0]);
+    const a = pos[i].x0, w = pos[j - 1].x0 + pos[j - 1].w - a;
+    return `<span class="blk-ser" data-l="0" style="left:${a.toFixed(2)}%;width:${w.toFixed(2)}%"><em>${on.length}× ${sDur(medS(on))}/${sDur(medS(off))}</em></span>`;
+  }).join('');
   // la tua potenza: un tratto per ogni pezzo tra una pausa e l'altra (nella pausa niente linea)
   const runs = [[]]; let prevM = null;
   line.forEach((p, k) => { const m = k / Math.max(1, N - 1) * (done - 1);
@@ -472,7 +562,8 @@ export function rideSvg(blk, sec, plan = null, h = 130, clock = null, minW = 0.8
     const d = pp.join(' ');
     ghost = `<g data-l="2"><polyline points="${d}" fill="none" stroke="#fff" stroke-opacity=".75" stroke-width="3.5" stroke-linejoin="round" vector-effect="non-scaling-stroke"/><polyline points="${d}" fill="none" stroke="#c2185b" stroke-width="1.8" stroke-dasharray="5 3" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></g>`;
   }
-  return `<svg class="wo-svg ride" data-total="${total}" viewBox="0 0 100 ${h}" preserveAspectRatio="none" aria-hidden="true"><g data-l="0">${rects}</g>${ghost}${thin.length ? `<g data-l="0">${thin.join('')}</g>` : ''}<g data-l="1">${runs.filter(r => r.length > 1).map(r => `<polyline points="${r.join(' ')}" fill="none" stroke="currentColor" stroke-opacity=".8" stroke-width="1.2" vector-effect="non-scaling-stroke"/>`).join('')}</g></svg>`; // gli sforzi brevi e la potenza sopra il tratteggio
+  const svg = `<svg class="wo-svg ride" data-total="${total}" viewBox="0 0 100 ${h}" preserveAspectRatio="none" aria-hidden="true"><g data-l="0">${rects}</g>${ghost}${thin.length ? `<g data-l="0">${thin.join('')}</g>` : ''}<g data-l="1">${runs.filter(r => r.length > 1).map(r => `<polyline points="${r.join(' ')}" fill="none" stroke="currentColor" stroke-opacity=".8" stroke-width="1.2" vector-effect="non-scaling-stroke"/>`).join('')}</g></svg>`; // gli sforzi brevi e la potenza sopra il tratteggio
+  return serLbl ? `<div class="ride-w">${svg}${serLbl}</div>` : svg;
 }
 
 // ---------- Vista mensile ----------

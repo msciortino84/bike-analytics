@@ -8,7 +8,7 @@ import { showNews, watchUpdates } from './news.js';
 import { wellnessStatus, suggestWorkout } from './advice.js';
 import { structuredAdvice } from './coach.js';
 import { computeReadiness, readinessHistory, PILLARS, FEEL, todayTss, markRhr } from './readiness.js';
-import { renderCalendar, renderEventDetail, detailCols, linkSteps, barCursor, mondayOf, addWeeks, workoutSvg, workoutBlocks, stepsBlock, movingWatts, movingClock, rideBlocks, rideSvg, blkSimplify, BLK_V } from './calendar.js';
+import { renderCalendar, renderEventDetail, detailCols, linkSteps, barCursor, mondayOf, addWeeks, workoutSvg, workoutBlocks, stepsBlock, movingWatts, movingClock, rideBlocks, rideSvg, blkSimplify, blkSeries, BLK_V } from './calendar.js';
 import { fuelPlan, fuelHtml, setStartHabits } from './fuel.js';
 import { renderAnalysis, goalCard, powerCurveCard } from './analysis.js';
 import { habits, renderHabits, buildPlan, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange } from './plan.js';
@@ -2721,6 +2721,7 @@ function blkScrub(blk, sec, s, clock) {
   const segs = []; let t0 = 0;
   for (const [secs, w] of blk.b) { segs.push({ a: t0, b: t0 + secs, w }); t0 += secs; }
   const total = +svg.dataset.total || t0, lthr = settings.lthr;
+  const ser = blkSeries(blk); // dentro una serie: «Ripetuta 3/13», «Recupero 3/12»
   // dal secondo dall'inizio (pause comprese) al secondo in movimento
   const mov = e => { if (!clock?.length) return e; let lo = 0, hi = clock.length - 1; while (lo < hi) { const m = (lo + hi) >> 1; if (clock[m] < e) lo = m + 1; else hi = m; } return lo; };
   const dur = x => { x = Math.round(x); return x < 60 ? `${x}″` : x < 3600 ? `${Math.floor(x / 60)}′${x % 60 ? String(x % 60).padStart(2, '0') + '″' : ''}` : fmtDur(x); };
@@ -2738,7 +2739,8 @@ function blkScrub(blk, sec, s, clock) {
     Object.assign(cur.style, { left: `${r.left - wr.left + f * r.width}px`, top: `${r.top - wr.top}px`, height: `${r.height}px` }); cur.hidden = false;
     const m = mov(e);
     if (clock?.length && m > 0 && clock[m] - e > 1 && clock[m] - clock[m - 1] > 5) { info.innerHTML = `<div>Pausa · ${dur(clock[m] - clock[m - 1])}</div><div>&nbsp;</div>`; return; }
-    show(`Blocco ${i + 1}/${segs.length}`, segs[i].a, segs[i].b, segs[i].w);
+    const sr = ser.find(([p, q]) => i >= p && i < q), n = sr ? (i - sr[0]) >> 1 : 0;
+    show(!sr ? `Blocco ${i + 1}/${segs.length}` : (i - sr[0]) % 2 ? `Recupero ${n + 1}/${(sr[1] - sr[0] - 1) / 2}` : `Ripetuta ${n + 1}/${(sr[1] - sr[0] + 1) / 2}`, segs[i].a, segs[i].b, segs[i].w);
   };
   const pick = ev => { const r = svg.getBoundingClientRect(), e = Math.min(1, Math.max(0, (ev.clientX - r.left) / r.width)) * total; at(e); pwSync?.(e); };
   let down = false;

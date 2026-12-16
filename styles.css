@@ -158,6 +158,10 @@ svg.wo-svg { background: color-mix(in srgb, var(--muted) 10%, transparent); }
 .wsteps .ws-on { --hlc: color-mix(in srgb, #f2d200 24%, var(--card)); background: var(--hlc); box-shadow: 0 0 0 3px var(--hlc); }
 .wo-svg.ride { height: 130px; margin: 4px 0 6px; color: var(--text); }
 #dBlk { position: relative; touch-action: pan-y; cursor: crosshair; }
+/* serie di ripetute nei blocchi: quante e quanto durano, sopra la serie */
+.ride-w { position: relative; margin-top: 20px; }
+.blk-ser { position: absolute; top: -19px; display: flex; justify-content: center; pointer-events: none; }
+.blk-ser em { font-style: normal; font-size: 11px; font-weight: 700; line-height: 1; padding: 2px 5px; border-radius: 5px; background: var(--card); color: var(--text); box-shadow: 0 0 0 1px var(--line); white-space: nowrap; }
 .blk-cur { position: absolute; width: 0; border-left: 1.5px solid var(--text); pointer-events: none; }
 .blk-info { font-size: 12.5px; color: var(--muted); line-height: 1.35; margin: 2px 0 0; font-variant-numeric: tabular-nums; }
 .blk-info > div:last-child { display: flex; flex-wrap: wrap; gap: 0 12px; font-size: 14px; }
