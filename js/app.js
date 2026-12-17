@@ -13,7 +13,7 @@ import { fuelPlan, fuelHtml, setStartHabits } from './fuel.js';
 import { renderAnalysis, goalCard, powerCurveCard } from './analysis.js';
 import { habits, renderHabits, buildPlan, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v327';
+const APP_VERSION = 'v328';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -944,7 +944,7 @@ function activityCards(list, all, R) {
   };
   // I record seguono il periodo scelto nella dashboard (Dal/Al)
   const pool = all.filter(a => a.date >= R.from && a.date < R.to + 864e5);
-  const per = { '4w': '4 sett', '3m': '3 mesi', '6m': '6 mesi', '1y': '12 mesi', ytd: String(new Date().getFullYear()), all: 'di sempre' }[range.preset] || 'periodo';
+  const per = { mtd: new Date().toLocaleDateString('it-IT', { month: 'long' }), '4w': '4 sett', '3m': '3 mesi', '6m': '6 mesi', '1y': '12 mesi', ytd: String(new Date().getFullYear()), all: 'di sempre' }[range.preset] || 'periodo';
   if (pool.length > 1) {
     award(pool, 'distance', ['📏', 'km', `Uscita più lunga · ${per}`]);
     award(pool, 'ascent', ['⛰️', 'D+', `Più dislivello · ${per}`]);
@@ -1229,7 +1229,7 @@ function yearProgress(acts) {
 }
 
 // ---------- Intervallo di date della dashboard ----------
-const PRESETS = { '4w': 28, '3m': 91, '6m': 182, '1y': 365, ytd: 'ytd', all: 'all' };
+const PRESETS = { mtd: 'mtd', '4w': 28, '3m': 91, '6m': 182, '1y': 365, ytd: 'ytd', all: 'all' }; // ytd: niente più pulsante, resta per chi l'aveva scelto
 const isoDay = t => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 let range = (() => { try { return JSON.parse(localStorage.getItem('range')) || { preset: '3m' }; } catch { return { preset: '3m' }; } })();
 let firstActDate = null;
@@ -1237,6 +1237,7 @@ let firstActDate = null;
 function getRange() {
   const today = startOfDay(Date.now());
   const pr = PRESETS[range.preset];
+  if (pr === 'mtd') { const n = new Date(); return { from: new Date(n.getFullYear(), n.getMonth(), 1).getTime(), to: today }; } // dal 1° del mese a oggi
   if (pr === 'ytd') return { from: new Date(new Date().getFullYear(), 0, 1).getTime(), to: today };
   if (pr === 'all') return { from: firstActDate ?? today - 365 * 864e5, to: today };
   if (pr) { const f = new Date(today); f.setDate(f.getDate() - (pr - 1)); return { from: startOfDay(f.getTime()), to: today }; }
