@@ -13,7 +13,7 @@ import { fuelPlan, fuelHtml, setStartHabits } from './fuel.js';
 import { renderAnalysis, goalCard, powerCurveCard } from './analysis.js';
 import { habits, renderHabits, buildPlan, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v329';
+const APP_VERSION = 'v330';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -133,7 +133,7 @@ function radarIntro(id) {
 // filo bianco intorno, che si legge su ogni colore e anche col tema scuro. secs: secondi per zona
 const zoneLabels = secs => ({ id: 'zoneLbl', afterDatasetsDraw(c) {
   const g = c.ctx, els = c.getDatasetMeta(0).data, css = getComputedStyle(c.canvas);
-  g.save(); g.font = `700 12px ${css.fontFamily}`; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.lineWidth = 2;
+  g.save(); g.font = `700 12px ${css.fontFamily}`; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.lineWidth = 1;
   g.strokeStyle = '#fff'; g.fillStyle = '#111';
   els.forEach((el, i) => {
     const s = secs[i] || 0; if (s < 1) return;
@@ -142,7 +142,9 @@ const zoneLabels = secs => ({ id: 'zoneLbl', afterDatasetsDraw(c) {
     const w = g.measureText(txt).width, inside = el.x - el.base > w + 12;
     g.textAlign = inside ? 'right' : 'left';
     const x = inside ? el.x - 6 : el.x + 5;
-    g.strokeText(txt, x, el.y); g.fillText(txt, x, el.y);
+    if (inside) { g.fillStyle = '#111'; g.strokeText(txt, x, el.y); } // fuori dalla barra: colore del testo, senza filo
+    else g.fillStyle = css.getPropertyValue('--text').trim() || '#111';
+    g.fillText(txt, x, el.y);
   });
   g.restore();
 } });
@@ -1689,7 +1691,7 @@ async function render() {
     type: 'bar', plugins: [zoneLabels(z)],
     data: { labels: POWER_ZONES.map(x => x.name), datasets: [{ label: 'Ore', data: z.map(s => +(s / 3600).toFixed(1)),
       backgroundColor: ['#8891a0', '#2f6fde', '#1f9d55', '#d98a00', '#e0662b', '#d64545', '#7b3fbf'] }] },
-    options: { indexAxis: 'y', plugins: { legend: { display: false } }, scales: { y: { reverse: true } } } // Z1 in basso, Z7 in alto,
+    options: { indexAxis: 'y', events: [], plugins: { legend: { display: false }, tooltip: { enabled: false } }, scales: { y: { reverse: true } } } // Z1 in basso, Z7 in alto; niente fumetto: il tempo è già sulla barra
   });
 
   // Grafici a disco: livelli di potenza e zone cardiache del periodo
@@ -3179,7 +3181,7 @@ async function openDetail(a) {
       type: 'bar', plugins: [zoneLabels(z)],
       data: { labels: POWER_ZONES.map(x => x.name), datasets: [{ label: 'Minuti', data: z.map(x => Math.round(x / 60)),
         backgroundColor: ['#8891a0', '#2f6fde', '#1f9d55', '#d98a00', '#e0662b', '#d64545', '#7b3fbf'] }] },
-      options: { indexAxis: 'y', plugins: { legend: { display: false } }, scales: { y: { reverse: true } } } // Z1 in basso, Z7 in alto,
+      options: { indexAxis: 'y', events: [], plugins: { legend: { display: false }, tooltip: { enabled: false } }, scales: { y: { reverse: true } } } // Z1 in basso, Z7 in alto; niente fumetto: il tempo è già sulla barra
     });
   } else {
     $('dBest').innerHTML = '<p class="hint">Nessun dato di potenza.</p>';
