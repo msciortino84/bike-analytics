@@ -13,7 +13,7 @@ import { fuelPlan, fuelHtml, setStartHabits } from './fuel.js';
 import { renderAnalysis, goalCard, powerCurveCard } from './analysis.js';
 import { habits, renderHabits, buildPlan, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v323';
+const APP_VERSION = 'v324';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -129,6 +129,22 @@ function radarIntro(id) {
     },
   }];
 }
+// Tempo nelle zone: il tempo scritto su ogni barra (dentro, in fondo; fuori se la barra è troppo corta), nero con un
+// filo bianco intorno, che si legge su ogni colore e anche col tema scuro. secs: secondi per zona
+const zoneLabels = secs => ({ id: 'zoneLbl', afterDatasetsDraw(c) {
+  const g = c.ctx, els = c.getDatasetMeta(0).data, css = getComputedStyle(c.canvas);
+  g.save(); g.font = `700 12px ${css.fontFamily}`; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.lineWidth = 2;
+  g.strokeStyle = '#fff'; g.fillStyle = '#111';
+  els.forEach((el, i) => {
+    const s = secs[i] || 0; if (s < 30) return;
+    const m = Math.round(s / 60), txt = m >= 60 ? `${Math.floor(m / 60)}h${String(m % 60).padStart(2, '0')}′` : `${m}′`;
+    const w = g.measureText(txt).width, inside = el.x - el.base > w + 12;
+    g.textAlign = inside ? 'right' : 'left';
+    const x = inside ? el.x - 6 : el.x + 5;
+    g.strokeText(txt, x, el.y); g.fillText(txt, x, el.y);
+  });
+  g.restore();
+} });
 function chart(id, cfg) {
   charts[id]?.destroy(); charts[id] = null;
   pendingCharts.get(id)?.disconnect();
@@ -1587,7 +1603,7 @@ async function render() {
   const z = new Array(POWER_ZONES.length).fill(0);
   ra.forEach(a => (a.zones || []).forEach((s, i) => (z[i] += s)));
   chart('zoneChart', {
-    type: 'bar',
+    type: 'bar', plugins: [zoneLabels(z)],
     data: { labels: POWER_ZONES.map(x => x.name), datasets: [{ label: 'Ore', data: z.map(s => +(s / 3600).toFixed(1)),
       backgroundColor: ['#8891a0', '#2f6fde', '#1f9d55', '#d98a00', '#e0662b', '#d64545', '#7b3fbf'] }] },
     options: { indexAxis: 'y', plugins: { legend: { display: false } }, scales: { y: { reverse: true } } } // Z1 in basso, Z7 in alto,
@@ -3071,7 +3087,7 @@ async function openDetail(a) {
     }).join('') + '</div>';
     const z = powerZones(power, settings.ftp);
     chart('dZoneChart', {
-      type: 'bar',
+      type: 'bar', plugins: [zoneLabels(z)],
       data: { labels: POWER_ZONES.map(x => x.name), datasets: [{ label: 'Minuti', data: z.map(x => Math.round(x / 60)),
         backgroundColor: ['#8891a0', '#2f6fde', '#1f9d55', '#d98a00', '#e0662b', '#d64545', '#7b3fbf'] }] },
       options: { indexAxis: 'y', plugins: { legend: { display: false } }, scales: { y: { reverse: true } } } // Z1 in basso, Z7 in alto,
