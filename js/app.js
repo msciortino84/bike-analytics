@@ -13,7 +13,7 @@ import { fuelPlan, fuelHtml, setStartHabits } from './fuel.js';
 import { renderAnalysis, goalCard, powerCurveCard } from './analysis.js';
 import { habits, renderHabits, buildPlan, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v333';
+const APP_VERSION = 'v334';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -1215,7 +1215,7 @@ function yearProgress(acts) {
       <div><span>Uscite</span><b>${cur.n}</b>${delta(cur.n, prevYtd.n, v => v)}</div>
     </div>
     <div class="hint">Confronto con il ${y - 1} alla stessa data (${new Date(sameDayPrev - 864e5).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' })}). La barra chiara è dove eri l'anno scorso.</div>
-    <div class="chart small"><canvas id="ypChart"></canvas></div>`;
+    <div class="pmc-leg" id="ypLeg"></div><div class="chart small"><span class="pmc-day" id="ypDay"></span><canvas id="ypChart"></canvas></div>`;
   $('ypGoal').onclick = () => {
     const v = prompt('Obiettivo km per quest\'anno:', goal);
     if (v && +v > 0) { settings = { ...settings, yearGoal: Math.round(+v) }; saveSettings(settings); render(); }
@@ -1229,15 +1229,37 @@ function yearProgress(acts) {
   const prevDays = Math.round((startY - startPrev) / 864e5);
   const labels = Array.from({ length: prevDays }, (_, i) => new Date(startY + i * 864e5).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' }));
   const curCum = cum(startY, dayOfYear);
-  chart('ypChart', {
+  const prevCum = cum(startPrev, prevDays), paceCum = labels.map((_, i) => Math.round(goal * (i + 1) / daysInYear));
+  // Come Fitness · Fatica · Forma: niente fumetto, i km del giorno toccato nelle caselline (che accendono e spengono le linee)
+  const YB = [
+    { l: String(y), c: '#2bb5c4', d: curCum }, { l: String(y - 1), c: '#8891a0', d: prevCum }, { l: 'Passo', c: '#d98a00', d: paceCum },
+  ];
+  $('ypLeg').innerHTML = YB.map((x, k) => `<button type="button" class="pmc-box" data-k="${k}" style="--c:${x.c}"><span>${x.l}</span><b>–</b></button>`).join('');
+  let yIdx = -1;
+  const today = dayOfYear - 1;
+  const yShow = i => {
+    if (i === yIdx) return; yIdx = i;
+    $('ypLeg').querySelectorAll('.pmc-box b').forEach((el, k) => { const v = YB[k].d[i]; el.textContent = v != null ? thous(v) : '–'; });
+    $('ypDay').textContent = i === today ? 'oggi' : labels[i];
+  };
+  yShow(today);
+  const cfg = {
     type: 'line',
     data: { labels, datasets: [
-      { label: String(y), data: curCum, borderColor: '#2bb5c4', backgroundColor: '#2bb5c422', fill: true, pointRadius: 0, borderWidth: 2.5 },
-      { label: String(y - 1), data: cum(startPrev, prevDays), borderColor: '#8891a0', borderDash: [5, 4], pointRadius: 0, borderWidth: 1.5 },
-      { label: 'Passo obiettivo', data: labels.map((_, i) => Math.round(goal * (i + 1) / daysInYear)), borderColor: '#d98a0088', pointRadius: 0, borderWidth: 1 },
+      { label: String(y), data: curCum, borderColor: '#2bb5c4', backgroundColor: '#2bb5c422', fill: true, pointRadius: 0, pointHoverRadius: 4, pointHoverBackgroundColor: '#2bb5c4', borderWidth: 2.5 },
+      { label: String(y - 1), data: prevCum, borderColor: '#8891a0', borderDash: [5, 4], pointRadius: 0, pointHoverRadius: 4, pointHoverBackgroundColor: '#8891a0', borderWidth: 1.5 },
+      { label: 'Passo obiettivo', data: paceCum, borderColor: '#d98a0088', pointRadius: 0, pointHoverRadius: 4, pointHoverBackgroundColor: '#d98a00', borderWidth: 1 },
     ] },
-    options: { interaction: { mode: 'index', intersect: false }, scales: { x: { ticks: { maxTicksLimit: 12 } } } },
-  });
+    plugins: [vLinePlugin],
+    options: { layout: { padding: { top: 22 } }, interaction: { mode: 'index', intersect: false }, scales: { x: { ticks: { maxTicksLimit: 12 } } },
+      onHover: (e, els) => { if (els.length) yShow(els[0].index); },
+      plugins: { legend: { display: false }, tooltip: { enabled: false } } },
+  };
+  wireBoxes($('ypLeg'), 'ypChart', cfg, YB.map((_, k) => [k]), 'ypHide')();
+  chart('ypChart', cfg);
+  const cv = $('ypChart');
+  const out = () => { const c = charts.ypChart; if (c) { c.setActiveElements([]); c.update('none'); } yShow(today); };
+  cv.onmouseleave = out; cv.ontouchend = out; cv.ontouchcancel = out;
 }
 
 // ---------- Intervallo di date della dashboard ----------
