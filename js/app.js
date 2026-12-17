@@ -13,7 +13,7 @@ import { fuelPlan, fuelHtml, setStartHabits } from './fuel.js';
 import { renderAnalysis, goalCard, powerCurveCard } from './analysis.js';
 import { habits, renderHabits, buildPlan, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v331';
+const APP_VERSION = 'v332';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -3199,8 +3199,11 @@ const kpi = ([l, v, cat, tip]) => `<div class="kpi${cat ? ' c-' + cat : ''}${tip
 document.addEventListener('click', e => {
   const k = e.target.closest('.has-tip');
   document.querySelectorAll('.has-tip.tip-on').forEach(x => x !== k && x.classList.remove('tip-on'));
-  if (k) k.classList.toggle('tip-on');
+  if (k) { tipSide(k); k.classList.toggle('tip-on'); }
 });
+// il fumetto si apre dal lato dove c'è spazio
+const tipSide = k => { const r = k.getBoundingClientRect(), right = r.left + r.width / 2 > innerWidth / 2; k.classList.toggle('tip-r', right); k.classList.toggle('tip-l', !right); };
+document.addEventListener('pointerover', e => { const k = e.target.closest?.('.has-tip'); if (k) tipSide(k); });
 // Ogni grafico a blocchi (col mouse): passandoci sopra, barretta con durata, % e watt del passo sotto il cursore
 let curBar = null;
 // Col dito (telefono): toccando il grafico di un allenamento già selezionato o aperto la barretta va lì e resta ferma

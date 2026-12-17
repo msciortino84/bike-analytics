@@ -486,7 +486,8 @@ svg.wo-svg { background: color-mix(in srgb, var(--muted) 10%, transparent); }
 
 /* Intestazione scheda con interruttore (es. km / ore) */
 .card-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 10px; }
-.card-head h2 { margin: 0; }
+.card-head h2 { margin: 0; min-width: 0; }
+.card-head > .seg { flex-shrink: 0; } /* i pulsanti non si tagliano: va a capo il titolo */
 .seg.mini button { margin: 0; border: 0; border-left: 1px solid var(--line); border-radius: 0; padding: 4px 10px; font-size: 12.5px; background: var(--card); color: var(--text); }
 .seg.mini button:first-child { border-left: 0; }
 .seg.mini button.on { background: var(--accent); color: #fff; }
@@ -523,6 +524,11 @@ svg.wo-svg { background: color-mix(in srgb, var(--muted) 10%, transparent); }
   .kpi.has-tip::after { left: 6px; right: auto; width: max-content; }
   .kpis .kpi.has-tip:nth-child(even)::after { left: auto; right: 6px; }
 }
+/* Nascosto non occupa spazio (altrimenti allarga la pagina e il telefono la rimpicciolisce); nella metà destra si apre verso sinistra */
+.kpi.has-tip::after { display: none; white-space: normal; }
+.kpi.has-tip:hover::after, .kpi.has-tip.tip-on::after { display: block; }
+.kpis .kpi.has-tip.tip-r::after, .kpi.has-tip.tip-r::after { left: auto; right: 6px; }
+.kpis .kpi.has-tip.tip-l::after, .kpi.has-tip.tip-l::after { left: 6px; right: auto; }
 
 /* Schede richiudibili: pulsante − / + in alto a destra */
 main .card { position: relative; }
