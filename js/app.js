@@ -13,7 +13,7 @@ import { fuelPlan, fuelHtml, setStartHabits } from './fuel.js';
 import { renderAnalysis, goalCard, powerCurveCard } from './analysis.js';
 import { habits, renderHabits, buildPlan, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v326';
+const APP_VERSION = 'v327';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -687,7 +687,7 @@ function wellFormWire(wf) {
   };
 }
 // ---------- Scheda Peso: pesate da intervals (wellness), grafico del periodo, pesata a mano ----------
-const WT_C = '#8b5cf6';
+const WT_C = '#0d8f8a';
 const kgTxt = v => v == null ? '–' : v.toFixed(1).replace('.', ',');
 let wtOpen = false;
 function drawWeight(wellRaw, R) {
