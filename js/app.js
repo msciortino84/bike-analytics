@@ -13,7 +13,7 @@ import { fuelPlan, fuelHtml, setStartHabits } from './fuel.js';
 import { renderAnalysis, goalCard, powerCurveCard } from './analysis.js';
 import { habits, renderHabits, buildPlan, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v328';
+const APP_VERSION = 'v329';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -138,7 +138,7 @@ const zoneLabels = secs => ({ id: 'zoneLbl', afterDatasetsDraw(c) {
   els.forEach((el, i) => {
     const s = secs[i] || 0; if (s < 1) return;
     const r = Math.round(s), h = Math.floor(r / 3600), m = Math.floor(r % 3600 / 60), sc = r % 60, p2 = v => String(v).padStart(2, '0');
-    const txt = h ? `${h}h${p2(m)}′${p2(sc)}″` : `${m}′${p2(sc)}″`; // minuti e secondi
+    const txt = h ? `${h}h${p2(m)}′` : `${m}′${p2(sc)}″`; // da un'ora in su senza secondi
     const w = g.measureText(txt).width, inside = el.x - el.base > w + 12;
     g.textAlign = inside ? 'right' : 'left';
     const x = inside ? el.x - 6 : el.x + 5;
