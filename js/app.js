@@ -13,7 +13,7 @@ import { fuelPlan, fuelHtml, setStartHabits } from './fuel.js';
 import { renderAnalysis, goalCard, powerCurveCard } from './analysis.js';
 import { habits, renderHabits, buildPlan, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v320';
+const APP_VERSION = 'v321';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -155,7 +155,8 @@ function chart(id, cfg) {
     }
     charts[id] = new Chart($(id), { ...cfg, plugins, options: { responsive: true, maintainAspectRatio: false,
       // Fumetto che segue il dito: basta scorrere sul grafico, non serve centrare il punto
-      interaction: { mode: 'index', intersect: false }, ...cfg.options, animation } });
+      // barre orizzontali (zone): la riga si sceglie in verticale, altrimenti il fumetto andava alla barra più vicina in orizzontale
+      interaction: { mode: 'index', intersect: false, axis: cfg.options?.indexAxis === 'y' ? 'y' : 'x' }, ...cfg.options, animation } });
   };
   if (!first) return make(false);
   // Aspetta che il grafico sia visibile (anche dopo uno scroll o aprendo una scheda chiusa)
