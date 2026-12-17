@@ -99,6 +99,7 @@ export async function fetchActivitiesRange(settings, from, to) {
       zones: ['Z1', 'Z2', 'Z3', 'Z4', 'Z5', 'Z6', 'Z7'].map(z => (a.icu_zone_times || []).find(t => t.id === z)?.secs || 0),
       hrZones: a.icu_hr_zone_times || [],
       indoor: a.trainer === true || /Virtual/i.test(a.type || ''),
+      src: a.source || null, dev: a.device_name || null, app: a.oauth_client_name || null, // da dove arriva (Garmin, Strava, app…)
       decoupling: a.decoupling ?? null,      // % di deriva del battito a parità di potenza
       ef: a.icu_efficiency_factor ?? null,   // efficienza: NP / FC media
       temp: a.average_temp ?? null,          // °C medi registrati dal ciclocomputer (se ha il sensore)

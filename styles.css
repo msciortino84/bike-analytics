@@ -1328,3 +1328,18 @@ button.linklike { background: none; border: 0; padding: 0; margin: 0; color: var
 body.app { overflow-x: clip; }
 body.app { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 body.app input, body.app textarea, body.app [contenteditable] { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
+
+/* Attività: fonte di ogni uscita (Garmin, Strava, app…) e riepilogo per fonte del periodo */
+.ac-src { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 5px; font-size: 10.5px; font-weight: 700; line-height: 16px; vertical-align: 2px;
+  color: var(--c); background: color-mix(in srgb, var(--c) 12%, transparent); border: 1px solid color-mix(in srgb, var(--c) 40%, transparent); }
+.src-box { margin: 10px 0 4px; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--card); }
+.src-h, .src-r { display: grid; grid-template-columns: minmax(0, 1fr) 52px 64px 84px; gap: 6px; align-items: baseline; padding: 6px 10px; font-variant-numeric: tabular-nums; }
+.src-h { font-size: 11.5px; color: var(--muted); border-bottom: 1px solid var(--line); }
+.src-h i, .src-r i { font-style: normal; text-align: right; }
+.src-r { width: 100%; margin: 0; border: 0; border-radius: 0; border-left: 4px solid var(--c); background: transparent; color: var(--text); font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
+.src-r + .src-r { border-top: 1px solid var(--line); }
+.src-r span { font-weight: 700; color: var(--c); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.src-r small { display: block; font-size: 10.5px; color: var(--muted); }
+.src-r.on { background: color-mix(in srgb, var(--c) 12%, transparent); }
+.src-all { display: block; width: 100%; margin: 0; border: 0; border-top: 1px solid var(--line); border-radius: 0; padding: 6px; background: transparent; color: var(--accent); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.src-box + .act-year { margin-top: 12px; padding-top: 0; border-top: 0; }

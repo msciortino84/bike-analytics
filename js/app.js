@@ -13,7 +13,7 @@ import { fuelPlan, fuelHtml, setStartHabits } from './fuel.js';
 import { renderAnalysis, goalCard, powerCurveCard } from './analysis.js';
 import { habits, renderHabits, buildPlan, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v332';
+const APP_VERSION = 'v333';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -927,6 +927,13 @@ const actMonthChoice = new Map();
 const actMonthOpen = m => actMonthChoice.get(m) ?? m === monthKey(Date.now());
 // migliaia sempre col punto (in italiano il browser non separa i numeri di 4 cifre: 8372 ma 11.112)
 const thous = v => String(Math.round(v)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+// nome breve del periodo scelto in alto
+const perName = () => ({ mtd: new Date().toLocaleDateString('it-IT', { month: 'long' }), '4w': '4 sett', '3m': '3 mesi', '6m': '6 mesi', '1y': '12 mesi', ytd: String(new Date().getFullYear()), all: 'di sempre' }[range.preset] || 'periodo');
+// Fonte dell'uscita su intervals: nome corto e colore (le uscite caricate in KAIROS da file sono «File»)
+const SRC_NAME = { GARMIN_CONNECT: 'Garmin', STRAVA: 'Strava', UPLOAD: 'File', MANUAL: 'A mano', ZWIFT: 'Zwift', WAHOO: 'Wahoo', POLAR: 'Polar', SUUNTO: 'Suunto', COROS: 'Coros', DROPBOX: 'Dropbox', ZEPP: 'Zepp', HUAWEI: 'Huawei', CONCEPT2: 'Concept2' };
+const SRC_COL = { Garmin: '#2f6fde', Strava: '#e0662b', File: '#8891a0', Zwift: '#d98a00', MyWhoosh: '#1f9d55' };
+const srcOf = a => (a.source !== 'intervals' ? 'File' : a.src === 'OAUTH_CLIENT' ? (a.app || 'App') : SRC_NAME[a.src] || (a.src ? a.src[0] + a.src.slice(1).toLowerCase() : null));
+const srcCol = n => SRC_COL[n] || '#7b3fbf';
 // Dislivello: conta solo all'aperto; quello dei rulli (salite virtuali di MyWhoosh, Zwift…) è a parte
 const upOut = a => (a.indoor ? 0 : a.ascent || 0), upVirt = a => (a.indoor ? a.ascent || 0 : 0);
 function activityCards(list, all, R) {
@@ -948,7 +955,7 @@ function activityCards(list, all, R) {
   };
   // I record seguono il periodo scelto nella dashboard (Dal/Al)
   const pool = all.filter(a => a.date >= R.from && a.date < R.to + 864e5);
-  const per = { mtd: new Date().toLocaleDateString('it-IT', { month: 'long' }), '4w': '4 sett', '3m': '3 mesi', '6m': '6 mesi', '1y': '12 mesi', ytd: String(new Date().getFullYear()), all: 'di sempre' }[range.preset] || 'periodo';
+  const per = perName();
   if (pool.length > 1) {
     award(pool, 'distance', ['📏', 'km', `Uscita più lunga · ${per}`]);
     award(pool.filter(a => !a.indoor), 'ascent', ['⛰️', 'D+', `Più dislivello · ${per}`]);
@@ -1000,7 +1007,7 @@ function activityCards(list, all, R) {
     html += `<div class="act-card click${bd.length ? ' star' : ''}" data-open="${a.id}">
       <div class="ac-date"><b>${d.getDate()}</b><span>${d.toLocaleDateString('it-IT', { weekday: 'short' })}</span></div>
       <div class="ac-body">
-        <div class="ac-title">${esc(cleanName(a.name))}<button class="ac-del" data-del="${a.id}" title="Elimina dallo storico locale" aria-label="Elimina">✕</button></div>
+        <div class="ac-title">${esc(cleanName(a.name))}${srcOf(a) ? `<span class="ac-src" style="--c:${srcCol(srcOf(a))}"${a.dev ? ` title="${esc(a.dev)}"` : ''}>${esc(srcOf(a))}</span>` : ''}<button class="ac-del" data-del="${a.id}" title="Elimina dallo storico locale" aria-label="Elimina">✕</button></div>
         ${bd.length ? `<div class="ac-badges">${bd.map(([ic, w, t]) => `<span class="tip" data-tip="${t}">${ic} ${w}</span>`).join('')}</div>` : ''}
         <div class="ac-metrics">
           ${metric('durata', fmtDur(a.movingTime), 'movingTime', 'c-time')}
@@ -1715,9 +1722,22 @@ async function render() {
       return `<div class="act-card other"><div class="ac-date"><b>${d.getDate()}</b><span>${d.toLocaleDateString('it-IT', { weekday: 'short', month: 'short' })}</span></div><div class="ac-body"><div class="ac-title">${sp.icon} ${esc(cleanName(a.name))}</div><div class="ac-metrics">
         <div class="am c-time"><b>${fmtDur(a.movingTime)}</b><span>durata</span></div>${a.distance >= 500 ? `<div class="am c-time"><b>${(a.distance / 1000).toFixed(1)}</b><span>km</span></div>` : ''}${a.tss ? `<div class="am c-load"><b>${Math.round(a.tss)}</b><span>TSS</span></div>` : ''}${a.avgHr ? `<div class="am c-hr"><b>${Math.round(a.avgHr)} bpm</b><span>FC</span></div>` : ''}</div></div></div>`; }).join('')}</div>`
       + (others.length > actsShown ? `<button class="act-more" id="actMore">Mostra altre</button>` : '');
-  } else $('actList').innerHTML = kindBar + (acts.length ? activityCards(acts.slice(0, actsShown), acts, R)
-    + (acts.length > actsShown ? `<button class="act-more" id="actMore">Mostra altre ${Math.min(300, acts.length - actsShown)} uscite (${acts.length - actsShown} più vecchie)</button>` : '')
-    : '<p class="hint">Nessuna attività. Sincronizza da intervals.icu o carica un file.</p>');
+  } else {
+    // Fonti del periodo: una riga per fonte (uscite, km, m D+ all'aperto); toccandola si vedono solo le sue uscite
+    let actSrc = null;
+    try { actSrc = localStorage.getItem('actSrc') || null; } catch { /* ok */ }
+    const bySrc = new Map();
+    for (const a of ra) { const n = srcOf(a); if (!n) continue; const t = bySrc.get(n) || { n: 0, km: 0, up: 0, vup: 0 }; t.n++; t.km += (a.distance || 0) / 1000; t.up += upOut(a); t.vup += upVirt(a); bySrc.set(n, t); }
+    if (actSrc && !acts.some(a => srcOf(a) === actSrc)) actSrc = null;
+    const srcRows = [...bySrc].sort((x, y) => y[1].n - x[1].n);
+    const srcBox = srcRows.length ? `<div class="src-box"><div class="src-h"><span>Fonte · ${perName()}</span><i>uscite</i><i>km</i><i>m D+</i></div>${srcRows.map(([n, t]) =>
+      `<button type="button" class="src-r${actSrc === n ? ' on' : ''}" data-src="${esc(n)}" style="--c:${srcCol(n)}" aria-pressed="${actSrc === n}"><span>${esc(n)}</span><i>${t.n}</i><i>${thous(t.km)}</i><i>${t.up >= 1 ? thous(t.up) : '–'}${t.vup >= 1 ? `<small>+${thous(t.vup)} virt.</small>` : ''}</i></button>`).join('')}${actSrc ? `<button type="button" class="src-all" data-src="">✕ Mostra tutte le fonti</button>` : ''}</div>` : '';
+    const shown = actSrc ? acts.filter(a => srcOf(a) === actSrc) : acts;
+    $('actList').innerHTML = kindBar + srcBox + (shown.length ? activityCards(shown.slice(0, actsShown), shown, R)
+      + (shown.length > actsShown ? `<button class="act-more" id="actMore">Mostra altre ${Math.min(300, shown.length - actsShown)} uscite (${shown.length - actsShown} più vecchie)</button>` : '')
+      : '<p class="hint">Nessuna attività. Sincronizza da intervals.icu o carica un file.</p>');
+    $('actList').querySelectorAll('[data-src]').forEach(b => b.onclick = () => { const v = b.dataset.src; try { v && v !== actSrc ? localStorage.setItem('actSrc', v) : localStorage.removeItem('actSrc'); } catch { /* ok */ } actsShown = 300; render(); });
+  }
   $('actList').querySelectorAll('[data-ak]').forEach(b => b.onclick = () => { try { localStorage.setItem('actKind', b.dataset.ak); } catch { /* ok */ } actsShown = 300; render(); });
   if ($('actMore')) $('actMore').onclick = () => { actsShown += 300; render(); };
   document.querySelectorAll('[data-del]').forEach(b => b.onclick = async e => {
