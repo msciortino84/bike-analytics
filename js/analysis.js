@@ -1,4 +1,4 @@
-import { decEval, DEC_VI, DEC_COAST, hrAtPower } from './metrics.js';
+import { decEval, DEC_VI, DEC_COAST, hrAtPower, weightAt } from './metrics.js';
 import { GOAL_TYPES, GOAL_STYLES, goalCheck, goalRef, hoursLoad, lastYearRef, HOURS_RAMP, HOURS_FULL, SAFE_RAMP, EASY_RAMP, cycleAvgOf, autoCycleInfo, noteCycleChange, yearMode, yearRows, seasonYear, yearProjection, YEAR_P, YEAR_W, YEAR_PCT, YEAR_BASE } from './plan.js';
 // Analisi avanzate (scheda "Analisi"; ogni scheda si può portare in Dashboard dalle Impostazioni).
 // CP e W′, efficienza aerobica, durabilità, pianificatore obiettivo (mostrato nella pagina Piano), anno a quadretti, record.
@@ -302,8 +302,14 @@ export async function powerCurveCard(ctx) {
   const show = t => {
     sel = t;
     const p = pcAt(P, t), q = pcAt(Q, t), box = [...$('curveLeg').querySelectorAll('.pmc-box')];
-    // i W/kg sotto i watt (col peso attuale); il giorno dello sforzo va sotto il grafico, accanto al nome
-    const kgOf = x => (x && wkg ? `${(x.w / wkg).toFixed(1).replace('.', ',')} W/kg` : '');
+    // i W/kg sotto i watt, col peso del giorno dello sforzo (l'ultimo registrato entro quel giorno; senza, il peso
+    // attuale) e il peso usato accanto; il giorno dello sforzo va sotto il grafico, accanto al nome
+    const kgOf = x => {
+      if (!x) return '';
+      const a = x.id ? ctx.acts.find(y => y.id === 'icu-' + x.id || y.id === x.id) : null;
+      const k = weightAt(ctx.wellness, a ? a.date + D1 - 1 : Date.now(), wkg);
+      return k ? `${(x.w / k.kg).toFixed(1).replace('.', ',')} W/kg · ${String(Math.round(k.kg * 10) / 10).replace('.', ',')} kg` : '';
+    };
     const set = (k, lbl, v, sub, c, kg = '') => { box[k].style.setProperty('--c', c); box[k].querySelector('span').textContent = lbl; box[k].querySelector('.pc-kg').textContent = kg; box[k].querySelector('b').textContent = v; box[k].querySelector('i').innerHTML = sub; };
     set(0, 'Periodo', p ? `${Math.round(p.w)} W` : '–', '', PC_COL, kgOf(p));
     set(1, name, q ? `${Math.round(q.w)} W` : '–', '', PC_COL2, kgOf(q));

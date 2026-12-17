@@ -1,5 +1,5 @@
 import { parseFit } from './fit.js';
-import { analyzeRecords, pmc, POWER_ZONES, startOfDay, bestEfforts, normalizedPower, powerZones, decEval, hrPowerBins, HRP_V } from './metrics.js';
+import { analyzeRecords, pmc, POWER_ZONES, startOfDay, bestEfforts, normalizedPower, powerZones, decEval, hrPowerBins, HRP_V, weightAt } from './metrics.js';
 import { SPORT, fetchAthlete, fetchActivities, fetchActivitiesRange, fetchEvents, fetchPowerCurve, fetchWellness, fetchStreams, fetchWatts, createWorkout, createRace, moveEventDate, putWellness, deleteEvent, eventFit, activityFit, updateWorkout, oauthUrl, oauthToken } from './intervals.js';
 import { initPrefSync } from './prefsync.js';
 import { workoutOptions, stats as wkStats, wkName } from './wkedit.js';
@@ -13,7 +13,7 @@ import { fuelPlan, fuelHtml, setStartHabits } from './fuel.js';
 import { renderAnalysis, goalCard, powerCurveCard } from './analysis.js';
 import { habits, renderHabits, buildPlan, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v322';
+const APP_VERSION = 'v323';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -1581,7 +1581,7 @@ async function render() {
   });
 
   // Curva di potenza del periodo a confronto (scheda in analysis.js): non blocca il resto del disegno
-  powerCurveCard({ R, acts, settings, getCurve, chart, openDetail, stale: () => seq !== renderSeq }).catch(e => console.error('powerCurveCard', e));
+  powerCurveCard({ R, acts, settings, wellness, getCurve, chart, openDetail, stale: () => seq !== renderSeq }).catch(e => console.error('powerCurveCard', e));
 
   // Zone
   const z = new Array(POWER_ZONES.length).fill(0);
@@ -3057,11 +3057,12 @@ async function openDetail(a) {
   if (hasPower) {
     const be = bestEfforts(power);
     const icuCurve = (await kvGet('curve')) || {};
+    const kgDay = weightAt((await kvGet('wellness')) || [], a.date + 864e5 - 1, settings.weight)?.kg; // peso di quel giorno (W/kg)
     // raggruppati per zona (una cornice col nome della zona, anche se lo sforzo è uno solo); 🏆 = record dei 90 giorni
     const items = Object.entries(be).map(([d, w]) => {
       const rec = icuCurve[d], top = rec && w >= rec;
       const zi = settings.ftp ? POWER_ZONES.findIndex(z => w / settings.ftp <= z.max) : -1;
-      return { zi, html: `<div${top ? ' title="Record degli ultimi 90 giorni"' : ''}><span>${lbl(+d)}${top ? ' 🏆' : ''}</span><b>${w} W</b>${settings.weight ? `<span>${(w / settings.weight).toFixed(1)} W/kg</span>` : ''}</div>` };
+      return { zi, html: `<div${top ? ' title="Record degli ultimi 90 giorni"' : ''}><span>${lbl(+d)}${top ? ' 🏆' : ''}</span><b>${w} W</b>${kgDay ? `<span>${(w / kgDay).toFixed(1)} W/kg</span>` : ''}</div>` };
     });
     const groups = []; for (const it of items) { const g = groups[groups.length - 1]; if (g && g.zi === it.zi) g.list.push(it); else groups.push({ zi: it.zi, list: [it] }); }
     $('dBest').innerHTML = '<div class="best">' + groups.map(g => {

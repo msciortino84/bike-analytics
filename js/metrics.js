@@ -207,3 +207,11 @@ export function decEval(a) {
   if (cp != null && cp >= DEC_COAST) why.push(`${Math.round(cp)}% a pedali fermi`);
   return { ok: !why.length, why: why.join(' · '), vi, coast: cp };
 }
+
+// Peso del giorno t (per i W/kg di uno sforzo): l'ultimo registrato su intervals entro quel giorno (bilancia o a mano);
+// senza nessun peso registrato prima, il peso attuale (fallback). Ritorna { kg, day: true se registrato } o null.
+export function weightAt(wellness, t, fallback) {
+  let best = null;
+  for (const w of wellness || []) if (w.weight > 0 && w.date <= t && (!best || w.date > best.date)) best = w;
+  return best ? { kg: best.weight, day: true } : fallback > 0 ? { kg: fallback, day: false } : null;
+}
