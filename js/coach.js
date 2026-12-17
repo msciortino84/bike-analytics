@@ -6,7 +6,8 @@ const sum = a => a.reduce((s, x) => s + x, 0);
 const avg = a => (a.length ? sum(a) / a.length : 0);
 const f0 = x => Math.round(x);
 
-export function structuredAdvice(pmcData, activities, events, wstat) {
+// fase: { phase, deload } della settimana in corso nel Piano (null senza Piano): il consiglio sull'intensità la segue
+export function structuredAdvice(pmcData, activities, events, wstat, fase = null) {
   if (!pmcData.length || !activities.length) {
     return [{ title: 'Inizia', icon: '👋', items: [{ level: 'info', text: 'Carica o sincronizza qualche attività per ricevere consigli.' }] }];
   }
@@ -67,7 +68,14 @@ export function structuredAdvice(pmcData, activities, events, wstat) {
   const tipo = [];
   const recent7 = activities.filter(a => a.date > Date.now() - 7 * D);
   const hard = recent7.filter(a => (a.ifactor ?? 0) >= 0.85).length;
-  if (hard === 0 && recent7.length >= 2) tipo.push({ level: 'info', text: 'Nessuna seduta intensa negli ultimi 7 giorni: aggiungine una (soglia o VO2max) per stimolare la FTP.' });
+  // Base, scarico e transizione: l'intensità (soglia, VO2max) non è prevista dal Piano, quindi non si chiede; si avvisa
+  // solo se ce n'è più di quanta ne prevede. Costruzione, specifica, Build, Racing e senza obiettivo: come prima
+  const calm = fase && (fase.deload || ['base', 'ybase', 'taper', 'transition', 'ytr', 'yfree'].includes(fase.phase));
+  const fName = !fase ? '' : fase.deload ? 'settimana di scarico' : ['base', 'ybase'].includes(fase.phase) ? 'Base' : fase.phase === 'taper' ? 'scarico prima dell’obiettivo' : 'Transizione';
+  // qui «intensa» = almeno 10′ in Z5 o sopra (VO2max e oltre): gli sweet spot previsti in Base possono superare IF 0,85
+  const hiZ = recent7.filter(a => sum((a.zones || []).slice(4)) >= 600).length;
+  if (calm) { if (hiZ >= 2) tipo.push({ level: 'ok', text: `${hiZ} sedute intense (10′ o più in Z5+) in 7 giorni in ${fName}: più di quanto prevede il Piano.` }); }
+  else if (hard === 0 && recent7.length >= 2) tipo.push({ level: 'info', text: 'Nessuna seduta intensa negli ultimi 7 giorni: aggiungine una (soglia o VO2max) per stimolare la FTP.' });
   else if (hard >= 3) tipo.push({ level: 'ok', text: `${hard} sedute intense in 7 giorni: sono tante, 2 di qualità a settimana bastano.` });
   else if (hard) tipo.push({ level: 'good', text: `${hard === 1 ? 'Una seduta intensa' : hard + ' sedute intense'} negli ultimi 7 giorni: dose giusta.` });
   const long14 = Math.max(0, ...activities.filter(a => a.date > Date.now() - 14 * D).map(a => a.movingTime || 0));

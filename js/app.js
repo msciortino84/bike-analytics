@@ -13,7 +13,7 @@ import { fuelPlan, fuelHtml, setStartHabits } from './fuel.js';
 import { renderAnalysis, goalCard, powerCurveCard } from './analysis.js';
 import { habits, renderHabits, buildPlan, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v321';
+const APP_VERSION = 'v322';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -1427,10 +1427,18 @@ async function render() {
 
   // Consigli
   // Raggruppati per area; i primi due gruppi aperti, gli altri richiudibili
-  $('advice').innerHTML = structuredAdvice(acts.length ? p : [], acts, events, wstat).map((g, gi) => `
-    <details class="adv-group"${gi < 2 ? ' open' : ''}><summary>${g.icon || ''} ${g.title}
+  // (si ridisegnano appena il Piano sa la fase della settimana in corso: il consiglio sull'intensità la segue)
+  let advFase;
+  const drawAdvice = fase => {
+    if (advFase !== undefined && JSON.stringify(fase) === JSON.stringify(advFase)) return;
+    advFase = fase;
+    const open = [...$('advice').querySelectorAll('details')].map(x => x.open); // gruppi aperti o chiusi restano come li hai lasciati
+    $('advice').innerHTML = structuredAdvice(acts.length ? p : [], acts, events, wstat, fase).map((g, gi) => `
+    <details class="adv-group"${(open.length ? open[gi] : gi < 2) ? ' open' : ''}><summary>${g.icon || ''} ${g.title}
       <span class="adv-dots">${g.items.map(t => `<i class="${t.level}"></i>`).join('')}</span></summary>
       <ul class="advice">${g.items.map(t => `<li class="${t.level}">${t.text}</li>`).join('')}</ul></details>`).join('');
+  };
+  drawAdvice(null);
 
   // PMC: niente fumetto. I valori scorrono nei tre riquadri sopra il grafico seguendo il dito,
   // la data e il TSS del giorno nell'angolo; senza tocco si vede l'ultimo giorno
@@ -1761,6 +1769,8 @@ async function render() {
         return 'done';
       };
       let { plan, src } = weekPlan(off);
+      // fase della settimana in corso per i consigli della Dashboard (senza obiettivo: nessuna fase)
+      if (off === 0 || advFase === null) try { const cur = off === 0 ? plan : weekPlan(0).plan; drawAdvice(goal && cur.phase !== 'keep' ? { phase: cur.phase, deload: !!cur.deload } : null); } catch (e) { console.error('fase', e); }
       wkLoad.set(dayKey(plan.wkStart), { total: plan.total, target: plan.target }); // per ↑ Aumenta sugli allenamenti in calendario
       if (off < 0) plan.notes = [];
       const dr = draftGet();
