@@ -13,7 +13,7 @@ import { fuelPlan, fuelHtml, setStartHabits } from './fuel.js';
 import { renderAnalysis, goalCard, powerCurveCard } from './analysis.js';
 import { habits, renderHabits, buildPlan, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v330';
+const APP_VERSION = 'v331';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -504,7 +504,7 @@ function normalizeJson(a) {
   if (tss == null && np && settings.ftp) tss = Math.round(movingTime * np * (np / settings.ftp) / (settings.ftp * 36));
   return {
     id: 'json-' + (a.id ?? date), source: 'json', name: a.name || 'Uscita', date, movingTime,
-    distance: a.distance ?? 0, ascent: a.total_elevation_gain ?? 0,
+    distance: a.distance ?? 0, ascent: a.total_elevation_gain ?? 0, indoor: a.trainer === true || /Virtual/i.test(a.type || ''),
     avgPower: a.average_watts ?? a.icu_average_watts ?? null, np, avgHr: a.average_heartrate ?? null,
     tss, ifactor: np && settings.ftp ? +(np / settings.ftp).toFixed(2) : null, curve: {}, zones: [],
   };
@@ -927,6 +927,8 @@ const actMonthChoice = new Map();
 const actMonthOpen = m => actMonthChoice.get(m) ?? m === monthKey(Date.now());
 // migliaia sempre col punto (in italiano il browser non separa i numeri di 4 cifre: 8372 ma 11.112)
 const thous = v => String(Math.round(v)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+// Dislivello: conta solo all'aperto; quello dei rulli (salite virtuali di MyWhoosh, Zwift…) è a parte
+const upOut = a => (a.indoor ? 0 : a.ascent || 0), upVirt = a => (a.indoor ? a.ascent || 0 : 0);
 function activityCards(list, all, R) {
   // Media delle 20 uscite precedenti: base per le frecce ▲▼
   const asc = [...all].sort((a, b) => a.date - b.date);
@@ -949,7 +951,7 @@ function activityCards(list, all, R) {
   const per = { mtd: new Date().toLocaleDateString('it-IT', { month: 'long' }), '4w': '4 sett', '3m': '3 mesi', '6m': '6 mesi', '1y': '12 mesi', ytd: String(new Date().getFullYear()), all: 'di sempre' }[range.preset] || 'periodo';
   if (pool.length > 1) {
     award(pool, 'distance', ['📏', 'km', `Uscita più lunga · ${per}`]);
-    award(pool, 'ascent', ['⛰️', 'D+', `Più dislivello · ${per}`]);
+    award(pool.filter(a => !a.indoor), 'ascent', ['⛰️', 'D+', `Più dislivello · ${per}`]);
     award(pool, 'movingTime', ['⏱️', 'ore', `Più tempo in sella · ${per}`]);
     award(pool, 'tss', ['🔥', 'TSS', `Carico più alto · ${per}`]);
     award(pool, 'np', ['⚡', 'NP', `NP più alta · ${per}`]);
@@ -965,7 +967,7 @@ function activityCards(list, all, R) {
   const monthStats = {};
   for (const a of all) { // totali del mese su tutte le uscite, anche quelle non ancora mostrate
     const k = monthKey(a.date);
-    (monthStats[k] ||= { n: 0, km: 0, h: 0, up: 0, yr: new Date(a.date).getFullYear() }); monthStats[k].n++; monthStats[k].km += (a.distance || 0) / 1000; monthStats[k].h += a.movingTime || 0; monthStats[k].up += a.ascent || 0;
+    (monthStats[k] ||= { n: 0, km: 0, h: 0, up: 0, yr: new Date(a.date).getFullYear() }); monthStats[k].n++; monthStats[k].km += (a.distance || 0) / 1000; monthStats[k].h += a.movingTime || 0; monthStats[k].up += upOut(a);
   }
   // per ogni anno: il valore più alto di ogni colonna e il mese migliore = quello con più primati
   // (lo stesso che ha lo sfondo più intenso); a parità di primati, la media più alta dei quattro totali
@@ -1003,7 +1005,7 @@ function activityCards(list, all, R) {
         <div class="ac-metrics">
           ${metric('durata', fmtDur(a.movingTime), 'movingTime', 'c-time')}
           ${metric('km', (a.distance / 1000).toFixed(1), 'distance', 'c-time')}
-          ${metric('D+', a.ascent ? Math.round(a.ascent) + ' m' : '', 'ascent', 'c-time')}
+          ${metric(a.indoor ? 'D+ virtuale' : 'D+', a.ascent ? Math.round(a.ascent) + ' m' : '', 'ascent', 'c-time')}
           ${metric('TSS', a.tss, 'tss', 'c-load')}
           ${metric('NP', a.np ? a.np + ' W' : '', 'np', 'c-power')}
           ${metric('FC', a.avgHr ? a.avgHr + ' bpm' : '', 'avgHr', 'c-hr')}
@@ -1172,11 +1174,12 @@ function yearProgress(acts) {
   const dayOfYear = Math.round((startOfDay(now.getTime()) - startY) / 864e5) + 1;
   const sameDayPrev = new Date(y - 1, 0, dayOfYear + 1).getTime(); // stessa data dell'anno scorso (fine giornata)
   const tot = list => ({ km: list.reduce((s, a) => s + (a.distance || 0), 0) / 1000, h: list.reduce((s, a) => s + (a.movingTime || 0), 0),
-    up: list.reduce((s, a) => s + (a.ascent || 0), 0), n: list.length, tss: list.reduce((s, a) => s + (a.tss || 0), 0) });
+    up: list.reduce((s, a) => s + upOut(a), 0), vup: list.reduce((s, a) => s + upVirt(a), 0), n: list.length, tss: list.reduce((s, a) => s + (a.tss || 0), 0) });
   const cur = tot(acts.filter(a => a.date >= startY));
   const prevYtd = tot(acts.filter(a => a.date >= startPrev && a.date < sameDayPrev));
   const prevAll = tot(acts.filter(a => a.date >= startPrev && a.date < startY));
-  const goal = settings.yearGoal || Math.round(prevAll.km / 100) * 100 || 5000;
+  const g0 = Number(settings.yearGoal); // un valore non valido (es. arrivato scambiato) non vale come obiettivo
+  const goal = g0 > 0 ? Math.round(g0) : Math.round(prevAll.km / 100) * 100 || 5000;
   const daysInYear = (new Date(y + 1, 0, 1) - startY) / 864e5;
   const pace = goal * dayOfYear / daysInYear;
   const diff = cur.km - pace;
@@ -1201,7 +1204,7 @@ function yearProgress(acts) {
     <div class="yp-cmp">
       <div><span>Km</span><b>${fmtKm(cur.km)}</b>${delta(cur.km, prevYtd.km, fmtKm)}</div>
       <div><span>Ore</span><b>${fmtDur(cur.h)}</b>${delta(cur.h, prevYtd.h, fmtDur)}</div>
-      <div><span>Dislivello</span><b>${fmtUp(cur.up)}</b>${delta(cur.up, prevYtd.up, fmtUp)}</div>
+      <div><span>Dislivello</span><b>${fmtUp(cur.up)}</b>${delta(cur.up, prevYtd.up, fmtUp)}${cur.vup >= 1 ? `<small class="yp-virt">+ ${fmtUp(cur.vup)} virtuali</small>` : ''}</div>
       <div><span>Uscite</span><b>${cur.n}</b>${delta(cur.n, prevYtd.n, v => v)}</div>
     </div>
     <div class="hint">Confronto con il ${y - 1} alla stessa data (${new Date(sameDayPrev - 864e5).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' })}). La barra chiara è dove eri l'anno scorso.</div>
@@ -1520,7 +1523,7 @@ async function render() {
     ['Fitness' + endLbl, Math.round(end.ctl), 'fit'], ['Fatica' + endLbl, Math.round(end.atl), 'fat'],
     [`Forma${endLbl}<small class="kz">${formZone(endForm)[2]}</small>`, endForm, 'form'], ['TSS', sum(ra, 'tss').toFixed(0), 'load'],
     ['Ore', fmtDur(sum(ra, 'movingTime')), 'time'], ['Km', (sum(ra, 'distance') / 1000).toFixed(0), 'time'],
-    ['Dislivello', `${Math.round(sum(ra, 'ascent')).toLocaleString('it-IT')} m`, 'time'],
+    ['Dislivello', `${Math.round(ra.reduce((x, a) => x + upOut(a), 0)).toLocaleString('it-IT')} m`, 'time', ra.some(a => a.indoor && a.ascent) ? `Solo all'aperto. Più ${Math.round(ra.reduce((x, a) => x + upVirt(a), 0)).toLocaleString('it-IT')} m virtuali sui rulli.` : ''],
     [wkg ? `FTP · ${wkg} W/kg` : 'FTP', settings.ftp ? `${settings.ftp} W` : '–', 'power'],
   ].map(kpi).join('');
   $('kpis').querySelector('.c-form')?.style.setProperty('--c', formZone(endForm)[1]); // colore della zona, come nel grafico
@@ -1651,7 +1654,7 @@ async function render() {
   const monthKm = y => Array.from({ length: 12 }, (_, mi) => {
     const s0 = new Date(y, mi, 1).getTime(), e0 = new Date(y, mi + 1, 1).getTime();
     const m = acts.filter(a => a.date >= s0 && a.date < e0);
-    return { km: sum(m, 'distance') / 1000, up: sum(m, 'ascent'), h: sum(m, 'movingTime') / 3600 };
+    return { km: sum(m, 'distance') / 1000, up: m.reduce((x, a) => x + upOut(a), 0), vup: m.reduce((x, a) => x + upVirt(a), 0), h: sum(m, 'movingTime') / 3600 };
   });
   const mC = monthKm(yC), mP = monthKm(yP);
   const nowM = new Date().getFullYear() === yC ? new Date().getMonth() : 11;
@@ -1674,9 +1677,10 @@ async function render() {
       datasets: { bar: { grouped: false } },
       plugins: { tooltip: { callbacks: { afterBody: items => {
         const i = items[0].dataIndex, c = mC[i], q = mP[i];
-        if (!q[mu]) return `${yC}: ${Math.round(c.h)} h · ${Math.round(c.up)} m D+`;
+        const vr = m => (m.vup >= 1 ? ` (+${Math.round(m.vup).toLocaleString('it-IT')} virtuali)` : '');
+        if (!q[mu]) return `${yC}: ${Math.round(c.h)} h · ${Math.round(c.up).toLocaleString('it-IT')} m D+${vr(c)}`;
         const d = q[mu] ? Math.round((c[mu] - q[mu]) / q[mu] * 100) : 0;
-        return [`Differenza: ${d >= 0 ? '+' : ''}${d}%`, `${yC}: ${Math.round(c.h)} h · ${Math.round(c.up).toLocaleString('it-IT')} m D+`, `${yP}: ${Math.round(q.h)} h · ${Math.round(q.up).toLocaleString('it-IT')} m D+`];
+        return [`Differenza: ${d >= 0 ? '+' : ''}${d}%`, `${yC}: ${Math.round(c.h)} h · ${Math.round(c.up).toLocaleString('it-IT')} m D+${vr(c)}`, `${yP}: ${Math.round(q.h)} h · ${Math.round(q.up).toLocaleString('it-IT')} m D+${vr(q)}`];
       } } } },
     },
   });
@@ -2983,7 +2987,7 @@ async function openDetail(a) {
   const kpiList = [
     // Ordinati per categoria: percorso, carico, potenza, battito, cadenza
     ['Durata', fmtDur(a.movingTime), 'time', tipDur], ['Distanza', `${(a.distance / 1000).toFixed(1)} km`, 'time', terrain.tipKm],
-    ['Dislivello', `${Math.round(a.ascent || 0)} m`, 'time', terrain.tipAlt], ['Velocità media', `${speed.toFixed(1)} km/h`, 'time', terrain.tipSpeed],
+    [a.indoor ? 'Dislivello virtuale' : 'Dislivello', `${Math.round(a.ascent || 0)} m`, 'time', terrain.tipAlt], ['Velocità media', `${speed.toFixed(1)} km/h`, 'time', terrain.tipSpeed],
     ['TSS', a.tss ?? '–', 'load'], ['IF', a.ifactor ?? '–', 'load'],
     ['Potenza media', a.avgPower ? `${a.avgPower} W` : '–', 'power'], ['NP', np ? `${np} W` : '–', 'power'],
     ['Potenza max', maxP ? `${maxP} W` : '–', 'power'], ...(vi ? [['Variabilità (VI)', vi, 'power']] : []),

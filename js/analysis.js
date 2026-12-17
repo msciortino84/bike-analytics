@@ -692,8 +692,8 @@ function mountainSvg(frac, label) {
 function climbCard(ctx) {
   const now = new Date(), y = now.getFullYear(), start = new Date(y, 0, 1).getTime();
   const lyStart = new Date(y - 1, 0, 1).getTime(), lySame = new Date(y - 1, now.getMonth(), now.getDate()).getTime() + D;
-  const up = ctx.acts.filter(a => a.date >= start).reduce((s, a) => s + (a.ascent || 0), 0);
-  const upLy = ctx.acts.filter(a => a.date >= lyStart && a.date < lySame).reduce((s, a) => s + (a.ascent || 0), 0);
+  const up = ctx.acts.filter(a => a.date >= start && !a.indoor).reduce((s, a) => s + (a.ascent || 0), 0); // solo all'aperto
+  const upLy = ctx.acts.filter(a => a.date >= lyStart && a.date < lySame && !a.indoor).reduce((s, a) => s + (a.ascent || 0), 0);
   const ev = MOUNTAINS[MOUNTAINS.length - 1];
   const ALL = [...MOUNTAINS, ...SKY];
   const passed = ALL.filter(m => up >= m.h);
@@ -1170,7 +1170,7 @@ function heatCard(ctx) {
 const RECORDS = [
   { k: 'dist', icon: '📏', name: 'Uscita più lunga', val: a => a.distance / 1000, fmt: v => `${v.toFixed(1)} km` },
   { k: 'time', icon: '⏱', name: 'Più tempo in sella', val: a => a.movingTime / 3600, fmt: v => `${Math.floor(v)}h${String(Math.round((v % 1) * 60)).padStart(2, '0')}` },
-  { k: 'up', icon: '⛰', name: 'Più dislivello', val: a => a.ascent, fmt: v => `${Math.round(v).toLocaleString('it-IT')} m` },
+  { k: 'up', icon: '⛰', name: 'Più dislivello', val: a => (a.indoor ? null : a.ascent), fmt: v => `${Math.round(v).toLocaleString('it-IT')} m` },
   { k: 'tss', icon: '🔥', name: 'TSS più alto', val: a => a.tss, fmt: v => `${Math.round(v)}` },
   { k: 'np', icon: '⚡', name: 'NP più alta (≥ 1 ora)', val: a => (a.movingTime >= 3600 ? a.np : null), fmt: v => `${Math.round(v)} W` },
   { k: 'spd', icon: '🚀', name: 'Media più alta all\'aperto (≥ 30 km)', val: a => (!a.indoor && a.distance >= 30000 && a.movingTime ? a.distance / a.movingTime * 3.6 : null), fmt: v => `${v.toFixed(1)} km/h` },

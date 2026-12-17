@@ -10,7 +10,6 @@ const DESC = 'Personalizzazioni dell\'app KAIROS, uguali su tutti i tuoi disposi
 const KEYS = ['goal', 'feel', 'planEdits', 'wkOrig', 'dashCards', 'cardOrder', 'cardWidth', 'collapsed', 'theme', 'range', 'monthUnit',
   'pmcWk', 'wellBand', 'readyDet', 'actKind', 'efMode', 'efView', 'curveAll', 'tripFrom', 'tripTo', 'wellHide', 'pmcHide',
   'deloads', 'noDeloads'];
-const ADDED = 2; // voci aggiunte in fondo dopo i campi di "settings": i codici già salvati non cambiano
 const isKey = k => KEYS.includes(k) || /^dPwHide/.test(k);
 // Elenchi per uscita o per giorno: al primo collegamento di un dispositivo si uniscono a quelli già salvati
 const MAPS = ['feel', 'planEdits', 'wkOrig'];
@@ -26,7 +25,14 @@ const pipe = async (data, stream) => new Uint8Array(await new Response(new Blob(
 // Forma compatta (senza perdere nulla, prima della compressione): ogni voce è [codice, ora, valore].
 // Codice = posizione nell'elenco delle voci; ora = millisecondi dalla prima modifica, in base 36;
 // valore = il JSON già "aperto" (niente virgolette ripetute) e le schede come numeri di posizione.
-const CODES = [...KEYS.slice(0, KEYS.length - ADDED), ...SET_FIELDS.map(f => 'settings.' + f), ...KEYS.slice(KEYS.length - ADDED)];
+// ATTENZIONE: i codici sono la posizione in questo elenco e sono già salvati su intervals. L'elenco è fisso:
+// una voce nuova si aggiunge SOLO in fondo (inserirla in mezzo sposta i codici e scambia i valori tra le voci).
+const CODES = ['goal', 'feel', 'planEdits', 'wkOrig', 'dashCards', 'cardOrder', 'cardWidth', 'collapsed', 'theme', 'range', 'monthUnit',
+  'pmcWk', 'wellBand', 'readyDet', 'actKind', 'efMode', 'efView', 'curveAll', 'tripFrom', 'tripTo', 'wellHide', 'pmcHide',
+  'settings.calOrder', 'settings.yearGoal', 'deloads', 'noDeloads'];
+for (const k of [...KEYS, ...SET_FIELDS.map(f => 'settings.' + f)]) if (!CODES.includes(k)) CODES.push(k); // voci nuove: in fondo
+// Valori che non possono essere giusti (arrivati scambiati da una versione vecchia): si ignorano
+const VALID = { 'settings.yearGoal': v => v == null || (typeof v === 'number' && v > 0), 'settings.calOrder': v => v == null || v === 'asc' || v === 'desc' };
 const CARDS = ['kpis', 'workout', 'pmc', 'advice', 'year', 'radarPower', 'radarHr', 'well', 'week', 'month', 'curve', 'zones', 'cp', 'ef', 'dur', 'climb', 'trip', 'heat', 'rec'];
 const cardIn = x => (CARDS.includes(x) ? CARDS.indexOf(x) : x), cardOut = x => (typeof x === 'number' ? CARDS[x] : x);
 const SHAPE = { // voci con le schede: elenco di nomi, o nome → larghezza
@@ -113,7 +119,11 @@ export function initPrefSync({ getSettings, setSettings, onApply, onState }) {
   }
   const dirty = () => Object.entries(localDoc()).some(([k, v]) => v !== (meta.base[k] ?? null));
   function applyRemote(k, v) {
-    if (k.startsWith('settings.')) setSettings({ [k.slice(9)]: v == null ? null : JSON.parse(v) });
+    if (k.startsWith('settings.')) {
+      let val = null; try { val = v == null ? null : JSON.parse(v); } catch { return; }
+      if (VALID[k] && !VALID[k](val)) val = null; // valore sbagliato: si torna al predefinito
+      setSettings({ [k.slice(9)]: val });
+    }
     else ls.set(k, v);
   }
 
