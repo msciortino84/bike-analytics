@@ -13,7 +13,7 @@ import { fuelPlan, fuelHtml, setStartHabits } from './fuel.js';
 import { renderAnalysis, goalCard, powerCurveCard } from './analysis.js';
 import { habits, renderHabits, buildPlan, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v324';
+const APP_VERSION = 'v325';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -136,8 +136,9 @@ const zoneLabels = secs => ({ id: 'zoneLbl', afterDatasetsDraw(c) {
   g.save(); g.font = `700 12px ${css.fontFamily}`; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.lineWidth = 2;
   g.strokeStyle = '#fff'; g.fillStyle = '#111';
   els.forEach((el, i) => {
-    const s = secs[i] || 0; if (s < 30) return;
-    const m = Math.round(s / 60), txt = m >= 60 ? `${Math.floor(m / 60)}h${String(m % 60).padStart(2, '0')}′` : `${m}′`;
+    const s = secs[i] || 0; if (s < 1) return;
+    const r = Math.round(s), h = Math.floor(r / 3600), m = Math.floor(r % 3600 / 60), sc = r % 60, p2 = v => String(v).padStart(2, '0');
+    const txt = h ? `${h}h${p2(m)}′${p2(sc)}″` : `${m}′${p2(sc)}″`; // minuti e secondi
     const w = g.measureText(txt).width, inside = el.x - el.base > w + 12;
     g.textAlign = inside ? 'right' : 'left';
     const x = inside ? el.x - 6 : el.x + 5;
@@ -1452,7 +1453,7 @@ async function render() {
     $('advice').innerHTML = structuredAdvice(acts.length ? p : [], acts, events, wstat, fase).map((g, gi) => `
     <details class="adv-group"${(open.length ? open[gi] : gi < 2) ? ' open' : ''}><summary>${g.icon || ''} ${g.title}
       <span class="adv-dots">${g.items.map(t => `<i class="${t.level}"></i>`).join('')}</span></summary>
-      <ul class="advice">${g.items.map(t => `<li class="${t.level}">${t.text}</li>`).join('')}</ul></details>`).join('');
+      <ul class="advice">${g.items.map(t => `<li class="${t.level}">${t.html || t.text}</li>`).join('')}</ul></details>`).join('');
   };
   drawAdvice(null);
 

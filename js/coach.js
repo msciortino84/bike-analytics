@@ -87,7 +87,14 @@ export function structuredAdvice(pmcData, activities, events, wstat, fase = null
     const low = (z[0] + z[1]) / zt, mid = (z[2] + z[3]) / zt, high = (z[4] + z[5] + z[6]) / zt;
     const note = mid > 0.4 ? ' Troppo tempo nella "zona grigia": sposta ore verso Z2 e concentra l\'intensità in poche sedute.'
       : low >= 0.75 ? ' Distribuzione polarizzata: ottima.' : '';
-    tipo.push({ level: mid > 0.4 ? 'ok' : 'good', text: `Ultimi 28 giorni: ${f0(low * 100)}% facile (Z1–Z2), ${f0(mid * 100)}% medio (Z3–Z4), ${f0(high * 100)}% intenso (Z5+).${note}` });
+    // schema: una barra divisa in facile / medio / intenso e sotto, per ognuno, % e ore
+    const hm = x => { const m = Math.round(x / 60); return m >= 60 ? `${Math.floor(m / 60)}h${String(m % 60).padStart(2, '0')}′` : `${m}′`; };
+    const parts = [['Facile', 'Z1–Z2', low, z[0] + z[1], '#2f6fde'], ['Medio', 'Z3–Z4', mid, z[2] + z[3], '#d98a00'], ['Intenso', 'Z5+', high, z[4] + z[5] + z[6], '#d64545']];
+    const html = `<div class="ad-dist"><div class="ad-h">Ultimi 28 giorni</div>
+      <div class="ad-bar">${parts.map(([, , f, , c]) => (f > 0 ? `<i style="flex:${f.toFixed(3)};background:${c}">${f >= 0.12 ? `${f0(f * 100)}%` : ''}</i>` : '')).join('')}</div>
+      <div class="ad-leg">${parts.map(([n, zz, f, t, c]) => `<span style="--c:${c}"><b>${f0(f * 100)}%</b> ${n} <small>${zz} · ${hm(t)}</small></span>`).join('')}</div>
+      ${note ? `<div class="ad-note">${note.trim()}</div>` : ''}</div>`;
+    tipo.push({ level: mid > 0.4 ? 'ok' : 'good', html, text: `Ultimi 28 giorni: ${f0(low * 100)}% facile (Z1–Z2), ${f0(mid * 100)}% medio (Z3–Z4), ${f0(high * 100)}% intenso (Z5+).${note}` });
   }
   groups.push({ title: 'Tipo di lavoro', icon: '🎯', items: tipo });
 
