@@ -857,6 +857,23 @@
       </ul>
     </div>
 
+    <div class="gc"><h3>⚖️ Peso</h3>
+      <ul class="pts">
+        <li><b>A cosa serve</b>: seguire il <b>peso</b> nel tempo e i <b>W/kg</b> alla FTP.</li>
+        <li><b>Dati</b>: tutte le pesate già su intervals (bilancia collegata, Garmin, a mano), anche quelle vecchie.</li>
+        <li><b>+ Pesata</b>: scegli <b>Oggi</b> o <b>Ieri</b>, scrivi i kg (30–200) e Salva. Va anche su intervals. Se quel giorno c'è già un peso diverso, chiede prima di sostituirlo.</li>
+        <li><b>Caselline</b>:
+          <table class="tbl"><tr><th>Casellina</th><th>Cosa mostra</th></tr>
+            <tr><td><b style="color:#8b5cf6">Peso</b></td><td>l'ultima pesata e il giorno; scorrendo il grafico, il peso del giorno toccato</td></tr>
+            <tr><td><b>Nel periodo</b></td><td>quanto è cambiata la <b>media di 7 giorni</b> dalla prima all'ultima pesata del periodo (<b class="c-g">verde</b> se scende, <b class="c-o">arancio</b> se sale)</td></tr>
+            <tr><td><b class="c-b">W/kg FTP</b></td><td>FTP ÷ ultimo peso</td></tr>
+          </table></li>
+        <li><b>Grafico</b>: <b style="color:#8b5cf6">punti</b> = le pesate, <b style="color:#8b5cf6">linea</b> = media degli ultimi 7 giorni.</li>
+        <li><b>Peso attuale</b>: l'ultima pesata diventa il peso che KAIROS usa per W/kg e integrazione. Il peso del profilo di intervals non viene toccato. Senza pesate vale il peso delle Impostazioni.</li>
+        <li><b>W/kg nel passato</b>: curva di potenza e migliori sforzi usano il peso pesato <b>in quel periodo</b>.</li>
+      </ul>
+    </div>
+
     <div class="gc"><h3>📊 Carico settimanale (TSS e ore)</h3>
       <ul class="pts">
         <li><b>A cosa serve</b>: vedere <b>quanto hai lavorato ogni settimana</b> del periodo.</li>
@@ -2612,12 +2629,12 @@
         <li><b>A cosa serve</b>: portare su intervals (e quindi nella Readiness) i dati di Salute di iPhone.</li>
         <li><b>Ogni giorno</b>: un comando rapido di iPhone (automazione del mattino) legge da Salute l'HRV della notte, il battito a riposo e le ore di sonno e aggiunge una riga al file <code>salute.csv</code> in iCloud Drive → Comandi.</li>
         <li><b>In Kairos</b>: Impostazioni → Dati → <span class="sym">❤️ Importa CSV Salute</span>, scegli il file. Vedi l'anteprima degli ultimi giorni e confermi; i giorni vengono inviati a intervals (solo i campi presenti) e l'app si risincronizza.</li>
-        <li><b>Formato</b>: una riga al giorno <code>data;hrv;fc_riposo;sonno_ore</code>.
+        <li><b>Formato</b>: una riga al giorno <code>data;hrv;fc_riposo;sonno_ore;peso</code> (il peso è facoltativo).
           <ul>
             <li><b>Esempio</b>: <code>2026-11-27;80;47;6,3</code>.</li>
             <li><b>Data</b>: 2026-11-27 oppure 27/11/2026.</li>
             <li><b>Separatore</b>: punto e virgola, virgola o tabulazione; decimali con la virgola o il punto.</li>
-            <li><b>Valori scartati</b>: FC a riposo fuori da 30–90 bpm e sonno fuori da 2–14 ore. Un campo vuoto si salta.</li>
+            <li><b>Valori scartati</b>: FC a riposo fuori da 30–90 bpm, sonno fuori da 2–14 ore, peso fuori da 30–200 kg. Un campo vuoto si salta.</li>
           </ul></li>
         <li><b>Reimportare</b> lo stesso file non crea doppioni: per ogni giorno vale l'ultima riga.</li>
         <li><b>Storico</b>: per i mesi passati c'è lo script <code>tools/salute_a_intervals.py</code>, che legge l'esportazione completa di Salute.</li>

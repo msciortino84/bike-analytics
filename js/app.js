@@ -13,7 +13,7 @@ import { fuelPlan, fuelHtml, setStartHabits } from './fuel.js';
 import { renderAnalysis, goalCard, powerCurveCard } from './analysis.js';
 import { habits, renderHabits, buildPlan, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v325';
+const APP_VERSION = 'v326';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -285,7 +285,7 @@ $('exportBtn').onclick = async () => {
   a.click();
 };
 // ---------- Import CSV dal comando rapido Salute ----------
-// Righe: data;hrv;fc_riposo;sonno_ore  (accetta ; o , come separatore e la virgola decimale;
+// Righe: data;hrv;fc_riposo;sonno_ore;peso  (peso facoltativo; accetta ; o , come separatore e la virgola decimale;
 // la data può essere 2026-11-27 o 27/11/2026). Una riga per giorno: l'ultima vince.
 function parseHealthCsv(text) {
   const days = new Map();
@@ -299,11 +299,12 @@ function parseHealthCsv(text) {
     else if ((m = d.match(/^(\d{1,2})[\/.](\d{1,2})[\/.](\d{4})/))) date = `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`;
     if (!date) continue; // intestazione o riga non valida
     const num = x => { const n = parseFloat((x || '').replace(',', '.')); return Number.isFinite(n) && n > 0 ? n : null; };
-    const [hrv, rhr, sleepH] = vals.map(num);
+    const [hrv, rhr, sleepH, kg] = vals.map(num);
     const rec = {};
     if (hrv) rec.hrv = Math.round(hrv * 10) / 10;
     if (rhr && rhr >= 30 && rhr <= 90) rec.restingHR = Math.round(rhr);
     if (sleepH && sleepH >= 2 && sleepH <= 14) rec.sleepSecs = Math.round(sleepH * 3600);
+    if (kg && kg >= 30 && kg <= 200) rec.weight = Math.round(kg * 10) / 10;
     if (Object.keys(rec).length) days.set(date, { ...(days.get(date) || {}), ...rec });
   }
   return [...days].sort(([a], [b]) => a.localeCompare(b));
@@ -313,8 +314,8 @@ $('healthCsv').onchange = async e => {
   if (!f) return;
   if (!loggedIn()) return status('Prima accedi a intervals in Impostazioni.');
   const rows = parseHealthCsv(await f.text());
-  if (!rows.length) return status('Nel file non ho trovato righe valide (data;hrv;fc_riposo;sonno_ore).');
-  const fmt = ([d, r]) => `${d.split('-').reverse().join('/')}: ${[r.hrv && `HRV ${r.hrv}`, r.restingHR && `FC ${r.restingHR}`, r.sleepSecs && `sonno ${(r.sleepSecs / 3600).toFixed(1)} h`].filter(Boolean).join(', ')}`;
+  if (!rows.length) return status('Nel file non ho trovato righe valide (data;hrv;fc_riposo;sonno_ore;peso).');
+  const fmt = ([d, r]) => `${d.split('-').reverse().join('/')}: ${[r.hrv && `HRV ${r.hrv}`, r.restingHR && `FC ${r.restingHR}`, r.sleepSecs && `sonno ${(r.sleepSecs / 3600).toFixed(1)} h`, r.weight && `peso ${r.weight} kg`].filter(Boolean).join(', ')}`;
   const preview = rows.slice(-8).map(fmt).join('\n') + (rows.length > 8 ? `\n… e altri ${rows.length - 8} giorni` : '');
   if (!confirm(`Inviare ${rows.length} giorni a intervals?\n\n${preview}`)) return;
   let n = 0;
@@ -682,6 +683,81 @@ function wellFormWire(wf) {
     wellOpen = null;
     const what = kind === 'sleep' ? `sonno ${Math.floor(rec.sleepSecs / 3600)}h${String(rec.sleepSecs / 60 % 60).padStart(2, '0')}` : [rec.hrv && `HRV ${rec.hrv}`, rec.restingHR && `FC ${rec.restingHR}`].filter(Boolean).join(', ');
     status(`${what} (${day === dayIso(Date.now()) ? 'oggi' : 'ieri'}) · salvato anche su intervals`);
+    render();
+  };
+}
+// ---------- Scheda Peso: pesate da intervals (wellness), grafico del periodo, pesata a mano ----------
+const WT_C = '#8b5cf6';
+const kgTxt = v => v == null ? '–' : v.toFixed(1).replace('.', ',');
+let wtOpen = false;
+function drawWeight(wellRaw, R) {
+  const card = $('weightCard'); if (!card) return;
+  const all = wellRaw.filter(w => w.weight >= 30 && w.weight <= 200).sort((a, b) => a.date - b.date);
+  const D = 864e5, t0 = startOfDay(R.from), t1 = Math.min(startOfDay(R.to), startOfDay(Date.now()));
+  const inR = all.filter(w => w.date >= t0 && w.date < t1 + D);
+  const byDay = new Map(all.map(w => [dayIso(w.date), w.weight]));
+  const avg7 = t => { const v = all.filter(w => w.date > t + D - 7 * D && w.date < t + D).map(w => w.weight); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
+  const days = []; for (const d = new Date(t0); d.getTime() <= t1; d.setDate(d.getDate() + 1)) days.push(d.getTime()); // giorno per giorno anche col cambio d'ora
+  const pts = days.map(t => byDay.get(dayIso(t)) ?? null), m7 = days.map(avg7);
+  const last = all[all.length - 1];
+  const delta = inR.length >= 2 ? avg7(startOfDay(inR[inR.length - 1].date)) - avg7(startOfDay(inR[0].date)) : null;
+  const kgNow = last?.weight || settings.weight, wkg = settings.ftp && kgNow ? (settings.ftp / kgNow).toFixed(2).replace('.', ',') : '–';
+  const lbl = t => new Date(t).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' });
+  const sgn = v => v == null ? '–' : `${v > 0 ? '+' : v < 0 ? '−' : '±'}${kgTxt(Math.abs(v))}`;
+  const B = [
+    { l: 'Peso', c: WT_C, u: !!last, v: last ? kgTxt(last.weight) : '–', s: last ? (dayIso(last.date) === dayIso(Date.now()) ? 'oggi' : lbl(last.date)) : 'nessuna pesata' },
+    { l: 'Nel periodo', c: delta == null ? 'var(--muted)' : delta <= 0 ? '#1f9d55' : '#e08a00', u: delta != null, v: sgn(delta), s: 'media 7 gg' },
+    { l: 'W/kg FTP', c: '#2563eb', v: wkg, s: settings.ftp ? `${settings.ftp} W` : 'FTP mancante' },
+  ];
+  $('wtLeg').innerHTML = B.map(x => `<div class="pmc-box" style="--c:${x.c}"><span>${x.l}</span><b>${x.v}${x.u ? '<i> kg</i>' : ''}</b><small>${x.s}</small></div>`).join('');
+  $('wtForm').innerHTML = wtOpen ? weightForm() : '';
+  if (wtOpen) weightFormWire($('wtForm').firstElementChild);
+  $('wtAdd').classList.toggle('on', wtOpen); $('wtAdd').setAttribute('aria-expanded', wtOpen);
+  $('wtAdd').onclick = () => { wtOpen = !wtOpen; drawWeight(wellCache, R); };
+  const box = card.querySelector('.chart');
+  box.hidden = !inR.length;
+  $('wtEmpty').hidden = !!inR.length;
+  $('wtEmpty').textContent = all.length ? 'Nessuna pesata in questo periodo.' : 'Nessuna pesata: aggiungila con + Pesata (va anche su intervals).';
+  if (!inR.length) { charts.wtChart?.destroy(); delete charts.wtChart; return; }
+  const kb = $('wtLeg').querySelector('.pmc-box b'), ks = $('wtLeg').querySelector('.pmc-box small');
+  const show = i => { const v = pts[i] ?? m7[i]; kb.innerHTML = `${kgTxt(v)}<i> kg</i>`; ks.textContent = pts[i] != null ? lbl(days[i]) : `${lbl(days[i])} · media`; };
+  const out = () => { kb.innerHTML = B[0].v + (B[0].u ? '<i> kg</i>' : ''); ks.textContent = B[0].s; const c = charts.wtChart; if (c) { c.setActiveElements([]); c.update('none'); } };
+  const vals = inR.map(w => w.weight), lo = Math.min(...vals), hi = Math.max(...vals);
+  chart('wtChart', {
+    type: 'line',
+    data: { labels: days.map(lbl), datasets: [
+      { label: 'Pesata', data: pts, borderColor: 'transparent', backgroundColor: WT_C + '88', showLine: false, pointRadius: 3, pointHoverRadius: 5 },
+      { label: 'Media 7 gg', data: m7, borderColor: WT_C, spanGaps: true, pointRadius: 0, pointHoverRadius: 4, pointHoverBackgroundColor: WT_C, tension: .3, borderWidth: 2 },
+    ] },
+    plugins: [vLinePlugin],
+    options: { scales: { x: { ticks: { maxTicksLimit: 8 } }, y: { suggestedMin: Math.floor(lo - 1), suggestedMax: Math.ceil(hi + 1), ticks: { callback: v => (v % 1 ? kgTxt(v) : String(v)) } } },
+      onHover: (e, els) => { if (els.length) show(els[0].index); },
+      plugins: { legend: { display: false }, tooltip: { enabled: false } } },
+  });
+  const cv = $('wtChart'); cv.onmouseleave = out; cv.ontouchend = out; cv.ontouchcancel = out;
+}
+function weightForm(day = dayIso(Date.now())) {
+  const w = wellOf(day), today = dayIso(Date.now()), yest = dayIso(Date.now() - 864e5);
+  return `<div class="well-form" data-day="${day}"><div class="wf-days">${[[today, 'Oggi'], [yest, 'Ieri']].map(([d, l]) => `<button type="button" class="wf-day${d === day ? ' on' : ''}" data-day="${d}">${l}</button>`).join('')}<small>meglio al mattino, a digiuno</small></div>
+    <div class="wf-row wt-row"><label for="wfKg">Peso <small>kg</small></label><input id="wfKg" type="text" inputmode="decimal" autocomplete="off" value="${w.weight ? kgTxt(w.weight) : ''}" placeholder="es. 72,5"><button type="button" class="wf-save">Salva</button><span class="wf-msg"></span></div></div>`;
+}
+function weightFormWire(wf) {
+  const day = wf.dataset.day, msg = t => { wf.querySelector('.wf-msg').textContent = t; };
+  wf.querySelectorAll('.wf-day').forEach(b => b.onclick = () => { const tmp = document.createElement('div'); tmp.innerHTML = weightForm(b.dataset.day); const nf = tmp.firstElementChild; wf.replaceWith(nf); weightFormWire(nf); });
+  wf.querySelector('.wf-save').onclick = async () => {
+    const kg = parseFloat(String(wf.querySelector('#wfKg').value).replace(',', '.'));
+    if (!(kg >= 30 && kg <= 200)) return msg('Peso tra 30 e 200 kg.');
+    const rec = { weight: Math.round(kg * 10) / 10 }, old = wellOf(day);
+    if (old.weight && old.weight !== rec.weight && !confirm(`Per questo giorno c’è già ${kgTxt(old.weight)} kg: lo sostituisco?`)) return;
+    if (!loggedIn()) return msg('Accedi con intervals per salvare.');
+    msg('Salvo…'); wf.querySelector('.wf-save').disabled = true;
+    try { await putWellness(settings, day, rec); }
+    catch (e) { wf.querySelector('.wf-save').disabled = false; return msg(`Non salvato: ${e.message}`); }
+    const all = (await kvGet('wellness')) || [], t = new Date(day + 'T00:00:00').getTime(), i = all.findIndex(w => dayIso(w.date) === day);
+    if (i >= 0) all[i] = { ...all[i], ...rec }; else all.push({ date: t, ...rec });
+    await kvSet('wellness', all);
+    wtOpen = false;
+    status(`Peso ${kgTxt(rec.weight)} kg (${day === dayIso(Date.now()) ? 'oggi' : 'ieri'}) · salvato anche su intervals`);
     render();
   };
 }
@@ -1307,6 +1383,9 @@ async function render() {
   // Indice di Prontezza (oggi) e andamento degli ultimi 30 giorni
   let goalNow = null; try { goalNow = JSON.parse(localStorage.getItem('goal')); } catch { /* nessuno */ }
   wellCache = wellRaw; // il dato com'è, per l'inserimento a mano
+  // l'ultima pesata è il peso attuale di KAIROS (W/kg alla FTP, integrazione); il profilo di intervals non si tocca
+  const wNow = weightAt(wellRaw, Date.now(), null);
+  if (wNow && wNow.kg !== settings.weight) { settings = { ...settings, weight: wNow.kg }; saveSettings(settings); fillSettings(); }
   const rArgs = { pmc: p, wellness, activities: acts, feel: FEEL_BETA ? feelMap(wellness) : undefined, goal: goalNow };
   const ready = acts.length ? computeReadiness(rArgs) : null;
   aiCtx = { p, ready, wellness, events, acts };
@@ -1422,6 +1501,8 @@ async function render() {
     const wOut = () => { const c = charts.wellChart; if (c) { c.setActiveElements([]); c.update('none'); } wLast(); };
     wCv.onmouseleave = wOut; wCv.ontouchend = wOut; wCv.ontouchcancel = wOut;
   }
+
+  drawWeight(wellRaw, R);
 
   // Zone della forma (come intervals.icu): la linea cambia colore secondo dove cade il valore
   const FORM_Z = [[-Infinity, '#d64545', 'Alto rischio'], [-30, '#3fae49', 'Ottimale'], [-10, '#9aa0a8', 'Zona grigia'], [5, '#4a9fe0', 'Fresco'], [20, '#e0b020', 'Transizione']];
@@ -1974,11 +2055,17 @@ async function uploadPlan(days, redraw) {
 const BETA = true; // scheda Analisi e schede spostabili: pubblicate per tutti
 // La Readiness non è spostabile: resta sempre in cima alla Dashboard
 // disposizione di partenza (chi non ha mai spostato le schede); chi le ha sistemate tiene la sua
-const DASH_DEFAULT = ['kpis', 'workout', 'pmc', 'advice', 'well', 'cp', 'curve', 'ef', 'dur', 'week'];
+const DASH_DEFAULT = ['kpis', 'workout', 'pmc', 'advice', 'well', 'weight', 'cp', 'curve', 'ef', 'dur', 'week'];
 const CARD_ORDER = [...DASH_DEFAULT, 'zones', 'month', 'year', 'rec', 'radarPower', 'radarHr', 'climb', 'trip', 'heat']; // l'obiettivo sta nella pagina Piano
-const NEW_CARDS = new Set(['climb', 'trip']);
+const NEW_CARDS = new Set(['climb', 'trip', 'weight']);
 function dashCards() {
-  if (BETA) try { const v = JSON.parse(localStorage.getItem('dashCards')); if (Array.isArray(v)) return new Set(v); } catch { /* predefinite */ }
+  if (BETA) try {
+    const v = JSON.parse(localStorage.getItem('dashCards'));
+    // la scheda Peso arriva in Dashboard una volta anche per chi ha già sistemato le schede (poi decide lui)
+    if (Array.isArray(v) && !v.includes('weight') && localStorage.getItem('wtCard') !== '1') { v.push('weight'); localStorage.setItem('dashCards', JSON.stringify(v)); }
+    try { localStorage.setItem('wtCard', '1'); } catch { /* ok */ }
+    if (Array.isArray(v)) return new Set(v);
+  } catch { /* predefinite */ }
   return new Set(DASH_DEFAULT);
 }
 // Ordine scelto dall'utente (le schede nuove non ancora ordinate si aggiungono al loro posto predefinito)

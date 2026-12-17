@@ -927,6 +927,15 @@ button.pmc-box { font: inherit; color: inherit; cursor: pointer; text-align: lef
 .pmc-box.shake { animation: boxShake .3s; }
 @keyframes boxShake { 25% { transform: translateX(-3px); } 75% { transform: translateX(3px); } }
 .well-leg { grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.wt-leg .pmc-box { flex-direction: column; align-items: flex-start; gap: 0; padding: 4px 8px; }
+.wt-leg .pmc-box small { font-size: 11px; color: var(--muted); }
+.wt-add { font: inherit; font-size: 12.5px; font-weight: 700; padding: 4px 12px; border-radius: 999px; border: 1.5px solid #8b5cf6; background: transparent; color: #8b5cf6; cursor: pointer; }
+.wt-add.on { background: #8b5cf6; color: #fff; }
+#weightCard .well-form { margin-top: 0; }
+.wt-leg .pmc-box b i { font-style: normal; font-size: 12px; font-weight: 600; }
+.wt-row { justify-content: flex-start; }
+.wt-row .wf-msg { flex-basis: 100%; }
+.wt-row:has(.wf-msg:empty) .wf-msg { display: none; }
 .well-leg .pmc-box { flex-direction: column; align-items: flex-start; gap: 0; padding: 4px 7px; }
 .well-leg .pmc-box span { font-size: 11px; white-space: nowrap; }
 .well-leg .pmc-box b { font-size: 16px; }

@@ -79,6 +79,7 @@
         <div class="card half" data-card="radarPower" data-title="Livelli di potenza"><h2>Livelli di potenza</h2><div class="chart radar"><canvas id="radarPower"></canvas></div></div>
         <div class="card half" data-card="radarHr" data-title="Zone cardiache"><h2>Zone cardiache</h2><div class="chart radar"><canvas id="radarHr"></canvas></div></div>
         <div class="card" id="wellCard" data-card="well" data-title="Recupero: HRV, sonno e FC a riposo" hidden><h2>Recupero: HRV, sonno e FC a riposo</h2><div class="pmc-leg well-leg" id="wellLeg"></div><div class="chart"><button type="button" class="pmc-wk" id="wellBand" aria-pressed="true" title="Mostra la tua fascia normale di HRV">▤ Fascia normale</button><span class="pmc-day" id="wellDay"></span><canvas id="wellChart"></canvas></div></div>
+        <div class="card" id="weightCard" data-card="weight" data-title="Peso"><div class="card-head"><h2>Peso</h2><button type="button" class="wt-add" id="wtAdd" aria-expanded="false">+ Pesata</button></div><div id="wtForm"></div><div class="pmc-leg wt-leg" id="wtLeg"></div><p class="hint" id="wtEmpty" hidden></p><div class="chart"><canvas id="wtChart"></canvas></div></div>
         <div class="card half" data-card="week" data-title="Carico settimanale"><h2>Carico settimanale (TSS e ore)</h2><div class="chart"><canvas id="weekChart"></canvas></div></div>
         <div class="card half" data-card="month" data-title="Volume mensile"><div class="card-head"><h2 id="monthTitle">Volume mensile</h2><div class="seg mini" id="monthUnit"><button data-u="km" class="on">km</button><button data-u="h">ore</button><button data-u="up">D+</button></div></div><div class="chart"><canvas id="monthChart"></canvas></div></div>
         <div class="card half" data-card="curve" data-title="Curva di potenza del periodo"><div class="card-head"><h2>Curva di potenza del periodo</h2></div><div id="curveInfo"></div><div class="chart"><canvas id="curveChart"></canvas></div><div id="curveFoot" class="pc-ft"></div></div>
@@ -193,7 +194,7 @@
       <div class="card">
         <h2>Dati</h2>
         <label class="drop" style="display:inline-block">❤️ Importa CSV Salute<input type="file" id="healthCsv" accept=".csv,.txt,text/csv,text/plain" hidden></label>
-        <p class="hint">File creato dal comando rapido di iPhone: una riga al giorno <code>data;hrv;fc_riposo;sonno_ore</code>. I giorni vengono inviati a intervals (solo i campi presenti).</p>
+        <p class="hint">File creato dal comando rapido di iPhone: una riga al giorno <code>data;hrv;fc_riposo;sonno_ore;peso</code> (peso facoltativo). I giorni vengono inviati a intervals (solo i campi presenti).</p>
         <button id="exportBtn">Esporta storico (.json)</button>
         <button id="clearBtn" class="danger">Cancella tutti i dati</button>
       </div>
