@@ -13,7 +13,7 @@ import { fuelPlan, fuelHtml, setStartHabits } from './fuel.js';
 import { renderAnalysis, goalCard, powerCurveCard } from './analysis.js';
 import { habits, renderHabits, buildPlan, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v337';
+const APP_VERSION = 'v338';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -929,10 +929,10 @@ const actMonthOpen = m => actMonthChoice.get(m) ?? m === monthKey(Date.now());
 const thous = v => String(Math.round(v)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
 // nome breve del periodo scelto in alto
 const perName = () => ({ mtd: new Date().toLocaleDateString('it-IT', { month: 'long' }), '4w': '4 sett', '3m': '3 mesi', '6m': '6 mesi', '1y': '12 mesi', ytd: String(new Date().getFullYear()), all: 'di sempre' }[range.preset] || 'periodo');
-// Fonte dell'uscita su intervals: nome corto e colore (le uscite caricate in KAIROS da file sono «File»)
+// Fonte dell'uscita su intervals: nome corto e colore («File» = caricata a mano su intervals, «KAIROS» = caricata solo in quest'app)
 const SRC_NAME = { GARMIN_CONNECT: 'Garmin', STRAVA: 'Strava', UPLOAD: 'File', MANUAL: 'A mano', ZWIFT: 'Zwift', WAHOO: 'Wahoo', POLAR: 'Polar', SUUNTO: 'Suunto', COROS: 'Coros', DROPBOX: 'Dropbox', ZEPP: 'Zepp', HUAWEI: 'Huawei', CONCEPT2: 'Concept2' };
-const SRC_COL = { Garmin: '#2f6fde', Strava: '#e0662b', File: '#8891a0', Zwift: '#d98a00', MyWhoosh: '#1f9d55' };
-const srcOf = a => (a.source !== 'intervals' ? 'File' : a.src === 'OAUTH_CLIENT' ? (a.app || 'App') : SRC_NAME[a.src] || (a.src ? a.src[0] + a.src.slice(1).toLowerCase() : null));
+const SRC_COL = { Garmin: '#2f6fde', Strava: '#e0662b', File: '#8891a0', KAIROS: '#5a6372', Zwift: '#d98a00', MyWhoosh: '#1f9d55' };
+const srcOf = a => (a.source !== 'intervals' ? 'KAIROS' : a.src === 'OAUTH_CLIENT' ? (a.app || 'App') : SRC_NAME[a.src] || (a.src ? a.src[0] + a.src.slice(1).toLowerCase() : null));
 const srcCol = n => SRC_COL[n] || '#7b3fbf';
 // Dislivello: conta solo all'aperto; quello dei rulli (salite virtuali di MyWhoosh, Zwift…) è a parte
 const upOut = a => (a.indoor ? 0 : a.ascent || 0), upVirt = a => (a.indoor ? a.ascent || 0 : 0);
