@@ -13,7 +13,7 @@ import { fuelPlan, fuelHtml, setStartHabits } from './fuel.js';
 import { renderAnalysis, goalCard, powerCurveCard } from './analysis.js';
 import { habits, renderHabits, buildPlan, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v344';
+const APP_VERSION = 'v345';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -195,6 +195,10 @@ document.querySelectorAll(TAB_BTNS).forEach(b => b.onclick = () => {
   placeRangeBar(b.dataset.tab);
   window.scrollTo(0, 0); // il menu resta fisso: una scheda nuova si apre sempre dall'inizio
 });
+// Il logo riporta alla Dashboard, dall'inizio
+{ const br = document.querySelector('h1.brand'), go = () => document.querySelector('nav button[data-tab="dash"]')?.click();
+  br.setAttribute('role', 'button'); br.tabIndex = 0; br.title = 'Dashboard';
+  br.onclick = go; br.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } }; }
 // I filtri di periodo valgono per Dashboard, Analisi e Attività (record): la barra sta in testa solo lì
 const RANGE_TABS = ['dash', 'ana', 'acts'];
 function placeRangeBar(tab) {

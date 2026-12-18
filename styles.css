@@ -584,7 +584,7 @@ main .card { position: relative; }
 @media (max-width: 700px) { .ready-body { grid-template-columns: 1fr; } }
 
 /* Marchio Kairos nell'intestazione */
-h1.brand { display: flex; align-items: center; gap: 9px; letter-spacing: .02em; }
+h1.brand { display: flex; align-items: center; gap: 9px; letter-spacing: .02em; cursor: pointer; -webkit-tap-highlight-color: transparent; user-select: none; }
 h1.brand img { display: block; filter: drop-shadow(0 0 6px #ffd16655); }
 h1.brand .brand-ver { align-self: flex-start; margin: 2px 0 0 -5px; font-size: 11px; font-weight: 600; letter-spacing: 0; color: var(--muted); }
 
