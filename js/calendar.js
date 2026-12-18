@@ -651,9 +651,9 @@ export function renderCalendar(el, { month, acts, events, reverse = false, weeks
           if (d <= today) { pTssNow += e.load || 0; pTimeNow += secs || 0; }
           const done = e.category === 'WORKOUT' ? rides[wos.indexOf(e)] : null;
           html += `<div class="cal-ev ${isRace ? 'race' : 'plan'}${done ? ' done' : ''}" data-ev="${esc(e.id)}"${done ? ` data-act="${esc(done.id)}" title="Fatto"` : ''}>
-            <div class="cal-ev-t">${done ? '<span class="cal-ok">✓</span>' : ''}${isRace ? '🏁 ' : ''}${esc(clean(e.name))}</div>
+            ${done ? `<div class="cal-band">✓ ${fmtDur(done.movingTime)}${done.tss ? ` · ${Math.round(done.tss)} TSS` : ''}</div>` : ''}<div class="cal-ev-t">${isRace ? '🏁 ' : ''}${esc(clean(e.name))}</div>
             ${blocks.length ? workoutSvg(blocks) : done?.blk?.b ? workoutSvg(blkBlocks(done.blk)) : ''}
-            <div class="cal-ev-s">${secs ? fmtDur(secs) : ''}${e.load ? ` · ${e.load} TSS` : ''}${done ? ` · <b class="cal-done">fatto ${fmtDur(done.movingTime)}${done.tss ? ` · ${Math.round(done.tss)} TSS` : ''}</b>` : ''}</div></div>`;
+            <div class="cal-ev-s">${secs ? fmtDur(secs) : ''}${e.load ? ` · ${e.load} TSS` : ''}</div></div>`; // previsto; il fatto è nella fascia verde in alto
         } else if (e.category === 'NOTE') {
           html += `<div class="cal-ev note" data-ev="${esc(e.id)}">📝 ${esc(clean(e.name))}</div>`;
         }
@@ -667,8 +667,8 @@ export function renderCalendar(el, { month, acts, events, reverse = false, weeks
           continue;
         }
         html += `<div class="cal-act" data-open="${esc(a.id)}">
-          <div class="cal-ev-t"><span class="cal-ok">✓</span>${esc(clean(a.name))}</div>${a.blk?.b ? workoutSvg(blkBlocks(a.blk)) : ''}
-          <div class="cal-ev-s">${fmtDur(a.movingTime)} · ${(a.distance / 1000).toFixed(0)} km${a.tss ? ` · ${a.tss} TSS` : ''}</div></div>`;
+          <div class="cal-band">✓ ${fmtDur(a.movingTime)} · ${(a.distance / 1000).toFixed(0)} km${a.tss ? ` · ${a.tss} TSS` : ''}</div>
+          <div class="cal-ev-t">${esc(clean(a.name))}</div>${a.blk?.b ? workoutSvg(blkBlocks(a.blk)) : ''}</div>`;
       }
       html += '</div>';
     }
