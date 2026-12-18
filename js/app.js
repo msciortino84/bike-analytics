@@ -14,7 +14,7 @@ import { renderAnalysis, goalCard, powerCurveCard, fitCP } from './analysis.js';
 import { drawRideAnalysis } from './rideana.js';
 import { habits, renderHabits, buildPlan, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange, blockWindow } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v363';
+const APP_VERSION = 'v364';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -889,7 +889,10 @@ function drawReadiness(r, hist) {
       { label: 'Readiness', data: hist.map(h => h.score), borderColor: readyStroke, fill: false,
         pointRadius: 0, borderWidth: 2, tension: .35 }] },
     options: { plugins: { legend: { display: false }, tooltip: { displayColors: false } }, interaction: { mode: 'index', intersect: false },
-      scales: { x: { display: false }, y: { min: 0, max: 100, ticks: { stepSize: 20, font: { size: 10 } }, grid: { color: css('--line') } } } },
+      scales: { x: { grid: { display: false }, border: { display: false },
+          // qualche data sotto la linea come riferimento del periodo
+          ticks: { maxRotation: 0, autoSkip: true, maxTicksLimit: 5, padding: 2, font: { size: 10 } } },
+        y: { min: 0, max: 100, ticks: { stepSize: 20, font: { size: 10 } }, grid: { color: css('--line') } } } },
   });
 }
 
