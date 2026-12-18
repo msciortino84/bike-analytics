@@ -559,6 +559,8 @@ main .card { position: relative; }
 .rp.na { opacity: .5; }
 .rp-n { display: flex; flex-direction: column; font-weight: 600; min-width: 0; }
 .rp-n small { font-weight: 400; color: var(--muted); font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* PC: nome e dati sulla stessa riga, la scheda resta bassa */
+@media (min-width: 701px) { .rp-n { flex-direction: row; align-items: baseline; gap: 10px; } .rp-n > span:first-child { flex-shrink: 0; white-space: nowrap; } .rp-n small { flex: 1; min-width: 0; } }
 .rp-sep { font-style: normal; }
 @media (max-width: 700px) { .rp-n small { white-space: normal; overflow: visible; } .rp-n small span { display: inline-block; max-width: 100%; } .rp-sep.off { visibility: hidden; } } /* telefono: i dati provano a stare su una riga; quello che non ci sta va a capo intero */
 /* telefono in verticale: dettagli nascosti, si aprono toccando il pilastro (in orizzontale e su PC restano visibili) */
