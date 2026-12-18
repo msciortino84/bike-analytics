@@ -332,17 +332,14 @@ export async function drawRideAnalysis(ctx) {
   // 5. cadenza
   const c = cadOf(sec, cad, ftp);
   if (c) { $('dCad').innerHTML = drawCad(c); $('dCadCard').hidden = false; }
-  raLayout();
+  ctx.layout?.();
   // 4. W′ (CP e W′ dai tuoi migliori sforzi: può servire scaricarli)
   if (hasP && ctx.cpw) {
     let f = null; try { f = await ctx.cpw(); } catch { f = null; }
     if (!ctx.isCurrent() || !f?.cp || !f?.wp) return;
-    drawWp(ctx, sec, clock, f, W); raLayout();
+    drawWp(ctx, sec, clock, f, W); ctx.layout?.();
   }
 }
-// Le schede a metà larghezza stanno in due colonne riempite dall'alto (niente buchi tra schede di altezza diversa);
-// con una sola scheda visibile prende tutta la larghezza
-function raLayout() { const g = document.querySelector('.ra-grid'); if (g) g.classList.toggle('one', [...g.children].filter(c => !c.hidden).length < 2); }
 
 function drawVs(ctx, W, sec, hr) {
   const { a, s } = ctx;

@@ -14,7 +14,7 @@ import { renderAnalysis, goalCard, powerCurveCard, fitCP } from './analysis.js';
 import { drawRideAnalysis } from './rideana.js';
 import { habits, renderHabits, buildPlan, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange, blockWindow } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v362';
+const APP_VERSION = 'v363';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -276,6 +276,7 @@ const prefs = initPrefSync({
     if (keys.includes('range')) { try { range = JSON.parse(localStorage.getItem('range')) || { preset: '3m' }; } catch { range = { preset: '3m' }; } syncRangeUi(); }
     if (keys.includes('collapsed')) { collapsedSet.clear(); try { (JSON.parse(localStorage.getItem('collapsed')) || []).forEach(k => collapsedSet.add(k)); } catch { /* ok */ } document.querySelectorAll('.card.collapsed').forEach(c => c.classList.remove('collapsed')); }
     if (keys.some(k => ['dashCards', 'cardOrder', 'cardWidth'].includes(k))) { applyLayout(); if (BETA) fillLayoutList(); }
+    if (keys.includes('detailOrder')) detailLayout();
     if (keys.includes('settings.calOrder')) document.querySelectorAll('input[name=calOrder]').forEach(r => { r.checked = r.value === (settings.calOrder || 'asc'); });
     document.querySelectorAll('canvas').forEach(c => seenCharts.add(c.id)); // niente animazioni d'entrata per un aggiornamento
     render();
@@ -2985,6 +2986,99 @@ function alignBlk() {
 let blkRO = null, blkDraw = null;
 
 let detailSeq = 0;
+// ---------- Dettaglio: ordine delle schede, trascinando dal titolo ----------
+// L'ordine (salvato e uguale su tutti i dispositivi) è un elenco di chiavi data-dk; le schede nuove si mettono dopo
+// quella che le precede nell'ordine iniziale. Le schede a metà larghezza vicine stanno in un gruppo a due colonne.
+const D_DEF = ['fuel', 'blk', 'pw', 'wk', 'load', 'drift', 'vs', 'wp', 'cad', 'map', 'best', 'zones'];
+function detailOrder() {
+  let o = []; try { o = JSON.parse(localStorage.getItem('detailOrder')) || []; } catch { /* ok */ }
+  o = o.filter((k, i) => D_DEF.includes(k) && o.indexOf(k) === i);
+  D_DEF.forEach((k, i) => { if (o.includes(k)) return; const p = D_DEF.slice(0, i).reverse().find(x => o.includes(x)); o.splice(p ? o.indexOf(p) + 1 : 0, 0, k); });
+  return o;
+}
+function detailLayout(order = detailOrder()) {
+  const box = $('dCards'); if (!box) return;
+  const cards = new Map([...box.querySelectorAll('[data-dk]')].map(c => [c.dataset.dk, c]));
+  // disposizione voluta: schede intere e gruppi di schede a metà larghezza vicine
+  const want = []; let grp = null;
+  for (const k of order) {
+    const c = cards.get(k); if (!c) continue;
+    if (c.hasAttribute('data-half')) { if (!grp) want.push(grp = []); grp.push(c); } else { grp = null; want.push(c); }
+  }
+  const sigW = want.map(x => (Array.isArray(x) ? '[' + x.map(c => c.dataset.dk).join() + ']' : x.dataset.dk)).join();
+  const sigB = [...box.children].map(c => (c.dataset.dk || '[' + [...c.children].map(x => x.dataset.dk).join() + ']')).join();
+  if (sigW !== sigB) { // si spostano i nodi solo se cambia qualcosa (i grafici non si ridisegnano per niente)
+    box.replaceChildren(...want.map(x => { if (!Array.isArray(x)) return x; const g = document.createElement('div'); g.className = 'd-cols'; g.append(...x); return g; }));
+    if (map) requestAnimationFrame(() => map?.invalidateSize?.());
+  }
+  box.querySelectorAll('.d-cols').forEach(g => g.classList.toggle('one', [...g.children].filter(c => !c.hidden).length < 2));
+}
+(function detailDrag() {
+  const box = $('dCards'); if (!box) return;
+  let st = null, raf = 0;
+  const keys = () => [...box.querySelectorAll('[data-dk]')].map(c => c.dataset.dk);
+  const start = () => { if (!st) return; st.on = true; st.card.classList.add('dragging'); document.body.classList.add('d-dragging'); try { navigator.vibrate?.(15); } catch { /* ok */ } loop(); };
+  const stop = () => {
+    if (!st) return; clearTimeout(st.timer); cancelAnimationFrame(raf);
+    if (st.on) {
+      st.card.classList.remove('dragging'); document.body.classList.remove('d-dragging');
+      const o = keys(); if (o.join() !== detailOrder().join()) try { localStorage.setItem('detailOrder', JSON.stringify(o)); } catch { /* ok */ }
+      const swallow = e => { e.stopPropagation(); e.preventDefault(); }; // niente clic alla fine del trascinamento
+      window.addEventListener('click', swallow, { capture: true, once: true }); setTimeout(() => window.removeEventListener('click', swallow, true), 300);
+    }
+    st = null;
+  };
+  // la scheda sotto il dito: va prima di lei se sei nella metà alta, dopo se nella metà bassa
+  // bordo alto utile: sotto le barre fisse in cima (intestazione, menu)
+  const topEdge = () => Math.max(0, ...['header', 'nav', '.range-bar'].map(q => document.querySelector(q)).filter(el => el && getComputedStyle(el).position === 'sticky' && el.offsetParent !== null)
+    .map(el => el.getBoundingClientRect().bottom));
+  const moveTo = (x, y) => {
+    y = Math.max(y, topEdge() + 4); // sopra, sotto il dito c'è il menu: si guarda subito sotto
+    const over = document.elementFromPoint(x, y)?.closest?.('#dCards [data-dk]');
+    if (!over || over === st.card) return;
+    const r = over.getBoundingClientRect(), before = y < r.top + r.height / 2;
+    if (st.last === over && st.lastB === before) return;
+    st.last = over; st.lastB = before;
+    const o = keys().filter(k => k !== st.card.dataset.dk), i = o.indexOf(over.dataset.dk);
+    o.splice(before ? i : i + 1, 0, st.card.dataset.dk);
+    if (o.join() !== keys().join()) detailLayout(o);
+  };
+  // vicino ai bordi dello schermo la pagina scorre da sola
+  const loop = () => {
+    if (!st?.on) return;
+    const y = st.y, top = topEdge(), e = 70, v = y < top + e ? -Math.ceil(Math.min(e, top + e - y) / 5) : y > innerHeight - e ? Math.ceil((y - innerHeight + e) / 5) : 0;
+    if (v) { scrollBy(0, v); moveTo(st.x, st.y); }
+    raf = requestAnimationFrame(loop);
+  };
+  box.addEventListener('pointerdown', e => {
+    if (e.button > 0 || st) return;
+    const head = e.target.closest('.card-title');
+    if (!head || e.target.closest('button, a, input, select, label')) return;
+    const card = head.closest('#dCards [data-dk]'); if (!card || head.parentElement !== card) return;
+    st = { card, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, id: e.pointerId, touch: e.pointerType !== 'mouse', on: false, timer: 0 };
+    if (st.touch) st.timer = setTimeout(start, 450); // col dito: tieni premuto mezzo secondo
+    else e.preventDefault(); // col mouse: niente selezione del testo
+  });
+  window.addEventListener('pointermove', e => {
+    if (!st || e.pointerId !== st.id) return;
+    st.x = e.clientX; st.y = e.clientY;
+    const d = Math.hypot(st.x - st.x0, st.y - st.y0);
+    if (!st.on) { if (st.touch) { if (d > 10) { clearTimeout(st.timer); st = null; } } else if (d > 6) start(); return; }
+    moveTo(st.x, st.y);
+  });
+  // col dito, durante il trascinamento la pagina non scorre (e il browser non annulla il gesto)
+  window.addEventListener('touchmove', e => {
+    if (!st?.on) return;
+    e.preventDefault();
+    const t = e.touches[0]; if (t) { st.x = t.clientX; st.y = t.clientY; moveTo(st.x, st.y); }
+  }, { passive: false });
+  window.addEventListener('pointerup', stop);
+  window.addEventListener('touchend', () => { if (st?.on) stop(); });
+  window.addEventListener('pointercancel', () => { if (!st?.on) { clearTimeout(st?.timer); st = null; } });
+  window.addEventListener('contextmenu', e => { if (st) e.preventDefault(); });
+  $('dOrderReset').onclick = () => { try { localStorage.removeItem('detailOrder'); } catch { /* ok */ } detailLayout(); status('Ordine del dettaglio uscita ripristinato.'); };
+})();
+
 async function openDetail(a) {
   if (!a) return;
   const seq = ++detailSeq; // se nel frattempo apri un'altra uscita, la risposta di questa viene ignorata
@@ -3016,6 +3110,7 @@ async function openDetail(a) {
   $('dKpis').innerHTML = ''; $('dKeys').innerHTML = ''; $('dMapCard').hidden = true; $('dBlkCard').hidden = true;
   ['dWkCard', 'dLoadCard', 'dDriftCard', 'dVsCard', 'dWpCard', 'dCadCard'].forEach(id => { $(id).hidden = true; });
   charts.dVsChart?.destroy(); charts.dWpChart?.destroy(); charts.dVsChart = charts.dWpChart = null;
+  detailLayout();
   charts.dPowerChart?.destroy(); charts.dZoneChart?.destroy(); charts.dPowerChart = charts.dZoneChart = null; // così le caselline non toccano il grafico vecchio
   let s = a.streams;
   // v2 = stream con coordinate GPS: quelli salvati prima vanno riscaricati una volta
@@ -3294,7 +3389,7 @@ async function openDetail(a) {
     };
     await drawRideAnalysis({ a: { ...a, streams: s }, s, ftp: a.ftp || settings.ftp, ev, plan: ev ? workoutBlocks(ev) : [], acts: [...all, ...(calOthers || [])],
       p: aiCtx?.p || [], events: (await kvGet('events')) || [], cpw: loggedIn() ? cpw : null, chart, charts, vLinePlugin, openDetail, isCurrent: () => seq === detailSeq,
-      sync: e => pwSync?.(e) }); // scorrendo W′ o le ripetute: linea su Potenza e battito e puntino sulla mappa
+      sync: e => pwSync?.(e), layout: () => detailLayout() }); // scorrendo W′ o le ripetute: linea su Potenza e battito e puntino sulla mappa
     setupCollapsibles();
   } catch (e) { console.error('rideAnalysis', e); }
 }

@@ -9,7 +9,7 @@ const DESC = 'Personalizzazioni dell\'app KAIROS, uguali su tutti i tuoi disposi
 // Voci del dispositivo da sincronizzare (in localStorage)
 const KEYS = ['goal', 'feel', 'planEdits', 'wkOrig', 'dashCards', 'cardOrder', 'cardWidth', 'collapsed', 'theme', 'range', 'monthUnit',
   'pmcWk', 'wellBand', 'readyDet', 'actKind', 'efMode', 'efView', 'curveAll', 'tripFrom', 'tripTo', 'wellHide', 'pmcHide',
-  'deloads', 'noDeloads'];
+  'deloads', 'noDeloads', 'detailOrder'];
 const isKey = k => KEYS.includes(k) || /^dPwHide/.test(k);
 // Elenchi per uscita o per giorno: al primo collegamento di un dispositivo si uniscono a quelli già salvati
 const MAPS = ['feel', 'planEdits', 'wkOrig'];
@@ -29,7 +29,7 @@ const pipe = async (data, stream) => new Uint8Array(await new Response(new Blob(
 // una voce nuova si aggiunge SOLO in fondo (inserirla in mezzo sposta i codici e scambia i valori tra le voci).
 const CODES = ['goal', 'feel', 'planEdits', 'wkOrig', 'dashCards', 'cardOrder', 'cardWidth', 'collapsed', 'theme', 'range', 'monthUnit',
   'pmcWk', 'wellBand', 'readyDet', 'actKind', 'efMode', 'efView', 'curveAll', 'tripFrom', 'tripTo', 'wellHide', 'pmcHide',
-  'settings.calOrder', 'settings.yearGoal', 'deloads', 'noDeloads'];
+  'settings.calOrder', 'settings.yearGoal', 'deloads', 'noDeloads', 'detailOrder'];
 for (const k of [...KEYS, ...SET_FIELDS.map(f => 'settings.' + f)]) if (!CODES.includes(k)) CODES.push(k); // voci nuove: in fondo
 // Valori che non possono essere giusti (arrivati scambiati da una versione vecchia): si ignorano
 const VALID = { 'settings.yearGoal': v => v == null || (typeof v === 'number' && v > 0), 'settings.calOrder': v => v == null || v === 'asc' || v === 'desc' };
