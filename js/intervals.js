@@ -103,6 +103,7 @@ export async function fetchActivitiesRange(settings, from, to) {
       decoupling: a.decoupling ?? null,      // % di deriva del battito a parità di potenza
       ef: a.icu_efficiency_factor ?? null,   // efficienza: NP / FC media
       temp: a.average_temp ?? null,          // °C medi registrati dal ciclocomputer (se ha il sensore)
+      route: a.route_id ?? null,             // percorso riconosciuto da intervals dal GPS: stesso numero = stesso giro
       ...dupInfo(a),                         // dupOf: doppione di un'altra (nascosto); dups: i suoi doppioni
     }));
   rides.dayLoads = dayLoads;

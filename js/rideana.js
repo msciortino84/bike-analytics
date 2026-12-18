@@ -135,14 +135,15 @@ function repBars(W, sec) {
   const html = `<div class="ra-sub">Ripetute minuto per minuto <span class="ra-at" id="raRepAt"></span></div><div class="ra-reps" id="raReps">${data.map((d, k) => `<div class="ra-rep"><b>R${d.r.name.replace(/\D/g, '')}</b><div class="ra-rb" style="--b0:${y(0.95)}%;--b1:${y(1.05)}%;--t:${y(1)}%">${d.bars.map((b, j) => { const q = b.w / d.r.target; return `<i data-k="${k}" data-j="${j}" style="height:${y(q).toFixed(1)}%;background:${q < 0.95 ? BAD : ZONE_COLORS[zoneOf(d.r.pct)]}"></i>`; }).join('')}</div></div>`).join('')}</div><div class="ra-note">fascia verde = previsto ±5%</div>`;
   return { html, data };
 }
-function wireRepBars(data) {
+function wireRepBars(data, clock, sync) {
   const box = $('raReps'), at = $('raRepAt'); if (!box || !at) return;
   let on = null;
   const show = el => {
     if (on) on.classList.remove('on'); on = el;
-    if (!el) { at.textContent = ''; return; }
+    if (!el) { at.textContent = ''; sync?.(null); return; }
     el.classList.add('on');
     const d = data[+el.dataset.k], b = d.bars[+el.dataset.j], q = b.w / d.r.target - 1;
+    sync?.(clock[Math.min(clock.length - 1, d.r.start + b.t + d.bin / 2)] ?? null);
     at.innerHTML = `${d.r.name} · ${mins(b.t)}–${mins(Math.min(d.r.secs, b.t + d.bin))} · <b>${Math.round(b.w)} W</b> · ${sgn(q * 100)}%`;
   };
   const pick = e => { const el = document.elementFromPoint(e.clientX, e.clientY); show(el?.closest?.('#raReps i[data-k]') || null); };
@@ -190,17 +191,22 @@ function drawDrift(x) {
 }
 
 // ---------- 3. Rispetto alle volte scorse ----------
-// Stesso workout (al chiuso: stesso nome, durata ±10%) o stesso giro (all'aperto: stesso nome, km ±5%, D+ ±15%).
+// Stesso workout (al chiuso: stesso nome, durata ±10%) o stesso giro (all'aperto: stesso percorso riconosciuto da
+// intervals dal GPS, qualunque nome abbia l'uscita, e km ±5%).
 // Con ripetute: battito alla potenza delle ripetute (±5%, dai secondi stabili salvati con ogni uscita); senza: NP e FC media.
 const GENERIC = /^(giro|uscita|ride|bici|allenamento|ciclismo( indoor| su strada)?|(morning|afternoon|evening|lunch|night) ride|virtual ride|mywhoosh)$/i;
 const nameKey = n => String(n || '').replace(/^(MyWhoosh\s*-\s*)?\d{4}-\d{2}-\d{2}\s*-?\s*/i, '').replace(/^MyWhoosh\s*[·-]\s*/i, '').replace(/\s+/g, ' ').trim().toLowerCase();
 function similar(a, acts, band) {
   const k = nameKey(a.name);
-  if (!k || GENERIC.test(k)) return [];
-  const same = acts.filter(x => x.id !== a.id && !x.sport && !x.planned && !x.dupOf && x.date < a.date && nameKey(x.name) === k && !!x.indoor === !!a.indoor);
-  const ok = a.indoor
-    ? same.filter(x => x.movingTime && Math.abs(x.movingTime / a.movingTime - 1) <= 0.1)
-    : same.filter(x => x.distance && Math.abs(x.distance / a.distance - 1) <= 0.05 && Math.abs((x.ascent || 0) - (a.ascent || 0)) <= Math.max(60, 0.15 * (a.ascent || 0)));
+  const prev = acts.filter(x => x.id !== a.id && !x.sport && !x.planned && !x.dupOf && x.date < a.date && !!x.indoor === !!a.indoor);
+  let ok;
+  if (a.indoor) {
+    if (!k || GENERIC.test(k)) return [];
+    ok = prev.filter(x => nameKey(x.name) === k && x.movingTime && Math.abs(x.movingTime / a.movingTime - 1) <= 0.1);
+  } else {
+    if (a.route == null || !a.distance) return [];
+    ok = prev.filter(x => x.route === a.route && x.distance && Math.abs(x.distance / a.distance - 1) <= 0.05);
+  }
   const val = x => {
     if (band) { const v = hrAtPower(x.hrp, band[0], band[1], 120); return v ? { w: v.p, h: v.hr } : null; }
     const w = x.np || x.avgPower; return w && x.avgHr ? { w, h: x.avgHr } : null;
@@ -234,7 +240,7 @@ function drawCad(c) {
   const tot = c.n;
   let html = `<div class="ra-line"><b>media ${Math.round(c.avg)} rpm</b><span>solo il tempo in cui pedali</span></div><div class="ra-sub">Tempo per fascia</div>
     <div class="ra-bands">${c.B.filter(b => b.n).map(b => { const f = b.n / tot; return `<i style="flex:${f};background:${b.c}">${f >= 0.1 ? `${Math.round(f * 100)}%` : ''}</i>`; }).join('')}</div>
-    <div class="ra-bl">${c.B.filter(b => b.n).map(b => `<span style="flex:${b.n / tot}">${b.l}</span>`).join('')}</div>`;
+    <div class="ra-bl">${c.B.filter(b => b.n).map(b => `<span style="flex:${b.n / tot}">${b.n / tot >= 0.07 ? b.l : ''}</span>`).join('')}</div>`;
   if (c.Z.length) {
     html += `<div class="ra-sub">Cadenza media per zona</div><div class="ra-cz">${c.Z.map(z => `<div><b>${z.name}</b><i>${clockLbl(z.n)}</i><span><u style="width:${Math.max(4, Math.min(100, (z.c - 60) / 50 * 100)).toFixed(1)}%;background:${ZONE_COLORS[z.k]}"></u></span><b>${Math.round(z.c)}</b></div>`).join('')}</div>`;
     const z2 = c.Z.find(z => z.k === 1), hard = c.Z.filter(z => (z.k === 3 || z.k === 4) && z.n >= 120);
@@ -308,7 +314,7 @@ export async function drawRideAnalysis(ctx) {
   if (ev && plan?.length && hasP && ftp) {
     W = workoutRows(sec, hr, plan, ftp);
     const html = drawWorkout(W, a, ev);
-    if (html) { const rb = repBars(W, sec); $('dWk').innerHTML = html + rb.html; $('dWkCard').hidden = false; wireRepBars(rb.data); }
+    if (html) { const rb = repBars(W, sec); $('dWk').innerHTML = html + rb.html; $('dWkCard').hidden = false; wireRepBars(rb.data, clock, ctx.sync); }
   }
   // 6. effetto sul carico
   const L = loadOf(a, ev, ctx);
@@ -321,13 +327,17 @@ export async function drawRideAnalysis(ctx) {
   // 5. cadenza
   const c = cadOf(sec, cad, ftp);
   if (c) { $('dCad').innerHTML = drawCad(c); $('dCadCard').hidden = false; }
+  raLayout();
   // 4. W′ (CP e W′ dai tuoi migliori sforzi: può servire scaricarli)
   if (hasP && ctx.cpw) {
     let f = null; try { f = await ctx.cpw(); } catch { f = null; }
     if (!ctx.isCurrent() || !f?.cp || !f?.wp) return;
-    drawWp(ctx, sec, clock, f, W);
+    drawWp(ctx, sec, clock, f, W); raLayout();
   }
 }
+// Le schede a metà larghezza stanno in due colonne riempite dall'alto (niente buchi tra schede di altezza diversa);
+// con una sola scheda visibile prende tutta la larghezza
+function raLayout() { const g = document.querySelector('.ra-grid'); if (g) g.classList.toggle('one', [...g.children].filter(c => !c.hidden).length < 2); }
 
 function drawVs(ctx, W, sec, hr) {
   const { a, s } = ctx;
@@ -348,7 +358,7 @@ function drawVs(ctx, W, sec, hr) {
   const avg = k => prev.reduce((t, x) => t + (k === 'ef' ? ef(x) : x[k]), 0) / prev.length;
   const dW = me.w - avg('w'), dH = me.h - avg('h'), dE = (ef(me) / avg('ef') - 1) * 100;
   const hot = x => (!a.indoor && x.a.temp != null && a.temp != null && Math.abs(x.a.temp - a.temp) >= 8 ? ` <i class="ra-t" title="Temperatura molto diversa da oggi">🌡 ${Math.round(x.a.temp)}°</i>` : '');
-  const title = `${a.indoor ? 'Stesso workout' : 'Stesso giro'} · «${esc(String(a.name).replace(/^(MyWhoosh\s*-\s*)?\d{4}-\d{2}-\d{2}\s*-?\s*/, ''))}» · ${list.length} volte`;
+  const title = a.indoor ? `Stesso workout · «${esc(String(a.name).replace(/^(MyWhoosh\s*-\s*)?\d{4}-\d{2}-\d{2}\s*-?\s*/, ''))}» · ${list.length} volte` : `Stesso giro (percorso riconosciuto da intervals) · ${list.length} volte`;
   let html = `<div class="ra-line"><span>${title}</span></div>`
     + verdict(big, `W/bpm ${sgn(d)}% rispetto al ${day(old.a.date)}${wks >= 2 ? ` (${wks} settimane fa)` : ''}`, col)
     + cells([[band ? 'watt ripetute' : 'NP', `${Math.round(me.w)} W`, `${sgn(dW)} W vs media`, dW >= 0 ? GOOD : WARN], [band ? 'FC ripetute' : 'FC media', `${Math.round(me.h)} bpm`, `${sgn(dH)} vs media`, dH <= 0 ? GOOD : WARN], ['W/bpm', dec(ef(me), 2), `${sgn(dE)}% vs media`, dE >= 0 ? GOOD : WARN]], 'dVsCells')
@@ -392,17 +402,17 @@ function drawWp(ctx, sec, clock, f, W) {
     + verdict(big, small, col)
     + cells([['minimo', `${Math.max(0, Math.round(min))}%`, `al ${clockLbl(tAt)}`], ['sotto il 50%', clockLbl(below), `in ${segs} ${segs === 1 ? 'tratto' : 'tratti'}`], ['W′ speso', `${Math.round(spent / 1000)} kJ`, `${dec(spent / wp)} volte la riserva`]]);
   // grafico: ~300 punti, in ogni pezzo il valore più basso (le discese restano visibili)
-  const N = Math.min(300, bal.length), step = bal.length / N, pts = [], lbl = [], wat = [];
+  const N = Math.min(300, bal.length), step = bal.length / N, pts = [], lbl = [], wat = [], el = []; // el: secondo dall'inizio (mappa)
   for (let k = 0; k < N; k++) {
     const a0 = Math.floor(k * step), a1 = Math.max(a0 + 1, Math.floor((k + 1) * step)); let m = Infinity, j = a0;
     for (let i = a0; i < a1; i++) if (bal[i] < m) { m = bal[i]; j = i; }
-    pts.push(+Math.max(0, m).toFixed(1)); lbl.push(clockLbl(clock[j] ?? j)); wat.push(mean(sec, j - 15, j + 15, v => v != null));
+    pts.push(+Math.max(0, m).toFixed(1)); lbl.push(clockLbl(clock[j] ?? j)); wat.push(mean(sec, j - 15, j + 15, v => v != null)); el.push(clock[j] ?? j);
   }
   const leg = $('dWpLeg'), at = $('dWpAt');
   const B = [['Riserva', '#7b3fbf', i => `${Math.round(pts[i])}%`], ['Watt (30″)', '#8891a0', i => (wat[i] != null ? `${Math.round(wat[i])} W` : '–')]];
   leg.innerHTML = B.map(([l, c]) => `<div class="pmc-box" style="--c:${c}"><span>${l}</span><b>–</b></div>`).join('');
   const minK = pts.indexOf(Math.min(...pts));
-  const show = i => { const k = i < 0 ? minK : i; leg.querySelectorAll('b').forEach((el, q) => { el.textContent = B[q][2](k); }); at.innerHTML = i < 0 ? `minimo al <b>${lbl[minK]}</b>` : `<b>${lbl[k]}</b>`; };
+  const show = i => { const k = i < 0 ? minK : i; leg.querySelectorAll('b').forEach((el, q) => { el.textContent = B[q][2](k); }); at.innerHTML = i < 0 ? `minimo al <b>${lbl[minK]}</b>` : `<b>${lbl[k]}</b>`; ctx.sync?.(i < 0 ? null : el[i]); };
   show(-1);
   const band = { id: 'wpBand', beforeDatasetsDraw(c) { const { ctx: g, chartArea: A, scales: { y } } = c, y25 = y.getPixelForValue(25); g.save(); g.fillStyle = BAD + '14'; g.fillRect(A.left, y25, A.right - A.left, A.bottom - y25); g.restore(); } };
   const dot = { id: 'wpMin', afterDatasetsDraw(c) { const { ctx: g, scales: { x, y } } = c, px = x.getPixelForValue(minK), py = y.getPixelForValue(pts[minK]); g.save(); g.fillStyle = BAD; g.strokeStyle = '#fff'; g.lineWidth = 2; g.beginPath(); g.arc(px, py, 5, 0, Math.PI * 2); g.fill(); g.stroke(); g.restore(); } };

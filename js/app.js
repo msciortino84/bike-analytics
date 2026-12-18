@@ -14,7 +14,7 @@ import { renderAnalysis, goalCard, powerCurveCard, fitCP } from './analysis.js';
 import { drawRideAnalysis } from './rideana.js';
 import { habits, renderHabits, buildPlan, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange, blockWindow } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v360';
+const APP_VERSION = 'v361';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -3293,7 +3293,8 @@ async function openDetail(a) {
       return null;
     };
     await drawRideAnalysis({ a: { ...a, streams: s }, s, ftp: a.ftp || settings.ftp, ev, plan: ev ? workoutBlocks(ev) : [], acts: [...all, ...(calOthers || [])],
-      p: aiCtx?.p || [], events: (await kvGet('events')) || [], cpw: loggedIn() ? cpw : null, chart, charts, vLinePlugin, openDetail, isCurrent: () => seq === detailSeq });
+      p: aiCtx?.p || [], events: (await kvGet('events')) || [], cpw: loggedIn() ? cpw : null, chart, charts, vLinePlugin, openDetail, isCurrent: () => seq === detailSeq,
+      sync: e => pwSync?.(e) }); // scorrendo W′ o le ripetute: linea su Potenza e battito e puntino sulla mappa
     setupCollapsibles();
   } catch (e) { console.error('rideAnalysis', e); }
 }
