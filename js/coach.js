@@ -119,7 +119,12 @@ export function structuredAdvice(pmcData, activities, events, wstat, fase = null
   const wd = t => new Date(t).toLocaleDateString('it-IT', { weekday: 'short', day: 'numeric' });
   if (planned.size) {
     const best = fut.slice(0, 7).reduce((mx, x) => (x.form > mx.form ? x : mx));
-    prev.push({ level: 'info', text: `Con i workout pianificati, tra 7 giorni: fitness ${f0(fut[6].ctl)} (oggi ${f0(ctl)}) e forma ${f0(fut[6].form)}. Giorno più fresco della settimana: ${wd(best.t)} (forma ${f0(best.form)}).` });
+    // schema come «Tipo di lavoro»: tre caselline con il valore tra 7 giorni e, sotto, quello di oggi
+    const sg = v => (v > 0 ? `+${v}` : String(v).replace('-', '−'));
+    const cells = [['Fitness', f0(fut[6].ctl), `oggi ${f0(ctl)}`, '#2f6fde'], ['Forma', sg(f0(fut[6].form)), `oggi ${sg(f0(ctl) - f0(atl))}`, '#d98a00'], ['Più fresco', wd(best.t), `forma ${sg(f0(best.form))}`, '#1f9d55']];
+    const html = `<div class="ad-dist"><div class="ad-h">Tra 7 giorni · con i workout pianificati</div>
+      <div class="ad-leg">${cells.map(([n, v, sub, c]) => `<span style="--c:${c}"><small>${n}</small><b>${v}</b><small>${sub}</small></span>`).join('')}</div></div>`;
+    prev.push({ level: 'info', html, text: `Con i workout pianificati, tra 7 giorni: fitness ${f0(fut[6].ctl)} (oggi ${f0(ctl)}) e forma ${f0(fut[6].form)}. Giorno più fresco della settimana: ${wd(best.t)} (forma ${f0(best.form)}).` });
     const race = events.filter(e => /RACE/.test(e.category || '') && e.date > Date.now()).sort((x, y) => x.date - y.date)[0];
     if (race) {
       const rd = new Date(race.date); rd.setHours(0, 0, 0, 0);
