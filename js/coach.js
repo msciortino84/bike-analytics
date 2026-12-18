@@ -45,7 +45,8 @@ export function structuredAdvice(pmcData, activities, events, wstat, fase = null
   if (m > 0 && (sd === 0 || m / sd > 2)) carico.push({ level: 'ok', text: `Monotonia ${sd ? (m / sd).toFixed(1) : 'massima'}: i giorni della settimana sono troppo simili. Alterna giorni duri a giorni davvero facili o di riposo.` });
   const ramp = ctl - (pmcData[Math.max(0, pmcData.length - 8)]?.ctl ?? ctl);
   const rampTxt = ramp > 8 ? ': troppo rapido, rischi di non recuperare' : ramp > 5 ? ': impegnativo (fino a +5 è sostenibile, oltre +8 troppo)' : ramp >= 2 ? ': crescita sostenibile' : '';
-  if (!young) carico.push({ level: ramp > 8 ? 'bad' : ramp > 5 ? 'ok' : 'good', text: `Fitness ${ramp >= 0 ? 'in crescita' : 'in calo'} di ${Math.abs(ramp).toFixed(1)} punti in 7 giorni${rampTxt}.` });
+  if (!young) carico.push({ level: ramp > 8 ? 'bad' : ramp > 5 ? 'ok' : 'good', text: Math.abs(ramp) < 0.05 ? 'Fitness stabile negli ultimi 7 giorni.' // sotto 0,1 punti: niente «in calo di 0.0»
+    : `Fitness ${ramp > 0 ? 'in crescita' : 'in calo'} di ${Math.abs(ramp).toFixed(1).replace('.', ',')} punti in 7 giorni${rampTxt}.` });
   groups.push({ title: 'Carico', icon: '📈', items: carico });
 
   // ---------- Recupero ----------
