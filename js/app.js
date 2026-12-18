@@ -13,7 +13,7 @@ import { fuelPlan, fuelHtml, setStartHabits } from './fuel.js';
 import { renderAnalysis, goalCard, powerCurveCard } from './analysis.js';
 import { habits, renderHabits, buildPlan, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v340';
+const APP_VERSION = 'v341';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -838,7 +838,7 @@ function drawReadiness(r, hist) {
         <details class="ready-det" id="readyDet"${readyDetOpen() ? ' open' : ''}><summary>Dettagli dei pilastri <span class="rd-dots">${r.pillars.filter(pl => pl.score != null).map(pl => `<i style="background:${pcol(pl.score)}" title="${esc(pl.name)} ${pl.score}"></i>`).join('')}</span></summary>
         <div class="ready-pillars">${r.pillars.map(pl => { const ed = ['sleep', 'body'].includes(pl.key); return `
           <div class="rp${pl.score == null ? ' na' : ''}${ed ? ' rp-edit' : ''}${ed && wellOpen === pl.key ? ' open' : ''}" ${ed ? `data-well="${pl.key}" role="button" tabindex="0" aria-expanded="${wellOpen === pl.key}"` : ''} title="${esc(pl.note)}">
-            <span class="rp-i">${pl.icon}</span><span class="rp-n"><span><i class="rp-dot" style="background:${pl.color}"></i>${pl.name}${ed ? `<em class="rp-add">${pl.score == null ? '＋ inserisci' : '✎'}</em>` : ''}</span><small>${esc(pl.note)}</small></span>
+            <span class="rp-n"><span>${pl.name}${ed ? `<em class="rp-add">${pl.score == null ? '＋ inserisci' : '✎'}</em>` : ''}</span><small>${esc(pl.note)}</small></span>
             <span class="rp-bar"><i style="width:${pl.score ?? 0}%;background:${pcol(pl.score)}"></i></span><b style="color:${pcol(pl.score)}">${pl.score ?? '–'}</b>
           </div>${ed && wellOpen === pl.key ? wellForm(pl.key) : ''}`; }).join('')}</div>
         <div class="ready-foot">Basato su ${r.coverage} pilastri su ${r.pillars.length}${r.coverage < r.pillars.length ? ' · i mancanti non contano' : ''}</div></details>
@@ -859,13 +859,11 @@ function drawReadiness(r, hist) {
   chart('readySpark', {
     type: 'line',
     data: { labels: hist.map(h => new Date(h.date).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' })), datasets: [
-      // Contributo dei pilastri impilato, tenue; la linea è la Readiness finale (sotto la pila se un limite l'ha tagliata)
-      ...r.pillars.map((pl, i) => ({ label: pl.name, data: hist.map(h => +(h.contrib?.[pl.key] ?? 0).toFixed(1)), stack: 'p',
-        borderColor: pl.color + '99', borderWidth: 0.6, backgroundColor: pl.color + '26', fill: i ? '-1' : 'origin', pointRadius: 0, tension: .35 })),
-      { label: 'Readiness', data: hist.map(h => h.score), stack: 'r', borderColor: r.level.color, fill: false,
+      // solo la linea della Readiness (i pilastri stanno nei dettagli)
+      { label: 'Readiness', data: hist.map(h => h.score), borderColor: r.level.color, fill: false,
         pointRadius: 0, borderWidth: 2, tension: .35 }] },
-    options: { plugins: { legend: { display: false }, tooltip: { displayColors: false, filter: i => i.dataset.label === 'Readiness' } }, interaction: { mode: 'index', intersect: false },
-      scales: { x: { display: false }, y: { stacked: true, min: 0, max: 100, ticks: { stepSize: 20, font: { size: 10 } }, grid: { color: css('--line') } } } },
+    options: { plugins: { legend: { display: false }, tooltip: { displayColors: false } }, interaction: { mode: 'index', intersect: false },
+      scales: { x: { display: false }, y: { min: 0, max: 100, ticks: { stepSize: 20, font: { size: 10 } }, grid: { color: css('--line') } } } },
   });
 }
 
