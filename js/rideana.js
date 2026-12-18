@@ -191,27 +191,32 @@ function drawDrift(x) {
 }
 
 // ---------- 3. Rispetto alle volte scorse ----------
-// Stesso workout (al chiuso: stesso nome, durata ±10%) o stesso giro (all'aperto: stesso percorso riconosciuto da
-// intervals dal GPS, qualunque nome abbia l'uscita, e km ±5%).
-// Con ripetute: battito alla potenza delle ripetute (±5%, dai secondi stabili salvati con ogni uscita); senza: NP e FC media.
-const GENERIC = /^(giro|uscita|ride|bici|allenamento|ciclismo( indoor| su strada)?|(morning|afternoon|evening|lunch|night) ride|virtual ride|mywhoosh)$/i;
-const nameKey = n => String(n || '').replace(/^(MyWhoosh\s*-\s*)?\d{4}-\d{2}-\d{2}\s*-?\s*/i, '').replace(/^MyWhoosh\s*[·-]\s*/i, '').replace(/\s+/g, ' ').trim().toLowerCase();
-function similar(a, acts, band) {
-  const k = nameKey(a.name);
-  const prev = acts.filter(x => x.id !== a.id && !x.sport && !x.planned && !x.dupOf && x.date < a.date && !!x.indoor === !!a.indoor);
-  let ok;
-  if (a.indoor) {
-    if (!k || GENERIC.test(k)) return [];
-    ok = prev.filter(x => nameKey(x.name) === k && x.movingTime && Math.abs(x.movingTime / a.movingTime - 1) <= 0.1);
-  } else {
-    if (a.route == null || !a.distance) return [];
-    ok = prev.filter(x => x.route === a.route && x.distance && Math.abs(x.distance / a.distance - 1) <= 0.05);
+// A parità di watt: le ultime 4 uscite (rulli con rulli, strada con strada) in cui hai tenuto gli stessi watt (±5%) in
+// modo regolare per almeno 5′, qualunque nome e percorso abbiano. Battito di quei secondi, dal riassunto watt/battito
+// salvato con ogni uscita (dopo i primi 10′, pedalando, potenza regolare).
+const MIN_S = 300;
+function sameWatts(a, acts, band) {
+  return acts.filter(x => x.id !== a.id && !x.sport && !x.planned && !x.dupOf && x.date < a.date && !!x.indoor === !!a.indoor && x.hrp?.b)
+    .map(x => { const v = hrAtPower(x.hrp, band[0], band[1], MIN_S); return v ? { a: x, w: v.p, h: v.hr, temp: v.temp } : null; })
+    .filter(Boolean).sort((x, y) => y.a.date - x.a.date).slice(0, 4);
+}
+// Watt di riferimento: con ripetute fatte (entro il 10%) la potenza più frequente tra loro; senza, la fascia di ±5%
+// dove hai pedalato regolare più a lungo (sopra il 55% della FTP, così non vale il recupero)
+function refBand(hrp, W, ftp) {
+  const rep = W?.rows.filter(r => r.kind === 'rep' && r.secs >= 180 && r.done != null && Math.abs(r.d) <= 0.1) || [];
+  if (rep.length) {
+    const near = r => rep.filter(x => Math.abs(x.target / r.target - 1) <= 0.03).length;
+    const t = rep.reduce((m, r) => (near(r) > near(m) ? r : m)).target;
+    return { band: [t * 0.95, t * 1.05], reps: true };
   }
-  const val = x => {
-    if (band) { const v = hrAtPower(x.hrp, band[0], band[1], 120); return v ? { w: v.p, h: v.hr } : null; }
-    const w = x.np || x.avgPower; return w && x.avgHr ? { w, h: x.avgHr } : null;
-  };
-  return ok.map(x => ({ a: x, ...val(x) })).filter(x => x.w).sort((x, y) => y.a.date - x.a.date).slice(0, 4);
+  if (!hrp?.b) return null;
+  let best = null;
+  for (const [w] of hrp.b) {
+    if (ftp && w < 0.55 * ftp) continue;
+    const n = hrp.b.reduce((t, [x, k]) => t + (x >= w * 0.95 && x <= w * 1.05 ? k : 0), 0);
+    if (!best || n > best.n) best = { w, n };
+  }
+  return best && best.n >= MIN_S ? { band: [best.w * 0.95, best.w * 1.05], reps: false } : null;
 }
 
 // ---------- 4. Riserva sopra soglia (W′) ----------
@@ -341,15 +346,11 @@ function raLayout() { const g = document.querySelector('.ra-grid'); if (g) g.cla
 
 function drawVs(ctx, W, sec, hr) {
   const { a, s } = ctx;
-  const rep = W?.rows.filter(r => r.kind === 'rep' && r.secs >= 180 && r.done != null && Math.abs(r.d) <= 0.1) || [];
-  // con ripetute: la potenza più frequente delle ripetute lunghe
-  let band = null;
-  if (rep.length) { const t = rep.reduce((m, r) => (rep.filter(x => Math.abs(x.target / r.target - 1) <= 0.03).length > rep.filter(x => Math.abs(x.target / m.target - 1) <= 0.03).length ? r : m)).target; band = [t * 0.95, t * 1.05]; }
-  let me = null;
-  if (band) { const v = hrAtPower(a.hrp?.b ? a.hrp : hrPowerBins(s), band[0], band[1], 120); if (v) me = { w: v.p, h: v.hr }; else band = null; }
-  if (!band) { const w = a.np || a.avgPower; if (w && a.avgHr) me = { w, h: a.avgHr }; }
-  if (!me) return;
-  const prev = similar(a, ctx.acts || [], band);
+  const hrp = a.hrp?.b ? a.hrp : hrPowerBins(s);
+  const ref = refBand(hrp, W, ctx.ftp); if (!ref) return;
+  const { band } = ref, v = hrAtPower(hrp, band[0], band[1], MIN_S); if (!v) return;
+  const me = { w: v.p, h: v.hr, temp: v.temp };
+  const prev = sameWatts(a, ctx.acts || [], band);
   if (!prev.length) return;
   const list = [{ a, ...me, me: true }, ...prev], ef = x => x.w / x.h;
   const old = list[list.length - 1], d = (ef(me) / ef(old) - 1) * 100;
@@ -357,13 +358,14 @@ function drawVs(ctx, W, sec, hr) {
   const wks = Math.round((a.date - old.a.date) / (7 * D));
   const avg = k => prev.reduce((t, x) => t + (k === 'ef' ? ef(x) : x[k]), 0) / prev.length;
   const dW = me.w - avg('w'), dH = me.h - avg('h'), dE = (ef(me) / avg('ef') - 1) * 100;
-  const hot = x => (!a.indoor && x.a.temp != null && a.temp != null && Math.abs(x.a.temp - a.temp) >= 8 ? ` <i class="ra-t" title="Temperatura molto diversa da oggi">🌡 ${Math.round(x.a.temp)}°</i>` : '');
-  const title = a.indoor ? `Stesso workout · «${esc(String(a.name).replace(/^(MyWhoosh\s*-\s*)?\d{4}-\d{2}-\d{2}\s*-?\s*/, ''))}» · ${list.length} volte` : `Stesso giro (percorso riconosciuto da intervals) · ${list.length} volte`;
+  const hot = x => (!a.indoor && x.temp != null && me.temp != null && Math.abs(x.temp - me.temp) >= 8 ? ` <i class="ra-t" title="Temperatura molto diversa da oggi">🌡 ${Math.round(x.temp)}°</i>` : '');
+  const mid = Math.round((band[0] + band[1]) / 2);
+  const title = `<b>a ${mid} W</b> · ${ref.reps ? 'i watt delle ripetute' : 'i watt che hai tenuto più a lungo'} · ${a.indoor ? 'sui rulli' : 'su strada'}`;
   let html = `<div class="ra-line"><span>${title}</span></div>`
     + verdict(big, `W/bpm ${sgn(d)}% rispetto al ${day(old.a.date)}${wks >= 2 ? ` (${wks} settimane fa)` : ''}`, col)
-    + cells([[band ? 'watt ripetute' : 'NP', `${Math.round(me.w)} W`, `${sgn(dW)} W vs media`, dW >= 0 ? GOOD : WARN], [band ? 'FC ripetute' : 'FC media', `${Math.round(me.h)} bpm`, `${sgn(dH)} vs media`, dH <= 0 ? GOOD : WARN], ['W/bpm', dec(ef(me), 2), `${sgn(dE)}% vs media`, dE >= 0 ? GOOD : WARN]], 'dVsCells')
-    + `<div class="ra-vs"><div class="ra-vh"><span>data</span><span>W</span><span>FC</span><span>W/bpm</span></div>${list.map(x => `<button type="button" class="ra-vr${x.me ? ' me' : ''}" data-id="${esc(x.a.id)}"><span>${x.me ? 'oggi · ' : ''}${day(x.a.date)}${x.me ? '' : hot(x)}</span><span>${Math.round(x.w)}</span><span class="hr">${Math.round(x.h)}</span><span>${dec(ef(x), 2)}</span></button>`).join('')}</div>`
-    + (band ? `<div class="ra-note">Battito ai watt delle ripetute (${Math.round(band[0])}–${Math.round(band[1])} W): stesso lavoro, numeri confrontabili.</div>` : '<div class="ra-note">NP e FC media dell\'uscita intera.</div>');
+    + cells([['watt', `${Math.round(me.w)} W`, `${sgn(dW)} W vs media`, dW >= 0 ? GOOD : WARN], ['FC', `${Math.round(me.h)} bpm`, `${sgn(dH)} vs media`, dH <= 0 ? GOOD : WARN], ['W/bpm', dec(ef(me), 2), `${sgn(dE)}% vs media`, dE >= 0 ? GOOD : WARN]], 'dVsCells')
+    + `<div class="ra-vs"><div class="ra-vh"><span>data</span><span>W</span><span>FC</span><span>W/bpm</span></div>${list.map(x => `<button type="button" class="ra-vr${x.me ? ' me' : ''}" data-id="${esc(x.a.id)}"><span>${x.me ? 'questa · ' : ''}${day(x.a.date)}${x.me ? '' : hot(x)}</span><span>${Math.round(x.w)}</span><span class="hr">${Math.round(x.h)}</span><span>${dec(ef(x), 2)}</span></button>`).join('')}</div>`
+    + `<div class="ra-note">Battito nei tratti a ${Math.round(band[0])}–${Math.round(band[1])} W tenuti in modo regolare (almeno 5′, dopo i primi 10′): stessi watt, numeri confrontabili.</div>`;
   $('dVs').innerHTML = html; $('dVsCard').hidden = false;
   $('dVs').querySelectorAll('.ra-vr:not(.me)').forEach(b => { b.onclick = () => { const x = list.find(y => y.a.id === b.dataset.id); if (x) ctx.openDetail(x.a); }; });
   // grafico W/bpm nel tempo, con le caselline che seguono il dito
@@ -373,8 +375,8 @@ function drawVs(ctx, W, sec, hr) {
   const V = [x => `${Math.round(x.w)} W`, x => `${Math.round(x.h)} bpm`, x => dec(ef(x), 2)];
   const show = i => {
     if (i < 0) { box.forEach((c, k) => { c.innerHTML = keep[k]; }); at.innerHTML = ''; return; }
-    const x = ser[i]; box.forEach((c, k) => { c.querySelector('b').textContent = V[k](x); const sub = c.querySelector('i'); sub.textContent = x.me ? 'oggi' : day(x.a.date); sub.style.color = ''; });
-    at.innerHTML = `<b>${x.me ? 'oggi' : day(x.a.date)}</b>`;
+    const x = ser[i]; box.forEach((c, k) => { c.querySelector('b').textContent = V[k](x); const sub = c.querySelector('i'); sub.textContent = x.me ? 'questa uscita' : day(x.a.date); sub.style.color = ''; });
+    at.innerHTML = `<b>${x.me ? 'questa uscita' : day(x.a.date)}</b>`;
   };
   show(-1);
   const cfg = { type: 'line', data: { labels: ser.map(x => day(x.a.date)), datasets: [{ label: 'W/bpm', data: ser.map(x => +ef(x).toFixed(3)), borderColor: GOOD, backgroundColor: GOOD, borderWidth: 2.5, tension: .3, pointRadius: ser.map(x => (x.me ? 5 : 3.5)), pointBackgroundColor: ser.map(x => (x.me ? GOOD : '#fff')), pointBorderColor: GOOD, pointBorderWidth: 2 }] },
