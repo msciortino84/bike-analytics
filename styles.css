@@ -565,7 +565,7 @@ main .card { position: relative; }
 @media (max-width: 700px) and (orientation: portrait) { .rp .rp-n small { display: none; } .rp.det .rp-n small, .rp.open .rp-n small { display: block; }
   .rp:not([data-well]) { cursor: pointer; border-radius: 8px; margin: 0 -4px; padding: 2px 4px; -webkit-tap-highlight-color: transparent; }
   .rp.det { background: color-mix(in srgb, var(--line) 45%, transparent); }
-  .rp-add { display: inline-block; padding: 4px 10px; margin: -4px -4px -4px 2px; font-size: 13px; } } /* la ✎ più facile da toccare */
+  .rp-add { display: inline-block; padding: 2px 10px; margin: -4px -4px -4px 2px; font-size: 19px; line-height: 1; } } /* la ✎ più facile da toccare */
 .rp-bar { height: 7px; background: var(--line); border-radius: 4px; overflow: hidden; }
 .rp-bar i { display: block; height: 100%; border-radius: 4px; }
 .rp b { text-align: right; font-variant-numeric: tabular-nums; }
@@ -896,7 +896,7 @@ button.pl-k { border: 0; margin: 0 4px 0 0; padding: 1px 6px; font: 700 11px/1.4
 .goal-plus .gp { flex: 1 1 0; min-width: 0; padding: 4px 0; text-align: center; }
 .rp-edit { cursor: pointer; border-radius: 8px; margin: 0 -4px; padding: 2px 4px; }
 .rp-edit.open, .rp-edit:hover { background: color-mix(in srgb, var(--line) 45%, transparent); }
-.rp-add { font-style: normal; font-weight: 600; font-size: 11px; color: var(--accent); margin-left: 6px; }
+.rp-add { font-style: normal; font-weight: 600; font-size: 14px; color: var(--accent); margin-left: 6px; }
 .rp.na .rp-add { opacity: 1; }
 .well-form { margin: 4px 0 8px; padding: 10px; border: 1px solid var(--line); border-radius: 10px; display: grid; gap: 8px; font-size: 13px; }
 .wf-days { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
