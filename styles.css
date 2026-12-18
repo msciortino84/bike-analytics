@@ -954,7 +954,10 @@ button.pmc-box { font: inherit; color: inherit; cursor: pointer; text-align: lef
 #kpis .kpi[class*="c-"] { border-left-width: 3px; }
 #kpis .kpi .v { font-size: clamp(12px, 4vw, 17px); line-height: 1.15; white-space: nowrap; } /* sui telefoni stretti il numero si rimpicciolisce e sta nel riquadro */
 #kpis .kpi .l { font-size: 10.5px; line-height: 1.2; }
-@media (min-width: 700px) { #kpis .kpi .v { font-size: 20px; } }
+@media (min-width: 700px) { #kpis .kpi .v { font-size: 20px; }
+  /* PC: parola in alto a sinistra e numero a destra sulla stessa riga (una riga in meno) */
+  #kpis .kpi { display: flex; flex-direction: row-reverse; justify-content: space-between; align-items: flex-start; gap: 8px; }
+  #kpis .kpi .l { white-space: nowrap; padding-top: 2px; } }
 /* Readiness: dettagli dei pilastri richiudibili */
 .ready-det { margin-top: 2px; }
 .ready-det > summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: var(--muted); padding: 4px 0; }

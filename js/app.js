@@ -13,7 +13,7 @@ import { fuelPlan, fuelHtml, setStartHabits } from './fuel.js';
 import { renderAnalysis, goalCard, powerCurveCard } from './analysis.js';
 import { habits, renderHabits, buildPlan, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v345';
+const APP_VERSION = 'v346';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -1546,13 +1546,15 @@ async function render() {
   const formZone = v => FORM_Z.reduce((z, x) => (v >= x[0] ? x : z), FORM_Z[0]);
   // KPI: fitness/fatica/forma alla fine del periodo, totali del periodo
   const sum = (arr, k) => arr.reduce((s, a) => s + (a[k] || 0), 0);
-  $('kpis').innerHTML = [
-    // etichette corte: i totali sono del periodo scelto sopra
-    // Fitness, Fatica e Forma stanno nelle caselline del loro grafico; FTP e W/kg nella scheda Peso
-    ['TSS', sum(ra, 'tss').toFixed(0), 'load'],
-    ['Ore', fmtDur(sum(ra, 'movingTime')), 'time'], ['Km', (sum(ra, 'distance') / 1000).toFixed(0), 'time'],
-    ['m D+', `${Math.round(ra.reduce((x, a) => x + upOut(a), 0)).toLocaleString('it-IT')}`, 'time', ra.some(a => a.indoor && a.ascent) ? `Solo all'aperto. Più ${Math.round(ra.reduce((x, a) => x + upVirt(a), 0)).toLocaleString('it-IT')} m virtuali sui rulli.` : ''],
-  ].map(kpi).join('');
+  // etichette corte: i totali sono del periodo scelto sopra
+  // Fitness, Fatica e Forma stanno nelle caselline del loro grafico; FTP e W/kg nella scheda Peso
+  const K = [
+    ['TSS', sum(ra, 'tss'), v => v.toFixed(0), 'load'],
+    ['Ore', sum(ra, 'movingTime'), fmtDur, 'time'], ['Km', sum(ra, 'distance') / 1000, v => v.toFixed(0), 'time'],
+    ['m D+', ra.reduce((x, a) => x + upOut(a), 0), v => Math.round(v).toLocaleString('it-IT'), 'time', ra.some(a => a.indoor && a.ascent) ? `Solo all'aperto. Più ${Math.round(ra.reduce((x, a) => x + upVirt(a), 0)).toLocaleString('it-IT')} m virtuali sui rulli.` : ''],
+  ];
+  $('kpis').innerHTML = K.map(([l, n, f, c, t]) => kpi([l, f(n), c, t])).join('');
+  kpiCount(K);
   const weekStart = startOfDay(R.to) - ((new Date(R.to).getDay() + 6) % 7) * 864e5;
 
   // Consigli
@@ -3247,6 +3249,20 @@ async function openDetail(a) {
 }
 
 // Riquadro dato; con `tip` mostra un fumetto al passaggio del mouse o al tocco (telefono)
+// Numeri del periodo: quando cambiano salgono (o scendono) veloci come un contatore, dal valore di prima
+function kpiCount(K) { // (stato sulla funzione: si può chiamare prima che questa riga venga letta)
+  cancelAnimationFrame(kpiCount.raf || 0);
+  const els = [...$('kpis').querySelectorAll('.kpi .v')], from = kpiCount.prev || [], to = K.map(k => k[1]);
+  kpiCount.prev = to;
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches || to.every((v, i) => v === (from[i] ?? 0))) return;
+  const t0 = performance.now(), D = 700;
+  const step = now => {
+    const x = Math.min(1, (now - t0) / D), e = 1 - (1 - x) ** 3; // veloce all'inizio, rallenta alla fine
+    K.forEach((k, i) => { const a = from[i] ?? 0; if (els[i]) els[i].textContent = k[2](a + (to[i] - a) * e); });
+    if (x < 1) kpiCount.raf = requestAnimationFrame(step);
+  };
+  step(t0);
+}
 const kpi = ([l, v, cat, tip]) => `<div class="kpi${cat ? ' c-' + cat : ''}${tip ? ' has-tip' : ''}"${tip ? ` tabindex="0" data-tip="${esc(tip)}"` : ''}>
   <div class="v">${v}</div><div class="l">${l}${tip ? ' <span class="i">ⓘ</span>' : ''}</div></div>`;
 document.addEventListener('click', e => {
