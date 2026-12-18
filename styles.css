@@ -564,7 +564,8 @@ main .card { position: relative; }
 /* telefono in verticale: dettagli nascosti, si aprono toccando il pilastro (in orizzontale e su PC restano visibili) */
 @media (max-width: 700px) and (orientation: portrait) { .rp .rp-n small { display: none; } .rp.det .rp-n small, .rp.open .rp-n small { display: block; }
   .rp:not([data-well]) { cursor: pointer; border-radius: 8px; margin: 0 -4px; padding: 2px 4px; -webkit-tap-highlight-color: transparent; }
-  .rp.det { background: color-mix(in srgb, var(--line) 45%, transparent); } }
+  .rp.det { background: color-mix(in srgb, var(--line) 45%, transparent); }
+  .rp-add { display: inline-block; padding: 4px 10px; margin: -4px -4px -4px 2px; font-size: 13px; } } /* la ✎ più facile da toccare */
 .rp-bar { height: 7px; background: var(--line); border-radius: 4px; overflow: hidden; }
 .rp-bar i { display: block; height: 100%; border-radius: 4px; }
 .rp b { text-align: right; font-variant-numeric: tabular-nums; }
