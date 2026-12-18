@@ -7,13 +7,13 @@ import { guidedEditor, draftGet, draftSet, draftDrop } from './wkguide.js';
 import { showNews, watchUpdates } from './news.js';
 import { wellnessStatus, suggestWorkout } from './advice.js';
 import { structuredAdvice } from './coach.js';
-import { computeReadiness, readinessHistory, PILLARS, FEEL, todayTss, markRhr } from './readiness.js';
+import { computeReadiness, readinessHistory, PILLARS, FEEL, todayTss, markRhr, LEVELS } from './readiness.js';
 import { renderCalendar, renderEventDetail, detailCols, linkSteps, barCursor, setCursorFtp, mondayOf, addWeeks, workoutSvg, workoutBlocks, stepsBlock, movingWatts, movingClock, rideBlocks, rideSvg, blkSimplify, blkSeries, BLK_V } from './calendar.js';
 import { fuelPlan, fuelHtml, setStartHabits } from './fuel.js';
 import { renderAnalysis, goalCard, powerCurveCard } from './analysis.js';
 import { habits, renderHabits, buildPlan, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v346';
+const APP_VERSION = 'v347';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -859,11 +859,21 @@ function drawReadiness(r, hist) {
   });
   const wf = card.querySelector('.well-form');
   if (wf) wellFormWire(wf);
+  // colore a fasce: rosso sotto 40, arancio 40–59, blu 60–79, verde da 80 (bordi netti)
+  const readyStroke = c => {
+    const { chart: ch } = c, a = ch.chartArea, y = ch.scales?.y;
+    if (!a || !y || !(a.bottom - a.top > 0)) return r.level.color;
+    const g = ch.ctx.createLinearGradient(0, a.bottom, 0, a.top), H = a.bottom - a.top;
+    const off = v => Math.min(1, Math.max(0, (a.bottom - y.getPixelForValue(v)) / H));
+    const L = [...LEVELS].sort((x, z) => x.min - z.min);
+    L.forEach((l, i) => { const lo = i ? off(l.min) : 0, hi = i < L.length - 1 ? off(L[i + 1].min) : 1; g.addColorStop(lo, l.color); g.addColorStop(hi, l.color); });
+    return g;
+  };
   chart('readySpark', {
     type: 'line',
     data: { labels: hist.map(h => new Date(h.date).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' })), datasets: [
-      // solo la linea della Readiness (i pilastri stanno nei dettagli)
-      { label: 'Readiness', data: hist.map(h => h.score), borderColor: r.level.color, fill: false,
+      // solo la linea della Readiness, colorata come il livello di ogni giorno (come la linea della Forma)
+      { label: 'Readiness', data: hist.map(h => h.score), borderColor: readyStroke, fill: false,
         pointRadius: 0, borderWidth: 2, tension: .35 }] },
     options: { plugins: { legend: { display: false }, tooltip: { displayColors: false } }, interaction: { mode: 'index', intersect: false },
       scales: { x: { display: false }, y: { min: 0, max: 100, ticks: { stepSize: 20, font: { size: 10 } }, grid: { color: css('--line') } } } },
