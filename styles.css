@@ -1334,13 +1334,20 @@ body.app input, body.app textarea, body.app [contenteditable] { -webkit-user-sel
 .ac-src { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 5px; font-size: 10.5px; font-weight: 700; line-height: 16px; vertical-align: 2px;
   color: var(--c); background: color-mix(in srgb, var(--c) 12%, transparent); border: 1px solid color-mix(in srgb, var(--c) 40%, transparent); }
 .src-box { margin: 10px 0 4px; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--card); }
-.src-h, .src-r { display: grid; grid-template-columns: minmax(0, 1fr) 52px 64px 84px; gap: 6px; align-items: baseline; padding: 6px 10px; font-variant-numeric: tabular-nums; }
+.src-h, .src-r, .src-y, .src-t { display: grid; grid-template-columns: minmax(0, 1fr) 52px 64px 84px; gap: 6px; align-items: baseline; padding: 6px 10px; font-variant-numeric: tabular-nums; }
 .src-h { font-size: 11.5px; color: var(--muted); border-bottom: 1px solid var(--line); }
-.src-h i, .src-r i { font-style: normal; text-align: right; }
+.src-h i, .src-r i, .src-y i, .src-t i { font-style: normal; text-align: right; }
 .src-r { width: 100%; margin: 0; border: 0; border-radius: 0; border-left: 4px solid var(--c); background: transparent; color: var(--text); font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
 .src-r + .src-r { border-top: 1px solid var(--line); }
 .src-r span { font-weight: 700; color: var(--c); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.src-r small { display: block; font-size: 10.5px; color: var(--muted); }
+.src-r small, .src-y small, .src-t small { display: block; font-size: 10.5px; color: var(--muted); }
+.src-y { background: color-mix(in srgb, var(--line) 45%, transparent); font-weight: 800; font-size: 14px; border-top: 1px solid var(--line); }
+.src-y:first-of-type { border-top: 0; }
+.src-y i { font-weight: 700; }
+.src-r { padding-left: 18px; }
+.src-t { border-top: 2px solid var(--text); font-weight: 800; font-size: 14.5px; }
+.src-v { display: block; margin: 1px 0 0 auto; padding: 0 5px; border: 1px dashed var(--muted); border-radius: 5px; background: transparent; color: var(--muted); font: inherit; font-size: 10.5px; font-weight: 600; line-height: 16px; cursor: pointer; }
+.src-v.on { border-style: solid; border-color: var(--c, var(--accent)); color: #fff; background: var(--c, var(--accent)); }
 .src-r.on { background: color-mix(in srgb, var(--c) 12%, transparent); }
 .src-all { display: block; width: 100%; margin: 0; border: 0; border-top: 1px solid var(--line); border-radius: 0; padding: 6px; background: transparent; color: var(--accent); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
 .src-box + .act-year { margin-top: 12px; padding-top: 0; border-top: 0; }

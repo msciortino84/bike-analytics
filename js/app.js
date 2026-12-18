@@ -13,7 +13,7 @@ import { fuelPlan, fuelHtml, setStartHabits } from './fuel.js';
 import { renderAnalysis, goalCard, powerCurveCard } from './analysis.js';
 import { habits, renderHabits, buildPlan, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v335';
+const APP_VERSION = 'v336';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -1745,20 +1745,31 @@ async function render() {
         <div class="am c-time"><b>${fmtDur(a.movingTime)}</b><span>durata</span></div>${a.distance >= 500 ? `<div class="am c-time"><b>${(a.distance / 1000).toFixed(1)}</b><span>km</span></div>` : ''}${a.tss ? `<div class="am c-load"><b>${Math.round(a.tss)}</b><span>TSS</span></div>` : ''}${a.avgHr ? `<div class="am c-hr"><b>${Math.round(a.avgHr)} bpm</b><span>FC</span></div>` : ''}</div></div></div>`; }).join('')}</div>`
       + (others.length > actsShown ? `<button class="act-more" id="actMore">Mostra altre</button>` : '');
   } else {
-    // Fonti del periodo: una riga per fonte (uscite, km, m D+ all'aperto); toccandola si vedono solo le sue uscite
+    // Fonti del periodo, anno per anno: una riga per fonte (uscite, km, m D+ all'aperto) e il totale generale.
+    // Toccando una fonte si vedono solo le sue uscite; toccando «virt.» solo le sue uscite sui rulli con salite virtuali.
     let actSrc = null;
     try { actSrc = localStorage.getItem('actSrc') || null; } catch { /* ok */ }
-    const bySrc = new Map();
-    for (const a of ra) { const n = srcOf(a); if (!n) continue; const t = bySrc.get(n) || { n: 0, km: 0, up: 0, vup: 0 }; t.n++; t.km += (a.distance || 0) / 1000; t.up += upOut(a); t.vup += upVirt(a); bySrc.set(n, t); }
-    if (actSrc && !acts.some(a => srcOf(a) === actSrc)) actSrc = null;
-    const srcRows = [...bySrc].sort((x, y) => y[1].n - x[1].n);
-    const srcBox = srcRows.length ? `<div class="src-box"><div class="src-h"><span>Fonte · ${perName()}</span><i>uscite</i><i>km</i><i>m D+</i></div>${srcRows.map(([n, t]) =>
-      `<button type="button" class="src-r${actSrc === n ? ' on' : ''}" data-src="${esc(n)}" style="--c:${srcCol(n)}" aria-pressed="${actSrc === n}"><span>${esc(n)}</span><i>${t.n}</i><i>${thous(t.km)}</i><i>${t.up >= 1 ? thous(t.up) : '–'}${t.vup >= 1 ? `<small>+${thous(t.vup)} virt.</small>` : ''}</i></button>`).join('')}${actSrc ? `<button type="button" class="src-all" data-src="">✕ Mostra tutte le fonti</button>` : ''}</div>` : '';
-    const shown = actSrc ? acts.filter(a => srcOf(a) === actSrc) : acts;
+    const srcKey = a => srcOf(a) || 'Senza fonte';
+    const [fSrc, fV] = (actSrc || '').split('|');
+    const match = a => (fSrc === '*' || srcKey(a) === fSrc) && (!fV || (a.indoor && a.ascent > 0));
+    if (actSrc && !acts.some(match)) actSrc = null;
+    const add = (t, a) => { t.n++; t.km += (a.distance || 0) / 1000; t.up += upOut(a); t.vup += upVirt(a); return t; };
+    const T0 = () => ({ n: 0, km: 0, up: 0, vup: 0 });
+    const years = new Map(), all = T0();
+    for (const a of ra) {
+      const y = new Date(a.date).getFullYear(), Y = years.get(y) || { t: T0(), by: new Map() };
+      add(Y.t, a); add(Y.by.get(srcKey(a)) || Y.by.set(srcKey(a), T0()).get(srcKey(a)), a); add(all, a); years.set(y, Y);
+    }
+    const nums = (t, key) => `<i>${t.n}</i><i>${thous(t.km)}</i><i>${t.up >= 1 ? thous(t.up) : '–'}${t.vup < 1 ? '' : key == null ? `<small>+${thous(t.vup)} virt.</small>` : `<button type="button" class="src-v${actSrc === key + '|v' ? ' on' : ''}" data-src="${esc(key)}|v" title="Mostra le uscite sui rulli con salite virtuali">+${thous(t.vup)} virt.</button>`}</i>`;
+    const srcBox = ra.length ? `<div class="src-box"><div class="src-h"><span>Fonte · ${perName()}</span><i>uscite</i><i>km</i><i>m D+</i></div>${[...years].sort((x, y) => y[0] - x[0]).map(([y, Y]) =>
+      `<div class="src-y"><span>${y}</span>${nums(Y.t, null)}</div>` + [...Y.by].sort((x, z) => z[1].n - x[1].n).map(([n, t]) =>
+      `<div role="button" tabindex="0" class="src-r${actSrc === n ? ' on' : ''}" data-src="${esc(n)}" style="--c:${n === 'Senza fonte' ? '#8891a0' : srcCol(n)}" aria-pressed="${actSrc === n}"><span>${esc(n)}</span>${nums(t, n)}</div>`).join('')).join('')}
+      ${years.size > 1 ? `<div class="src-t"><span>Totale</span>${nums(all, '*')}</div>` : ''}${actSrc ? `<button type="button" class="src-all" data-src="">✕ Mostra tutte le fonti</button>` : ''}</div>` : '';
+    const shown = actSrc ? acts.filter(match) : acts;
     $('actList').innerHTML = kindBar + srcBox + (shown.length ? activityCards(shown.slice(0, actsShown), shown, R)
       + (shown.length > actsShown ? `<button class="act-more" id="actMore">Mostra altre ${Math.min(300, shown.length - actsShown)} uscite (${shown.length - actsShown} più vecchie)</button>` : '')
       : '<p class="hint">Nessuna attività. Sincronizza da intervals.icu o carica un file.</p>');
-    $('actList').querySelectorAll('[data-src]').forEach(b => b.onclick = () => { const v = b.dataset.src; try { v && v !== actSrc ? localStorage.setItem('actSrc', v) : localStorage.removeItem('actSrc'); } catch { /* ok */ } actsShown = 300; render(); });
+    $('actList').querySelectorAll('[data-src]').forEach(b => b.onclick = e => { e.stopPropagation(); const v = b.dataset.src; try { v && v !== actSrc ? localStorage.setItem('actSrc', v) : localStorage.removeItem('actSrc'); } catch { /* ok */ } actsShown = 300; render(); });
   }
   $('actList').querySelectorAll('[data-ak]').forEach(b => b.onclick = () => { try { localStorage.setItem('actKind', b.dataset.ak); } catch { /* ok */ } actsShown = 300; render(); });
   if ($('actMore')) $('actMore').onclick = () => { actsShown += 300; render(); };
