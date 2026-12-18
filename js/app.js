@@ -13,7 +13,7 @@ import { fuelPlan, fuelHtml, setStartHabits } from './fuel.js';
 import { renderAnalysis, goalCard, powerCurveCard } from './analysis.js';
 import { habits, renderHabits, buildPlan, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v348';
+const APP_VERSION = 'v349';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -841,7 +841,7 @@ function drawReadiness(r, hist) {
         <details class="ready-det" id="readyDet"${readyDetOpen() ? ' open' : ''}><summary>Dettagli dei pilastri <span class="rd-dots">${r.pillars.filter(pl => pl.score != null).map(pl => `<i style="background:${pcol(pl.score)}" title="${esc(pl.name)} ${pl.score}"></i>`).join('')}</span></summary>
         <div class="ready-pillars">${r.pillars.map(pl => { const ed = ['sleep', 'body'].includes(pl.key); return `
           <div class="rp${pl.score == null ? ' na' : ''}${ed ? ' rp-edit' : ''}${ed && wellOpen === pl.key ? ' open' : ''}" ${ed ? `data-well="${pl.key}" role="button" tabindex="0" aria-expanded="${wellOpen === pl.key}"` : ''} title="${esc(pl.note)}">
-            <span class="rp-n"><span><i class="rp-dot" style="background:${pl.color}"></i>${pl.name}${ed ? `<em class="rp-add">${pl.score == null ? '＋ inserisci' : '✎'}</em>` : ''}</span><small>${esc(pl.note)}</small></span>
+            <span class="rp-n"><span><i class="rp-dot" style="background:${pl.color}"></i>${pl.name}${ed ? `<em class="rp-add">${pl.score == null ? '＋ inserisci' : '✎'}</em>` : ''}</span><small>${esc(pl.note).split(' · ').map(x => `<span>${x}</span>`).join('<i class="rp-sep"> · </i>')}</small></span>
             <span class="rp-bar"><i style="width:${pl.score ?? 0}%;background:${pcol(pl.score)}"></i></span><b style="color:${pcol(pl.score)}">${pl.score ?? '–'}</b>
           </div>${ed && wellOpen === pl.key ? wellForm(pl.key) : ''}`; }).join('')}</div>
         <div class="ready-foot">Basato su ${r.coverage} pilastri su ${r.pillars.length}${r.coverage < r.pillars.length ? ' · i mancanti non contano' : ''}</div></details>
@@ -1559,9 +1559,9 @@ async function render() {
   // etichette corte: i totali sono del periodo scelto sopra
   // Fitness, Fatica e Forma stanno nelle caselline del loro grafico; FTP e W/kg nella scheda Peso
   const K = [
-    ['TSS', sum(ra, 'tss'), v => v.toFixed(0), 'load'],
-    ['Ore', sum(ra, 'movingTime'), fmtDur, 'time'], ['Km', sum(ra, 'distance') / 1000, v => v.toFixed(0), 'time'],
-    ['m D+', ra.reduce((x, a) => x + upOut(a), 0), v => Math.round(v).toLocaleString('it-IT'), 'time', ra.some(a => a.indoor && a.ascent) ? `Solo all'aperto. Più ${Math.round(ra.reduce((x, a) => x + upVirt(a), 0)).toLocaleString('it-IT')} m virtuali sui rulli.` : ''],
+    ['TSS', sum(ra, 'tss'), thous, 'load'],
+    ['Ore', sum(ra, 'movingTime'), fmtDur, 'time'], ['Km', sum(ra, 'distance') / 1000, thous, 'time'],
+    ['m D+', ra.reduce((x, a) => x + upOut(a), 0), thous, 'time', ra.some(a => a.indoor && a.ascent) ? `Solo all'aperto. Più ${Math.round(ra.reduce((x, a) => x + upVirt(a), 0)).toLocaleString('it-IT')} m virtuali sui rulli.` : ''],
   ];
   $('kpis').innerHTML = K.map(([l, n, f, c, t]) => kpi([l, f(n), c, t])).join('');
   kpiCount(K);
