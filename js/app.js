@@ -13,7 +13,7 @@ import { fuelPlan, fuelHtml, setStartHabits } from './fuel.js';
 import { renderAnalysis, goalCard, powerCurveCard } from './analysis.js';
 import { habits, renderHabits, buildPlan, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v343';
+const APP_VERSION = 'v344';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -129,12 +129,12 @@ function radarIntro(id) {
     },
   }];
 }
-// Tempo nelle zone: il tempo scritto su ogni barra (dentro, in fondo; fuori se la barra è troppo corta), nero con un
-// filo bianco intorno, che si legge su ogni colore e anche col tema scuro. secs: secondi per zona
+// Tempo nelle zone: il tempo scritto su ogni barra (dentro, in fondo; fuori se la barra è troppo corta), senza contorno:
+// dentro nero sulle barre chiare e bianco su quelle scure (viola), fuori col colore del testo. secs: secondi per zona
+const lumOf = hex => { const m = /^#?([\da-f]{2})([\da-f]{2})([\da-f]{2})/i.exec(hex || ''); if (!m) return 1; const [r, g, b] = m.slice(1).map(x => { const v = parseInt(x, 16) / 255; return v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }); return .2126 * r + .7152 * g + .0722 * b; };
 const zoneLabels = secs => ({ id: 'zoneLbl', afterDatasetsDraw(c) {
-  const g = c.ctx, els = c.getDatasetMeta(0).data, css = getComputedStyle(c.canvas);
-  g.save(); g.font = `700 12px ${css.fontFamily}`; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.lineWidth = 1;
-  g.strokeStyle = '#fff'; g.fillStyle = '#111';
+  const g = c.ctx, els = c.getDatasetMeta(0).data, css = getComputedStyle(c.canvas), bg = c.data.datasets[0].backgroundColor;
+  g.save(); g.font = `700 12px ${css.fontFamily}`; g.textBaseline = 'middle';
   els.forEach((el, i) => {
     const s = secs[i] || 0; if (s < 1) return;
     const r = Math.round(s), h = Math.floor(r / 3600), m = Math.floor(r % 3600 / 60), sc = r % 60, p2 = v => String(v).padStart(2, '0');
@@ -142,8 +142,7 @@ const zoneLabels = secs => ({ id: 'zoneLbl', afterDatasetsDraw(c) {
     const w = g.measureText(txt).width, inside = el.x - el.base > w + 12;
     g.textAlign = inside ? 'right' : 'left';
     const x = inside ? el.x - 6 : el.x + 5;
-    if (inside) { g.fillStyle = '#111'; g.strokeText(txt, x, el.y); } // fuori dalla barra: colore del testo, senza filo
-    else g.fillStyle = css.getPropertyValue('--text').trim() || '#111';
+    g.fillStyle = inside ? (lumOf(Array.isArray(bg) ? bg[i] : bg) > .12 ? '#111' : '#fff') : css.getPropertyValue('--text').trim() || '#111';
     g.fillText(txt, x, el.y);
   });
   g.restore();
