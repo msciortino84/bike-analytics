@@ -13,7 +13,7 @@ import { fuelPlan, fuelHtml, setStartHabits } from './fuel.js';
 import { renderAnalysis, goalCard, powerCurveCard } from './analysis.js';
 import { habits, renderHabits, buildPlan, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange, blockWindow } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v356';
+const APP_VERSION = 'v357';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -1864,6 +1864,17 @@ async function render() {
     try {
       // settimane successive: si parte dalla forma prevista seguendo il piano settimana dopo settimana
       // ov: eventi e modifiche al posto di quelli salvati (per ricalcolare una settimana senza gli allenamenti già caricati)
+      // «Tipo di lavoro»: quanta Z3–Z4 prevedevano gli allenamenti in calendario nei giorni del blocco già passati (oggi compreso)
+      const planMix = bw => {
+        if (!bw) return bw;
+        const end = Math.min(bw.to, sod(Date.now()) + 864e5);
+        let tot = 0, mid = 0;
+        for (const e of events) {
+          if (e.category !== 'WORKOUT' || /weight|strength/i.test(e.type || '') || e.date < bw.from || e.date >= end) continue;
+          for (const b of workoutBlocks(e)) { const pc = (b.from + b.to) / 2 / 100; tot += b.secs; if (pc > 0.75 && pc <= 1.05) mid += b.secs; }
+        }
+        return tot >= 3600 ? { ...bw, planMid: +(mid / tot).toFixed(3) } : bw; // almeno un'ora prevista, se no vale la regola del 40%
+      };
       const weekPlan = (off, ov = {}) => {
         let goal2 = goal; try { goal2 = JSON.parse(localStorage.getItem('goal')) || goal; } catch { /* ok */ }
         const base = { habits: hab, pmc: p, events, acts, others, goal: goal2, ftp: settings.ftp, edits, signals: dlSignals, ...ov };
@@ -1951,7 +1962,7 @@ async function render() {
       };
       let { plan, src } = weekPlan(off);
       // fase della settimana in corso per i consigli della Dashboard (senza obiettivo: nessuna fase)
-      if (off === 0 || advFase === null) try { const cur = off === 0 ? plan : weekPlan(0).plan; drawAdvice(goal && cur.phase !== 'keep' ? { phase: cur.phase, deload: !!cur.deload, block: blockWindow(goal) } : null); } catch (e) { console.error('fase', e); }
+      if (off === 0 || advFase === null) try { const cur = off === 0 ? plan : weekPlan(0).plan; drawAdvice(goal && cur.phase !== 'keep' ? { phase: cur.phase, deload: !!cur.deload, block: planMix(blockWindow(goal)) } : null); } catch (e) { console.error('fase', e); }
       wkLoad.set(dayKey(plan.wkStart), { total: plan.total, target: plan.target }); // per ↑ Aumenta sugli allenamenti in calendario
       if (off < 0) plan.notes = [];
       const dr = draftGet();
