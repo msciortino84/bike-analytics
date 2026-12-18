@@ -948,12 +948,13 @@ button.pmc-box { font: inherit; color: inherit; cursor: pointer; text-align: lef
 .well-leg .pmc-box b { font-size: 16px; }
 #wellBand.on { border-color: #1f9d55; color: #1f9d55; background: #1f9d551f; }
 /* Numeri del periodo: compatti, 4 per riga */
-#kpis { grid-template-columns: repeat(4, 1fr); gap: 6px; }
+#kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
 #kpis .kpi { padding: 6px 8px; border-radius: 10px; }
+@media (max-width: 420px) { #kpis .kpi { padding: 6px 5px 6px 6px; } }
 #kpis .kpi[class*="c-"] { border-left-width: 3px; }
-#kpis .kpi .v { font-size: 17px; line-height: 1.15; white-space: nowrap; }
+#kpis .kpi .v { font-size: clamp(12px, 4vw, 17px); line-height: 1.15; white-space: nowrap; } /* sui telefoni stretti il numero si rimpicciolisce e sta nel riquadro */
 #kpis .kpi .l { font-size: 10.5px; line-height: 1.2; }
-@media (min-width: 700px) { #kpis { grid-template-columns: repeat(8, 1fr); } #kpis .kpi .v { font-size: 20px; } }
+@media (min-width: 700px) { #kpis .kpi .v { font-size: 20px; } }
 /* Readiness: dettagli dei pilastri richiudibili */
 .ready-det { margin-top: 2px; }
 .ready-det > summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: var(--muted); padding: 4px 0; }
