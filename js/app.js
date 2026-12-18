@@ -13,7 +13,7 @@ import { fuelPlan, fuelHtml, setStartHabits } from './fuel.js';
 import { renderAnalysis, goalCard, powerCurveCard } from './analysis.js';
 import { habits, renderHabits, buildPlan, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v336';
+const APP_VERSION = 'v337';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -1741,8 +1741,11 @@ async function render() {
   if (actKind === 'other' && others.length) {
     const list = [...others].sort((a, b) => b.date - a.date).slice(0, actsShown);
     $('actList').innerHTML = kindBar + `<div class="act-grid">${list.map(a => { const d = new Date(a.date), sp = SPORT[a.sport] || { icon: '•' };
-      return `<div class="act-card other"><div class="ac-date"><b>${d.getDate()}</b><span>${d.toLocaleDateString('it-IT', { weekday: 'short', month: 'short' })}</span></div><div class="ac-body"><div class="ac-title">${sp.icon} ${esc(cleanName(a.name))}</div><div class="ac-metrics">
-        <div class="am c-time"><b>${fmtDur(a.movingTime)}</b><span>durata</span></div>${a.distance >= 500 ? `<div class="am c-time"><b>${(a.distance / 1000).toFixed(1)}</b><span>km</span></div>` : ''}${a.tss ? `<div class="am c-load"><b>${Math.round(a.tss)}</b><span>TSS</span></div>` : ''}${a.avgHr ? `<div class="am c-hr"><b>${Math.round(a.avgHr)} bpm</b><span>FC</span></div>` : ''}</div></div></div>`; }).join('')}</div>`
+      // corsa o camminata oltre 20 km/h: quasi certamente un'uscita in bici salvata con il tipo sbagliato
+      const kmh = a.movingTime && a.distance ? a.distance / a.movingTime * 3.6 : 0, wrong = (a.sport === 'run' || a.sport === 'walk') && kmh > 20;
+      const icu = a.source === 'intervals' && /^icu-/.test(a.id) ? `https://intervals.icu/activities/${a.id.slice(4)}` : '';
+      return `<${icu ? `a href="${icu}" target="_blank" rel="noopener" title="Apri su intervals.icu"` : 'div'} class="act-card other${icu ? ' click' : ''}"><div class="ac-date"><b>${d.getDate()}</b><span>${d.toLocaleDateString('it-IT', { weekday: 'short', month: 'short' })}</span></div><div class="ac-body"><div class="ac-title">${sp.icon} ${esc(cleanName(a.name))}${a.type ? `<span class="ac-src" style="--c:#8891a0">${esc(a.type)}</span>` : ''}${icu ? '<span class="ac-ext">↗</span>' : ''}</div>${wrong ? `<div class="ac-warn">⚠︎ ${kmh.toFixed(1).replace('.', ',')} km/h: sembra un'uscita in bici salvata come ${a.sport === 'run' ? 'corsa' : 'camminata'}. Cambia il tipo su intervals (o su Garmin) e sincronizza: così conta come bici.</div>` : ''}<div class="ac-metrics">
+        <div class="am c-time"><b>${fmtDur(a.movingTime)}</b><span>durata</span></div>${a.distance >= 500 ? `<div class="am c-time"><b>${(a.distance / 1000).toFixed(1)}</b><span>km</span></div>` : ''}${a.tss ? `<div class="am c-load"><b>${Math.round(a.tss)}</b><span>TSS</span></div>` : ''}${a.avgHr ? `<div class="am c-hr"><b>${Math.round(a.avgHr)} bpm</b><span>FC</span></div>` : ''}</div></div></${icu ? 'a' : 'div'}>`; }).join('')}</div>`
       + (others.length > actsShown ? `<button class="act-more" id="actMore">Mostra altre</button>` : '');
   } else {
     // Fonti del periodo, anno per anno: una riga per fonte (uscite, km, m D+ all'aperto) e il totale generale.
