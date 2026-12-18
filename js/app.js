@@ -13,7 +13,7 @@ import { fuelPlan, fuelHtml, setStartHabits } from './fuel.js';
 import { renderAnalysis, goalCard, powerCurveCard } from './analysis.js';
 import { habits, renderHabits, buildPlan, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v338';
+const APP_VERSION = 'v339';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -700,7 +700,8 @@ function drawWeight(wellRaw, R) {
   const byDay = new Map(all.map(w => [dayIso(w.date), w.weight]));
   const avg7 = t => { const v = all.filter(w => w.date > t + D - 7 * D && w.date < t + D).map(w => w.weight); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
   const days = []; for (const d = new Date(t0); d.getTime() <= t1; d.setDate(d.getDate() + 1)) days.push(d.getTime()); // giorno per giorno anche col cambio d'ora
-  const pts = days.map(t => byDay.get(dayIso(t)) ?? null), m7 = days.map(avg7);
+  // la media 7 gg si disegna solo nei giorni di pesata, unita da una curva morbida (senza gradini fra una pesata e l'altra)
+  const pts = days.map(t => byDay.get(dayIso(t)) ?? null), m7 = days.map((t, i) => (pts[i] != null ? avg7(t) : null));
   const last = all[all.length - 1];
   const delta = inR.length >= 2 ? avg7(startOfDay(inR[inR.length - 1].date)) - avg7(startOfDay(inR[0].date)) : null;
   const kgNow = last?.weight || settings.weight, wkg = settings.ftp && kgNow ? (settings.ftp / kgNow).toFixed(2).replace('.', ',') : '–';
@@ -722,14 +723,14 @@ function drawWeight(wellRaw, R) {
   $('wtEmpty').textContent = all.length ? 'Nessuna pesata in questo periodo.' : 'Nessuna pesata: aggiungila con + Pesata (va anche su intervals).';
   if (!inR.length) { charts.wtChart?.destroy(); delete charts.wtChart; return; }
   const kb = $('wtLeg').querySelector('.pmc-box b'), ks = $('wtLeg').querySelector('.pmc-box small');
-  const show = i => { const v = pts[i] ?? m7[i]; kb.innerHTML = `${kgTxt(v)}<i> kg</i>`; ks.textContent = pts[i] != null ? lbl(days[i]) : `${lbl(days[i])} · media`; };
+  const show = i => { const v = pts[i] ?? m7[i]; if (v == null) return; kb.innerHTML = `${kgTxt(v)}<i> kg</i>`; ks.textContent = pts[i] != null ? lbl(days[i]) : `${lbl(days[i])} · media`; };
   const out = () => { kb.innerHTML = B[0].v + (B[0].u ? '<i> kg</i>' : ''); ks.textContent = B[0].s; const c = charts.wtChart; if (c) { c.setActiveElements([]); c.update('none'); } };
   const vals = inR.map(w => w.weight), lo = Math.min(...vals), hi = Math.max(...vals);
   chart('wtChart', {
     type: 'line',
     data: { labels: days.map(lbl), datasets: [
       { label: 'Pesata', data: pts, borderColor: 'transparent', backgroundColor: WT_C + '88', showLine: false, pointRadius: 3, pointHoverRadius: 5 },
-      { label: 'Media 7 gg', data: m7, borderColor: WT_C, spanGaps: true, pointRadius: 0, pointHoverRadius: 4, pointHoverBackgroundColor: WT_C, tension: .3, borderWidth: 2 },
+      { label: 'Media 7 gg', data: m7, borderColor: WT_C, spanGaps: true, pointRadius: 0, pointHoverRadius: 4, pointHoverBackgroundColor: WT_C, cubicInterpolationMode: 'monotone', borderWidth: 2 },
     ] },
     plugins: [vLinePlugin],
     options: { scales: { x: { ticks: { maxTicksLimit: 8 } }, y: { suggestedMin: Math.floor(lo - 1), suggestedMax: Math.ceil(hi + 1), ticks: { callback: v => (v % 1 ? kgTxt(v) : String(v)) } } },
