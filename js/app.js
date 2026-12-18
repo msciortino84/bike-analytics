@@ -10,10 +10,11 @@ import { structuredAdvice } from './coach.js';
 import { computeReadiness, readinessHistory, PILLARS, FEEL, todayTss, markRhr, LEVELS } from './readiness.js';
 import { renderCalendar, renderEventDetail, detailCols, linkSteps, barCursor, setCursorFtp, mondayOf, addWeeks, workoutSvg, workoutBlocks, stepsBlock, movingWatts, movingClock, rideBlocks, rideSvg, blkSimplify, blkSeries, BLK_V } from './calendar.js';
 import { fuelPlan, fuelHtml, setStartHabits } from './fuel.js';
-import { renderAnalysis, goalCard, powerCurveCard } from './analysis.js';
+import { renderAnalysis, goalCard, powerCurveCard, fitCP } from './analysis.js';
+import { drawRideAnalysis } from './rideana.js';
 import { habits, renderHabits, buildPlan, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange, blockWindow } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v359';
+const APP_VERSION = 'v360';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -3013,6 +3014,8 @@ async function openDetail(a) {
   $('dFuel').hidden = true;
   // niente resti dell'uscita aperta prima (riquadri, grafico, momenti chiave, mappa)
   $('dKpis').innerHTML = ''; $('dKeys').innerHTML = ''; $('dMapCard').hidden = true; $('dBlkCard').hidden = true;
+  ['dWkCard', 'dLoadCard', 'dDriftCard', 'dVsCard', 'dWpCard', 'dCadCard'].forEach(id => { $(id).hidden = true; });
+  charts.dVsChart?.destroy(); charts.dWpChart?.destroy(); charts.dVsChart = charts.dWpChart = null;
   charts.dPowerChart?.destroy(); charts.dZoneChart?.destroy(); charts.dPowerChart = charts.dZoneChart = null; // così le caselline non toccano il grafico vecchio
   let s = a.streams;
   // v2 = stream con coordinate GPS: quelli salvati prima vanno riscaricati una volta
@@ -3279,6 +3282,20 @@ async function openDetail(a) {
     $('dBest').innerHTML = '<p class="hint">Nessun dato di potenza.</p>';
     charts.dZoneChart?.destroy();
   }
+  // Analisi dell'uscita: workout fatto vs previsto, carico, deriva, volte scorse, W′, cadenza
+  try {
+    const ev = await plannedFor(a); if (seq !== detailSeq) return;
+    const all = (await getAll()).filter(x => Number.isFinite(x.date) && !x.dupOf); if (seq !== detailSeq) return;
+    // CP e W′ dai migliori sforzi dei 90 giorni fino all'uscita (se non bastano, 180)
+    const cpw = async () => {
+      const end = startOfDay(a.date), past = end < startOfDay(Date.now());
+      for (const n of [90, 180]) { const f = fitCP(await getCurve(`r.${isoDay(end - n * 864e5)}.${isoDay(end)}`, past)); if (f?.cp) return f; }
+      return null;
+    };
+    await drawRideAnalysis({ a: { ...a, streams: s }, s, ftp: a.ftp || settings.ftp, ev, plan: ev ? workoutBlocks(ev) : [], acts: [...all, ...(calOthers || [])],
+      p: aiCtx?.p || [], events: (await kvGet('events')) || [], cpw: loggedIn() ? cpw : null, chart, charts, vLinePlugin, openDetail, isCurrent: () => seq === detailSeq });
+    setupCollapsibles();
+  } catch (e) { console.error('rideAnalysis', e); }
 }
 
 // Riquadro dato; con `tip` mostra un fumetto al passaggio del mouse o al tocco (telefono)
