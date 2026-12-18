@@ -13,7 +13,7 @@ import { fuelPlan, fuelHtml, setStartHabits } from './fuel.js';
 import { renderAnalysis, goalCard, powerCurveCard } from './analysis.js';
 import { habits, renderHabits, buildPlan, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v349';
+const APP_VERSION = 'v350';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -853,6 +853,8 @@ function drawReadiness(r, hist) {
   const det = card.querySelector('#readyDet');
   det.ontoggle = () => { try { localStorage.setItem('readyDet', det.open ? '1' : '0'); } catch { /* ok */ } };
   // Sonno e Recupero: tocca per inserire a mano ore di sonno, HRV e FC a riposo (vanno anche su intervals)
+  // Telefono: i dettagli di ogni pilastro si aprono toccandolo (Sonno e Recupero li mostrano insieme al modulo)
+  card.querySelectorAll('.rp:not([data-well])').forEach(el => { el.onclick = () => el.classList.toggle('det'); });
   card.querySelectorAll('[data-well]').forEach(el => {
     const toggle = () => { wellOpen = wellOpen === el.dataset.well ? null : el.dataset.well; drawReadiness(r, hist); };
     el.onclick = toggle; el.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); } };
