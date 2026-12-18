@@ -11,9 +11,9 @@ import { computeReadiness, readinessHistory, PILLARS, FEEL, todayTss, markRhr, L
 import { renderCalendar, renderEventDetail, detailCols, linkSteps, barCursor, setCursorFtp, mondayOf, addWeeks, workoutSvg, workoutBlocks, stepsBlock, movingWatts, movingClock, rideBlocks, rideSvg, blkSimplify, blkSeries, BLK_V } from './calendar.js';
 import { fuelPlan, fuelHtml, setStartHabits } from './fuel.js';
 import { renderAnalysis, goalCard, powerCurveCard } from './analysis.js';
-import { habits, renderHabits, buildPlan, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange } from './plan.js';
+import { habits, renderHabits, buildPlan, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange, blockWindow } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v355';
+const APP_VERSION = 'v356';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -1951,7 +1951,7 @@ async function render() {
       };
       let { plan, src } = weekPlan(off);
       // fase della settimana in corso per i consigli della Dashboard (senza obiettivo: nessuna fase)
-      if (off === 0 || advFase === null) try { const cur = off === 0 ? plan : weekPlan(0).plan; drawAdvice(goal && cur.phase !== 'keep' ? { phase: cur.phase, deload: !!cur.deload } : null); } catch (e) { console.error('fase', e); }
+      if (off === 0 || advFase === null) try { const cur = off === 0 ? plan : weekPlan(0).plan; drawAdvice(goal && cur.phase !== 'keep' ? { phase: cur.phase, deload: !!cur.deload, block: blockWindow(goal) } : null); } catch (e) { console.error('fase', e); }
       wkLoad.set(dayKey(plan.wkStart), { total: plan.total, target: plan.target }); // per ↑ Aumenta sugli allenamenti in calendario
       if (off < 0) plan.notes = [];
       const dr = draftGet();

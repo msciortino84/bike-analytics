@@ -81,8 +81,11 @@ export function structuredAdvice(pmcData, activities, events, wstat, fase = null
   else if (hard) tipo.push({ level: 'good', text: `${hard === 1 ? 'Una seduta intensa' : hard + ' sedute intense'} negli ultimi 7 giorni: dose giusta.` });
   const long14 = Math.max(0, ...activities.filter(a => a.date > Date.now() - 14 * D).map(a => a.movingTime || 0));
   if (long14 < 2.5 * 3600) tipo.push({ level: 'info', text: `Uscita più lunga delle ultime 2 settimane: ${(long14 / 3600).toFixed(1)} h. Un lungo da 3 ore o più in Z2 a settimana sostiene la resistenza.` });
-  const z = [0, 0, 0, 0, 0, 0, 0];
-  activities.filter(a => a.date > Date.now() - 28 * D).forEach(a => (a.zones || []).forEach((s, i) => (z[i] += s)));
+  // periodo: il blocco di carico in corso del Piano (3+1, 2+1…), senza Piano gli ultimi 28 giorni
+  const bw = fase?.block, z = [0, 0, 0, 0, 0, 0, 0];
+  const dd = t => new Date(t).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' });
+  const zHead = !bw ? 'Ultimi 28 giorni' : bw.prev ? `Blocco ${bw.cyc} precedente · ${dd(bw.from)} – ${dd(bw.to - D)}` : `Blocco ${bw.cyc} · ${bw.week} · dal ${dd(bw.from)}`;
+  activities.filter(a => (bw ? a.date >= bw.from && a.date < bw.to : a.date > Date.now() - 28 * D)).forEach(a => (a.zones || []).forEach((s, i) => (z[i] += s)));
   const zt = sum(z);
   if (zt) {
     const low = (z[0] + z[1]) / zt, mid = (z[2] + z[3]) / zt, high = (z[4] + z[5] + z[6]) / zt;
@@ -91,11 +94,11 @@ export function structuredAdvice(pmcData, activities, events, wstat, fase = null
     // schema: una barra divisa in facile / medio / intenso e sotto, per ognuno, % e ore
     const hm = x => { const m = Math.round(x / 60); return m >= 60 ? `${Math.floor(m / 60)}h${String(m % 60).padStart(2, '0')}′` : `${m}′`; };
     const parts = [['Facile', 'Z1–Z2', low, z[0] + z[1], '#2f6fde'], ['Medio', 'Z3–Z4', mid, z[2] + z[3], '#d98a00'], ['Intenso', 'Z5+', high, z[4] + z[5] + z[6], '#d64545']];
-    const html = `<div class="ad-dist"><div class="ad-h">Ultimi 28 giorni</div>
+    const html = `<div class="ad-dist"><div class="ad-h">${zHead}</div>
       <div class="ad-bar">${parts.map(([, , f, , c]) => (f > 0 ? `<i style="flex:${f.toFixed(3)};background:${c}">${f >= 0.12 ? `${f0(f * 100)}%` : ''}</i>` : '')).join('')}</div>
       <div class="ad-leg">${parts.map(([n, zz, f, t, c]) => `<span style="--c:${c}"><b>${f0(f * 100)}%</b> ${n} <small>${zz} · ${hm(t)}</small></span>`).join('')}</div>
       ${note ? `<div class="ad-note">${note.trim()}</div>` : ''}</div>`;
-    tipo.push({ level: mid > 0.4 ? 'ok' : 'good', html, text: `Ultimi 28 giorni: ${f0(low * 100)}% facile (Z1–Z2), ${f0(mid * 100)}% medio (Z3–Z4), ${f0(high * 100)}% intenso (Z5+).${note}` });
+    tipo.push({ level: mid > 0.4 ? 'ok' : 'good', html, text: `${zHead}: ${f0(low * 100)}% facile (Z1–Z2), ${f0(mid * 100)}% medio (Z3–Z4), ${f0(high * 100)}% intenso (Z5+).${note}` });
   }
   groups.push({ title: 'Tipo di lavoro', icon: '🎯', items: tipo });
 

@@ -356,6 +356,28 @@ export function season(goal, now = Date.now()) {
   return { gd, taperFrom, gStart, N, lens, weeks, cycle: cycNow, at: t => byWs.get(mondayOf(t)) || null };
 }
 
+// Blocco di carico in corso (per «Tipo di lavoro»): dal lunedì della prima settimana di carico del blocco fino a oggi,
+// scarico compreso se ci sei dentro. Con meno di 7 giorni fatti vale il blocco prima, intero (carico + scarico).
+// Senza stagione o fuori dai blocchi (scarico finale, transizione): null
+export function blockWindow(goal, now = Date.now()) {
+  const s = yearMode(goal) ? seasonYear(goal, now) : season(goal, now);
+  const W = s?.weeks || [], wk = mondayOf(now);
+  const i = W.findIndex(w => w.ws === wk);
+  if (i < 0 || !['load', 'deload'].includes(W[i].type)) return null;
+  const startOf = k => { let a = k; if (W[a].type === 'deload') a--; while (a > 0 && W[a - 1].type === 'load') a--; return a; }; // prima settimana di carico
+  const desc = (a, e) => { const nl = W.slice(a, e + 1).filter(w => w.type === 'load').length, dl = W[e]?.type === 'deload';
+    return { nLoad: Math.max(nl, 1), cyc: `${Math.max(W[a].L || nl, nl, 1)}+1`, deload: dl }; };
+  let a = startOf(i);
+  if (a < 0 || W[a].type !== 'load') return null;
+  if (now - W[a].ws >= 7 * D) { const d = desc(a, i); return { from: W[a].ws, to: addDays(wk, 7), cyc: d.cyc, week: W[i].type === 'deload' ? 'scarico' : `${i - a + 1}ª settimana di carico` }; }
+  // blocco appena iniziato: quello prima, dal primo carico fino alla fine del suo scarico
+  const e = a - 1;
+  if (e < 0 || W[e].type !== 'deload') return null;
+  const a2 = startOf(e);
+  if (a2 < 0 || W[a2].type !== 'load') return null;
+  return { from: W[a2].ws, to: addDays(W[e].ws, 7), cyc: desc(a2, e).cyc, week: 'blocco precedente', prev: true };
+}
+
 // ---------- Anno a periodi ----------
 // Alternativa alla stagione «dalla gara»: una tabella con una riga per mese (periodo, lavoro principale, intensità in %
 // della FTP, volume in % delle ore abituali), salvata nell'obiettivo (goal.year, per mese di calendario: 0 = gennaio)
