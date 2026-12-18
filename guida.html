@@ -2006,13 +2006,9 @@
     <div class="gc"><h3>🃏 La scheda di ogni uscita</h3>
       <ul class="pts">
         <li><b>A cosa serve</b>: riassume un'uscita in una riga, con i numeri principali e il confronto con le tue uscite di prima.</li>
-        <li><b>Numeri</b>: ognuno ha il colore della sua categoria:
-          <ul>
-            <li><b class="c-b">durata, km, D+</b>: tempo e percorso. Sui rulli il dislivello si chiama <b>D+ virtuale</b>.</li>
-            <li><b class="c-o">TSS</b>: carico.</li>
-            <li><b class="c-p">NP</b>: potenza normalizzata.</li>
-            <li><b class="c-r">FC</b>: battito medio.</li>
-          </ul></li>
+        <li><b>Sotto la data</b>: la fonte dell'uscita (Garmin, Strava, …), sempre nello stesso punto.</li>
+        <li><b>Numeri grandi</b>: <b>durata</b>, <b>km</b> e <b>TSS</b>.</li>
+        <li><b>Riga grigia</b>: <b>NP</b> (W), <b>FC</b> media (bpm) e <b>D+</b>. Sui rulli il dislivello è <b>D+ virt.</b></li>
         <li><b>Frecce accanto a un valore</b>: confronto con la media delle tue <b>20 uscite precedenti</b>:
           <ul>
             <li><b class="c-g">▲</b>: almeno il <b>15% sopra</b> la media.</li>
@@ -2029,14 +2025,20 @@
             <li><span class="sym">⚡ NP</span>: potenza normalizzata più alta.</li>
           </ul>
           <p class="after">Tocca un'etichetta per leggere la spiegazione (per esempio «Uscita più lunga · 3 mesi»). Servono almeno 2 uscite nel periodo.</p></li>
-        <li><b>Barra colorata in fondo</b>: il tempo passato in ogni <b>zona di potenza</b>, con gli stessi colori del <a href="#dettaglio">dettaglio</a> (da Z1 <b class="c-gr">grigio</b> a Z7 <b class="c-p">viola</b>).</li>
+        <li><b>Barra in fondo</b>: come hai diviso il tempo, con la percentuale dentro:
+          <ul>
+            <li><b style="color:#2f6fde">facile</b>: Z1–Z2.</li>
+            <li><b style="color:#d98a00">medio</b>: Z3–Z4.</li>
+            <li><b style="color:#d64545">intenso</b>: Z5 e oltre.</li>
+          </ul>
+          <p class="after">Le 7 zone una per una sono nel <a href="#dettaglio">dettaglio</a> dell'uscita.</p></li>
       </ul>
     </div>
 
     <div class="gc"><h3>🏷️ Fonte delle uscite</h3>
       <ul class="pts">
         <li><b>A cosa serve</b>: capire da dove arriva ogni uscita (per esempio quali sono su Strava e non su Garmin).</li>
-        <li><b>Etichetta</b>: accanto al nome di ogni uscita: <b style="color:#2f6fde">Garmin</b>, <b style="color:#e0662b">Strava</b>, <b style="color:#1f9d55">MyWhoosh</b> o un'altra app, <b class="c-gr">File</b> (caricata a mano su intervals), <b class="c-gr">KAIROS</b> (caricata con «↑ Carica .fit / .json»: resta solo su questo dispositivo). Col mouse sopra vedi il dispositivo.</li>
+        <li><b>Etichetta</b>: sotto la data di ogni uscita: <b style="color:#2f6fde">Garmin</b>, <b style="color:#e0662b">Strava</b>, <b style="color:#1f9d55">MyWhoosh</b> o un'altra app, <b class="c-gr">File</b> (caricata a mano su intervals), <b class="c-gr">KAIROS</b> (caricata con «↑ Carica .fit / .json»: resta solo su questo dispositivo). Col mouse sopra vedi il dispositivo.</li>
         <li><b>Tabella delle fonti</b>: in cima allo Storico, per il periodo scelto in alto, <b>anno per anno</b> (riga grigia con i totali dell'anno, sotto le fonti) e in fondo il <b>Totale</b> generale:
           <table class="tbl"><tr><th>Colonna</th><th>Cosa conta</th></tr>
             <tr><td>uscite · km</td><td>tutte le uscite di quella fonte</td></tr>

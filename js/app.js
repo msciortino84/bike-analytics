@@ -13,7 +13,7 @@ import { fuelPlan, fuelHtml, setStartHabits } from './fuel.js';
 import { renderAnalysis, goalCard, powerCurveCard } from './analysis.js';
 import { habits, renderHabits, buildPlan, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange, blockWindow } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v358';
+const APP_VERSION = 'v359';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -1024,23 +1024,24 @@ function activityCards(list, all, R) {
     }
     const b = base.get(a.id) || {};
     const zt = (a.zones || []).reduce((s, x) => s + x, 0);
-    const metric = (label, val, key, cls) => val ? `<div class="am ${cls}"><b>${val}${arrow(a[key], b[key])}</b><span>${label}</span></div>` : '';
+    const big = (label, val, key) => val ? `<div class="am"><b>${val}${arrow(a[key], b[key])}</b><span>${label}</span></div>` : '';
+    const sec = (val, key) => val ? `<span>${val}${arrow(a[key], b[key])}</span>` : '';
     const bd = badges.get(a.id) || [];
-    const d = new Date(a.date);
+    const d = new Date(a.date), src = srcOf(a);
+    // tempo per intensità: facile Z1–Z2, medio Z3–Z4, intenso Z5+
+    const zs = a.zones || [], zb = zt ? [[0, 2, '#2f6fde', 'facile'], [2, 4, '#d98a00', 'medio'], [4, 9, '#d64545', 'intenso']].map(([i, j, c, l]) => [zs.slice(i, j).reduce((s, x) => s + (x || 0), 0) / zt, c, l]) : [];
     html += `<div class="act-card click${bd.length ? ' star' : ''}" data-open="${a.id}">
-      <div class="ac-date"><b>${d.getDate()}</b><span>${d.toLocaleDateString('it-IT', { weekday: 'short' })}</span></div>
+      <div class="ac-dcol"><div class="ac-date"><b>${d.getDate()}</b><span>${d.toLocaleDateString('it-IT', { weekday: 'short' })}</span></div>${src ? `<span class="ac-src" style="--c:${srcCol(src)}"${a.dev ? ` title="${esc(a.dev)}"` : ''}>${esc(src)}</span>` : ''}</div>
       <div class="ac-body">
-        <div class="ac-title">${esc(cleanName(a.name))}${srcOf(a) ? `<span class="ac-src" style="--c:${srcCol(srcOf(a))}"${a.dev ? ` title="${esc(a.dev)}"` : ''}>${esc(srcOf(a))}</span>` : ''}<button class="ac-del" data-del="${a.id}" title="Elimina dallo storico locale" aria-label="Elimina">✕</button></div>
+        <div class="ac-title"><span>${esc(cleanName(a.name))}</span><button class="ac-del" data-del="${a.id}" title="Elimina dallo storico locale" aria-label="Elimina">✕</button></div>
         ${bd.length ? `<div class="ac-badges">${bd.map(([ic, w, t]) => `<span class="tip" data-tip="${t}">${ic} ${w}</span>`).join('')}</div>` : ''}
-        <div class="ac-metrics">
-          ${metric('durata', fmtDur(a.movingTime), 'movingTime', 'c-time')}
-          ${metric('km', (a.distance / 1000).toFixed(1), 'distance', 'c-time')}
-          ${metric(a.indoor ? 'D+ virtuale' : 'D+', a.ascent ? Math.round(a.ascent) + ' m' : '', 'ascent', 'c-time')}
-          ${metric('TSS', a.tss, 'tss', 'c-load')}
-          ${metric('NP', a.np ? a.np + ' W' : '', 'np', 'c-power')}
-          ${metric('FC', a.avgHr ? a.avgHr + ' bpm' : '', 'avgHr', 'c-hr')}
+        <div class="ac-metrics ac-main">
+          ${big('durata', fmtDur(a.movingTime), 'movingTime')}
+          ${big('km', (a.distance / 1000).toFixed(1).replace('.', ','), 'distance')}
+          ${big('TSS', a.tss, 'tss')}
         </div>
-        ${zt ? `<div class="ac-zones" title="Tempo nelle zone di potenza">${a.zones.map((s, i) => s ? `<i style="flex:${s};background:${ZONE_COLORS[i]}"></i>` : '').join('')}</div>` : ''}
+        <div class="ac-sec">${sec(a.np ? a.np + ' W' : '', 'np')}${sec(a.avgHr ? a.avgHr + ' bpm' : '', 'avgHr')}${sec(a.ascent ? thous(Math.round(a.ascent)) + ' m D+' + (a.indoor ? ' virt.' : '') : '', 'ascent')}</div>
+        ${zt ? `<div class="ac-int" title="Tempo per intensità: facile Z1–Z2 · medio Z3–Z4 · intenso Z5+">${zb.map(([f, c, l]) => f > 0.005 ? `<i style="flex:${f};background:${c}">${f >= 0.26 ? `${Math.round(f * 100)}% ${l}` : f >= 0.08 ? `${Math.round(f * 100)}%` : ''}</i>` : '').join('')}</div>` : ''}
       </div>
     </div>`;
   }
