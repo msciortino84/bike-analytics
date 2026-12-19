@@ -2148,7 +2148,7 @@
       <ul class="pts">
         <li><b>Scorri da sinistra verso destra</b>: è come premere <b>←</b> in alto, torni dove eri (Attività, Calendario, Dashboard…) allo stesso punto. Mentre scorri entra dal bordo una freccia: quando diventa blu, lascia il dito.</li>
         <li><b>Su grafici e mappa</b> il dito serve a scorrerli: lì parti dal <b>bordo sinistro</b> dello schermo.</li>
-        <li><b>Android e browser</b>: funziona anche il tasto/gesto «indietro» del telefono. Torna sempre <b>di una pagina</b>, anche con un colpo veloce, e non esce dall'app (solo dalla Dashboard).</li>
+        <li><b>Android e browser</b>: funziona anche il tasto/gesto «indietro» del telefono. Torna sempre <b>di una pagina</b>, anche con un colpo veloce. Sulle pagine principali (Dashboard, Attività…) non fa niente.</li>
         <li><b>Calendario a mese</b> (iPad, PC): lo stesso gesto va al mese prima, come <b>‹</b>. Nel Piano scorrere cambia settimana.</li>
       </ul>
     </div>
@@ -2810,5 +2810,18 @@
 
   <a class="g-back" href="./">← Torna all'app</a>
 </div>
+<script>
+  // La guida non accumula pagine nella cronologia: i link interni sostituiscono la posizione e «Torna all'app»
+  // torna indietro alla pagina da cui sei venuto, così il gesto «indietro» del telefono non ricarica l'app.
+  document.addEventListener('click', e => {
+    const a = e.target.closest('a'); if (!a || e.defaultPrevented || e.metaKey || e.ctrlKey || a.target) return;
+    const h = a.getAttribute('href') || '';
+    if (h.startsWith('#') && h.length > 1) { e.preventDefault(); location.replace(h); return; }
+    if (a.classList.contains('g-back')) {
+      let fromApp = false; try { fromApp = new URL(document.referrer).origin === location.origin && !/guida\.html/.test(document.referrer); } catch {}
+      if (fromApp && history.length > 1) { e.preventDefault(); history.back(); }
+    }
+  });
+</script>
 </body>
 </html>

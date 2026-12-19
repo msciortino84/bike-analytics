@@ -14,7 +14,7 @@ import { renderAnalysis, goalCard, powerCurveCard, fitCP } from './analysis.js';
 import { drawRideAnalysis } from './rideana.js';
 import { habits, renderHabits, buildPlan, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange, blockWindow } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v366';
+const APP_VERSION = 'v366.01';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -2722,42 +2722,36 @@ function wkPanel(box, ev, mode, draft) {
 // ---------- Dettaglio uscita ----------
 // Il dettaglio ricorda da dove è stato aperto (attività, calendario o dashboard) e la posizione di scorrimento.
 const TAB_NAMES = { acts: 'Storico', cal: 'Calendario', dash: 'Dashboard', ana: 'Analisi', plan: 'Piano' };
-let backTo = { tab: 'acts', scroll: 0 }, detailHist = false;
-// lasciato il dettaglio da una voce del menu: la sua voce di cronologia non serve più
+let backTo = { tab: 'acts', scroll: 0 }, dropT = null, ignorePop = false, lastPop = 0;
+// Cronologia: solo il dettaglio aggiunge una voce, così il gesto/tasto «indietro» del telefono lo chiude.
+// Le schede principali non ne aggiungono: lì il gesto di iOS non ha niente da fare (niente pagina che si ricarica).
+// Chiuso il dettaglio dall'app (←, scorrimento, menu) la sua voce si toglie poco dopo, se non l'ha già tolta il telefono.
 function leaveDetailHist() {
-  if (!detailHist || !document.querySelector('#tab-detail.active')) return;
-  detailHist = false;
-  if (history.state?.kairos === 'detail') history.back();
+  if (!document.querySelector('#tab-detail.active')) return;
+  clearTimeout(dropT);
+  dropT = setTimeout(() => { dropT = null; if (history.state?.kairos === 'detail' && !document.querySelector('#tab-detail.active')) { ignorePop = true; history.back(); } }, 1500); // iOS finisce il suo gesto dopo che alzi il dito
 }
 try { history.scrollRestoration = 'manual'; } catch { /* ok */ } // lo scorrimento lo rimette l'app, non il browser
-// Cronologia: [root] [app] (+ [detail] col dettaglio aperto). Il gesto/tasto «indietro» del telefono non esce
-// dall'app (ricaricandola ripartirebbe dalla Dashboard): torna su [root] e l'app rimette [app]. Solo dalla Dashboard esce.
-try {
-  const k = history.state?.kairos;
-  if (k === 'detail') history.replaceState({ kairos: 'app' }, ''); // ricaricando si riparte dalla Dashboard
-  else if (k !== 'app') { history.replaceState({ kairos: 'root' }, ''); history.pushState({ kairos: 'app' }, ''); }
-} catch { /* ok */ }
-let lastPop = 0;
+// ricaricando col dettaglio aperto si riparte dalla Dashboard: si toglie anche la sua voce, senza lasciare un «indietro» a vuoto
+if (history.state?.kairos === 'detail') { ignorePop = true; history.back(); }
 function showTab(name) {
   if (name === 'detail') {
     const cur = document.querySelector('.tab.active')?.id.replace('tab-', '');
     if (cur && cur !== 'detail') backTo = { tab: cur, scroll: window.scrollY };
     $('backBtn').textContent = '← ' + (TAB_NAMES[backTo.tab] || 'Indietro');
     // una voce nella cronologia: il «indietro» del telefono (gesto dal bordo su Android, Safari) torna dove eri
-    if (cur && cur !== 'detail' && !detailHist) { try { history.pushState({ kairos: 'detail' }, ''); detailHist = true; } catch { /* ok */ } }
+    if (cur && cur !== 'detail') { clearTimeout(dropT); if (history.state?.kairos !== 'detail') try { history.pushState({ kairos: 'detail' }, ''); } catch { /* ok */ } }
   } else leaveDetailHist();
   document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.id === 'tab-' + name)); placeRangeBar(name);
   document.querySelectorAll(TAB_BTNS).forEach(x => x.classList.toggle('active', x.dataset.tab === name));
   window.scrollTo(0, 0);
 }
-const detailBack = () => { detailHist = false; showTab(backTo.tab); window.scrollTo(0, backTo.scroll); };
-$('backBtn').onclick = () => { if (detailHist && history.state?.kairos === 'detail') history.back(); else detailBack(); };
+const detailBack = () => { showTab(backTo.tab); window.scrollTo(0, backTo.scroll); };
+$('backBtn').onclick = detailBack;
 addEventListener('popstate', () => {
-  const now = Date.now(), twice = now - lastPop < 900; lastPop = now; // gesto deciso: iOS e la nostra freccia tornano indietro insieme
-  if (detailHist && document.querySelector('#tab-detail.active')) detailBack(); else detailHist = false;
-  if (history.state?.kairos !== 'app' && history.state?.kairos !== 'detail' && (twice || !document.querySelector('#tab-dash.active'))) {
-    try { history.pushState({ kairos: 'app' }, ''); } catch { /* ok */ } // resta nell'app
-  }
+  lastPop = Date.now();
+  if (ignorePop) { ignorePop = false; return; } // la voce tolta dall'app
+  if (document.querySelector('#tab-detail.active') && history.state?.kairos !== 'detail') detailBack(); // «indietro» del telefono
 });
 
 // Scorri col dito da sinistra verso destra = il pulsante «indietro» della pagina:

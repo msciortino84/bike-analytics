@@ -26,7 +26,7 @@ export const NEWS = [
   { v: 'v217', items: ['<b>Forma a colori</b> anche nel riquadro della Dashboard, con il nome della zona (Ottimale, Zona grigia…).', '<b>iPad</b>: in orizzontale il menu in alto si vede di nuovo bene.'] },
   { v: 'v216', items: ['<b>Scarico intelligente</b>: con segnali di fatica (FC a riposo, forma, sensazioni, HRV) il Piano ti propone di anticipare lo scarico.'] },
 ];
-const num = v => parseInt(String(v || '').replace(/\D/g, ''), 10) || 0;
+const num = v => parseFloat(String(v || '').replace(/[^\d.]/g, '')) || 0; // v366.01 = correzione della v366
 const KEY = 'newsSeen';
 const get = () => { try { return localStorage.getItem(KEY); } catch { return null; } };
 const set = v => { try { localStorage.setItem(KEY, v); } catch { /* ok */ } };
