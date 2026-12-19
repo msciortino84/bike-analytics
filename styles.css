@@ -1419,13 +1419,24 @@ body.d-dragging, body.d-dragging * { cursor: grabbing !important; -webkit-user-s
 .ra-sub .ra-r { color: var(--text); font-weight: 700; }
 .ra-at { font-weight: 400; color: var(--muted); text-align: right; }
 .ra-at b { color: var(--text); }
-.ra-reps { display: grid; gap: 6px; touch-action: pan-y; }
-.ra-rep { display: flex; align-items: center; gap: 8px; }
-.ra-rep > b { width: 24px; font-size: 12px; }
-.ra-rb { flex: 1; height: 30px; display: flex; align-items: flex-end; gap: 2px; border-radius: 5px; padding: 0 2px; position: relative;
-  background: linear-gradient(to top, var(--bg) var(--b0), color-mix(in srgb, #1f9d55 16%, var(--card)) var(--b0) var(--b1), var(--bg) var(--b1)); }
-.ra-rb i { flex: 1; border-radius: 2px 2px 0 0; min-height: 2px; cursor: pointer; }
-.ra-rb i.on { outline: 2px solid var(--text); outline-offset: -1px; }
+.ra-rtab { display: grid; }
+.ra-rt { display: grid; grid-template-columns: 28px minmax(0, 1fr) 40px 50px 72px 30px; gap: 6px; align-items: center; padding: 7px 0; border-bottom: 1px solid var(--line); font-size: 14px; font-variant-numeric: tabular-nums; }
+.ra-rt.nohr { grid-template-columns: 28px minmax(0, 1fr) 40px 50px 30px; }
+.ra-rt.nocad { grid-template-columns: 28px minmax(0, 1fr) 40px 50px 72px; }
+.ra-rt.nohr.nocad { grid-template-columns: 28px minmax(0, 1fr) 40px 50px; }
+.ra-rt > b:not(:first-child) { text-align: right; }
+.ra-rt.ra-rth { font-size: 11px; color: var(--muted); padding: 0 0 4px; }
+.ra-rt.ra-rth span:not(:first-child):not(:nth-child(2)) { text-align: right; }
+.ra-hr { color: #d64545; white-space: nowrap; }
+.ra-fb { display: flex; align-items: center; gap: 5px; min-width: 0; }
+.ra-fb u { flex: 1; height: 7px; border-radius: 4px; background: var(--line); overflow: hidden; max-width: 60px; }
+.ra-fb u i { display: block; height: 100%; border-radius: 4px; }
+.ra-fb em { font-style: normal; font-weight: 600; font-size: 12px; }
+.ra-hrl { position: relative; height: 58px; margin-bottom: 4px; }
+.ra-hrl svg { position: absolute; left: 0; top: 16px; width: 100%; height: 40px; overflow: visible; }
+.ra-hrl i { position: absolute; width: 7px; height: 7px; border-radius: 50%; background: #d64545; transform: translate(-50%, -50%); }
+.ra-hrl b { position: absolute; transform: translateX(-50%); font-size: 12px; color: #d64545; }
+@media (max-width: 380px) { .ra-rt { grid-template-columns: 24px minmax(0, 1fr) 34px 44px 66px 26px; gap: 4px; font-size: 13px; } }
 .ra-note { font-size: 11.5px; color: var(--muted); margin-top: 6px; }
 .ra-halves { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .ra-half { border: 1px solid var(--line); border-radius: 9px; padding: 6px 10px; background: color-mix(in srgb, var(--bg) 50%, var(--card)); min-width: 0; }

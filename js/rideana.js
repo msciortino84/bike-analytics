@@ -121,34 +121,53 @@ function drawWorkout(W, a, ev) {
   return html;
 }
 
-// Ripetute lunghe (≥ 3′) minuto per minuto: barre col colore della zona, in rosso i tratti sotto il previsto di oltre il 5%
-function repBars(W, sec) {
-  const reps = W.rows.filter(r => r.kind === 'rep' && r.secs >= 180 && r.done != null).slice(0, 8);
-  if (!reps.length) return { html: '', data: [] };
-  const data = reps.map(r => {
-    const bin = r.secs >= 600 ? 60 : 30, bars = [];
-    for (let x = 0; x < r.secs; x += bin) { const w = mean(sec, r.start + x, Math.min(r.start + r.secs, r.start + x + bin), v => v != null); if (w != null) bars.push({ t: x, w }); }
-    return { r, bin, bars };
+// Ripetuta per ripetuta (solo quelle di almeno 3′): quanto sei stato nel previsto ±5%, quanto ci hai messo ad arrivare
+// ai watt (media di 10″ al 95%), la 2ª metà rispetto alla 1ª (senza i primi 30″ di avvio), il battito dei primi e degli
+// ultimi 30″ e la cadenza media. Sotto: il battito a fine ripetuta da una all'altra, sulle ripetute agli stessi watt.
+function repTable(W, sec, hr, cad) {
+  const reps = W.rows.filter(r => r.kind === 'rep' && r.secs >= 180 && r.done != null).slice(0, 10);
+  if (!reps.length) return '';
+  const hasHr = reps.some(r => mean(hr, r.start, r.start + r.secs) != null), hasCad = reps.some(r => mean(cad, r.start, r.start + r.secs) != null);
+  const rows = reps.map(r => {
+    const a = r.start, e = Math.min(sec.length, r.start + r.secs), T = r.target;
+    let n = 0, inb = 0;
+    for (let i = a; i < e; i++) if (sec[i] != null) { n++; if (sec[i] >= T * 0.95 && sec[i] <= T * 1.05) inb++; }
+    let lag = null;
+    for (let i = a + 9; i < e && lag == null; i++) if (mean(sec, i - 9, i + 1, v => v != null) >= T * 0.95) lag = i - 9 - a;
+    const mid = a + Math.round((e - a) / 2), w1 = mean(sec, a + 30, mid, v => v != null), w2 = mean(sec, mid, e, v => v != null);
+    return { r, inb: n ? inb / n : null, lag, half: w1 && w2 ? w2 / w1 - 1 : null,
+      h0: mean(hr, a, a + 30), h1: mean(hr, e - 30, e), c: mean(cad, a, e) };
   });
-  const all = data.flatMap(d => d.bars.map(b => b.w / d.r.target));
-  const lo = Math.min(0.8, ...all) - 0.03, hi = Math.max(1.1, ...all) + 0.02, y = v => Math.max(0, Math.min(100, (v - lo) / (hi - lo) * 100));
-  const html = `<div class="ra-sub">Ripetute minuto per minuto <span class="ra-at" id="raRepAt"></span></div><div class="ra-reps" id="raReps">${data.map((d, k) => `<div class="ra-rep"><b>R${d.r.name.replace(/\D/g, '')}</b><div class="ra-rb" style="--b0:${y(0.95)}%;--b1:${y(1.05)}%;--t:${y(1)}%">${d.bars.map((b, j) => { const q = b.w / d.r.target; return `<i data-k="${k}" data-j="${j}" style="height:${y(q).toFixed(1)}%;background:${q < 0.95 ? BAD : ZONE_COLORS[zoneOf(d.r.pct)]}"></i>`; }).join('')}</div></div>`).join('')}</div><div class="ra-note">fascia verde = previsto ±5%</div>`;
-  return { html, data };
-}
-function wireRepBars(data, clock, sync) {
-  const box = $('raReps'), at = $('raRepAt'); if (!box || !at) return;
-  let on = null;
-  const show = el => {
-    if (on) on.classList.remove('on'); on = el;
-    if (!el) { at.textContent = ''; sync?.(null); return; }
-    el.classList.add('on');
-    const d = data[+el.dataset.k], b = d.bars[+el.dataset.j], q = b.w / d.r.target - 1;
-    sync?.(clock[Math.min(clock.length - 1, d.r.start + b.t + d.bin / 2)] ?? null);
-    at.innerHTML = `${d.r.name} · ${mins(b.t)}–${mins(Math.min(d.r.secs, b.t + d.bin))} · <b>${Math.round(b.w)} W</b> · ${sgn(q * 100)}%`;
-  };
-  const pick = e => { const el = document.elementFromPoint(e.clientX, e.clientY); show(el?.closest?.('#raReps i[data-k]') || null); };
-  box.onpointermove = pick; box.onpointerdown = pick;
-  box.onpointerleave = () => show(null);
+  const cls = 'ra-rt' + (hasHr ? '' : ' nohr') + (hasCad ? '' : ' nocad');
+  const head = `<div class="${cls} ra-rth"><span></span><span>in fascia</span><span>avvio</span><span>2ª metà</span>${hasHr ? '<span>FC</span>' : ''}${hasCad ? '<span>cad</span>' : ''}</div>`;
+  const body = rows.map(x => {
+    const f = x.inb, fc = f == null ? 'var(--muted)' : f >= 0.8 ? GOOD : f >= 0.6 ? WARN : BAD;
+    const hp = x.half == null ? null : Math.round(x.half * 100), hc = hp == null ? 'var(--muted)' : Math.abs(hp) <= 3 ? GOOD : WARN;
+    return `<div class="${cls}"><b>R${x.r.name.replace(/\D/g, '')}</b>`
+      + `<span class="ra-fb"><u><i style="width:${Math.round((f ?? 0) * 100)}%;background:${fc}"></i></u><em style="color:${fc}">${f == null ? '–' : Math.round(f * 100) + '%'}</em></span>`
+      + `<b>${x.lag == null ? '–' : mins(x.lag)}</b>`
+      + `<b style="color:${hc}">${hp == null ? '–' : hp === 0 ? '±0%' : sgn(hp) + '%'}</b>`
+      + (hasHr ? `<b class="ra-hr">${x.h0 && x.h1 ? `${Math.round(x.h0)}→${Math.round(x.h1)}` : '–'}</b>` : '')
+      + (hasCad ? `<b>${x.c ? Math.round(x.c) : '–'}</b>` : '') + '</div>';
+  }).join('');
+  let html = `<div class="ra-sub">Ripetuta per ripetuta</div><div class="ra-rtab">${head}${body}</div>
+    <div class="ra-note">in fascia: tempo nel previsto ±5% · avvio: secondi per arrivare ai watt · 2ª metà: watt rispetto alla 1ª</div>`;
+  // battito a fine ripetuta: le ripetute fatte davvero (±10%) con lo stesso obiettivo più frequente (±3%)
+  if (hasHr) {
+    const ok = rows.filter(x => x.h1 && Math.abs(x.r.d) <= 0.1);
+    const tg = ok.map(x => x.r.target).sort((p, q) => ok.filter(y => Math.abs(y.r.target / q - 1) <= 0.03).length - ok.filter(y => Math.abs(y.r.target / p - 1) <= 0.03).length)[0];
+    const g = ok.filter(x => Math.abs(x.r.target / tg - 1) <= 0.03);
+    if (g.length >= 3) {
+      const v = g.map(x => Math.round(x.h1)), lo = Math.min(...v), hi = Math.max(...v), span = Math.max(6, hi - lo);
+      const X = i => 4 + i * (92 / (v.length - 1)), Y = h => 34 - (h - lo) / span * 26; // X in %, Y in px dentro 40px
+      const up = v[v.length - 1] - v[0], pc = up / v[0];
+      const [txt, col] = pc <= 0.05 ? ['normale', GOOD] : pc <= 0.1 ? ['la fatica sale', WARN] : ['molta fatica', BAD];
+      html += `<div class="ra-sub">FC a fine ripetuta</div>
+        <div class="ra-hrl"><svg viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true"><polyline points="${v.map((h, i) => `${X(i)},${Y(h)}`).join(' ')}" fill="none" stroke="${BAD}" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>${v.map((h, i) => `<i style="left:${X(i)}%;top:${16 + Y(h)}px"></i><b style="left:${X(i)}%;top:${Y(h) - 2}px">${h}</b>`).join('')}</div>
+        ${verdict(`${up > 0 ? '+' : up < 0 ? '−' : '±'}${Math.abs(up)} bpm`, `in ${g.length} ripetute a ${Math.round(tg)} W · ${txt}`, col)}`;
+    }
+  }
+  return html;
 }
 
 // ---------- 2. Deriva cardiaca ----------
@@ -319,7 +338,7 @@ export async function drawRideAnalysis(ctx) {
   if (ev && plan?.length && hasP && ftp) {
     W = workoutRows(sec, hr, plan, ftp);
     const html = drawWorkout(W, a, ev);
-    if (html) { const rb = repBars(W, sec); $('dWk').innerHTML = html + rb.html; $('dWkCard').hidden = false; wireRepBars(rb.data, clock, ctx.sync); }
+    if (html) { $('dWk').innerHTML = html + repTable(W, sec, hr, cad); $('dWkCard').hidden = false; }
   }
   // 6. effetto sul carico
   const L = loadOf(a, ev, ctx);

@@ -14,7 +14,7 @@ import { renderAnalysis, goalCard, powerCurveCard, fitCP } from './analysis.js';
 import { drawRideAnalysis } from './rideana.js';
 import { habits, renderHabits, buildPlan, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange, blockWindow } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v366.01';
+const APP_VERSION = 'v367';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -2760,7 +2760,7 @@ addEventListener('popstate', () => {
 (function backSwipe() {
   const target = () => document.querySelector('#tab-detail.active') ? $('backBtn')
     : document.querySelector('#tab-cal.active [data-cal="-1"]');
-  const NO = 'canvas, .chart, .leaflet-container, #dBlk, .ra-reps, .ra-wh, input, select, textarea, [contenteditable], .wk-ed, .cal-inline, .pl-opts, .news, .lay-grip';
+  const NO = 'canvas, .chart, .leaflet-container, #dBlk, .ra-wh, input, select, textarea, [contenteditable], .wk-ed, .cal-inline, .pl-opts, .news, .lay-grip';
   const hScroll = el => { for (; el && el !== document.body; el = el.parentElement) if (el.scrollWidth > el.clientWidth + 2 && /auto|scroll/.test(getComputedStyle(el).overflowX)) return true; return false; };
   const ind = document.createElement('div'); ind.className = 'sw-back'; ind.textContent = '‹'; ind.setAttribute('aria-hidden', 'true'); document.body.append(ind);
   let t0 = null, on = false;
