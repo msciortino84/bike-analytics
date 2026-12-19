@@ -14,7 +14,7 @@ import { renderAnalysis, goalCard, powerCurveCard, fitCP } from './analysis.js';
 import { drawRideAnalysis } from './rideana.js';
 import { habits, renderHabits, buildPlan, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange, blockWindow } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v365';
+const APP_VERSION = 'v366';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -2730,7 +2730,14 @@ function leaveDetailHist() {
   if (history.state?.kairos === 'detail') history.back();
 }
 try { history.scrollRestoration = 'manual'; } catch { /* ok */ } // lo scorrimento lo rimette l'app, non il browser
-if (history.state?.kairos) try { history.replaceState(null, ''); } catch { /* ok */ } // ricaricando si riparte dalla Dashboard
+// Cronologia: [root] [app] (+ [detail] col dettaglio aperto). Il gesto/tasto «indietro» del telefono non esce
+// dall'app (ricaricandola ripartirebbe dalla Dashboard): torna su [root] e l'app rimette [app]. Solo dalla Dashboard esce.
+try {
+  const k = history.state?.kairos;
+  if (k === 'detail') history.replaceState({ kairos: 'app' }, ''); // ricaricando si riparte dalla Dashboard
+  else if (k !== 'app') { history.replaceState({ kairos: 'root' }, ''); history.pushState({ kairos: 'app' }, ''); }
+} catch { /* ok */ }
+let lastPop = 0;
 function showTab(name) {
   if (name === 'detail') {
     const cur = document.querySelector('.tab.active')?.id.replace('tab-', '');
@@ -2745,7 +2752,13 @@ function showTab(name) {
 }
 const detailBack = () => { detailHist = false; showTab(backTo.tab); window.scrollTo(0, backTo.scroll); };
 $('backBtn').onclick = () => { if (detailHist && history.state?.kairos === 'detail') history.back(); else detailBack(); };
-addEventListener('popstate', () => { if (detailHist && document.querySelector('#tab-detail.active')) detailBack(); else detailHist = false; });
+addEventListener('popstate', () => {
+  const now = Date.now(), twice = now - lastPop < 900; lastPop = now; // gesto deciso: iOS e la nostra freccia tornano indietro insieme
+  if (detailHist && document.querySelector('#tab-detail.active')) detailBack(); else detailHist = false;
+  if (history.state?.kairos !== 'app' && history.state?.kairos !== 'detail' && (twice || !document.querySelector('#tab-dash.active'))) {
+    try { history.pushState({ kairos: 'app' }, ''); } catch { /* ok */ } // resta nell'app
+  }
+});
 
 // Scorri col dito da sinistra verso destra = il pulsante «indietro» della pagina:
 // dettaglio uscita → ← (dove eri), Calendario → ‹ mese precedente (il Piano ha già il suo scorrimento per le settimane).
@@ -2776,7 +2789,7 @@ addEventListener('popstate', () => { if (detailHist && document.querySelector('#
   const end = e => {
     const go = t0 && on && e.type === 'touchend' && (() => { const t = e.changedTouches[0], dx = t.clientX - t0.x, dy = t.clientY - t0.y; return dx >= 90 && dx > Math.abs(dy) * 1.5; })();
     t0 = null; hide();
-    if (go) target()?.click();
+    if (go && Date.now() - lastPop > 900) target()?.click(); // se il telefono è già tornato indietro col suo gesto, non si torna due volte
   };
   addEventListener('touchend', end, { passive: true });
   addEventListener('touchcancel', end, { passive: true });
