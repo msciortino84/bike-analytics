@@ -15,7 +15,7 @@ import { drawRideAnalysis } from './rideana.js';
 import { roadFactor } from './road.js';
 import { habits, renderHabits, buildPlan, tssRate, setRoad, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange, blockWindow } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v369.01';
+const APP_VERSION = 'v369.02';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -3175,20 +3175,18 @@ async function openDetail(a) {
     }).catch(() => {});
   }
   $('dTitle').replaceChildren(dName, dSub);
-  // 🗑 in alto, accanto a «−»: elimina l'uscita dallo storico locale e torna indietro
-  let tr = $('dTrash');
-  if (!tr) {
-    tr = document.createElement('button');
-    tr.id = 'dTrash'; tr.className = 'cal-trash d-trash'; tr.title = 'Elimina dallo storico locale'; tr.setAttribute('aria-label', 'Elimina');
+  // 🗑 sulla riga della data e del FIT, a destra: elimina l'uscita dallo storico locale e torna indietro
+  if (a.id && !a.planned) {
+    const tr = document.createElement('button');
+    tr.type = 'button'; tr.className = 'cal-trash d-trash'; tr.title = 'Elimina dallo storico locale'; tr.setAttribute('aria-label', 'Elimina');
     tr.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg>';
-    $('dTitle').parentElement.append(tr);
+    tr.onclick = async e => {
+      e.stopPropagation();
+      if (!confirm('Eliminare questa attività dallo storico locale?')) return;
+      await delAct(a.id); $('backBtn').click(); render();
+    };
+    dSub.append(tr);
   }
-  tr.hidden = !a.id || !!a.planned;
-  tr.onclick = async e => {
-    e.stopPropagation();
-    if (!confirm('Eliminare questa attività dallo storico locale?')) return;
-    await delAct(a.id); $('backBtn').click(); render();
-  };
   if (a.dups?.length) { const w = document.createElement('div'); w.className = 'd-dup'; w.textContent = dupText(a.dups); $('dTitle').append(w); }
   $('dBest').innerHTML = '<p class="hint">Caricamento…</p>';
   $('dFuel').hidden = true;
