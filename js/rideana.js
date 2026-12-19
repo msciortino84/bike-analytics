@@ -10,6 +10,7 @@ const dec = (x, n = 1) => x.toFixed(n).replace('.', ',');
 const sgn = (x, n = 0) => (x > 0 ? '+' : x < 0 ? '−' : '') + dec(Math.abs(x), n);
 const mins = s => { s = Math.round(s); return s < 60 ? `${s}″` : s < 3600 ? `${Math.floor(s / 60)}′${s % 60 ? String(s % 60).padStart(2, '0') + '″' : ''}` : `${Math.floor(s / 3600)}h${String(Math.round((s % 3600) / 60)).padStart(2, '0')}`; };
 const clockLbl = s => { const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60); return h ? `${h}h${String(m).padStart(2, '0')}` : `${m}′`; };
+const clockLbl2 = s => s < 60 ? `${Math.round(s)}″` : s % 60 && s < 600 ? mins(s) : clockLbl(Math.round(s / 60) * 60); // 36′, 4′30″, 1h05
 const day = t => new Date(t).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' });
 const GOOD = '#1f9d55', WARN = '#d98a00', BAD = '#d64545', BLUE = '#2f6fde';
 const ZONE_COLORS = ['#8891a0', '#2f6fde', '#1f9d55', '#d98a00', '#e0662b', '#d64545', '#7b3fbf'];
@@ -83,7 +84,8 @@ export function workoutRows(sec, hr, plan, ftp) {
     const segs = r.kind === 'series' ? r.on : [r];
     let s = 0, k = 0, hs = 0, hk = 0, avail = 0;
     for (const g of segs) {
-      const lag = r.work ? Math.min(10, Math.round(g.secs * 0.1)) : 0;
+      // ripetute brevi (fino a 60″): i primi 10″ (un terzo se è più corta di 30″), le altre il 10% fino a 10″
+      const lag = !r.work ? 0 : g.secs <= 60 ? Math.min(10, Math.round(g.secs / 3)) : Math.min(10, Math.round(g.secs * 0.1));
       for (let x = g.start + lag; x < g.start + g.secs; x++) if (x < sec.length) { s += sec[x]; k++; }
       for (let x = g.start; x < g.start + g.secs; x++) if (x < sec.length) { avail++; if (hr[x] > 0) { hs += hr[x]; hk++; } }
     }
@@ -100,9 +102,11 @@ function drawWorkout(W, a, ev) {
   const { rows } = W, reps = rows.filter(r => r.work);
   let big, small, col;
   if (reps.length) {
-    const miss = reps.filter(r => r.done == null).length, nOk = reps.filter(r => r.ok).length, out = reps.length - nOk;
-    [big, col] = out === 0 ? ['Centrato', GOOD] : out === 1 && !miss ? ['Quasi centrato', WARN] : ['Mancato', BAD];
-    small = miss ? `${miss} ${miss === 1 ? 'ripetuta non fatta' : 'ripetute non fatte'}` : `${nOk} ${nOk === 1 ? 'ripetuta' : 'ripetute'} su ${reps.length} nel ±5%`;
+    // giudizio pesato sulla durata: conta il tempo di ripetuta nel ±5%, non quante ripetute (un allungo da 30″ non vale una da 18′)
+    const wsec = r => r.kind === 'series' ? r.on.reduce((q, g) => q + g.secs, 0) : r.secs;
+    const miss = reps.filter(r => r.done == null).length, all = reps.reduce((q, r) => q + wsec(r), 0), okS = reps.filter(r => r.ok).reduce((q, r) => q + wsec(r), 0), f = all ? okS / all : 0;
+    [big, col] = f >= 0.8 ? ['Centrato', GOOD] : f >= 0.6 ? ['Quasi centrato', WARN] : ['Mancato', BAD];
+    small = `${clockLbl2(okS)} su ${clockLbl2(all)} nel ±5%${miss ? ` · ${miss} ${miss === 1 ? 'ripetuta non fatta' : 'ripetute non fatte'}` : ''}`;
   } else {
     const done = rows.filter(r => r.done != null), t = done.reduce((s, r) => s + r.target * r.secs, 0), d = t ? done.reduce((s, r) => s + r.done * r.secs, 0) / t - 1 : null;
     if (d == null) return '';
@@ -157,7 +161,7 @@ function repTable(W, sec, hr, cad) {
     const ok = rows.filter(x => x.h1 && Math.abs(x.r.d) <= 0.1);
     const tg = ok.map(x => x.r.target).sort((p, q) => ok.filter(y => Math.abs(y.r.target / q - 1) <= 0.03).length - ok.filter(y => Math.abs(y.r.target / p - 1) <= 0.03).length)[0];
     const g = ok.filter(x => Math.abs(x.r.target / tg - 1) <= 0.03);
-    if (g.length >= 3) {
+    if (g.length >= 2) {
       const v = g.map(x => Math.round(x.h1)), lo = Math.min(...v), hi = Math.max(...v), span = Math.max(6, hi - lo);
       const X = i => 4 + i * (92 / (v.length - 1)), Y = h => 34 - (h - lo) / span * 26; // X in %, Y in px dentro 40px
       const up = v[v.length - 1] - v[0], pc = up / v[0];
