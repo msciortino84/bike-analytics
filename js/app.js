@@ -13,9 +13,9 @@ import { fuelPlan, fuelHtml, setStartHabits } from './fuel.js';
 import { renderAnalysis, goalCard, powerCurveCard, fitCP } from './analysis.js';
 import { drawRideAnalysis } from './rideana.js';
 import { roadFactor } from './road.js';
-import { habits, renderHabits, buildPlan, tssRate, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange, blockWindow } from './plan.js';
+import { habits, renderHabits, buildPlan, tssRate, setRoad, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange, blockWindow } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v368';
+const APP_VERSION = 'v369';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -1826,6 +1826,7 @@ async function render() {
   // fattore strada: quanto rendi fuori rispetto alla stima del Piano (TSS all'ora), dalle uscite all'aperto
   let road = null;
   try { road = roadFactor({ acts, events, ftp: settings.ftp, hab, ratePct: tssRate(hab).pct }); } catch (e) { console.error('roadFactor', e); }
+  setRoad(road); // anche la scheda Obiettivo conta i TSS all'ora in più delle uscite fuori
   setStartHabits(acts); // orario abituale di partenza, per il consiglio di integrazione «prima»
   // Settimane con giorni tolti nel Piano ("Non posso"): quanto carico manca al previsto (lunedì → TSS).
   // La scheda Obiettivo lo usa nella linea della fitness; le settimane dopo possono recuperarlo.
@@ -1836,7 +1837,7 @@ async function render() {
     const mons = new Set(Object.entries(edits).filter(([, e]) => e?.skip || e?.kind === 'rest').map(([k]) => mondayOf(new Date(k + 'T12:00:00').getTime())));
     if (!goal || !mons.size) return cuts;
     const last = Math.max(...mons);
-    const base = { habits: hab, pmc: p, events, acts, others, goal, ftp: settings.ftp, edits, road };
+    const base = { habits: hab, pmc: p, events, acts, others, goal, ftp: settings.ftp, edits, road, io: planIO() };
     let plan = buildPlan({ ...base, ready });
     for (let k = 0, ext = p, extActs = acts; k < 14 && plan.wkStart <= last; k++) {
       if (mons.has(plan.wkStart) && plan.target > plan.total) cuts.set(plan.wkStart, plan.target - plan.total);
@@ -1888,7 +1889,7 @@ async function render() {
       };
       const weekPlan = (off, ov = {}) => {
         let goal2 = goal; try { goal2 = JSON.parse(localStorage.getItem('goal')) || goal; } catch { /* ok */ }
-        const base = { habits: hab, pmc: p, events, acts, others, goal: goal2, ftp: settings.ftp, edits, signals: dlSignals, road, ...ov };
+        const base = { habits: hab, pmc: p, events, acts, others, goal: goal2, ftp: settings.ftp, edits, signals: dlSignals, road, io: planIO(), ...ov };
         let plan = buildPlan({ ...base, ready }), src = p; // src: fitness giorno per giorno fino al lunedì (reale, poi prevista)
         if (off < 0) plan = buildPlan({ ...base, weekStart: addDays(plan.wkStart, 7 * off) });
         else for (let k = 1, ext = p, extActs = acts; k <= off; k++) {
@@ -2054,6 +2055,8 @@ async function render() {
           status(`${nm(sa)} spostato a ${wd(B.date)}${moved ? ' (anche su intervals)' : ''}.${warn ? ` Attenzione: ${warn}.` : ''}`);
           if (moved) render(); else { drawGoal(); drawPlan(); }
         },
+        // 🏠 rulli / 🌳 fuori per quel giorno (v nullo: torna automatico); gli altri giorni si ricalcolano
+        onIO: (key, v) => { const all = planIO(); if (v) all[key] = v; else delete all[key]; savePlanIO(all); drawGoal(); drawPlan(); },
         onUpload: loggedIn() ? days => uploadPlan(days, drawPlan) : null,
         onUnpin: loggedIn() ? () => unpinWeek(off).catch(e => status(`Non riesco a toglierli: ${e.message}`)) : null,
         onDeleteEvent: loggedIn() ? removeEvent : null,
@@ -2133,6 +2136,15 @@ function planEdits() {
   return all;
 }
 function savePlanEdits(all) { try { localStorage.setItem('planEdits', JSON.stringify(all)); } catch { /* ok */ } }
+// Rulli o fuori scelti per un giorno nel Piano ({ 'AAAA-MM-GG': 'in' | 'out' }): quelli dei giorni passati si cancellano
+function planIO() {
+  let all = {};
+  try { all = JSON.parse(localStorage.getItem('planIO')) || {}; } catch { /* nessuno */ }
+  const today = dayKey(Date.now());
+  for (const k of Object.keys(all)) if (k < today || !['in', 'out'].includes(all[k])) delete all[k];
+  return all;
+}
+function savePlanIO(all) { try { localStorage.setItem('planIO', JSON.stringify(all)); } catch { /* ok */ } }
 async function uploadPlan(days, redraw) {
   if (!confirm(`Carico ${days.length} allenament${days.length === 1 ? 'o' : 'i'} nel calendario di intervals?`)) return;
   const all = planEdits();

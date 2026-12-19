@@ -9,10 +9,10 @@ const DESC = 'Personalizzazioni dell\'app KAIROS, uguali su tutti i tuoi disposi
 // Voci del dispositivo da sincronizzare (in localStorage)
 const KEYS = ['goal', 'feel', 'planEdits', 'wkOrig', 'dashCards', 'cardOrder', 'cardWidth', 'collapsed', 'theme', 'range', 'monthUnit',
   'pmcWk', 'wellBand', 'readyDet', 'actKind', 'efMode', 'efView', 'curveAll', 'tripFrom', 'tripTo', 'wellHide', 'pmcHide',
-  'deloads', 'noDeloads', 'detailOrder'];
+  'deloads', 'noDeloads', 'detailOrder', 'planIO'];
 const isKey = k => KEYS.includes(k) || /^dPwHide/.test(k);
 // Elenchi per uscita o per giorno: al primo collegamento di un dispositivo si uniscono a quelli già salvati
-const MAPS = ['feel', 'planEdits', 'wkOrig'];
+const MAPS = ['feel', 'planEdits', 'wkOrig', 'planIO'];
 const union = (a, b) => { try { return JSON.stringify({ ...JSON.parse(a), ...JSON.parse(b) }); } catch { return b; } };
 // Campi dentro "settings" (chiave API, proxy, token e soglie lette da intervals restano sul dispositivo)
 const SET_FIELDS = ['calOrder', 'yearGoal'];

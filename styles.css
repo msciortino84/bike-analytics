@@ -1512,3 +1512,9 @@ button.ra-vr.me { font-weight: 700; background: color-mix(in srgb, #2f6fde 9%, t
 .rf-day b { color: var(--text); } .rf-day em { font-style: normal; font-weight: 700; }
 .pl-rf { color: #d98a00; font-weight: 600; white-space: nowrap; }
 @media (max-width: 380px) { .rf-r { grid-template-columns: minmax(0, 1fr) 40px 46px 46px 66px; gap: 4px; font-size: 13px; } }
+/* Piano: 🏠 rulli / 🌳 fuori per quel giorno (automatico: bordo; scelto da te: pieno) */
+.pl-io { display: flex; align-items: center; gap: 6px; margin-top: 8px; }
+.pl-iob { margin: 0; padding: 5px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; line-height: 1.2; color: var(--muted); background: transparent; border: 1px solid var(--line); }
+.pl-iob.on { color: var(--accent); border: 1.5px solid var(--accent); }
+.pl-iob.on.man { color: #fff; background: var(--accent); }
+.pl-io small { font-size: 11px; color: var(--muted); }

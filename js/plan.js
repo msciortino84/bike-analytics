@@ -92,8 +92,8 @@ export const tssRate = (h, ly) => {
   const pct = Math.max(60, Math.min(75, Math.round(100 * Math.sqrt(z2h / 100))));
   const z2 = makeWorkout('endurance', m(120), null, { pct }).tss / 2;
   const q = (makeWorkout('sweetspot', m(60), null).tss + makeWorkout('threshold', m(60), null).tss) / 2;
-  const b = Math.max(base, 3);
-  return { tph: Math.round((2 * q + (b - 2) * z2) / b), z2: Math.round(z2), base: b, season: w >= 0.5, pct };
+  const b = Math.max(base, 3), rm = roadMult(h); // fattore strada: TSS all'ora in più con le uscite fuori
+  return { tph: Math.round((2 * q + (b - 2) * z2) / b * rm), z2: Math.round(z2 * rm), base: b, season: w >= 0.5, pct, road: rm };
 };
 // Quanto sei "in pausa" rispetto alla stagione scorsa: 1 con le ore sotto il 40% di quelle dell'anno scorso nello
 // stesso periodo, 0 dal 90% in su, in mezzo in proporzione
@@ -1051,16 +1051,35 @@ const tagWritten = d => {
 export const isQuality = k => ['tempo', 'sweetspot', 'threshold', 'vo2'].includes(k);
 // Il fattore per un giorno del Piano all'aperto: tipo (dal tipo di allenamento proposto) e dislivello del giorno;
 // con poche uscite di quel tipo vale il fattore generale. Sui rulli, nel recupero e nelle attivazioni: nessuno.
+// Pesato per quanto esci davvero quel giorno (pOut: la quota dei tuoi giorni fuori, dalle ultime 12 settimane): se
+// quel giorno finisci spesso sui rulli, il Piano non conta su TSS che poi non fai. pOut = 1 se l'hai scelto tu (🌳).
 // accanto ai TSS di un giorno all'aperto: il fattore strada usato
-export const roadTag = d => (d.roadF > 1 ? ` <span class="pl-rf">su strada ×${String(d.roadF.toFixed(2)).replace('.', ',')}</span>` : '');
-export function roadF(road, kind, wd) {
+export const roadTag = d => (d.roadF >= 1.005 ? ` <span class="pl-rf">su strada ×${String(d.roadF.toFixed(2)).replace('.', ',')}</span>` : '');
+export function roadF(road, kind, wd, pOut = null) {
   if (!road?.ok || !road.general) return 1;
   const type = isQuality(kind) || kind === 'hard' ? 'lavori' : kind === 'long' ? 'lunga' : kind === 'endurance' || kind === 'easy' ? (road.dayType[wd] === 'gruppo' ? 'gruppo' : 'facile') : null;
   if (!type) return 1;
-  const h = road.dayHill[wd];
-  return road.f[`${type}|${h}`] ?? road.f[type] ?? road.general;
+  const h = road.dayHill[wd], f = road.f[`${type}|${h}`] ?? road.f[type] ?? road.general;
+  const p = Math.max(0, Math.min(1, pOut ?? road.pOut?.[wd] ?? 1));
+  return 1 + (f - 1) * p;
 }
-
+// Il fattore strada dell'atleta per la scheda Obiettivo (TSS all'ora delle settimane di carico): lo imposta l'app
+let ROAD = null;
+export const setRoad = r => { ROAD = r?.ok ? r : null; };
+const ROAD_KIND = { facile: 'endurance', gruppo: 'endurance', mista: 'endurance', lunga: 'long', lavori: 'sweetspot' };
+// Di quanto salgono i TSS all'ora della settimana con le uscite fuori: ogni giorno pesa per le ore che ci fai di
+// solito, con il fattore del suo tipo di uscita, pesato per quanto esci davvero quel giorno
+function roadMult(h) {
+  if (!ROAD || !h?.days?.length) return 1;
+  let w = 0, x = 0;
+  for (const d of h.days) {
+    const hrs = (d.freq || 0) * (d.secs || 0);
+    if (!(hrs > 0)) continue;
+    const t = ROAD.dayType?.[d.i], kind = t ? ROAD_KIND[t] : d.long ? 'long' : 'endurance';
+    w += hrs; x += hrs * (roadF(ROAD, kind, d.i) - 1);
+  }
+  return w > 0 ? 1 + x / w : 1;
+}
 
 const dur = s => { const mm = Math.floor(s / 60), ss = s % 60; return mm && ss ? `${mm}m${ss}s` : mm ? `${mm}m` : `${ss}s`; };
 const step = b => `- ${dur(b.secs)} ${b.from !== b.to ? `ramp ${b.from}-${b.to}%` : `${b.from}%`}${b.rpm ? ` ${b.rpm}` : ''}`;
@@ -1328,7 +1347,7 @@ const cleanName = n => String(n ?? '').replace(/^(MyWhoosh\s*-\s*)?\d{4}-\d{2}-\
 // ---------- Il piano ----------
 // ctx: { habits, pmc, events, acts, goal, ready, ftp, now }
 // edits: modifiche dell'utente per giorno ({ 'AAAA-MM-GG': { skip, add, kind, secs, sets, work, pct, ok, sent } })
-export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = null, ready = null, ftp = null, now = Date.now(), edits = {}, noAlt = false, weekStart = null, others = [], signals = null, road = null } = {}) {
+export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = null, ready = null, ftp = null, now = Date.now(), edits = {}, noAlt = false, weekStart = null, others = [], signals = null, road = null, io = {} } = {}) {
   const args = arguments[0];
   const today = sod(now);
   // La settimana del piano: quella in corso (lunedì–domenica); di domenica si guarda già la prossima
@@ -1376,9 +1395,12 @@ export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = 
   const userDays = Array.isArray(goal?.days) && goal.days.length ? goal.days : null; // giorni scelti nell'obiettivo (0 = lunedì)
   const wantStrength = goal?.strength !== false;
   const dlEasy = goal?.dlEasy === true; // scarico tutto facile, senza richiami (scheda Obiettivo)
-  // rulli o fuori: come l'hai dichiarato nell'obiettivo, altrimenti come esci di solito quel giorno
-  const modes = goal?.mode || {};
-  const indoor = d => (modes[d.wd] ?? (d.habit.rides > 0 ? (d.habit.indoor >= 0.5 ? 'in' : 'out') : (d.wd >= 5 ? 'out' : 'in'))) === 'in';
+  // rulli o fuori: come l'hai scelto per quel giorno nel Piano (🏠/🌳), altrimenti come l'hai dichiarato
+  // nell'obiettivo, altrimenti come esci di solito quel giorno
+  const modes = goal?.mode || {}, ioOf = d => (io || {})[dayKey(d.date)] || null;
+  const indoor = d => (ioOf(d) ?? modes[d.wd] ?? (d.habit.rides > 0 ? (d.habit.indoor >= 0.5 ? 'in' : 'out') : (d.wd >= 5 ? 'out' : 'in'))) === 'in';
+  // fattore strada di un giorno fuori: pesato per quanto esci davvero quel giorno, pieno se l'hai scelto tu (🌳)
+  const rfOf = (d, kind) => (indoor(d) ? 1 : roadF(road, kind, d.wd, ioOf(d) === 'out' ? 1 : null));
 
   // Carico della settimana: la stessa simulazione della scheda Obiettivo (blocchi, ore, rampa, crescita graduale)
   let target, unreachable = false;
@@ -1406,6 +1428,7 @@ export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = 
     const done = acts.filter(a => sod(a.date) === date).concat(others.filter(a => sod(a.date) === date));
     const fixed = events.filter(e => sod(e.date) === date && (e.category === 'WORKOUT' || /RACE/.test(e.category || '')));
     const day = { date, wd, habit: ph.days[wd] };
+    day.io = ioOf(day); day.out = !indoor(day); // rulli o fuori (scelto da te, o automatico)
     if (done.length) Object.assign(day, { state: 'done', gym: done.some(a => a.sport === 'gym'), name: done.map(a => `${a.sport ? { gym: '🏋️ ', run: '🏃 ', walk: '🚶 ' }[a.sport] : ''}${cleanName(a.name)}`).join(' + '),
       rideIds: done.filter(a => !a.sport && !a.planned).map(a => a.id), dups: done.flatMap(a => a.dups || []), rideBlk: done.filter(a => !a.sport && a.blk?.b).sort((x, y) => y.movingTime - x.movingTime)[0]?.blk || null, doneEvent: fixed.find(e => e.category === 'WORKOUT') || null, tss: done.reduce((s, a) => s + (a.tss || 0), 0), secs: done.reduce((s, a) => s + (a.movingTime || 0), 0), bikeSecs: done.filter(a => !a.sport).reduce((s, a) => s + (a.movingTime || 0), 0), hard: done.some(a => (a.ifactor ?? 0) >= HARD_IF) });
     else if (date < today) Object.assign(day, { state: 'past', name: 'Nessuna uscita', tss: 0, secs: 0 });
@@ -1414,7 +1437,7 @@ export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = 
       const name = String(e.name || '').replace(/^\d{4}-\d{2}-\d{2}\s*-?\s*/, '');
       const fk = fixedKind(e, name, IF, hrs);
       // allenamento in bici in un giorno all'aperto: i TSS di intervals contano come sui rulli, si usa il fattore strada
-      const rf = e.category === 'WORKOUT' && fk !== 'strength' && e.load > 0 && !indoor(day) ? roadF(road, fk, wd) : 1;
+      const rf = e.category === 'WORKOUT' && fk !== 'strength' && e.load > 0 ? rfOf(day, fk) : 1;
       Object.assign(day, { state: 'fixed', event: e, fk, name, tss: rf > 1 ? Math.round(e.load * rf) : e.load || 0, ...(rf > 1 ? { roadF: rf, tss0: e.load } : {}), secs: e.duration || 0, hard: /RACE/.test(e.category || '') || isQuality(fk) || fk === 'hard' });
     } else if (g && date === g.date) Object.assign(day, { state: 'goal', name: g.name || 'Obiettivo', tss: 0, secs: 0, hard: true });
     else { day.state = 'free'; day.edit = edits[dayKey(date)] || null; }
@@ -1727,7 +1750,7 @@ export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = 
   };
   // fattore strada: i TSS stimati di un giro all'aperto moltiplicati per quanto rendi davvero fuori (dalle tue uscite)
   const roadOf = (d, wo) => {
-    const f = !indoor(d) && wo.tss > 0 ? roadF(road, d.kind, d.wd) : 1;
+    const f = wo.tss > 0 ? rfOf(d, d.kind) : 1;
     return Object.assign(wo, f > 1 ? { tss: Math.round(wo.tss * f), roadF: f, tss0: wo.tss } : { roadF: null, tss0: null });
   };
   const build = (d, secs) => Object.assign(d, roadOf(d, build0(d, secs)));
@@ -1749,7 +1772,7 @@ export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = 
       d.why = `Readiness ${ready.score}: una serie in meno`;
     }
     // mai oltre il TSS massimo di un giorno (lo stesso limite di "↑ Aumenta")
-    const cap = dayTssCap(C0, d.kind === 'long' || satLong), rf = !indoor(d) ? roadF(road, d.kind, d.wd) : 1; // con il fattore strada
+    const cap = dayTssCap(C0, d.kind === 'long' || satLong), rf = rfOf(d, d.kind); // con il fattore strada
     d.atCap = wo.tss * rf > cap; // al tetto del giorno: per l'avviso sul carico della settimana
     if (wo.tss * rf > cap) wo = makeWorkout(d.kind, Math.round(secs * cap / (wo.tss * rf) / m(5)) * m(5), ftp, { v: lv, ...q, ...(pct ? { pct } : {}) });
     return Object.assign(d, wo);
@@ -1987,7 +2010,7 @@ export function adjustOptions(d, dir, ftp, ctl = 0, plan = null) {
 
 // ---------- Scheda "Prossimi 7 giorni" ----------
 const WD = ['Lun', 'Mar', 'Mer', 'Gio', 'Ven', 'Sab', 'Dom'];
-export function renderPlan(el, plan, { svg = () => '', blocksOf = () => [], ftp = null, onEdit = null, onUpload = null, onGoal = null, onDeleteEvent = null, onWeek = null, offset = 0, onMenu = null, limits = null, onDeload = null, onMove = null, onWeekMode = null, onUnpin = null } = {}) {
+export function renderPlan(el, plan, { svg = () => '', blocksOf = () => [], ftp = null, onEdit = null, onUpload = null, onGoal = null, onDeleteEvent = null, onWeek = null, offset = 0, onMenu = null, limits = null, onDeload = null, onMove = null, onWeekMode = null, onUnpin = null, onIO = null } = {}) {
   const P = plan.phaseInfo || PHASES[plan.phase];
   const today = sod(Date.now());
   const dayLbl = d => d.date === today ? 'Oggi' : d.date === addDays(today, 1) ? 'Domani' : `${WD[d.wd]} ${new Date(d.date).getDate()}`;
@@ -2008,6 +2031,13 @@ export function renderPlan(el, plan, { svg = () => '', blocksOf = () => [], ftp 
   const mvBtns = d => { if (!movable(d)) return ''; const up = nb(d, -1), dn = nb(d, 1), key = dayKey(d.date);
     const b = (n, k, sym, lbl) => `<button class="pl-mvb" data-mv="${key}" data-to="${n && movable(n) ? dayKey(n.date) : ''}"${n && movable(n) ? '' : ' disabled'} aria-label="${lbl}" title="${lbl}">${sym}</button>`;
     return `<div class="pl-mv">${b(up, -1, '↑', 'Sposta al giorno prima')}${b(dn, 1, '↓', 'Sposta al giorno dopo')}</div>`; };
+  // 🏠 rulli / 🌳 fuori per quel giorno (da oggi): scelto da te vale solo quel giorno; ritoccato torna automatico
+  const ioAble = d => !!onIO && d.date >= today && ((d.state === 'free' && d.kind && !['rest', 'strength'].includes(d.kind) && !d.edit?.sent)
+    || (d.state === 'fixed' && d.event?.category === 'WORKOUT' && d.fk !== 'strength'));
+  const ioBtns = d => { if (!ioAble(d)) return ''; const key = dayKey(d.date);
+    const b = (v, lbl) => { const on = (v === 'out') === !!d.out, man = on && d.io === v;
+      return `<button class="pl-iob${on ? ' on' : ''}${man ? ' man' : ''}" data-io="${key}" data-v="${on && man ? '' : v}" aria-pressed="${on}" title="${man ? 'Scelto da te · tocca per tornare automatico' : on ? 'Automatico (dalle tue abitudini)' : ''}">${lbl}</button>`; };
+    return `<div class="pl-io">${b('in', '🏠 Rulli')}${b('out', '🌳 Fuori')}${d.io ? '' : '<small>auto</small>'}</div>`; };
   const rows = plan.days.map(d => {
     const key = dayKey(d.date), ed = d.edit, sel = el._sel === key;
     let body, acts = '', okBtn = '';
@@ -2017,7 +2047,7 @@ export function renderPlan(el, plan, { svg = () => '', blocksOf = () => [], ftp 
     else if (d.state === 'fixed') {
       // toccato: il profilo del workout, come nel calendario e nelle proposte
       const prof = sel && d.event ? svg(blocksOf(d.event)) : '';
-      body = `<div class="pl-n">📌 ${esc(d.name)}</div>${prof}${d.secs || d.tss ? `<div class="pl-s">${[d.secs && fmtDur(d.secs), d.tss && `${d.tss} TSS${roadTag(d)}`].filter(Boolean).join(' · ')}</div>` : ''}`;
+      body = `<div class="pl-n">📌 ${esc(d.name)}</div>${prof}${d.secs || d.tss ? `<div class="pl-s">${[d.secs && fmtDur(d.secs), d.tss && `${d.tss} TSS${roadTag(d)}`].filter(Boolean).join(' · ')}</div>` : ''}${sel ? ioBtns(d) : ''}`;
     }
     else if (d.state === 'goal') body = `<div class="pl-n">🏁 ${esc(d.name)}</div><div class="pl-s">obiettivo</div>`;
     else if (d.kind === 'rest') {
@@ -2031,7 +2061,7 @@ export function renderPlan(el, plan, { svg = () => '', blocksOf = () => [], ftp 
       const tagEl = tkEd ? `<button class="pl-k pl-kb k-${d.tk}" data-dir="type" data-k="${key}" title="Cambia il tipo" aria-label="Tipo: ${esc(d.name)}, tocca per cambiarlo">${tagTxt}</button>`
         : `<span class="pl-k k-${d.written ? d.tk : d.kind}">${tagTxt}</span>`;
       body = `<div class="pl-n">${tagEl} ${esc(d.short)}${ed?.sent ? ' <span class="pl-sent">inviato</span>' : ''}</div>
-        ${d.kind === 'strength' ? `<ul class="pl-ex">${d.exercises.map(e => `<li>${esc(e.name)} <b>${esc(e.reps)}</b></li>`).join('')}<li class="pl-rec">Recupero ${d.rec} tra le serie</li></ul>` : svg(d.blocks)}<div class="pl-s">${fmtDur(d.secs)} · ${d.tss} TSS${roadTag(d)}${tag(d)}${ed?.ok ? ' · <b class="pl-tag ok">✓ ok</b>' : ''}${ed?.mod && !ed.sent ? ' · <em>modificato</em>' : ''}</div>${sel && d.why ? `<div class="pl-why">${esc(d.why)}</div>` : ''}`;
+        ${d.kind === 'strength' ? `<ul class="pl-ex">${d.exercises.map(e => `<li>${esc(e.name)} <b>${esc(e.reps)}</b></li>`).join('')}<li class="pl-rec">Recupero ${d.rec} tra le serie</li></ul>` : svg(d.blocks)}<div class="pl-s">${fmtDur(d.secs)} · ${d.tss} TSS${roadTag(d)}${tag(d)}${ed?.ok ? ' · <b class="pl-tag ok">✓ ok</b>' : ''}${ed?.mod && !ed.sent ? ' · <em>modificato</em>' : ''}</div>${sel && d.why ? `<div class="pl-why">${esc(d.why)}</div>` : ''}${sel ? ioBtns(d) : ''}`;
       if (onEdit && !ed?.sent && sel) {
         acts = `<button data-dir="less" data-k="${key}">↓ Riduci</button><button data-dir="more" data-k="${key}">↑ Aumenta</button>${d.kind !== 'strength' ? `<button data-dir="write" data-k="${key}">✎ Modifica</button>` : ''}<button data-skip="${key}">✕ Non posso</button>${ed?.mod ? `<button data-undo="${key}" title="Annulla la modifica" aria-label="Annulla la modifica">↺</button>` : ''}`;
         okBtn = `<button class="pl-okbtn${ed?.ok ? ' on' : ''}" data-ok="${key}" aria-pressed="${!!ed?.ok}" title="${ed?.ok ? 'Confermato: tocca per togliere' : 'Va bene così'}">${ed?.ok ? '✓ OK' : 'OK'}</button>`;
@@ -2231,6 +2261,7 @@ export function renderPlan(el, plan, { svg = () => '', blocksOf = () => [], ftp 
     else if (b.dataset.wm) { el._open = {}; onWeekMode?.(plan.wkStart, b.dataset.wm); }
     else if (b.dataset.unpin != null) { el._open = {}; onUnpin?.(); }
     else if (b.dataset.skip) { el._open = {}; onEdit(b.dataset.skip, { skip: true }); }
+    else if (b.dataset.io) { el._open = {}; onIO?.(b.dataset.io, b.dataset.v || null); }
     // ↺ annulla la modifica (un allenamento spostato torna com'era spostato); Rigenera torna sempre alla proposta
     else if (b.dataset.undo) { el._open = {}; onEdit(b.dataset.undo, null, { regen: !!b.dataset.regen }); }
     else if (b.dataset.wk != null) { el._open = {}; el._sel = null; onWeek?.(+b.dataset.wk); }

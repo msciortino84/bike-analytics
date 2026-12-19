@@ -93,7 +93,9 @@ export function roadFactor({ acts = [], events = [], ftp = null, hab = null, rat
     const mp = median(l.map(r => r.mpk).filter(x => x != null)) ?? allMpk;
     dayHill[wd] = mp != null && mp >= HILLY ? 'mosso' : 'piatto';
   }
-  return { ok: all.n >= N_ALL, general: all.n >= N_ALL ? all.f : null, raw: all.raw, n: all.n, f, stats, rides, dayType, dayHill, weeks: WEEKS };
+  // quanto esci davvero ogni giorno: la quota dei giorni in bici fuori (dalle abitudini); il Piano pesa il fattore così
+  const pOut = (hab?.days || []).map(d => (d?.rides > 0 ? 1 - (d.indoor || 0) : null));
+  return { ok: all.n >= N_ALL, general: all.n >= N_ALL ? all.f : null, raw: all.raw, n: all.n, f, stats, rides, dayType, dayHill, pOut, weeks: WEEKS };
 }
 
 // ---------- Scheda «Fattore strada» (Analisi) ----------
@@ -123,10 +125,11 @@ export function roadCardHtml(road, roadFn) {
     for (let wd = 0; wd < 7; wd++) {
       const t = R.dayType[wd]; if (!t) continue;
       const f = roadFn(R, KIND_FOR[t], wd);
-      days.push(`<span class="rf-day"><b>${DAYS3[wd]}</b>${ROAD_TYPES[t].toLowerCase()} · ${R.dayHill[wd]}<em style="color:${fCol(f)}">×${dec(f)}</em></span>`);
+      const po = R.pOut?.[wd];
+      days.push(`<span class="rf-day"><b>${DAYS3[wd]}</b>${ROAD_TYPES[t].toLowerCase()} · ${R.dayHill[wd]}${po != null && po < 0.995 ? ` · fuori ${Math.round(po * 100)}%` : ''}<em style="color:${fCol(f)}">×${dec(f)}</em></span>`);
     }
     if (days.length) html += `<div class="ra-sub">Nel Piano, nei giorni in cui esci</div><div class="rf-days">${days.join('')}</div>`;
   }
-  html += `<div class="ra-note">TSS fatti / stimati dal Piano per la stessa durata · 📅 con l'allenamento in calendario (il confronto più preciso) · ⛰️ da ${HILLY} m di dislivello per km · con meno di 3 uscite vale il fattore generale · tra ×1,00 e ×1,50</div>`;
+  html += `<div class="ra-note">TSS fatti / stimati dal Piano per la stessa durata · 📅 con l'allenamento in calendario (il confronto più preciso) · ⛰️ da ${HILLY} m di dislivello per km · con meno di 3 uscite vale il fattore generale · tra ×1,00 e ×1,50 · nel Piano pesa per quanto esci davvero quel giorno (fuori %)</div>`;
   return html;
 }

@@ -1030,7 +1030,7 @@ export function goalCard(ctx) {
   const hLbl = () => { const v = +$('goalHours').value, plus = $('goalMore').checked ? +($('goalPlus').querySelector('.gp.on')?.dataset.n || 2) : 0, v1 = plus ? hoursOf(v) + plus : 0;
     const hl = hoursLoad(hoursOf(v), tph, cycleAvgOf(g));
     $('goalHoursLbl').textContent = v ? hm(v) : `automatico: ~${fH(Math.round(fb * 2) / 2)} h nelle settimane di carico${habH ? ` (di solito ne fai ~${fH(habH)}${tph.season ? ', in stagione di più' : ''})` : ''}`;
-    $('goalHoursInfo').textContent = `≈ ${Math.round(hl.cap)} TSS a settimana con le sedute del Piano (2 specifici, il resto fondo a ~${tph.z2} TSS l'ora) · fitness a regime ~${Math.round(hl.avg / 7)}${capH < hoursOf(v) - 0.25 ? ` · con i tuoi giorni ci stanno al massimo ~${fH(Math.round(capH * 2) / 2)} h` : ''}`;
+    $('goalHoursInfo').textContent = `≈ ${Math.round(hl.cap)} TSS a settimana con le sedute del Piano (2 specifici, il resto fondo a ~${tph.z2} TSS l'ora${tph.road >= 1.005 ? `; fuori ×${tph.road.toFixed(2).replace('.', ',')} col fattore strada` : ''}) · fitness a regime ~${Math.round(hl.avg / 7)}${capH < hoursOf(v) - 0.25 ? ` · con i tuoi giorni ci stanno al massimo ~${fH(Math.round(capH * 2) / 2)} h` : ''}`;
     const gd = new Date($('goalDate').value + 'T00:00:00').getTime();
     $('goalHoursEndInfo').textContent = v1 && v1 !== hoursOf(v) && gd > 0
       ? `Da ${hm(hoursOf(v))} salgono gradualmente dal ${dShortG(gd - HOURS_RAMP * D)} fino a ${hm(v1)} dal ${dShortG(gd - HOURS_FULL * D)}, poi restano così fino all'obiettivo.`
