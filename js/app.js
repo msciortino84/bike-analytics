@@ -14,7 +14,7 @@ import { renderAnalysis, goalCard, powerCurveCard, fitCP } from './analysis.js';
 import { drawRideAnalysis } from './rideana.js';
 import { habits, renderHabits, buildPlan, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange, blockWindow } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v364';
+const APP_VERSION = 'v365';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -191,6 +191,7 @@ function chart(id, cfg) {
 // schede: i pulsanti del menu e l'ingranaggio delle impostazioni nell'intestazione
 const TAB_BTNS = 'nav button[data-tab], .head-actions [data-tab]';
 document.querySelectorAll(TAB_BTNS).forEach(b => b.onclick = () => {
+  leaveDetailHist();
   document.querySelectorAll(TAB_BTNS).forEach(x => x.classList.toggle('active', x === b));
   document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.id === 'tab-' + b.dataset.tab));
   placeRangeBar(b.dataset.tab);
@@ -2721,18 +2722,65 @@ function wkPanel(box, ev, mode, draft) {
 // ---------- Dettaglio uscita ----------
 // Il dettaglio ricorda da dove è stato aperto (attività, calendario o dashboard) e la posizione di scorrimento.
 const TAB_NAMES = { acts: 'Storico', cal: 'Calendario', dash: 'Dashboard', ana: 'Analisi', plan: 'Piano' };
-let backTo = { tab: 'acts', scroll: 0 };
+let backTo = { tab: 'acts', scroll: 0 }, detailHist = false;
+// lasciato il dettaglio da una voce del menu: la sua voce di cronologia non serve più
+function leaveDetailHist() {
+  if (!detailHist || !document.querySelector('#tab-detail.active')) return;
+  detailHist = false;
+  if (history.state?.kairos === 'detail') history.back();
+}
+try { history.scrollRestoration = 'manual'; } catch { /* ok */ } // lo scorrimento lo rimette l'app, non il browser
+if (history.state?.kairos) try { history.replaceState(null, ''); } catch { /* ok */ } // ricaricando si riparte dalla Dashboard
 function showTab(name) {
   if (name === 'detail') {
     const cur = document.querySelector('.tab.active')?.id.replace('tab-', '');
     if (cur && cur !== 'detail') backTo = { tab: cur, scroll: window.scrollY };
     $('backBtn').textContent = '← ' + (TAB_NAMES[backTo.tab] || 'Indietro');
-  }
+    // una voce nella cronologia: il «indietro» del telefono (gesto dal bordo su Android, Safari) torna dove eri
+    if (cur && cur !== 'detail' && !detailHist) { try { history.pushState({ kairos: 'detail' }, ''); detailHist = true; } catch { /* ok */ } }
+  } else leaveDetailHist();
   document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.id === 'tab-' + name)); placeRangeBar(name);
   document.querySelectorAll(TAB_BTNS).forEach(x => x.classList.toggle('active', x.dataset.tab === name));
   window.scrollTo(0, 0);
 }
-$('backBtn').onclick = () => { showTab(backTo.tab); window.scrollTo(0, backTo.scroll); };
+const detailBack = () => { detailHist = false; showTab(backTo.tab); window.scrollTo(0, backTo.scroll); };
+$('backBtn').onclick = () => { if (detailHist && history.state?.kairos === 'detail') history.back(); else detailBack(); };
+addEventListener('popstate', () => { if (detailHist && document.querySelector('#tab-detail.active')) detailBack(); else detailHist = false; });
+
+// Scorri col dito da sinistra verso destra = il pulsante «indietro» della pagina:
+// dettaglio uscita → ← (dove eri), Calendario → ‹ mese precedente (il Piano ha già il suo scorrimento per le settimane).
+// Su grafici, mappa e zone che si toccano/scorrono vale solo partendo dal bordo sinistro dello schermo.
+(function backSwipe() {
+  const target = () => document.querySelector('#tab-detail.active') ? $('backBtn')
+    : document.querySelector('#tab-cal.active [data-cal="-1"]');
+  const NO = 'canvas, .chart, .leaflet-container, #dBlk, .ra-reps, .ra-wh, input, select, textarea, [contenteditable], .wk-ed, .cal-inline, .pl-opts, .news, .lay-grip';
+  const hScroll = el => { for (; el && el !== document.body; el = el.parentElement) if (el.scrollWidth > el.clientWidth + 2 && /auto|scroll/.test(getComputedStyle(el).overflowX)) return true; return false; };
+  const ind = document.createElement('div'); ind.className = 'sw-back'; ind.textContent = '‹'; ind.setAttribute('aria-hidden', 'true'); document.body.append(ind);
+  let t0 = null, on = false;
+  const hide = () => { ind.classList.remove('show', 'go'); ind.style.transform = ''; on = false; };
+  addEventListener('touchstart', e => {
+    t0 = null; hide();
+    if (e.touches.length !== 1 || document.body.classList.contains('d-dragging') || document.querySelector('.news-ov')) return;
+    const t = e.touches[0], edge = t.clientX < 24;
+    if (!target() || (!edge && (e.target.closest?.(NO) || hScroll(e.target)))) return;
+    t0 = { x: t.clientX, y: t.clientY, ms: Date.now() };
+  }, { passive: true });
+  addEventListener('touchmove', e => {
+    if (!t0) return;
+    const t = e.touches[0], dx = t.clientX - t0.x, dy = t.clientY - t0.y;
+    if (!on && Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx)) { t0 = null; return; } // è uno scorrimento in verticale
+    if (document.body.classList.contains('d-dragging')) { t0 = null; hide(); return; }
+    if (dx > 12 && dx > Math.abs(dy) * 1.5) on = true;
+    if (on) { const k = Math.min(1, dx / 90); ind.classList.add('show'); ind.classList.toggle('go', k >= 1); ind.style.transform = `translate(${-40 + 56 * k}px, -50%)`; }
+  }, { passive: true });
+  const end = e => {
+    const go = t0 && on && e.type === 'touchend' && (() => { const t = e.changedTouches[0], dx = t.clientX - t0.x, dy = t.clientY - t0.y; return dx >= 90 && dx > Math.abs(dy) * 1.5; })();
+    t0 = null; hide();
+    if (go) target()?.click();
+  };
+  addEventListener('touchend', end, { passive: true });
+  addEventListener('touchcancel', end, { passive: true });
+})();
 
 // Km in salita/piano/discesa, velocità max e minima in movimento, quote max/min, dagli stream dell'uscita.
 function terrainStats(s) {
