@@ -12,9 +12,10 @@ import { renderCalendar, renderEventDetail, detailCols, linkSteps, barCursor, se
 import { fuelPlan, fuelHtml, setStartHabits } from './fuel.js';
 import { renderAnalysis, goalCard, powerCurveCard, fitCP } from './analysis.js';
 import { drawRideAnalysis } from './rideana.js';
-import { habits, renderHabits, buildPlan, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange, blockWindow } from './plan.js';
+import { roadFactor } from './road.js';
+import { habits, renderHabits, buildPlan, tssRate, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange, blockWindow } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v367.02';
+const APP_VERSION = 'v368';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -1822,6 +1823,9 @@ async function render() {
 
   // Piano: obiettivo e abitudini
   const hab = habits(acts);
+  // fattore strada: quanto rendi fuori rispetto alla stima del Piano (TSS all'ora), dalle uscite all'aperto
+  let road = null;
+  try { road = roadFactor({ acts, events, ftp: settings.ftp, hab, ratePct: tssRate(hab).pct }); } catch (e) { console.error('roadFactor', e); }
   setStartHabits(acts); // orario abituale di partenza, per il consiglio di integrazione «prima»
   // Settimane con giorni tolti nel Piano ("Non posso"): quanto carico manca al previsto (lunedì → TSS).
   // La scheda Obiettivo lo usa nella linea della fitness; le settimane dopo possono recuperarlo.
@@ -1832,7 +1836,7 @@ async function render() {
     const mons = new Set(Object.entries(edits).filter(([, e]) => e?.skip || e?.kind === 'rest').map(([k]) => mondayOf(new Date(k + 'T12:00:00').getTime())));
     if (!goal || !mons.size) return cuts;
     const last = Math.max(...mons);
-    const base = { habits: hab, pmc: p, events, acts, others, goal, ftp: settings.ftp, edits };
+    const base = { habits: hab, pmc: p, events, acts, others, goal, ftp: settings.ftp, edits, road };
     let plan = buildPlan({ ...base, ready });
     for (let k = 0, ext = p, extActs = acts; k < 14 && plan.wkStart <= last; k++) {
       if (mons.has(plan.wkStart) && plan.target > plan.total) cuts.set(plan.wkStart, plan.target - plan.total);
@@ -1884,7 +1888,7 @@ async function render() {
       };
       const weekPlan = (off, ov = {}) => {
         let goal2 = goal; try { goal2 = JSON.parse(localStorage.getItem('goal')) || goal; } catch { /* ok */ }
-        const base = { habits: hab, pmc: p, events, acts, others, goal: goal2, ftp: settings.ftp, edits, signals: dlSignals, ...ov };
+        const base = { habits: hab, pmc: p, events, acts, others, goal: goal2, ftp: settings.ftp, edits, signals: dlSignals, road, ...ov };
         let plan = buildPlan({ ...base, ready }), src = p; // src: fitness giorno per giorno fino al lunedì (reale, poi prevista)
         if (off < 0) plan = buildPlan({ ...base, weekStart: addDays(plan.wkStart, 7 * off) });
         else for (let k = 1, ext = p, extActs = acts; k <= off; k++) {
@@ -2107,7 +2111,7 @@ async function render() {
   pairHalves(); // alcune schede compaiono o spariscono in base ai dati
   // Analisi avanzate
   if (BETA) renderAnalysis({
-    acts, p, events, dayLoads, settings, curve90: icuCurve, chart, resample, openDetail, R,
+    acts, p, events, dayLoads, settings, curve90: icuCurve, chart, resample, openDetail, R, road,
     getCurve,
     loadStreams: async a => { const st = await fetchStreams(settings, a.id); await putAct({ ...a, streams: st }); return st; },
   });
@@ -2157,7 +2161,7 @@ const BETA = true; // scheda Analisi e schede spostabili: pubblicate per tutti
 // La Readiness non è spostabile: resta sempre in cima alla Dashboard
 // disposizione di partenza (chi non ha mai spostato le schede); chi le ha sistemate tiene la sua
 const DASH_DEFAULT = ['kpis', 'workout', 'pmc', 'advice', 'well', 'weight', 'cp', 'curve', 'ef', 'dur', 'week'];
-const CARD_ORDER = [...DASH_DEFAULT, 'zones', 'month', 'year', 'rec', 'radarPower', 'radarHr', 'climb', 'trip', 'heat']; // l'obiettivo sta nella pagina Piano
+const CARD_ORDER = [...DASH_DEFAULT, 'zones', 'month', 'year', 'rec', 'radarPower', 'radarHr', 'climb', 'trip', 'heat', 'road']; // l'obiettivo sta nella pagina Piano
 const NEW_CARDS = new Set(['climb', 'trip', 'weight']);
 function dashCards() {
   if (BETA) try {

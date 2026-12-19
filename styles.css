@@ -1491,3 +1491,24 @@ button.ra-vr.me { font-weight: 700; background: color-mix(in srgb, #2f6fde 9%, t
 .sw-back { position: fixed; left: 0; top: 50%; z-index: 60; width: 40px; height: 40px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 26px; line-height: 1; padding-bottom: 3px; box-sizing: border-box; background: var(--card); color: var(--muted); border: 1px solid var(--line); box-shadow: 0 4px 14px rgba(0, 0, 0, .18); transform: translate(-48px, -50%); opacity: 0; pointer-events: none; transition: opacity .12s, background .12s, color .12s; }
 .sw-back.show { opacity: 1; }
 .sw-back.go { background: var(--accent, #2f6fde); color: #fff; border-color: transparent; }
+/* Fattore strada (Analisi) */
+.rf-t { display: grid; font-variant-numeric: tabular-nums; }
+.rf-r { display: grid; grid-template-columns: minmax(0, 1fr) 46px 52px 52px 74px; gap: 6px; align-items: center; padding: 7px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+.rf-r > span:not(:first-child) { text-align: right; }
+.rf-r i { font-style: normal; color: var(--muted); font-size: 12px; }
+.rf-h { font-size: 11px; color: var(--muted); padding: 0 0 4px; }
+.rf-d > summary { cursor: pointer; list-style: none; }
+.rf-d > summary::-webkit-details-marker { display: none; }
+.rf-d > summary > span:first-child::before { content: '▸ '; color: var(--muted); }
+.rf-d[open] > summary > span:first-child::before { content: '▾ '; }
+.rf-l { display: grid; padding: 2px 0 6px; }
+.rf-i { display: grid; grid-template-columns: 60px minmax(0, 1fr) 20px 64px 46px; gap: 6px; align-items: center; text-align: left; font: inherit; font-size: 12.5px; color: var(--text); background: none; border: 0; border-bottom: 1px dashed var(--line); padding: 5px 0; cursor: pointer; }
+.rf-i > span:nth-child(2) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rf-i > span:first-child { color: var(--muted); }
+.rf-i b { text-align: right; } .rf-i b i { font-style: normal; font-weight: 400; color: var(--muted); }
+.rf-i em { font-style: normal; font-weight: 600; text-align: right; }
+.rf-days { display: flex; flex-wrap: wrap; gap: 6px; }
+.rf-day { display: inline-flex; gap: 6px; align-items: baseline; border: 1px solid var(--line); border-radius: 999px; padding: 3px 10px; font-size: 12.5px; color: var(--muted); }
+.rf-day b { color: var(--text); } .rf-day em { font-style: normal; font-weight: 700; }
+.pl-rf { color: #d98a00; font-weight: 600; white-space: nowrap; }
+@media (max-width: 380px) { .rf-r { grid-template-columns: minmax(0, 1fr) 40px 46px 46px 66px; gap: 4px; font-size: 13px; } }

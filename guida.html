@@ -977,6 +977,7 @@
           <li><b>Quanto hai scalato</b> e <b>In viaggio</b>: l'anno solare in corso.</li>
           <li><b>Anno a quadretti</b>: l'anno che scegli con le frecce.</li>
           <li><b>Bacheca dei record</b>: tutta la tua storia.</li>
+          <li><b>Fattore strada</b>: le uscite all'aperto delle ultime 12 settimane.</li>
         </ul></li>
     </ul>
 
@@ -1215,6 +1216,23 @@
             <li><b>🚴</b>: dove sei arrivato.</li>
           </ul></li>
         <li><b>Attenzione</b>: le distanze sono in linea d'aria; su strada sarebbero circa <b>un quarto in più</b>.</li>
+      </ul>
+    </div>
+
+    <div class="gc" id="fattore-strada"><h3>🛣️ Fattore strada</h3>
+      <ul class="pts">
+        <li><b>A cosa serve</b>: fuori, a parità di tempo, fai più TSS che sui rulli (salite, rilanci, vento, gruppo). Il Piano stima un giro come sui rulli, a watt costanti: il fattore dice quanto rendi di più, così la fitness prevista segue quella vera.</li>
+        <li><b>Come si calcola</b>: per ogni uscita all'aperto (con potenza, da 1h, ultime 12 settimane, gare escluse) i TSS all'ora fatti diviso quelli che il Piano darebbe allo stesso tipo di uscita, con la stessa intensità del fondo che usa per quel giorno. Il fattore è il totale fatto diviso il totale stimato, tra <b>×1,00</b> e <b>×1,50</b>. Servono almeno <b>4 uscite</b>.</li>
+        <li><b>Il tipo di ogni uscita</b>:
+          <ul>
+            <li><b>📅 Con l'allenamento in calendario</b> quel giorno: il tipo e i TSS previsti vengono da lì (il confronto più preciso), se la durata è simile.</li>
+            <li><b>Con lavori</b>: almeno 10′ in tratti regolari da 3′ in su sopra l'83% della FTP.</li>
+            <li><b>Gruppo</b>: IF da 0,75 e tanti strappi (potenza normalizzata molto sopra la media, tempo in Z5+ a pezzetti).</li>
+            <li><b>Lunga</b>: da 2h30 con IF sotto 0,80. <b>Facile</b>: IF sotto 0,75 e almeno il 70% in Z1–Z2. <b>Mista</b>: le altre, contano solo nel fattore generale.</li>
+          </ul></li>
+        <li><b>Piatto o mosso</b> ⛰️: da 8 m di dislivello per km. Con almeno 3 uscite il tipo ha un fattore per il piatto e uno per il mosso; con meno vale quello del tipo, poi quello generale.</li>
+        <li><b>Tocca un tipo</b>: le uscite usate, con TSS fatti / stimati. Toccane una per aprirla.</li>
+        <li><b>Nel Piano</b>: i giorni all'aperto (proposti o già in calendario) hanno i TSS stimati per il tuo fattore, con accanto «su strada ×1,20». Il tipo è quello proposto (il fondo di un giorno in cui di solito esci in gruppo usa il fattore del gruppo), il dislivello quello tipico di quel giorno. Così il carico della settimana e le durate tengono conto di quanto rendi fuori.</li>
       </ul>
     </div>
 
@@ -1620,6 +1638,7 @@
         <li><b>Massimo di un giorno</b>: nessuna proposta supera <b>3,5 volte la tua fitness</b> in TSS (almeno 150; il 30% in più per la lunga).</li>
         <li><b>Forma prevista</b>: se quel giorno è sotto <b>−30</b>, il lavoro di qualità diventa fondo.</li>
         <li><b>Allenamenti già in calendario</b>: contano. Una lunga o un lavoro intenso già pianificato (anche caricato dal piano) non viene raddoppiato.</li>
+        <li><b>Giri all'aperto</b>: i TSS stimati sono moltiplicati per il tuo <a href="#fattore-strada">fattore strada</a> («su strada ×1,20» accanto ai TSS), anche per gli allenamenti già in calendario nei giorni in cui esci fuori.</li>
         <li><b>Settimana dell'obiettivo</b>: niente lunga, il giorno prima <b>attivazione</b> (45′ facili con 3×1′ forti), il giorno dopo <b>recupero</b>; negli ultimi 3 giorni prima e nei 3 giorni dopo niente qualità né lunga.</li>
         <li><b>Se la settimana resta sotto il carico</b>:
           <ul>
@@ -2707,7 +2726,7 @@
         <li><b>All'inizio</b>:
           <ul>
             <li><b>Dashboard</b>: Numeri del periodo, Allenamento consigliato, Fitness · Fatica · Forma, Consigli, Recupero, Potenza critica, Curva di potenza, Efficienza aerobica, Durabilità, Carico settimanale.</li>
-            <li><b>Analisi</b>: Tempo nelle zone, Volume mensile, Quest'anno, Bacheca dei record, Livelli di potenza, Zone cardiache, Quanto hai scalato, In viaggio, Anno a quadretti.</li>
+            <li><b>Analisi</b>: Tempo nelle zone, Volume mensile, Quest'anno, Bacheca dei record, Livelli di potenza, Zone cardiache, Quanto hai scalato, In viaggio, Anno a quadretti, Fattore strada.</li>
           </ul>
           <p class="after">Se hai già spostato le schede, resta la tua disposizione.</p></li>
         <li><b>Larghezza</b> (schermi larghi): il pulsantino in alto su ogni scheda la mette a <b>metà riga</b> (affiancata) o a <b>tutta riga</b>. Le mezze schede si affiancano a due a due; una rimasta sola si allarga a tutta riga.</li>

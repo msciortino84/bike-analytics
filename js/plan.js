@@ -1049,6 +1049,18 @@ const tagWritten = d => {
   return d;
 };
 export const isQuality = k => ['tempo', 'sweetspot', 'threshold', 'vo2'].includes(k);
+// Il fattore per un giorno del Piano all'aperto: tipo (dal tipo di allenamento proposto) e dislivello del giorno;
+// con poche uscite di quel tipo vale il fattore generale. Sui rulli, nel recupero e nelle attivazioni: nessuno.
+// accanto ai TSS di un giorno all'aperto: il fattore strada usato
+export const roadTag = d => (d.roadF > 1 ? ` <span class="pl-rf">su strada ×${String(d.roadF.toFixed(2)).replace('.', ',')}</span>` : '');
+export function roadF(road, kind, wd) {
+  if (!road?.ok || !road.general) return 1;
+  const type = isQuality(kind) || kind === 'hard' ? 'lavori' : kind === 'long' ? 'lunga' : kind === 'endurance' || kind === 'easy' ? (road.dayType[wd] === 'gruppo' ? 'gruppo' : 'facile') : null;
+  if (!type) return 1;
+  const h = road.dayHill[wd];
+  return road.f[`${type}|${h}`] ?? road.f[type] ?? road.general;
+}
+
 
 const dur = s => { const mm = Math.floor(s / 60), ss = s % 60; return mm && ss ? `${mm}m${ss}s` : mm ? `${mm}m` : `${ss}s`; };
 const step = b => `- ${dur(b.secs)} ${b.from !== b.to ? `ramp ${b.from}-${b.to}%` : `${b.from}%`}${b.rpm ? ` ${b.rpm}` : ''}`;
@@ -1296,7 +1308,7 @@ function strengthWorkout(secs) {
 
 // Che tipo di allenamento è un evento già in calendario: dal nome dato dal piano ("Soglia · …"), dal tipo
 // (forza), dalla durata (lunga) o dall'intensità prevista. Stesse soglie dell'allenamento consigliato.
-function fixedKind(e, name, IF, hrs) {
+export function fixedKind(e, name, IF, hrs) {
   const byName = Object.entries(KIND_NAME).find(([, v]) => name.startsWith(v + ' ·'))?.[0];
   if (byName) return byName === 'sprint' ? 'vo2' : byName; // per il piano uno sprint è un lavoro duro come il VO2max
   if (/WeightTraining|Workout/i.test(e.type || '')) return 'strength';
@@ -1316,7 +1328,7 @@ const cleanName = n => String(n ?? '').replace(/^(MyWhoosh\s*-\s*)?\d{4}-\d{2}-\
 // ---------- Il piano ----------
 // ctx: { habits, pmc, events, acts, goal, ready, ftp, now }
 // edits: modifiche dell'utente per giorno ({ 'AAAA-MM-GG': { skip, add, kind, secs, sets, work, pct, ok, sent } })
-export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = null, ready = null, ftp = null, now = Date.now(), edits = {}, noAlt = false, weekStart = null, others = [], signals = null } = {}) {
+export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = null, ready = null, ftp = null, now = Date.now(), edits = {}, noAlt = false, weekStart = null, others = [], signals = null, road = null } = {}) {
   const args = arguments[0];
   const today = sod(now);
   // La settimana del piano: quella in corso (lunedì–domenica); di domenica si guarda già la prossima
@@ -1401,7 +1413,9 @@ export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = 
       const e = fixed[0], hrs = (e.duration || 0) / 3600, IF = e.load && hrs ? Math.sqrt(e.load / hrs / 100) : 0;
       const name = String(e.name || '').replace(/^\d{4}-\d{2}-\d{2}\s*-?\s*/, '');
       const fk = fixedKind(e, name, IF, hrs);
-      Object.assign(day, { state: 'fixed', event: e, fk, name, tss: e.load || 0, secs: e.duration || 0, hard: /RACE/.test(e.category || '') || isQuality(fk) || fk === 'hard' });
+      // allenamento in bici in un giorno all'aperto: i TSS di intervals contano come sui rulli, si usa il fattore strada
+      const rf = e.category === 'WORKOUT' && fk !== 'strength' && e.load > 0 && !indoor(day) ? roadF(road, fk, wd) : 1;
+      Object.assign(day, { state: 'fixed', event: e, fk, name, tss: rf > 1 ? Math.round(e.load * rf) : e.load || 0, ...(rf > 1 ? { roadF: rf, tss0: e.load } : {}), secs: e.duration || 0, hard: /RACE/.test(e.category || '') || isQuality(fk) || fk === 'hard' });
     } else if (g && date === g.date) Object.assign(day, { state: 'goal', name: g.name || 'Obiettivo', tss: 0, secs: 0, hard: true });
     else { day.state = 'free'; day.edit = edits[dayKey(date)] || null; }
     plan.push(day);
@@ -1711,8 +1725,14 @@ export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = 
     const r = d.habit.secs > 0 && (d.habit.qualShare || 0) < QS && (d.habit.hardShare || 0) < QS ? d.habit.tss / (d.habit.secs / 3600) : 0;
     return Math.max(65, Math.min(75, r > 0 ? Math.round(100 * Math.sqrt(r / 100)) : rate.pct || 68));
   };
-  const build = (d, secs) => {
-    if (!d.kind || d.kind === 'rest') return Object.assign(d, makeWorkout('rest', 0, ftp));
+  // fattore strada: i TSS stimati di un giro all'aperto moltiplicati per quanto rendi davvero fuori (dalle tue uscite)
+  const roadOf = (d, wo) => {
+    const f = !indoor(d) && wo.tss > 0 ? roadF(road, d.kind, d.wd) : 1;
+    return Object.assign(wo, f > 1 ? { tss: Math.round(wo.tss * f), roadF: f, tss0: wo.tss } : { roadF: null, tss0: null });
+  };
+  const build = (d, secs) => Object.assign(d, roadOf(d, build0(d, secs)));
+  const build0 = (d, secs) => {
+    if (!d.kind || d.kind === 'rest') return makeWorkout('rest', 0, ftp);
     if (d.kind === 'strength') return Object.assign(d, makeWorkout('strength', d.edit?.secs || m(P.strength >= 2 ? 30 : 20), ftp));
     if (d.edit?.text) return tagWritten(Object.assign(d, makeWorkout(d.kind, d.edit.secs ?? secs ?? m(60), ftp, { v: vOf(d), ...(d.q || {}), ...d.edit }), written(d.edit.text)));
     if (sized(d)) return Object.assign(d, makeWorkout(d.kind, d.edit.secs ?? secs ?? m(60), ftp, { v: vOf(d), ...(d.q || {}), ...d.edit }));
@@ -1729,9 +1749,9 @@ export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = 
       d.why = `Readiness ${ready.score}: una serie in meno`;
     }
     // mai oltre il TSS massimo di un giorno (lo stesso limite di "↑ Aumenta")
-    const cap = dayTssCap(C0, d.kind === 'long' || satLong);
-    d.atCap = wo.tss > cap; // al tetto del giorno: per l'avviso sul carico della settimana
-    if (wo.tss > cap) wo = makeWorkout(d.kind, Math.round(secs * cap / wo.tss / m(5)) * m(5), ftp, { v: lv, ...q, ...(pct ? { pct } : {}) });
+    const cap = dayTssCap(C0, d.kind === 'long' || satLong), rf = !indoor(d) ? roadF(road, d.kind, d.wd) : 1; // con il fattore strada
+    d.atCap = wo.tss * rf > cap; // al tetto del giorno: per l'avviso sul carico della settimana
+    if (wo.tss * rf > cap) wo = makeWorkout(d.kind, Math.round(secs * cap / (wo.tss * rf) / m(5)) * m(5), ftp, { v: lv, ...q, ...(pct ? { pct } : {}) });
     return Object.assign(d, wo);
   };
   const flex = () => plan.filter(d => d.state === 'free' && d.kind && d.kind !== 'rest');
@@ -1784,7 +1804,7 @@ export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = 
       const tgt = Math.max(mins[d.kind] ?? (isQuality(d.kind) && indoor(d) && d.bnd ? d.bnd[0] : m(45)), Math.round((d.secs - over) / m(5)) * m(5)); // sui rulli non sotto il minimo del lavoro
       if (tgt >= d.secs) continue;
       const wo = makeWorkout(d.kind, tgt, ftp, isQuality(d.kind) ? { ...(d.q || {}), fit: indoor(d) } : { v: d.params?.v || 0, ...(d.params?.pct ? { pct: d.params.pct } : {}) });
-      if (wo.secs < d.secs) Object.assign(d, wo, { why: `accorciato per stare nelle ${fmtH(hoursCap)} a settimana` });
+      if (wo.secs < d.secs) Object.assign(d, roadOf(d, wo), { why: `accorciato per stare nelle ${fmtH(hoursCap)} a settimana` });
     }
     if (wkSecs() > hoursCap + m(10)) notes.push({ level: 'warn', text: `Con ${fmtH(hoursCap)} a settimana non ci sta tutto: la settimana resta di ${fmtH(wkSecs())}. Togli un giorno nell’obiettivo o aumenta le ore.` });
   }
@@ -1997,7 +2017,7 @@ export function renderPlan(el, plan, { svg = () => '', blocksOf = () => [], ftp 
     else if (d.state === 'fixed') {
       // toccato: il profilo del workout, come nel calendario e nelle proposte
       const prof = sel && d.event ? svg(blocksOf(d.event)) : '';
-      body = `<div class="pl-n">📌 ${esc(d.name)}</div>${prof}${d.secs || d.tss ? `<div class="pl-s">${[d.secs && fmtDur(d.secs), d.tss && `${d.tss} TSS`].filter(Boolean).join(' · ')}</div>` : ''}`;
+      body = `<div class="pl-n">📌 ${esc(d.name)}</div>${prof}${d.secs || d.tss ? `<div class="pl-s">${[d.secs && fmtDur(d.secs), d.tss && `${d.tss} TSS${roadTag(d)}`].filter(Boolean).join(' · ')}</div>` : ''}`;
     }
     else if (d.state === 'goal') body = `<div class="pl-n">🏁 ${esc(d.name)}</div><div class="pl-s">obiettivo</div>`;
     else if (d.kind === 'rest') {
@@ -2011,7 +2031,7 @@ export function renderPlan(el, plan, { svg = () => '', blocksOf = () => [], ftp 
       const tagEl = tkEd ? `<button class="pl-k pl-kb k-${d.tk}" data-dir="type" data-k="${key}" title="Cambia il tipo" aria-label="Tipo: ${esc(d.name)}, tocca per cambiarlo">${tagTxt}</button>`
         : `<span class="pl-k k-${d.written ? d.tk : d.kind}">${tagTxt}</span>`;
       body = `<div class="pl-n">${tagEl} ${esc(d.short)}${ed?.sent ? ' <span class="pl-sent">inviato</span>' : ''}</div>
-        ${d.kind === 'strength' ? `<ul class="pl-ex">${d.exercises.map(e => `<li>${esc(e.name)} <b>${esc(e.reps)}</b></li>`).join('')}<li class="pl-rec">Recupero ${d.rec} tra le serie</li></ul>` : svg(d.blocks)}<div class="pl-s">${fmtDur(d.secs)} · ${d.tss} TSS${tag(d)}${ed?.ok ? ' · <b class="pl-tag ok">✓ ok</b>' : ''}${ed?.mod && !ed.sent ? ' · <em>modificato</em>' : ''}</div>${sel && d.why ? `<div class="pl-why">${esc(d.why)}</div>` : ''}`;
+        ${d.kind === 'strength' ? `<ul class="pl-ex">${d.exercises.map(e => `<li>${esc(e.name)} <b>${esc(e.reps)}</b></li>`).join('')}<li class="pl-rec">Recupero ${d.rec} tra le serie</li></ul>` : svg(d.blocks)}<div class="pl-s">${fmtDur(d.secs)} · ${d.tss} TSS${roadTag(d)}${tag(d)}${ed?.ok ? ' · <b class="pl-tag ok">✓ ok</b>' : ''}${ed?.mod && !ed.sent ? ' · <em>modificato</em>' : ''}</div>${sel && d.why ? `<div class="pl-why">${esc(d.why)}</div>` : ''}`;
       if (onEdit && !ed?.sent && sel) {
         acts = `<button data-dir="less" data-k="${key}">↓ Riduci</button><button data-dir="more" data-k="${key}">↑ Aumenta</button>${d.kind !== 'strength' ? `<button data-dir="write" data-k="${key}">✎ Modifica</button>` : ''}<button data-skip="${key}">✕ Non posso</button>${ed?.mod ? `<button data-undo="${key}" title="Annulla la modifica" aria-label="Annulla la modifica">↺</button>` : ''}`;
         okBtn = `<button class="pl-okbtn${ed?.ok ? ' on' : ''}" data-ok="${key}" aria-pressed="${!!ed?.ok}" title="${ed?.ok ? 'Confermato: tocca per togliere' : 'Va bene così'}">${ed?.ok ? '✓ OK' : 'OK'}</button>`;

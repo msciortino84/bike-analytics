@@ -1,5 +1,6 @@
+import { roadCardHtml } from './road.js';
 import { decEval, DEC_VI, DEC_COAST, hrAtPower, weightAt } from './metrics.js';
-import { GOAL_TYPES, GOAL_STYLES, goalCheck, goalRef, hoursLoad, lastYearRef, HOURS_RAMP, HOURS_FULL, SAFE_RAMP, EASY_RAMP, cycleAvgOf, autoCycleInfo, noteCycleChange, yearMode, yearRows, seasonYear, yearProjection, YEAR_P, YEAR_W, YEAR_PCT, YEAR_BASE } from './plan.js';
+import { GOAL_TYPES, GOAL_STYLES, goalCheck, goalRef, hoursLoad, lastYearRef, HOURS_RAMP, HOURS_FULL, SAFE_RAMP, EASY_RAMP, cycleAvgOf, autoCycleInfo, noteCycleChange, yearMode, yearRows, seasonYear, yearProjection, YEAR_P, YEAR_W, YEAR_PCT, YEAR_BASE, roadF } from './plan.js';
 // Analisi avanzate (scheda "Analisi"; ogni scheda si può portare in Dashboard dalle Impostazioni).
 // CP e W′, efficienza aerobica, durabilità, pianificatore obiettivo (mostrato nella pagina Piano), anno a quadretti, record.
 const D = 864e5;
@@ -1208,8 +1209,16 @@ async function recCard(ctx) {
   $('recBody').querySelectorAll('[data-id]').forEach(el => { el.onclick = () => ctx.openDetail(byId.get(el.dataset.id)); });
 }
 
+// Fattore strada: quanto rendi fuori rispetto alla stima del Piano, per tipo di uscita; tocca un tipo per le uscite usate
+function roadCard(ctx) {
+  const el = $('roadBody'); if (!el) return;
+  el.innerHTML = roadCardHtml(ctx.road, roadF);
+  const byId = new Map(ctx.acts.map(a => [a.id, a]));
+  el.querySelectorAll('[data-id]').forEach(b => { b.onclick = () => { const a = byId.get(b.dataset.id); if (a) ctx.openDetail(a); }; });
+}
+
 export async function renderAnalysis(ctx) {
-  for (const f of [efCard, durCard, heatCard, climbCard, tripCard]) {
+  for (const f of [efCard, durCard, heatCard, climbCard, tripCard, roadCard]) {
     try { f(ctx); } catch (e) { console.error(f.name, e); }
   }
   for (const f of [cpCard, recCard]) f(ctx).catch(e => console.error(f.name, e));
