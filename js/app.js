@@ -15,7 +15,7 @@ import { drawRideAnalysis } from './rideana.js';
 import { roadFactor } from './road.js';
 import { habits, renderHabits, buildPlan, tssRate, setRoad, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange, blockWindow } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v369.02';
+const APP_VERSION = 'v369.03';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -1791,7 +1791,10 @@ async function render() {
       const y = new Date(a.date).getFullYear(), Y = years.get(y) || { t: T0(), by: new Map() };
       add(Y.t, a); add(Y.by.get(srcKey(a)) || Y.by.set(srcKey(a), T0()).get(srcKey(a)), a); add(all, a); years.set(y, Y);
     }
-    const nums = (t, key) => `<i>${t.n}</i><i>${thous(t.km)}</i><i>${t.up >= 1 ? thous(t.up) : '–'}${t.vup < 1 ? '' : key == null ? `<small>+${thous(t.vup)} virt.</small>` : `<button type="button" class="src-v${actSrc === key + '|v' ? ' on' : ''}" data-src="${esc(key)}|v" title="Mostra le uscite sui rulli con salite virtuali">+${thous(t.vup)} virt.</button>`}</i>`;
+    // salite virtuali: sotto il dislivello all'aperto; senza dislivello all'aperto (es. solo rulli) al suo posto, sulla stessa riga
+    const vEl = (t, key, solo) => { const txt = `${solo ? '' : '+'}${thous(t.vup)} virt.`;
+      return key == null ? `<small${solo ? ' class="solo"' : ''}>${txt}</small>` : `<button type="button" class="src-v${solo ? ' solo' : ''}${actSrc === key + '|v' ? ' on' : ''}" data-src="${esc(key)}|v" title="Mostra le uscite sui rulli con salite virtuali">${txt}</button>`; };
+    const nums = (t, key) => `<i>${t.n}</i><i>${thous(t.km)}</i><i>${t.up >= 1 ? thous(t.up) + (t.vup >= 1 ? vEl(t, key, false) : '') : t.vup >= 1 ? vEl(t, key, true) : '–'}</i>`;
     const srcBox = ra.length ? `<div class="src-box"><div class="src-h"><span>Fonte · ${perName()}</span><i>uscite</i><i>km</i><i>m D+</i></div>${[...years].sort((x, y) => y[0] - x[0]).map(([y, Y]) =>
       `<div class="src-y"><span>${y}</span>${nums(Y.t, null)}</div>` + [...Y.by].sort((x, z) => z[1].n - x[1].n).map(([n, t]) =>
       `<div role="button" tabindex="0" class="src-r${actSrc === n ? ' on' : ''}" data-src="${esc(n)}" style="--c:${n === 'Senza fonte' ? '#8891a0' : srcCol(n)}" aria-pressed="${actSrc === n}"><span>${esc(n)}</span>${nums(t, n)}</div>`).join('')).join('')}
