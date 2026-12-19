@@ -15,7 +15,7 @@ import { drawRideAnalysis } from './rideana.js';
 import { roadFactor } from './road.js';
 import { habits, renderHabits, buildPlan, tssRate, setRoad, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange, blockWindow } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v369';
+const APP_VERSION = 'v369.01';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -1040,7 +1040,7 @@ function activityCards(list, all, R) {
     html += `<div class="act-card click${bd.length ? ' star' : ''}" data-open="${a.id}">
       <div class="ac-dcol"><div class="ac-date"><b>${d.getDate()}</b><span>${d.toLocaleDateString('it-IT', { weekday: 'short' })}</span></div>${src ? `<span class="ac-src" style="--c:${srcCol(src)}"${a.dev ? ` title="${esc(a.dev)}"` : ''}>${esc(src)}</span>` : ''}</div>
       <div class="ac-body">
-        <div class="ac-title"><span>${esc(cleanName(a.name))}</span><button class="ac-del" data-del="${a.id}" title="Elimina dallo storico locale" aria-label="Elimina">✕</button></div>
+        <div class="ac-title"><span>${esc(cleanName(a.name))}</span></div>
         ${bd.length ? `<div class="ac-badges">${bd.map(([ic, w, t]) => `<span class="tip" data-tip="${t}">${ic} ${w}</span>`).join('')}</div>` : ''}
         <div class="ac-metrics ac-main">
           ${big('durata', fmtDur(a.movingTime), 'movingTime')}
@@ -1804,10 +1804,6 @@ async function render() {
   }
   $('actList').querySelectorAll('[data-ak]').forEach(b => b.onclick = () => { try { localStorage.setItem('actKind', b.dataset.ak); } catch { /* ok */ } actsShown = 300; render(); });
   if ($('actMore')) $('actMore').onclick = () => { actsShown += 300; render(); };
-  document.querySelectorAll('[data-del]').forEach(b => b.onclick = async e => {
-    e.stopPropagation();
-    if (confirm('Eliminare questa attività dallo storico locale?')) { await delAct(b.dataset.del); render(); }
-  });
   document.querySelectorAll('[data-open]').forEach(r => r.onclick = () => openDetail(acts.find(a => a.id === r.dataset.open)));
   // apri / chiudi un mese dello storico (senza ridisegnare la pagina)
   $('actList').querySelectorAll('.act-month[data-month]').forEach(h => h.onclick = () => {
@@ -3179,6 +3175,20 @@ async function openDetail(a) {
     }).catch(() => {});
   }
   $('dTitle').replaceChildren(dName, dSub);
+  // 🗑 in alto, accanto a «−»: elimina l'uscita dallo storico locale e torna indietro
+  let tr = $('dTrash');
+  if (!tr) {
+    tr = document.createElement('button');
+    tr.id = 'dTrash'; tr.className = 'cal-trash d-trash'; tr.title = 'Elimina dallo storico locale'; tr.setAttribute('aria-label', 'Elimina');
+    tr.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg>';
+    $('dTitle').parentElement.append(tr);
+  }
+  tr.hidden = !a.id || !!a.planned;
+  tr.onclick = async e => {
+    e.stopPropagation();
+    if (!confirm('Eliminare questa attività dallo storico locale?')) return;
+    await delAct(a.id); $('backBtn').click(); render();
+  };
   if (a.dups?.length) { const w = document.createElement('div'); w.className = 'd-dup'; w.textContent = dupText(a.dups); $('dTitle').append(w); }
   $('dBest').innerHTML = '<p class="hint">Caricamento…</p>';
   $('dFuel').hidden = true;
