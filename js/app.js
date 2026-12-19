@@ -14,7 +14,7 @@ import { renderAnalysis, goalCard, powerCurveCard, fitCP } from './analysis.js';
 import { drawRideAnalysis } from './rideana.js';
 import { habits, renderHabits, buildPlan, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange, blockWindow } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v367.01';
+const APP_VERSION = 'v367.02';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -2723,6 +2723,7 @@ function wkPanel(box, ev, mode, draft) {
 // Il dettaglio ricorda da dove è stato aperto (attività, calendario o dashboard) e la posizione di scorrimento.
 const TAB_NAMES = { acts: 'Storico', cal: 'Calendario', dash: 'Dashboard', ana: 'Analisi', plan: 'Piano' };
 let backTo = { tab: 'acts', scroll: 0 }, dropT = null, ignorePop = false, lastPop = 0;
+const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 // Cronologia: solo il dettaglio aggiunge una voce, così il gesto/tasto «indietro» del telefono lo chiude.
 // Le schede principali non ne aggiungono: lì il gesto di iOS non ha niente da fare (niente pagina che si ricarica).
 // Chiuso il dettaglio dall'app (←, scorrimento, menu) la sua voce si toglie poco dopo, se non l'ha già tolta il telefono.
@@ -2740,7 +2741,8 @@ function showTab(name) {
     if (cur && cur !== 'detail') backTo = { tab: cur, scroll: window.scrollY };
     $('backBtn').textContent = '← ' + (TAB_NAMES[backTo.tab] || 'Indietro');
     // una voce nella cronologia: il «indietro» del telefono (gesto dal bordo su Android, Safari) torna dove eri
-    if (cur && cur !== 'detail') { clearTimeout(dropT); if (history.state?.kairos !== 'detail') try { history.pushState({ kairos: 'detail' }, ''); } catch { /* ok */ } }
+    // su iPhone/iPad no: il gesto di iOS mostrerebbe una pagina bianca e ricaricherebbe lento; lì basta il nostro scorrimento, immediato
+    if (cur && cur !== 'detail' && !IOS) { clearTimeout(dropT); if (history.state?.kairos !== 'detail') try { history.pushState({ kairos: 'detail' }, ''); } catch { /* ok */ } }
   } else leaveDetailHist();
   document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.id === 'tab-' + name)); placeRangeBar(name);
   document.querySelectorAll(TAB_BTNS).forEach(x => x.classList.toggle('active', x.dataset.tab === name));
