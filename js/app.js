@@ -17,7 +17,7 @@ import { cloudDevice, cloudReady, cloudOn, cloudUser, cloudHello, cloudForget, c
 import { usersHtml, userHtml } from './cloudadmin.js';
 import { habits, renderHabits, buildPlan, tssRate, setRoad, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange, blockWindow } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v371.02';
+const APP_VERSION = 'v372';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -192,12 +192,43 @@ function chart(id, cfg) {
 
 // ---------- Navigazione ----------
 // schede: i pulsanti del menu e l'ingranaggio delle impostazioni nell'intestazione
-const TAB_BTNS = 'nav button[data-tab], .head-actions [data-tab]';
+const TAB_BTNS = 'nav button[data-tab]';
+// nome della pagina nell'intestazione, accanto al ☰
+const PAGE_TITLES = { dash: 'Dashboard', ana: 'Analisi', plan: 'Piano', cal: 'Calendario', acts: 'Attività', set: 'Impostazioni', detail: 'Dettaglio' };
+function setPageTitle(tab) { const t = PAGE_TITLES[tab] || ''; $('pageTitle').textContent = t; document.title = t ? `Kairos · ${t}` : 'Kairos'; }
+// Menu laterale. Schermo largo: sempre visibile, la freccia lo riduce a sole icone (scelta salvata sul dispositivo).
+// Telefono e tablet stretto: si apre col ☰ sopra la pagina e si chiude toccando una voce, fuori dal menu o con Esc.
+const NAV_WIDE = matchMedia('(min-width: 900px)');
+const navMini = () => { try { return localStorage.getItem('navMini') === '1'; } catch { return false; } };
+function placeSideNav() {
+  document.body.classList.toggle('side-nav', NAV_WIDE.matches);
+  document.body.classList.toggle('nav-mini', NAV_WIDE.matches && navMini());
+  const m = NAV_WIDE.matches && navMini();
+  ['title', 'aria-label'].forEach(a => $('navMini').setAttribute(a, m ? 'Allarga il menu' : 'Riduci il menu'));
+  if (NAV_WIDE.matches) closeNav();
+}
+function openNav() {
+  document.body.classList.add('nav-open'); $('navScrim').hidden = false; $('menuBtn').setAttribute('aria-expanded', 'true');
+}
+function closeNav() {
+  if (!document.body.classList.contains('nav-open')) return;
+  document.body.classList.remove('nav-open'); $('navScrim').hidden = true; $('menuBtn').setAttribute('aria-expanded', 'false');
+}
+$('menuBtn').onclick = () => (document.body.classList.contains('nav-open') ? closeNav() : openNav());
+$('navScrim').onclick = closeNav;
+addEventListener('keydown', e => { if (e.key === 'Escape') closeNav(); });
+$('navMini').onclick = () => {
+  try { localStorage.setItem('navMini', navMini() ? '0' : '1'); } catch { /* ok */ }
+  placeSideNav();
+  setTimeout(() => dispatchEvent(new Event('resize')), 220); // i grafici si adattano alla nuova larghezza
+};
+NAV_WIDE.addEventListener('change', placeSideNav);
+placeSideNav();
 document.querySelectorAll(TAB_BTNS).forEach(b => b.onclick = () => {
   leaveDetailHist();
   document.querySelectorAll(TAB_BTNS).forEach(x => x.classList.toggle('active', x === b));
   document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.id === 'tab-' + b.dataset.tab));
-  placeRangeBar(b.dataset.tab);
+  placeRangeBar(b.dataset.tab); setPageTitle(b.dataset.tab); closeNav();
   window.scrollTo(0, 0); // il menu resta fisso: una scheda nuova si apre sempre dall'inizio
   cloudCount('tab_' + b.dataset.tab); // uso dell'app (per l'amministratore)
   if (b.dataset.tab === 'set') drawCloud();
@@ -1441,20 +1472,11 @@ for (const id of ['rangeFrom', 'rangeTo']) $(id).addEventListener('change', () =
 
 // Menu e barra date restano attaccati in alto mentre si scorre. Il menu, quando è attaccato, si sposta sotto
 // la barra di stato dell'iPhone; la barra date si ferma sotto il menu e diventa compatta (solo telefono, via CSS)
-const navEl = $('mainNav'), headEl = document.querySelector('header'), headActs = document.querySelector('.head-actions');
-// Il menu entra nell'intestazione, che resta fissa in alto con logo e pulsanti:
-// schermo largo = una riga sola (logo, menu al centro, pulsanti); telefono = logo e pulsanti sopra, menu sotto.
-const WIDE = matchMedia('(min-width: 900px)');
+const headEl = document.querySelector('header');
+// L'intestazione (☰, nome della pagina, Sincronizza) resta fissa in alto; la barra date si ferma sotto di lei
 const navH = () => headEl.getBoundingClientRect().height;
 const setNavH = () => document.documentElement.style.setProperty('--nav-h', navH() + 'px');
-function placeNav() {
-  if (navEl.parentNode !== headEl) headEl.insertBefore(navEl, headActs);
-  document.body.classList.add('fixed-head');
-  document.body.classList.toggle('wide-head', WIDE.matches);
-  setNavH();
-}
-WIDE.addEventListener('change', () => { placeNav(); onStick(); });
-placeNav();
+setNavH();
 // border-box: conta anche i margini interni (la barra di stato dell'iPhone), non solo il contenuto
 new ResizeObserver(setNavH).observe(headEl, { box: 'border-box' });
 function onStick() {
@@ -2895,7 +2917,7 @@ function showTab(name) {
     if (cur && cur !== 'detail' && !IOS) { clearTimeout(dropT); if (history.state?.kairos !== 'detail') try { history.pushState({ kairos: 'detail' }, ''); } catch { /* ok */ } }
   } else leaveDetailHist();
   if (name === 'detail') cloudCount('detail'); // uso dell'app (per l'amministratore)
-  document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.id === 'tab-' + name)); placeRangeBar(name);
+  document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.id === 'tab-' + name)); placeRangeBar(name); setPageTitle(name); closeNav();
   document.querySelectorAll(TAB_BTNS).forEach(x => x.classList.toggle('active', x.dataset.tab === name));
   window.scrollTo(0, 0);
 }
@@ -2907,22 +2929,32 @@ addEventListener('popstate', () => {
   if (document.querySelector('#tab-detail.active') && history.state?.kairos !== 'detail') detailBack(); // «indietro» del telefono
 });
 
-// Scorri col dito da sinistra verso destra = il pulsante «indietro» della pagina:
-// dettaglio uscita → ← (dove eri), Calendario → ‹ mese precedente (il Piano ha già il suo scorrimento per le settimane).
+// Scorri col dito da sinistra verso destra (telefono e tablet stretto):
+// dettaglio uscita → ← (dove eri); Calendario → ‹ mese precedente e Piano → settimana precedente, ma partendo
+// dal bordo sinistro apre il menu; tutte le altre pagine → apre il menu. Col menu aperto, scorrendo verso sinistra si chiude.
 // Su grafici, mappa e zone che si toccano/scorrono vale solo partendo dal bordo sinistro dello schermo.
 (function backSwipe() {
-  const target = () => document.querySelector('#tab-detail.active') ? $('backBtn')
-    : document.querySelector('#tab-cal.active [data-cal="-1"]');
+  const navOk = () => !document.body.classList.contains('side-nav'); // schermo largo: il menu è già visibile
+  const action = edge => {
+    if (document.querySelector('#tab-detail.active')) return { el: $('backBtn'), sym: '‹' };
+    if (document.querySelector('#tab-cal.active') && !(edge && navOk())) { const el = document.querySelector('#tab-cal.active [data-cal="-1"]'); return el && { el, sym: '‹' }; }
+    if (document.querySelector('#tab-plan.active') && !edge) return null; // nel Piano lo scorrimento cambia settimana: il menu solo dal bordo
+    return navOk() ? { open: true, sym: '☰' } : null;
+  };
   const NO = 'canvas, .chart, .leaflet-container, #dBlk, .ra-wh, input, select, textarea, [contenteditable], .wk-ed, .cal-inline, .pl-opts, .news, .lay-grip';
   const hScroll = el => { for (; el && el !== document.body; el = el.parentElement) if (el.scrollWidth > el.clientWidth + 2 && /auto|scroll/.test(getComputedStyle(el).overflowX)) return true; return false; };
   const ind = document.createElement('div'); ind.className = 'sw-back'; ind.textContent = '‹'; ind.setAttribute('aria-hidden', 'true'); document.body.append(ind);
-  let t0 = null, on = false;
+  let t0 = null, on = false, act = null, shut = null;
   const hide = () => { ind.classList.remove('show', 'go'); ind.style.transform = ''; on = false; };
   addEventListener('touchstart', e => {
-    t0 = null; hide();
+    t0 = null; shut = null; hide();
     if (e.touches.length !== 1 || document.body.classList.contains('d-dragging') || document.querySelector('.news-ov')) return;
     const t = e.touches[0], edge = t.clientX < 24;
-    if (!target() || (!edge && (e.target.closest?.(NO) || hScroll(e.target)))) return;
+    // menu aperto: si chiude scorrendo verso sinistra
+    if (document.body.classList.contains('nav-open')) { shut = { x: t.clientX, y: t.clientY }; return; }
+    act = action(edge);
+    if (!act || (!edge && (e.target.closest?.(NO) || hScroll(e.target)))) return;
+    ind.textContent = act.sym;
     t0 = { x: t.clientX, y: t.clientY, ms: Date.now() };
   }, { passive: true });
   addEventListener('touchmove', e => {
@@ -2934,9 +2966,15 @@ addEventListener('popstate', () => {
     if (on) { const k = Math.min(1, dx / 90); ind.classList.add('show'); ind.classList.toggle('go', k >= 1); ind.style.transform = `translate(${-40 + 56 * k}px, -50%)`; }
   }, { passive: true });
   const end = e => {
+    if (shut) {
+      const t = e.changedTouches[0], dx = t.clientX - shut.x, dy = t.clientY - shut.y; shut = null;
+      if (e.type === 'touchend' && dx <= -60 && -dx > Math.abs(dy) * 1.5) closeNav();
+      return;
+    }
     const go = t0 && on && e.type === 'touchend' && (() => { const t = e.changedTouches[0], dx = t.clientX - t0.x, dy = t.clientY - t0.y; return dx >= 90 && dx > Math.abs(dy) * 1.5; })();
     t0 = null; hide();
-    if (go && Date.now() - lastPop > 900) target()?.click(); // se il telefono è già tornato indietro col suo gesto, non si torna due volte
+    if (!go || Date.now() - lastPop <= 900) return; // se il telefono è già tornato indietro col suo gesto, non si torna due volte
+    if (act?.open) openNav(); else act?.el?.click();
   };
   addEventListener('touchend', end, { passive: true });
   addEventListener('touchcancel', end, { passive: true });
