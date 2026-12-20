@@ -12,50 +12,61 @@
   </script>
   <style>
     .guide { max-width: 980px; margin: 0 auto; padding: 0 16px 60px; }
-    .g-hero { display: flex; align-items: center; gap: 14px; padding: 18px 0 8px; }
-    .g-hero img { width: 54px; height: 54px; filter: drop-shadow(0 0 8px #ffd16666); }
-    .g-hero h1 { margin: 0; font-size: 26px; }
-    .g-hero p { margin: 2px 0 0; color: var(--muted); }
-    .g-back { display: inline-block; margin: 14px 0 4px; color: var(--accent); text-decoration: none; font-weight: 600; }
-    /* barra fissa in alto, piena: sull'iPhone copre la zona della barra di stato, così il testo non ci scorre sotto sfocato */
-    .g-top { position: sticky; top: 0; z-index: 5; background: var(--bg); margin: 0 -16px; padding: calc(10px + env(safe-area-inset-top)) 16px 10px; border-bottom: 1px solid var(--line); }
-    .g-top .g-back { margin: 0; }
-    .toc { position: static; display: flex; flex-wrap: wrap; justify-content: flex-start; gap: 6px; margin: 12px 0 18px; padding: 0; background: none; border: 0; overflow: visible; } /* non la barra fissa dell'app */
-    .toc a { text-decoration: none; color: var(--text); background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 5px 12px; font-size: 13px; }
-    .toc a:hover { border-color: var(--accent); color: var(--accent); }
-    section.g { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 18px; margin-bottom: 16px; scroll-margin-top: calc(60px + env(safe-area-inset-top)); }
-    section.g > h2 { font-size: 19px; color: var(--text); margin: 0 0 4px; display: flex; align-items: center; gap: 8px; }
-    section.g > .lead { color: var(--muted); margin: 0 0 12px; }
-    h3 { font-size: 15px; margin: 18px 0 6px; }
-    .g ul { padding-left: 20px; margin: 6px 0; } .g li { margin-bottom: 5px; }
-    .kw { font-weight: 700; color: var(--accent); }
-    .kw.g1 { color: #1f9d55; } .kw.o { color: #d98a00; } .kw.r { color: #d64545; } .kw.p { color: #7b3fbf; }
-    .kw.b { color: #2f6fde; } .kw.gr { color: #8891a0; } .kw.y { color: #c99700; } .kw.az { color: #4a9fe0; }
-    .split { display: grid; grid-template-columns: 170px 1fr; gap: 18px; align-items: start; }
-    @media (max-width: 700px) { .split { grid-template-columns: 1fr; } .split > svg, .split > .fig { justify-self: center; } }
-    .fig { display: block; max-width: 100%; }
-    .tbl { width: 100%; border-collapse: collapse; font-size: 14px; margin: 8px 0; }
-    .tbl th, .tbl td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
-    .tbl th { color: var(--muted); font-weight: 600; font-size: 12.5px; }
-    .chip { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 700; color: #fff; }
-    .tip { background: color-mix(in srgb, var(--accent) 8%, var(--bg)); border-left: 4px solid var(--accent); padding: 9px 12px; border-radius: 8px; margin: 10px 0; font-size: 14px; }
-    .tip.warn { border-color: #d98a00; background: color-mix(in srgb, #d98a00 9%, var(--bg)); }
-    .sym { display: inline-grid; place-items: center; min-width: 26px; padding: 1px 6px; border-radius: 6px; background: var(--bg); border: 1px solid var(--line); font-weight: 700; }
-    .zbar { display: flex; height: 10px; border-radius: 5px; overflow: hidden; margin: 6px 0; }
-    .zbar i { display: block; }
-    .grid-mini { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; }
-    .mini { background: var(--bg); border-radius: 10px; padding: 10px 12px; font-size: 13.5px; }
-    .mini > b:first-child { display: block; margin-bottom: 3px; }
-    /* Formato schematico: un riquadro per scheda, un punto per concetto, sotto-elenchi indentati */
-    .gc { background: var(--bg); border-radius: 12px; padding: 12px 14px; margin: 12px 0; }
-    .gc > h3 { margin: 0 0 6px; font-size: 16px; }
-    ul.pts { margin: 0; padding-left: 18px; font-size: 14.5px; line-height: 1.5; }
-    ul.pts > li { margin: 5px 0; }
-    ul.pts ul { margin: 3px 0 4px; padding-left: 18px; }
-    ul.pts ul > li { margin: 3px 0; }
-    ul.pts p.after { margin: 3px 0 0; }
-    .c-g { color: #1f9d55; } .c-o { color: #d98a00; } .c-r { color: #d64545; } .c-b { color: #2f6fde; } .c-gr { color: #8891a0; }
-    .c-p { color: #7b3fbf; } .c-pk { color: #d6609a; } .c-y { color: #c99700; } .c-az { color: #4a9fe0; } .c-vi { color: #7a5af5; } .c-or { color: #e0662b; }
+    .guide .g-hero { display: flex; align-items: center; gap: 14px; padding: 18px 0 8px; }
+    .guide .g-hero img { width: 54px; height: 54px; filter: drop-shadow(0 0 8px #ffd16666); }
+    .guide .g-hero h1 { margin: 0; font-size: 26px; }
+    .guide .g-hero p { margin: 2px 0 0; color: var(--muted); }
+    .guide .g-back { display: inline-block; margin: 14px 0 4px; color: var(--accent); text-decoration: none; font-weight: 600; }
+    
+    .guide .g-top { position: sticky; top: 0; z-index: 5; background: var(--bg); margin: 0 -16px; padding: calc(10px + env(safe-area-inset-top)) 16px 10px; border-bottom: 1px solid var(--line); }
+    .guide .g-top .g-back { margin: 0; }
+    .guide .toc { position: static; display: flex; flex-wrap: wrap; justify-content: flex-start; gap: 6px; margin: 12px 0 18px; padding: 0; background: none; border: 0; overflow: visible; } 
+    .guide .toc a { text-decoration: none; color: var(--text); background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 5px 12px; font-size: 13px; }
+    .guide .toc a:hover { border-color: var(--accent); color: var(--accent); }
+    .guide section.g { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 18px; margin-bottom: 16px; scroll-margin-top: calc(60px + env(safe-area-inset-top)); }
+    .guide section.g > h2 { font-size: 19px; color: var(--text); margin: 0 0 4px; display: flex; align-items: center; gap: 8px; }
+    .guide section.g > .lead { color: var(--muted); margin: 0 0 12px; }
+    .guide h3 { font-size: 15px; margin: 18px 0 6px; }
+    .guide .g ul { padding-left: 20px; margin: 6px 0; } .guide .g li { margin-bottom: 5px; }
+    .guide .kw { font-weight: 700; color: var(--accent); }
+    .guide .kw.g1 { color: #1f9d55; } .guide .kw.o { color: #d98a00; } .guide .kw.r { color: #d64545; } .guide .kw.p { color: #7b3fbf; }
+    .guide .kw.b { color: #2f6fde; } .guide .kw.gr { color: #8891a0; } .guide .kw.y { color: #c99700; } .guide .kw.az { color: #4a9fe0; }
+    .guide .split { display: grid; grid-template-columns: 170px 1fr; gap: 18px; align-items: start; }
+    @media (max-width: 700px) { .guide .split { grid-template-columns: 1fr; } .guide .split > svg, .guide .split > .fig { justify-self: center; } }
+    .guide .fig { display: block; max-width: 100%; }
+    .guide .tbl { width: 100%; border-collapse: collapse; font-size: 14px; margin: 8px 0; }
+    .guide .tbl th, .guide .tbl td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+    .guide .tbl th { color: var(--muted); font-weight: 600; font-size: 12.5px; }
+    .guide .chip { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 700; color: #fff; }
+    .guide .tip { background: color-mix(in srgb, var(--accent) 8%, var(--bg)); border-left: 4px solid var(--accent); padding: 9px 12px; border-radius: 8px; margin: 10px 0; font-size: 14px; }
+    .guide .tip.warn { border-color: #d98a00; background: color-mix(in srgb, #d98a00 9%, var(--bg)); }
+    .guide .sym { display: inline-grid; place-items: center; min-width: 26px; padding: 1px 6px; border-radius: 6px; background: var(--bg); border: 1px solid var(--line); font-weight: 700; }
+    .guide .zbar { display: flex; height: 10px; border-radius: 5px; overflow: hidden; margin: 6px 0; }
+    .guide .zbar i { display: block; }
+    .guide .grid-mini { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; }
+    .guide .mini { background: var(--bg); border-radius: 10px; padding: 10px 12px; font-size: 13.5px; }
+    .guide .mini > b:first-child { display: block; margin-bottom: 3px; }
+    
+    .guide .gc { background: var(--bg); border-radius: 12px; padding: 12px 14px; margin: 12px 0; }
+    .guide .gc > h3 { margin: 0 0 6px; font-size: 16px; }
+    .guide ul.pts { margin: 0; padding-left: 18px; font-size: 14.5px; line-height: 1.5; }
+    .guide ul.pts > li { margin: 5px 0; }
+    .guide ul.pts ul { margin: 3px 0 4px; padding-left: 18px; }
+    .guide ul.pts ul > li { margin: 3px 0; }
+    .guide ul.pts p.after { margin: 3px 0 0; }
+    .guide .c-g { color: #1f9d55; } .guide .c-o { color: #d98a00; } .guide .c-r { color: #d64545; } .guide .c-b { color: #2f6fde; } .guide .c-gr { color: #8891a0; }
+    .guide .c-p { color: #7b3fbf; } .guide .c-pk { color: #d6609a; } .guide .c-y { color: #c99700; } .guide .c-az { color: #4a9fe0; } .guide .c-vi { color: #7a5af5; } .guide .c-or { color: #e0662b; }
+      /* gruppi chiusi: si vede solo il titolo, il resto si apre toccandolo */
+    .guide section.g.closed { padding-top: 12px; padding-bottom: 12px; margin-bottom: 10px; }
+    .guide section.g.closed > :not(h2) { display: none; }
+    .guide section.g.closed > h2 { margin: 0; }
+    .guide .g-head { cursor: pointer; user-select: none; -webkit-tap-highlight-color: transparent; }
+    .guide .g-chev { margin-left: auto; width: 9px; height: 9px; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: rotate(45deg); transition: transform .15s; flex: none; }
+    .guide section.g:not(.closed) .g-chev { transform: rotate(-135deg); }
+    .guide .g-head:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 6px; }
+    /* dentro l'app: niente barra «Torna all'app», c'è il menu */
+    .guide.in-app { padding-top: 4px; }
+    .guide.in-app .g-top, .guide.in-app > .g-back { display: none; }
   </style>
 </head>
 <body>
@@ -135,7 +146,7 @@
             <li><b>Piano</b>: la settimana di allenamento legata al tuo obiettivo.</li>
             <li><b>Calendario</b>: uscite fatte e allenamenti pianificati.</li>
             <li><b>Attività</b>: lo storico delle uscite.</li>
-            <li><b>Impostazioni</b>, <b>Guida</b> (questa pagina) e <b>Tema scuro</b> (interruttore <span class="sym">☀</span>/<span class="sym">☾</span>).</li>
+            <li><b>Impostazioni</b>, <b>Guida</b> (questa pagina, con il menu sempre a portata) e <b>Tema scuro</b> (interruttore <span class="sym">☀</span>/<span class="sym">☾</span>).</li>
           </ul></li>
         <li><b>Sul telefono</b>: il menu si apre col <span class="sym">☰</span> o <b>scorrendo col dito da sinistra verso destra</b>: esce dal bordo seguendo il dito; lascialo oltre un terzo (o con un gesto veloce) e resta aperto. Si chiude toccando una voce, fuori dal menu o trascinandolo verso sinistra.
           <ul>
@@ -1593,7 +1604,7 @@
             <li><b class="c-g">inviato</b>: già caricato su intervals.</li>
           </ul></li>
         <li><b>ⓘ note sulla settimana</b> (in fondo): le spiegazioni su carico, obiettivo, giri del weekend, scarichi. Il <b class="c-o">pallino arancione</b> accanto al TSS dice che c'è un avviso da leggere.</li>
-        <li><b>?</b> accanto al TSS: apre questa guida.</li>
+        <li><b>?</b> accanto al TSS: apre questa guida, già sul Piano.</li>
       </ul>
     </div>
 
@@ -2727,7 +2738,8 @@
             <li><b>Dal più recente</b>.</li>
           </ul>
           <p class="after">Vale solo per la vista verticale del telefono (vedi <a href="#calendario">Calendario</a>).</p></li>
-        <li><b>Guida</b>: il riquadro con <b>📖 Apri la guida</b> apre questa pagina, come il <b>?</b> in alto.</li>
+        <li><b>Guida</b>: il riquadro con <b>📖 Apri la guida</b> apre questa pagina, come <b>❓ Guida</b> nel menu.</li>
+        <li><b>Come si legge la guida</b>: i gruppi sono chiusi. Tocca un titolo per aprirlo (e di nuovo per chiuderlo), oppure un bottone in alto per andarci subito.</li>
       </ul>
     </div>
 
@@ -2868,17 +2880,18 @@
   <a class="g-back" href="./">← Torna all'app</a>
 </div>
 <script>
-  // La guida non accumula pagine nella cronologia: i link interni sostituiscono la posizione e «Torna all'app»
-  // torna indietro alla pagina da cui sei venuto, così il gesto «indietro» del telefono non ricarica l'app.
+  // «Torna all'app» torna indietro alla pagina da cui sei venuto, così il gesto «indietro» del telefono non ricarica l'app
   document.addEventListener('click', e => {
-    const a = e.target.closest('a'); if (!a || e.defaultPrevented || e.metaKey || e.ctrlKey || a.target) return;
-    const h = a.getAttribute('href') || '';
-    if (h.startsWith('#') && h.length > 1) { e.preventDefault(); location.replace(h); return; }
-    if (a.classList.contains('g-back')) {
-      let fromApp = false; try { fromApp = new URL(document.referrer).origin === location.origin && !/guida\.html/.test(document.referrer); } catch {}
-      if (fromApp && history.length > 1) { e.preventDefault(); history.back(); }
-    }
+    const a = e.target.closest('a.g-back'); if (!a || e.defaultPrevented || e.metaKey || e.ctrlKey) return;
+    let fromApp = false; try { fromApp = new URL(document.referrer).origin === location.origin && !/guida\.html/.test(document.referrer); } catch {}
+    if (fromApp && history.length > 1) { e.preventDefault(); history.back(); }
   });
+</script>
+<script type="module">
+  import { initGuide, guideGo } from './js/guide.js';
+  const root = document.querySelector('.guide'), offset = () => (document.querySelector('.g-top')?.offsetHeight || 0) + 8;
+  initGuide(root, { offset });
+  if (location.hash.length > 1) guideGo(root, decodeURIComponent(location.hash.slice(1)), offset);
 </script>
 </body>
 </html>

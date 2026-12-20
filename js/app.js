@@ -17,9 +17,10 @@ import { cloudDevice, cloudReady, cloudOn, cloudUser, cloudHello, cloudForget, c
   friendsCached, cloudFriends, cloudFriendAdd, cloudFriendAccept, cloudFriendRemove, frShare, setFrShare, cloudStats } from './cloud.js';
 import { friendsCardHtml, friendsPageHtml, mondayIso } from './friends.js';
 import { usersHtml, userHtml } from './cloudadmin.js';
+import { initGuide, guideGo } from './guide.js';
 import { habits, renderHabits, buildPlan, tssRate, setRoad, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange, blockWindow } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v373.02';
+const APP_VERSION = 'v373.03';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -196,7 +197,7 @@ function chart(id, cfg) {
 // schede: i pulsanti del menu e l'ingranaggio delle impostazioni nell'intestazione
 const TAB_BTNS = 'nav button[data-tab]';
 // nome della pagina nell'intestazione, accanto al ☰
-const PAGE_TITLES = { dash: 'Dashboard', ana: 'Analisi', plan: 'Piano', cal: 'Calendario', acts: 'Attività', friends: 'Amici', set: 'Impostazioni', detail: 'Dettaglio' };
+const PAGE_TITLES = { dash: 'Dashboard', ana: 'Analisi', plan: 'Piano', cal: 'Calendario', acts: 'Attività', friends: 'Amici', set: 'Impostazioni', guide: 'Guida', detail: 'Dettaglio' };
 function setPageTitle(tab) { const t = PAGE_TITLES[tab] || ''; $('pageTitle').textContent = t; document.title = t ? `Kairos · ${t}` : 'Kairos'; }
 // Menu laterale. Schermo largo: sempre visibile, la freccia lo riduce a sole icone (scelta salvata sul dispositivo).
 // Telefono e tablet stretto: si apre col ☰ sopra la pagina e si chiude toccando una voce, fuori dal menu o con Esc.
@@ -235,6 +236,33 @@ document.querySelectorAll(TAB_BTNS).forEach(b => b.onclick = () => {
   cloudCount('tab_' + b.dataset.tab); // uso dell'app (per l'amministratore)
   if (b.dataset.tab === 'set') drawCloud();
   if (b.dataset.tab === 'friends') { drawFriends(); refreshFriends(true); }
+});
+// Guida dentro l'app (resta il menu laterale): si carica la prima volta che la apri, con i gruppi chiusi.
+// Ogni link a guida.html nell'app (il «?» del Piano, Apri la guida) apre questa pagina al punto giusto.
+let guideLoad = null;
+const guideOffset = () => (headEl?.offsetHeight || 0) + 8;
+function loadGuide() {
+  return guideLoad ||= (async () => {
+    const doc = new DOMParser().parseFromString(await (await fetch('guida.html')).text(), 'text/html');
+    const css = doc.querySelector('head style'), g = doc.querySelector('.guide');
+    if (!g) throw new Error('guida vuota');
+    if (css && !$('guideCss')) { css.id = 'guideCss'; document.head.append(document.importNode(css, true)); }
+    g.classList.add('in-app');
+    $('guidePage').replaceChildren(document.importNode(g, true));
+    initGuide($('guidePage').firstElementChild, { offset: guideOffset });
+  })().catch(e => { guideLoad = null; $('guidePage').innerHTML = `<p class="hint">Non riesco ad aprire la guida (${esc(e.message)}). <a href="guida.html">Apri la pagina</a></p>`; });
+}
+async function openGuide(id = '') {
+  document.querySelector('nav button[data-tab="guide"]')?.click();
+  await loadGuide();
+  if (id) guideGo($('guidePage').firstElementChild, id, guideOffset);
+}
+document.querySelector('nav button[data-tab="guide"]')?.addEventListener('click', () => loadGuide());
+document.addEventListener('click', e => {
+  const a = e.target.closest('a[href^="guida.html"]');
+  if (!a || e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || a.closest('#guidePage')) return;
+  e.preventDefault();
+  openGuide(decodeURIComponent((a.getAttribute('href').split('#')[1] || '')));
 });
 // Il logo riporta alla Dashboard, dall'inizio
 { const br = document.querySelector('h1.brand'), go = () => document.querySelector('nav button[data-tab="dash"]')?.click();
