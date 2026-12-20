@@ -1557,3 +1557,50 @@ body.nav-mini #mainNav button, body.nav-mini #mainNav .nav-a { justify-content: 
 body.nav-mini #mainNav .brand { justify-content: center; padding: 4px 0 12px; }
 body.nav-mini #mainNav .nav-mini svg { transform: rotate(180deg); }
 @media (prefers-reduced-motion: reduce) { #mainNav { transition: none; } }
+
+/* ---------- Amici ---------- */
+#mainNav .nav-bdg { margin-left: auto; min-width: 20px; padding: 0 6px; border-radius: 10px; background: #1f9d55; color: #fff; font: 700 11.5px/20px system-ui, sans-serif; text-align: center; }
+body.nav-mini #mainNav .nav-bdg { position: absolute; margin: 0; transform: translate(12px, -10px); min-width: 16px; padding: 0 4px; font-size: 10px; line-height: 16px; }
+body.nav-mini #mainNav button { position: relative; }
+.fr-sub { margin: 0; }
+.fr-av { flex: none; width: 30px; height: 30px; border-radius: 50%; background: var(--c); color: #fff; font: 700 12px/30px system-ui, sans-serif; text-align: center; }
+.fr-row { display: flex; align-items: center; gap: 10px; padding: 7px 0; border-top: 1px solid var(--line); }
+.fr-row:first-child, h3 + .fr-row { border-top: 0; }
+.fr-row.me, .fr-lb.me { background: color-mix(in srgb, var(--accent) 9%, transparent); border-radius: 8px; margin: 0 -6px; padding-left: 6px; padding-right: 6px; }
+.fr-nm { flex: 1; min-width: 0; font-size: 14px; }
+.fr-nm small { display: block; color: var(--muted); font-size: 12px; }
+.fr-num { font-weight: 650; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.fr-pill { flex: none; min-width: 24px; padding: 1px 5px; border-radius: 9px; background: var(--c); color: #fff; font: 700 11.5px/17px system-ui, sans-serif; text-align: center; }
+.fr-lock { flex: none; min-width: 24px; text-align: center; font-size: 12px; }
+.fr-foot { margin: 8px 0 0; }
+.fr-empty { margin: 0 0 8px; font-size: 14px; }
+#tab-friends .card h3 { margin: 0 0 8px; font-size: 15px; }
+.fr-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; flex-wrap: wrap; }
+.fr-head h3 { margin: 0 !important; }
+.fr-head select { font: inherit; font-size: 13px; padding: 4px 6px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--text); }
+.fr-code { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.fr-code .hint { margin: 0 0 4px; }
+.fr-cd { font: 700 20px/1 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: 2px; }
+.fr-code button { margin: 0; }
+.fr-add { display: flex; gap: 8px; margin-top: 12px; }
+.fr-add input { flex: 1; min-width: 0; font: inherit; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--text); text-transform: uppercase; }
+.fr-add input::placeholder { text-transform: none; }
+.fr-add button { margin: 0; }
+.fr-err { color: #d64545; font-size: 13px; margin: 8px 0 0; }
+.fr-req { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 10px; padding: 10px; border-radius: 10px; background: color-mix(in srgb, #d98a00 10%, transparent); border: 1px solid color-mix(in srgb, #d98a00 35%, transparent); }
+.fr-req .fr-nm { min-width: 140px; }
+.fr-req button { margin: 0; }
+.fr-lb { display: grid; grid-template-columns: 16px 30px minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 6px 0; font-size: 14px; }
+.fr-bw span { display: block; font-size: 13px; }
+.fr-bw i { display: block; height: 8px; min-width: 2px; border-radius: 4px; background: var(--c); }
+.fr-fit .fr-grid line { stroke: var(--line); }
+.fr-fit .fr-grid text { fill: var(--muted); font-size: 9px; }
+.fr-leg { display: flex; gap: 14px; flex-wrap: wrap; font-size: 13px; }
+.fr-pw { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+.fr-pw th { color: var(--muted); font-weight: 500; font-size: 12px; text-align: right; padding: 3px 4px; }
+.fr-pw td { text-align: right; padding: 6px 4px; border-top: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+.fr-pw th:first-child, .fr-pw td:first-child { text-align: left; }
+.fr-pw td.fr-best { color: #1f9d55; font-weight: 700; }
+.fr-sw { color: var(--text); display: flex; flex-direction: row; align-items: center; justify-content: flex-start; gap: 8px; margin: 8px 0 0; font-size: 14px; text-align: left; }
+.fr-sw input { flex: none; width: 18px; height: 18px; margin: 0; }
+@media (min-width: 900px) { #friendsPage { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; align-items: start; } #friendsPage > .card { margin-bottom: 14px; } }

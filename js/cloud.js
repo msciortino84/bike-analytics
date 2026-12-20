@@ -71,6 +71,7 @@ export async function cloudForget() {
   const st = read();
   if (st.token) api('/v1/logout', { method: 'POST', token: st.token }).catch(() => {});
   save(st.off ? { off: true } : {});
+  try { localStorage.removeItem('friendsCache'); } catch { /* ok */ }
 }
 // Interruttore: spento, il dispositivo esce dal cloud e non registra più nulla
 export async function cloudSetOff(off) {
@@ -81,6 +82,7 @@ export async function cloudDeleteMe() {
   const st = read();
   if (st.token) await api('/v1/me', { method: 'DELETE', token: st.token });
   save({ off: true });
+  try { localStorage.removeItem('friendsCache'); } catch { /* ok */ }
 }
 export const cloudAdminUsers = () => api('/v1/admin/users', { token: read().token }).then(r => r.users || []);
 export const cloudAdminUser = id => api(`/v1/admin/user?id=${encodeURIComponent(id)}`, { token: read().token });
@@ -98,4 +100,33 @@ export async function cloudDaily({ days, diag }) {
   if (ds === st.ds) return;
   await api('/v1/days', { method: 'POST', token: st.token, body: { days, diag, health } });
   save({ ...read(), ds });
+}
+
+// ---------- Amici ----------
+// Il mio codice amico, gli amici con i loro valori riassunti e le richieste: l'ultima risposta resta sul dispositivo,
+// così la pagina e la scheda in Dashboard si disegnano subito (poi si aggiornano)
+const FR = 'friendsCache';
+export const friendsCached = () => { try { return JSON.parse(localStorage.getItem(FR)) || null; } catch { return null; } };
+export async function cloudFriends() {
+  const st = read();
+  if (!cloudOn() || !st.token) return null;
+  const r = await api('/v1/friends', { token: st.token });
+  const c = { at: Date.now(), code: r.code, friends: r.friends || [] };
+  try { localStorage.setItem(FR, JSON.stringify(c)); } catch { /* ok */ }
+  return c;
+}
+export const cloudFriendAdd = code => api('/v1/friends/add', { method: 'POST', token: read().token, body: { code } });
+export const cloudFriendAccept = id => api('/v1/friends/accept', { method: 'POST', token: read().token, body: { id } });
+export const cloudFriendRemove = id => api('/v1/friends/remove', { method: 'POST', token: read().token, body: { id } });
+// Cosa vedono gli amici oltre ai valori riassunti: come stai (Readiness, HRV, FC a riposo) e peso (per i W/kg). Predefinito: no
+export const frShare = () => { try { return { health: false, kg: false, ...JSON.parse(localStorage.getItem('frShare')) }; } catch { return { health: false, kg: false }; } };
+export const setFrShare = o => { try { localStorage.setItem('frShare', JSON.stringify({ ...frShare(), ...o })); } catch { /* ok */ } save({ ...read(), ss: null }); };
+// I miei valori riassunti per gli amici: si mandano solo se cambiati (o una volta al giorno)
+export async function cloudStats(data) {
+  const st = read();
+  if (!cloudOn() || !st.token || !data) return;
+  const ss = sig(data);
+  if (ss === st.ss && Date.now() - (st.sat || 0) < 864e5) return;
+  await api('/v1/stats', { method: 'POST', token: st.token, body: { data } });
+  save({ ...read(), ss, sat: Date.now() });
 }

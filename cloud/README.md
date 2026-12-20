@@ -35,5 +35,9 @@ Quando `cloud/worker.js` cambia: **Edit code**, incolla la versione nuova, **Dep
 - `usage`: contatori d'uso per dispositivo (pagine aperte, sincronizzazioni, allenamenti confermati e caricati).
 - `diag`: stato della sincronizzazione (ultima riuscita, ultimo errore, quanti giorni hanno sonno, HRV e FC a riposo).
 - `days`: fitness e fatica degli ultimi giorni; Readiness, sonno, HRV e FC a riposo solo se l'atleta acconsente.
+- `codes`: il codice amico di ogni utente.
+- `friends`: le amicizie e le richieste in attesa.
+- `tries`: i codici amico sbagliati dell'ultima ora (oltre 10 si aspetta un'ora: niente tentativi a caso).
+- `stats`: i valori riassunti che vedono gli amici (settimana, fitness, gara, potenza migliore; come sta e peso solo se l'atleta li condivide).
 
-Mai uscite, peso, indirizzo IP o chiavi di intervals.
+Mai uscite, indirizzo IP o chiavi di intervals. Il peso solo se l'atleta lo condivide con gli amici.

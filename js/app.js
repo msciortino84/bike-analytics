@@ -13,11 +13,13 @@ import { fuelPlan, fuelHtml, setStartHabits } from './fuel.js';
 import { renderAnalysis, goalCard, powerCurveCard, fitCP } from './analysis.js';
 import { drawRideAnalysis } from './rideana.js';
 import { roadFactor } from './road.js';
-import { cloudDevice, cloudReady, cloudOn, cloudUser, cloudHello, cloudForget, cloudSetOff, cloudDeleteMe, cloudCount, cloudAdminUsers, cloudAdminUser, cloudDaily, cloudHealth, setCloudHealth } from './cloud.js';
+import { cloudDevice, cloudReady, cloudOn, cloudUser, cloudHello, cloudForget, cloudSetOff, cloudDeleteMe, cloudCount, cloudAdminUsers, cloudAdminUser, cloudDaily, cloudHealth, setCloudHealth,
+  friendsCached, cloudFriends, cloudFriendAdd, cloudFriendAccept, cloudFriendRemove, frShare, setFrShare, cloudStats } from './cloud.js';
+import { friendsCardHtml, friendsPageHtml, mondayIso } from './friends.js';
 import { usersHtml, userHtml } from './cloudadmin.js';
 import { habits, renderHabits, buildPlan, tssRate, setRoad, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange, blockWindow } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v372';
+const APP_VERSION = 'v373';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -194,7 +196,7 @@ function chart(id, cfg) {
 // schede: i pulsanti del menu e l'ingranaggio delle impostazioni nell'intestazione
 const TAB_BTNS = 'nav button[data-tab]';
 // nome della pagina nell'intestazione, accanto al ☰
-const PAGE_TITLES = { dash: 'Dashboard', ana: 'Analisi', plan: 'Piano', cal: 'Calendario', acts: 'Attività', set: 'Impostazioni', detail: 'Dettaglio' };
+const PAGE_TITLES = { dash: 'Dashboard', ana: 'Analisi', plan: 'Piano', cal: 'Calendario', acts: 'Attività', friends: 'Amici', set: 'Impostazioni', detail: 'Dettaglio' };
 function setPageTitle(tab) { const t = PAGE_TITLES[tab] || ''; $('pageTitle').textContent = t; document.title = t ? `Kairos · ${t}` : 'Kairos'; }
 // Menu laterale. Schermo largo: sempre visibile, la freccia lo riduce a sole icone (scelta salvata sul dispositivo).
 // Telefono e tablet stretto: si apre col ☰ sopra la pagina e si chiude toccando una voce, fuori dal menu o con Esc.
@@ -232,6 +234,7 @@ document.querySelectorAll(TAB_BTNS).forEach(b => b.onclick = () => {
   window.scrollTo(0, 0); // il menu resta fisso: una scheda nuova si apre sempre dall'inizio
   cloudCount('tab_' + b.dataset.tab); // uso dell'app (per l'amministratore)
   if (b.dataset.tab === 'set') drawCloud();
+  if (b.dataset.tab === 'friends') { drawFriends(); refreshFriends(true); }
 });
 // Il logo riporta alla Dashboard, dall'inizio
 { const br = document.querySelector('h1.brand'), go = () => document.querySelector('nav button[data-tab="dash"]')?.click();
@@ -321,7 +324,34 @@ async function cloudData({ p, wellRaw, rHist, acts }) {
   cloudLast = { days, diag };
   try { await cloudDaily(cloudLast); } catch (e) { console.warn('cloud', e.message); }
   drawCloudAsk();
+  // Amici: i miei valori riassunti (li vedono solo gli amici che ho accettato)
+  frMe = await myFriendStats({ p, wellRaw, rd, acts: rides });
+  drawFriends();
+  if (cloudUser()) { try { await cloudStats(frSend(frMe)); } catch (e) { console.warn('cloud', e.message); } refreshFriends(); }
 }
+// Valori riassunti per gli amici: settimana in corso (uscite in bici, da lunedì), fitness e forma, fitness degli ultimi
+// 91 giorni, gara obiettivo, watt migliori a 90 giorni (5″, 1′, 5′, 20′). Come sto e peso partono solo se scelgo di condividerli (frSend).
+let frMe = null;
+async function myFriendStats({ p, wellRaw, rd, acts }) {
+  const mon = mondayIso(), monT = new Date(mon + 'T00:00').getTime();
+  const wk = acts.filter(a => a.date >= monT && a.date <= Date.now());
+  const week = { from: mon, n: wk.length, h: wk.reduce((x, a) => x + (a.movingTime || 0), 0), km: Math.round(wk.reduce((x, a) => x + (a.distance || 0), 0) / 100) / 10,
+    up: Math.round(wk.reduce((x, a) => x + upOut(a), 0)), load: Math.round(wk.reduce((x, a) => x + (a.tss || 0), 0)) };
+  const today = sod(Date.now()), pt = p.filter(x => x.date <= today), last = pt[pt.length - 1] || {};
+  const fit = pt.slice(-91).map(x => (x.ctl == null ? null : Math.round(x.ctl * 10) / 10));
+  let goal = null; try { const g = JSON.parse(localStorage.getItem('goal')); const x = g?.season === 'year' ? g.yGoal : g; if (x?.date) goal = { name: String(x.name || '').slice(0, 60), date: x.date }; } catch { /* nessuno */ }
+  const c = (await kvGet('curve')) || {}, pw = {};
+  for (const sec of [5, 60, 300, 1200]) if (c[sec] > 0) pw[sec] = Math.round(c[sec]);
+  const k = dayKey(today), w = wellRaw.find(x => dayKey(x.date) === k) || {};
+  return { v: 1, week, ctl: last.ctl != null ? Math.round(last.ctl) : null, atl: last.atl != null ? Math.round(last.atl) : null,
+    form: last.ctl != null && last.atl != null ? Math.round(last.ctl - last.atl) : null, fit, fitTo: pt.length ? dayKey(pt[pt.length - 1].date) : null, goal, pw,
+    ready: rd.get(k) ?? null, hrv: w.hrv ?? null, rhr: w.restingHR ?? null, kg: settings.weight || null };
+}
+// agli amici solo quello che scelgo di condividere (io nella mia app vedo sempre tutto)
+const frSend = s => { if (!s) return s; const sh = frShare(), o = { ...s };
+  if (!sh.health) { delete o.ready; delete o.hrv; delete o.rhr; }
+  if (!sh.kg || !o.kg) delete o.kg;
+  return o; };
 // Una volta: «l'amministratore può vedere come stai?» (in Dashboard, finché non rispondi; poi in Impostazioni)
 function drawCloudAsk() {
   const box = $('cloudAsk');
@@ -341,8 +371,10 @@ async function cloudGo(force = false) {
     try { await cloudHello({ icuAuth: icuAuth(settings), athleteId: settings.athleteId, version: APP_VERSION, prefs: cloudPrefs, force }); }
     catch (e) { console.warn('cloud', e.message); }
     if (cloudLast) try { await cloudDaily(cloudLast); } catch { /* ok */ }
+    if (frMe && cloudUser()) try { await cloudStats(frSend(frMe)); } catch { /* ok */ }
+    refreshFriends();
   }
-  drawCloud(); drawCloudAsk();
+  drawCloud(); drawCloudAsk(); drawFriends(); frInviteOpen();
 }
 let cloudOpen = null; // utente aperto nella vista admin
 function drawCloud() {
@@ -351,7 +383,7 @@ function drawCloud() {
   if (card.hidden) return;
   const u = cloudUser(), on = cloudOn();
   $('cloudState').innerHTML = !on ? 'Scollegato: su questo dispositivo il cloud non registra nulla.'
-    : u ? `Collegato come <b>${esc(u.name || u.id)}</b>${u.admin ? ' · amministratore' : ''}. Stiamo preparando amicizie e confronti. Cosa vede l'amministratore: <a href="privacy.html" target="_blank" rel="noopener">privacy</a>.`
+    : u ? `Collegato come <b>${esc(u.name || u.id)}</b>${u.admin ? ' · amministratore' : ''}. Amici e confronti: menu 👥 Amici. Cosa vede l'amministratore: <a href="privacy.html" target="_blank" rel="noopener">privacy</a>.`
       : 'Collegamento in corso…';
   $('cloudToggle').textContent = on ? 'Scollega questo dispositivo' : 'Collega al cloud';
   const hz = cloudHealth() === '1';
@@ -395,6 +427,95 @@ $('cloudDel').onclick = async () => {
   try { await cloudDeleteMe(); status('Dati eliminati dal cloud.'); } catch (e) { status(`Non riesco a eliminarli: ${e.message}`); }
   drawCloud();
 };
+// ---------- Amici ----------
+// La pagina e la scheda si disegnano subito con l'ultima risposta salvata; poi si chiede al cloud (al massimo ogni 2 minuti,
+// subito aprendo la pagina). Se il cloud non conosce ancora gli amici (Worker da aggiornare) la pagina lo dice.
+const frUi = { metric: 'h', cmp: null, unit: 'w', err: '', at: 0, busy: false };
+function frPeople() {
+  const c = friendsCached();
+  const fr = c?.friends || [];
+  const ok = fr.filter(f => f.state === 'ok').map(f => ({ id: f.id, name: f.name, s: f.stats?.data || null, updated: f.stats?.updated || null }));
+  return { code: c?.code || null, ok, incoming: fr.filter(f => f.state === 'in'), outgoing: fr.filter(f => f.state === 'out'), me: { id: 'me', me: true, name: 'Tu', s: frMe } };
+}
+function drawFriends() {
+  const on = cloudReady() && loggedIn() && cloudOn() && !!cloudUser();
+  $('navFriends').hidden = !on;
+  const card = $('friendsCard'), wasHidden = card.hidden;
+  card.hidden = !on;
+  if (wasHidden !== card.hidden) pairHalves();
+  if (!on) return;
+  const P = frPeople();
+  $('frBadge').hidden = !P.incoming.length; $('frBadge').textContent = P.incoming.length;
+  $('friendsMini').innerHTML = friendsCardHtml({ me: P.me, friends: P.ok, incoming: P.incoming.length });
+  if (document.querySelector('#tab-friends.active') && !$('friendsPage').contains(document.activeElement?.closest?.('input:not([type=checkbox]), select') || null)) {
+    const keep = $('frCode')?.value || '';
+    $('friendsPage').innerHTML = friendsPageHtml({ me: P.me, code: P.code, friends: P.ok, incoming: P.incoming, outgoing: P.outgoing, metric: frUi.metric, cmp: frUi.cmp, unit: frUi.unit, share: frShare(), err: frUi.err });
+    if (keep && $('frCode')) $('frCode').value = keep;
+  }
+}
+async function refreshFriends(force = false) {
+  if (!cloudOn() || !cloudUser() || frUi.busy || (!force && Date.now() - frUi.at < 120e3)) return;
+  frUi.busy = true;
+  try { await cloudFriends(); frUi.at = Date.now(); if (/aggiornato/.test(frUi.err)) frUi.err = ''; }
+  catch (e) { if (e.status === 404) frUi.err = 'Gli amici non sono ancora attivi: il cloud va aggiornato dall\'amministratore.'; console.warn('cloud', e.message); }
+  finally { frUi.busy = false; }
+  drawFriends();
+}
+async function frAct(fn, okMsg) {
+  try { await fn(); frUi.err = ''; if (okMsg) status(okMsg); } catch (e) { frUi.err = e.message; }
+  await refreshFriends(true);
+}
+// invito: il link apre KAIROS con il codice già scritto nella pagina Amici
+async function frInvite() {
+  const code = friendsCached()?.code; if (!code) return;
+  const url = `${location.origin}${location.pathname}?amico=${encodeURIComponent(code)}`;
+  const text = `Confrontiamoci su KAIROS! Il mio codice amico è ${code}`;
+  try { if (navigator.share) { await navigator.share({ title: 'KAIROS', text, url }); return; } } catch (e) { if (e.name === 'AbortError') return; }
+  try { await navigator.clipboard.writeText(`${text}: ${url}`); status('Invito copiato: incollalo in un messaggio.'); } catch { prompt('Copia l\'invito:', `${text}: ${url}`); }
+}
+$('friendsPage').onclick = async e => {
+  const t = e.target.closest('button'); if (!t) return;
+  if (t.matches('[data-fr-invite]')) return frInvite();
+  if (t.dataset.frMetric) { frUi.metric = t.dataset.frMetric; return drawFriends(); }
+  if (t.dataset.frUnit) { frUi.unit = t.dataset.frUnit; return drawFriends(); }
+  if (t.dataset.frAcc) return frAct(() => cloudFriendAccept(t.dataset.frAcc), 'Amicizia accettata.');
+  if (t.dataset.frRej) return frAct(() => cloudFriendRemove(t.dataset.frRej), 'Richiesta rifiutata.');
+  if (t.dataset.frDel) {
+    const f = (friendsCached()?.friends || []).find(x => x.id === t.dataset.frDel);
+    if (!confirm(t.dataset.frWhat === 'dagli amici' ? `Togliere ${f?.name || 'questo amico'} dagli amici? Non riceve avvisi.` : `Annullare la richiesta a ${f?.name || 'questa persona'}?`)) return;
+    return frAct(() => cloudFriendRemove(t.dataset.frDel), t.dataset.frWhat === 'dagli amici' ? 'Amico tolto.' : 'Richiesta annullata.');
+  }
+};
+$('friendsPage').addEventListener('submit', e => {
+  if (!e.target.matches('[data-fr-form]')) return;
+  e.preventDefault();
+  const code = $('frCode').value.trim(); if (!code) return;
+  $('frCode').blur();
+  frAct(async () => {
+    const r = await cloudFriendAdd(code); $('frCode').value = '';
+    status(r.state === 'ok' ? `Ora tu e ${r.friend?.name || 'il tuo amico'} siete amici.` : `Richiesta inviata a ${r.friend?.name || 'il tuo amico'}: quando accetta, lo vedi qui.`);
+  });
+});
+$('friendsPage').addEventListener('change', async e => {
+  if (e.target.matches('[data-fr-cmp]')) { frUi.cmp = e.target.value; e.target.blur(); return drawFriends(); }
+  if (e.target.matches('[data-fr-share]')) {
+    setFrShare({ [e.target.dataset.frShare]: e.target.checked });
+    status(e.target.checked ? 'Gli amici lo vedranno dal prossimo aggiornamento.' : 'Non è più visibile agli amici.');
+    render(); // ricalcola e rimanda i valori riassunti
+  }
+});
+$('friendsMini').onclick = e => { if (e.target.closest('[data-fr-open]')) document.querySelector('#mainNav [data-tab=friends]')?.click(); };
+// link d'invito (?amico=CODICE): il codice va nella pagina Amici appena il cloud è collegato
+{ const q = new URLSearchParams(location.search), c = q.get('amico');
+  if (c) { try { localStorage.setItem('frInvite', c.slice(0, 12)); } catch { /* ok */ } q.delete('amico'); history.replaceState(history.state, '', location.pathname + (q.size ? `?${q}` : '') + location.hash); } }
+function frInviteOpen() {
+  let c = null; try { c = localStorage.getItem('frInvite'); } catch { /* ok */ }
+  if (!c || !cloudOn() || !cloudUser()) return;
+  try { localStorage.removeItem('frInvite'); } catch { /* ok */ }
+  document.querySelector('#mainNav [data-tab=friends]')?.click();
+  setTimeout(() => { if ($('frCode')) { $('frCode').value = c; status('Codice amico ricevuto: tocca Aggiungi per mandare la richiesta.'); } }, 50);
+}
+
 // tornando sull'app dopo un po' conta come un nuovo accesso
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') cloudGo(); });
 
@@ -2328,15 +2449,18 @@ async function uploadPlan(days, redraw) {
 const BETA = true; // scheda Analisi e schede spostabili: pubblicate per tutti
 // La Readiness non è spostabile: resta sempre in cima alla Dashboard
 // disposizione di partenza (chi non ha mai spostato le schede); chi le ha sistemate tiene la sua
-const DASH_DEFAULT = ['kpis', 'workout', 'pmc', 'advice', 'well', 'weight', 'cp', 'curve', 'ef', 'dur', 'week'];
+const DASH_DEFAULT = ['kpis', 'workout', 'friends', 'pmc', 'advice', 'well', 'weight', 'cp', 'curve', 'ef', 'dur', 'week'];
 const CARD_ORDER = [...DASH_DEFAULT, 'zones', 'month', 'year', 'rec', 'radarPower', 'radarHr', 'climb', 'trip', 'heat', 'road']; // l'obiettivo sta nella pagina Piano
-const NEW_CARDS = new Set(['climb', 'trip', 'weight']);
+const NEW_CARDS = new Set(['climb', 'trip', 'weight', 'friends']);
 function dashCards() {
   if (BETA) try {
     const v = JSON.parse(localStorage.getItem('dashCards'));
     // la scheda Peso arriva in Dashboard una volta anche per chi ha già sistemato le schede (poi decide lui)
     if (Array.isArray(v) && !v.includes('weight') && localStorage.getItem('wtCard') !== '1') { v.push('weight'); localStorage.setItem('dashCards', JSON.stringify(v)); }
     try { localStorage.setItem('wtCard', '1'); } catch { /* ok */ }
+    // anche la scheda Amici arriva in Dashboard una volta, dopo la prima scheda
+    if (Array.isArray(v) && !v.includes('friends') && localStorage.getItem('frCard') !== '1') { v.splice(Math.min(2, v.length), 0, 'friends'); localStorage.setItem('dashCards', JSON.stringify(v)); }
+    try { localStorage.setItem('frCard', '1'); } catch { /* ok */ }
     if (Array.isArray(v)) return new Set(v);
   } catch { /* predefinite */ }
   return new Set(DASH_DEFAULT);
@@ -2929,52 +3053,77 @@ addEventListener('popstate', () => {
   if (document.querySelector('#tab-detail.active') && history.state?.kairos !== 'detail') detailBack(); // «indietro» del telefono
 });
 
-// Scorri col dito da sinistra verso destra (telefono e tablet stretto):
-// dettaglio uscita → ← (dove eri); Calendario → ‹ mese precedente e Piano → settimana precedente, ma partendo
-// dal bordo sinistro apre il menu; tutte le altre pagine → apre il menu. Col menu aperto, scorrendo verso sinistra si chiude.
+// Scorri col dito da sinistra verso destra (telefono e tablet stretto), con la pagina che segue il dito:
+// dettaglio uscita → scorre via e torni dove eri; Calendario → ‹ mese precedente e Piano → settimana precedente, ma
+// partendo dal bordo sinistro esce il menu; tutte le altre pagine → il menu esce col dito. Col menu aperto, trascinandolo
+// verso sinistra si chiude. Basta oltre un terzo, o un gesto veloce.
 // Su grafici, mappa e zone che si toccano/scorrono vale solo partendo dal bordo sinistro dello schermo.
 (function backSwipe() {
   const navOk = () => !document.body.classList.contains('side-nav'); // schermo largo: il menu è già visibile
+  const nav = $('mainNav'), scrim = $('navScrim'), page = $('tab-detail');
+  // cosa fa il gesto: menu che esce col dito, dettaglio che scorre via col dito, mese precedente del Calendario (freccia)
   const action = edge => {
-    if (document.querySelector('#tab-detail.active')) return { el: $('backBtn'), sym: '‹' };
-    if (document.querySelector('#tab-cal.active') && !(edge && navOk())) { const el = document.querySelector('#tab-cal.active [data-cal="-1"]'); return el && { el, sym: '‹' }; }
+    if (document.querySelector('#tab-detail.active')) return { kind: 'back', el: $('backBtn') };
+    if (document.querySelector('#tab-cal.active') && !(edge && navOk())) { const el = document.querySelector('#tab-cal.active [data-cal="-1"]'); return el && { kind: 'cal', el }; }
     if (document.querySelector('#tab-plan.active') && !edge) return null; // nel Piano lo scorrimento cambia settimana: il menu solo dal bordo
-    return navOk() ? { open: true, sym: '☰' } : null;
+    return navOk() ? { kind: 'menu' } : null;
   };
   const NO = 'canvas, .chart, .leaflet-container, #dBlk, .ra-wh, input, select, textarea, [contenteditable], .wk-ed, .cal-inline, .pl-opts, .news, .lay-grip';
   const hScroll = el => { for (; el && el !== document.body; el = el.parentElement) if (el.scrollWidth > el.clientWidth + 2 && /auto|scroll/.test(getComputedStyle(el).overflowX)) return true; return false; };
   const ind = document.createElement('div'); ind.className = 'sw-back'; ind.textContent = '‹'; ind.setAttribute('aria-hidden', 'true'); document.body.append(ind);
-  let t0 = null, on = false, act = null, shut = null;
-  const hide = () => { ind.classList.remove('show', 'go'); ind.style.transform = ''; on = false; };
+  let g = null; // gesto in corso: { kind, el, x, y, ms, on, w }
+  const hide = () => { ind.classList.remove('show', 'go'); ind.style.transform = ''; };
+  // menu sotto il dito: x = quanto è fuori (−larghezza = chiuso, 0 = aperto); lo sfondo scurisce di pari passo
+  const navAt = (x, w) => { nav.style.transition = 'none'; nav.style.transform = `translateX(${x}px)`; scrim.hidden = false; scrim.style.opacity = String(Math.max(0, Math.min(1, 1 + x / w))); };
+  const navFree = () => { nav.style.transition = ''; nav.style.transform = ''; scrim.style.opacity = ''; };
+  const navSettle = open => {
+    navFree();
+    if (open) openNav();
+    else { closeNav(); scrim.hidden = !document.body.classList.contains('nav-open'); }
+  };
+  const pageAt = dx => { page.style.transition = 'none'; page.style.transform = `translateX(${dx}px)`; page.style.opacity = String(1 - Math.min(0.5, dx / innerWidth * 0.6)); };
+  const pageFree = () => { page.style.transition = ''; page.style.transform = ''; page.style.opacity = ''; };
   addEventListener('touchstart', e => {
-    t0 = null; shut = null; hide();
+    g = null; hide();
     if (e.touches.length !== 1 || document.body.classList.contains('d-dragging') || document.querySelector('.news-ov')) return;
-    const t = e.touches[0], edge = t.clientX < 24;
-    // menu aperto: si chiude scorrendo verso sinistra
-    if (document.body.classList.contains('nav-open')) { shut = { x: t.clientX, y: t.clientY }; return; }
-    act = action(edge);
+    const t = e.touches[0], edge = t.clientX < 24, base = { x: t.clientX, y: t.clientY, ms: Date.now(), on: false };
+    // menu aperto: si chiude trascinandolo verso sinistra
+    if (document.body.classList.contains('nav-open')) { g = { ...base, kind: 'shut', w: nav.getBoundingClientRect().width }; return; }
+    const act = action(edge);
     if (!act || (!edge && (e.target.closest?.(NO) || hScroll(e.target)))) return;
-    ind.textContent = act.sym;
-    t0 = { x: t.clientX, y: t.clientY, ms: Date.now() };
+    g = { ...base, ...act, w: act.kind === 'menu' ? nav.getBoundingClientRect().width : innerWidth };
   }, { passive: true });
   addEventListener('touchmove', e => {
-    if (!t0) return;
-    const t = e.touches[0], dx = t.clientX - t0.x, dy = t.clientY - t0.y;
-    if (!on && Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx)) { t0 = null; return; } // è uno scorrimento in verticale
-    if (document.body.classList.contains('d-dragging')) { t0 = null; hide(); return; }
-    if (dx > 12 && dx > Math.abs(dy) * 1.5) on = true;
-    if (on) { const k = Math.min(1, dx / 90); ind.classList.add('show'); ind.classList.toggle('go', k >= 1); ind.style.transform = `translate(${-40 + 56 * k}px, -50%)`; }
-  }, { passive: true });
+    if (!g) return;
+    const t = e.touches[0], dx = t.clientX - g.x, dy = t.clientY - g.y;
+    if (!g.on && Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx)) { g = null; return; } // è uno scorrimento in verticale
+    if (document.body.classList.contains('d-dragging')) { g = null; hide(); pageFree(); return; }
+    if (!g.on && Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy) * 1.5 && (g.kind === 'shut' ? dx < 0 : dx > 0)) g.on = true;
+    if (!g.on) return;
+    if (e.cancelable) e.preventDefault(); // la pagina non scorre in verticale mentre trascini di lato
+    if (g.kind === 'menu') navAt(Math.min(0, dx - g.w), g.w);
+    else if (g.kind === 'shut') navAt(Math.max(-g.w, Math.min(0, dx)), g.w);
+    else if (g.kind === 'back') pageAt(Math.max(0, dx));
+    else { const k = Math.min(1, dx / 90); ind.classList.add('show'); ind.classList.toggle('go', k >= 1); ind.style.transform = `translate(${-40 + 56 * k}px, -50%)`; }
+  }, { passive: false });
   const end = e => {
-    if (shut) {
-      const t = e.changedTouches[0], dx = t.clientX - shut.x, dy = t.clientY - shut.y; shut = null;
-      if (e.type === 'touchend' && dx <= -60 && -dx > Math.abs(dy) * 1.5) closeNav();
+    if (!g) return;
+    const G = g; g = null; hide();
+    if (!G.on) return;
+    const t = e.changedTouches[0], dx = t.clientX - G.x, dt = Math.max(1, Date.now() - G.ms), done = e.type === 'touchend';
+    const flick = Math.abs(dx) > 40 && Math.abs(dx) / dt > 0.5; // gesto veloce: basta anche corto
+    if (G.kind === 'shut') return navSettle(!(done && (-dx > G.w * 0.3 || (flick && dx < 0))));
+    const far = G.kind === 'cal' ? dx >= 90 : dx > G.w * 0.33; // menu e dettaglio: oltre un terzo
+    const go = done && dx > 0 && (far || flick) && Date.now() - lastPop > 900; // se il telefono è già tornato indietro col suo gesto, non si torna due volte
+    if (G.kind === 'menu') return navSettle(go);
+    if (G.kind === 'back') {
+      page.style.transition = 'transform .18s ease-out, opacity .18s ease-out';
+      if (!go) { page.style.transform = 'translateX(0)'; page.style.opacity = '1'; setTimeout(pageFree, 200); return; }
+      page.style.transform = `translateX(${innerWidth}px)`; page.style.opacity = '0.4';
+      setTimeout(() => { G.el.click(); page.style.transition = 'none'; pageFree(); }, 170);
       return;
     }
-    const go = t0 && on && e.type === 'touchend' && (() => { const t = e.changedTouches[0], dx = t.clientX - t0.x, dy = t.clientY - t0.y; return dx >= 90 && dx > Math.abs(dy) * 1.5; })();
-    t0 = null; hide();
-    if (!go || Date.now() - lastPop <= 900) return; // se il telefono è già tornato indietro col suo gesto, non si torna due volte
-    if (act?.open) openNav(); else act?.el?.click();
+    if (go) G.el?.click();
   };
   addEventListener('touchend', end, { passive: true });
   addEventListener('touchcancel', end, { passive: true });

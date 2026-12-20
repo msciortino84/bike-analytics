@@ -1,6 +1,6 @@
-// KAIROS Cloud – fase 1: accesso con l'account intervals.icu, registro degli accessi, impostazioni e uso dell'app
+// KAIROS Cloud: accesso con l'account intervals.icu, registro degli accessi, impostazioni e uso dell'app
 // di ogni account (obiettivo, Piano, schede), stato della sincronizzazione, valori del giorno (sonno, HRV, FC a riposo e
-// Readiness solo con il consenso dell'atleta), pagina admin.
+// Readiness solo con il consenso dell'atleta), pagina admin. Amici: codice amico, richieste, valori riassunti da confrontare.
 // Un solo file, senza dipendenze: si incolla così com'è in un Worker di Cloudflare con un database D1 collegato
 // come «DB». Le tabelle si creano da sole alla prima richiesta.
 //
@@ -31,7 +31,29 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS diag (user_id TEXT PRIMARY KEY, updated INTEGER NOT NULL, data TEXT)`,
   // valori del giorno: fitness e fatica sempre; Readiness, HRV, FC a riposo e sonno solo con il consenso dell'atleta
   `CREATE TABLE IF NOT EXISTS days (user_id TEXT NOT NULL, day TEXT NOT NULL, ctl REAL, atl REAL, ready INTEGER, hrv REAL, rhr REAL, sleep REAL, PRIMARY KEY (user_id, day))`,
+  // Amici: un codice per utente (lo si passa a chi si vuole come amico), le amicizie (a chiede, b accetta),
+  // i tentativi di codice sbagliati (limite contro chi prova a indovinare) e i valori riassunti che vedono gli amici
+  `CREATE TABLE IF NOT EXISTS codes (user_id TEXT PRIMARY KEY, code TEXT NOT NULL UNIQUE)`,
+  `CREATE TABLE IF NOT EXISTS friends (a TEXT NOT NULL, b TEXT NOT NULL, status TEXT NOT NULL, created INTEGER NOT NULL, PRIMARY KEY (a, b))`,
+  `CREATE INDEX IF NOT EXISTS friends_b ON friends(b)`,
+  `CREATE TABLE IF NOT EXISTS tries (user_id TEXT NOT NULL, at INTEGER NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS stats (user_id TEXT PRIMARY KEY, updated INTEGER NOT NULL, data TEXT)`,
 ];
+const CODE_ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // senza 0/O, 1/I/L: si leggono e si dettano senza errori
+const MAX_STATS = 8e3; // valori riassunti per gli amici: al massimo 8 kB
+const MAX_FRIENDS = 50;
+const newCode = () => [...crypto.getRandomValues(new Uint8Array(6))].map(b => CODE_ABC[b % CODE_ABC.length]).join('');
+const cleanCode = c => String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12);
+// Il codice amico dell'utente (si crea la prima volta)
+async function myCode(env, id) {
+  const r = await env.DB.prepare('SELECT code FROM codes WHERE user_id = ?').bind(id).first();
+  if (r) return r.code;
+  for (let i = 0; i < 5; i++) {
+    const c = newCode();
+    try { await env.DB.prepare('INSERT INTO codes (user_id, code) VALUES (?, ?)').bind(id, c).run(); return c; } catch { /* già usato: un altro */ }
+  }
+  throw new Error('codice');
+}
 const num = v => (typeof v === 'number' && isFinite(v) ? Math.round(v * 10) / 10 : null);
 const MAX_JSON = 32e3; // impostazioni e contatori: al massimo 32 kB
 let ready = false;
@@ -135,14 +157,70 @@ const routes = {
     await env.DB.batch(st);
     return [200, { ok: true }];
   },
+  // Amici: il mio codice, gli amici (con i loro valori riassunti) e le richieste in arrivo e in uscita
+  'GET /v1/friends': async (req, env, s) => {
+    const code = await myCode(env, s.id);
+    const { results } = await env.DB.prepare(`SELECT f.a, f.b, f.status, f.created, u.id, u.name, st.updated, st.data FROM friends f
+        JOIN users u ON u.id = CASE WHEN f.a = ? THEN f.b ELSE f.a END
+        LEFT JOIN stats st ON st.user_id = u.id AND f.status = 'ok'
+      WHERE f.a = ? OR f.b = ?`).bind(s.id, s.id, s.id).all();
+    const parse = t => { try { return JSON.parse(t); } catch { return null; } };
+    const friends = results.map(r => ({ id: r.id, name: r.name, state: r.status === 'ok' ? 'ok' : r.a === s.id ? 'out' : 'in', since: r.created,
+      ...(r.status === 'ok' && r.data ? { stats: { updated: r.updated, data: parse(r.data) } } : {}) }));
+    return [200, { code: code.slice(0, 3) + '-' + code.slice(3), friends }];
+  },
+  // Richiesta di amicizia col codice dell'altro: { code }. Se l'altro aveva già chiesto a me, diventiamo amici subito.
+  'POST /v1/friends/add': async (req, env, s) => {
+    const b = await body(req), now = Date.now(), code = cleanCode(b.code);
+    const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM tries WHERE user_id = ? AND at > ?').bind(s.id, now - 3600e3).first();
+    if (n.n >= 10) return [429, { error: 'troppi codici sbagliati: riprova tra un\'ora' }];
+    const t = code && await env.DB.prepare('SELECT user_id FROM codes WHERE code = ?').bind(code).first();
+    if (!t) {
+      await env.DB.batch([env.DB.prepare('INSERT INTO tries (user_id, at) VALUES (?, ?)').bind(s.id, now), env.DB.prepare('DELETE FROM tries WHERE at < ?').bind(now - DAY)]);
+      return [404, { error: 'codice non trovato' }];
+    }
+    const o = t.user_id;
+    if (o === s.id) return [400, { error: 'è il tuo codice' }];
+    const rel = await env.DB.prepare('SELECT a, b, status FROM friends WHERE (a = ? AND b = ?) OR (a = ? AND b = ?)').bind(s.id, o, o, s.id).first();
+    const who = await env.DB.prepare('SELECT id, name FROM users WHERE id = ?').bind(o).first();
+    if (rel?.status === 'ok') return [200, { state: 'ok', friend: who }];
+    if (rel && rel.a === o) { await env.DB.prepare("UPDATE friends SET status = 'ok' WHERE a = ? AND b = ?").bind(o, s.id).run(); return [200, { state: 'ok', friend: who }]; }
+    if (rel) return [200, { state: 'out', friend: who }];
+    const c = await env.DB.prepare('SELECT COUNT(*) AS n FROM friends WHERE a = ? OR b = ?').bind(s.id, s.id).first();
+    if (c.n >= MAX_FRIENDS) return [400, { error: `al massimo ${MAX_FRIENDS} amici` }];
+    await env.DB.prepare("INSERT INTO friends (a, b, status, created) VALUES (?, ?, 'pending', ?)").bind(s.id, o, now).run();
+    return [200, { state: 'out', friend: who }];
+  },
+  // Accetta una richiesta arrivata: { id } di chi l'ha mandata
+  'POST /v1/friends/accept': async (req, env, s) => {
+    const b = await body(req), o = String(b.id || '');
+    const r = await env.DB.prepare("SELECT a FROM friends WHERE a = ? AND b = ? AND status = 'pending'").bind(o, s.id).first();
+    if (!r) return [404, { error: 'richiesta non trovata' }];
+    await env.DB.prepare("UPDATE friends SET status = 'ok' WHERE a = ? AND b = ?").bind(o, s.id).run();
+    return [200, { ok: true }];
+  },
+  // Togli un amico, rifiuta una richiesta o annulla la tua: { id }
+  'POST /v1/friends/remove': async (req, env, s) => {
+    const b = await body(req), o = String(b.id || '');
+    await env.DB.prepare('DELETE FROM friends WHERE (a = ? AND b = ?) OR (a = ? AND b = ?)').bind(s.id, o, o, s.id).run();
+    return [200, { ok: true }];
+  },
+  // I miei valori riassunti per gli amici (settimana, fitness, gara, potenza migliore; Readiness, HRV, FC e peso solo se li condivido)
+  'POST /v1/stats': async (req, env, s) => {
+    const b = await body(req);
+    const dj = b.data && typeof b.data === 'object' ? JSON.stringify(b.data) : null;
+    if (!dj || dj.length > MAX_STATS) return [400, { error: 'dati non validi' }];
+    await env.DB.prepare('INSERT INTO stats (user_id, updated, data) VALUES (?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET updated = excluded.updated, data = excluded.data').bind(s.id, Date.now(), dj).run();
+    return [200, { ok: true }];
+  },
   'POST /v1/logout': async (req, env, s) => {
     await env.DB.prepare('DELETE FROM sessions WHERE hash = ?').bind(s.hash).run();
     return [200, { ok: true }];
   },
-  // Cancella tutto di sé: utente, sessioni, accessi
+  // Cancella tutto di sé: utente, sessioni, accessi, amicizie e valori per gli amici
   'DELETE /v1/me': async (req, env, s) => {
-    await env.DB.batch(['access', 'sessions', 'usage', 'profile', 'diag', 'days'].map(t => env.DB.prepare(`DELETE FROM ${t} WHERE user_id = ?`).bind(s.id))
-      .concat(env.DB.prepare('DELETE FROM users WHERE id = ?').bind(s.id)));
+    await env.DB.batch(['access', 'sessions', 'usage', 'profile', 'diag', 'days', 'codes', 'tries', 'stats'].map(t => env.DB.prepare(`DELETE FROM ${t} WHERE user_id = ?`).bind(s.id))
+      .concat(env.DB.prepare('DELETE FROM friends WHERE a = ? OR b = ?').bind(s.id, s.id), env.DB.prepare('DELETE FROM users WHERE id = ?').bind(s.id)));
     return [200, { ok: true }];
   },
   // Admin: tutti gli utenti con ultimo accesso, accessi negli ultimi 30 giorni, dispositivi e versione
@@ -155,7 +233,8 @@ const routes = {
         (SELECT version FROM access a WHERE a.user_id = u.id ORDER BY at DESC LIMIT 1) AS version,
         (SELECT device FROM access a WHERE a.user_id = u.id ORDER BY at DESC LIMIT 1) AS device,
         (SELECT data FROM diag d WHERE d.user_id = u.id) AS diag,
-        (SELECT ready FROM days y WHERE y.user_id = u.id AND y.ready IS NOT NULL ORDER BY day DESC LIMIT 1) AS ready
+        (SELECT ready FROM days y WHERE y.user_id = u.id AND y.ready IS NOT NULL ORDER BY day DESC LIMIT 1) AS ready,
+        (SELECT COUNT(*) FROM friends f WHERE (f.a = u.id OR f.b = u.id) AND f.status = 'ok') AS friends
       FROM users u ORDER BY u.last_seen DESC`).bind(since).all();
     const parse = t => { try { return JSON.parse(t); } catch { return null; } };
     return [200, { users: results.map(u => ({ ...u, diag: parse(u.diag) })) }];

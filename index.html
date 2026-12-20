@@ -46,6 +46,7 @@
     <button data-tab="plan" title="Piano"><span class="nav-i">📅</span><span class="nav-l">Piano</span></button>
     <button data-tab="cal" title="Calendario"><span class="nav-i">🗓️</span><span class="nav-l">Calendario</span></button>
     <button data-tab="acts" title="Attività"><span class="nav-i">🚴</span><span class="nav-l">Attività</span></button>
+    <button data-tab="friends" id="navFriends" title="Amici" hidden><span class="nav-i">👥</span><span class="nav-l">Amici</span><span class="nav-bdg" id="frBadge" hidden></span></button>
     <hr>
     <button data-tab="set" title="Impostazioni"><span class="nav-i">⚙️</span><span class="nav-l">Impostazioni</span></button>
     <a href="guida.html" class="nav-a" title="Guida"><span class="nav-i">❓</span><span class="nav-l">Guida</span></a>
@@ -87,6 +88,7 @@
         <div class="card half" data-card="radarPower" data-title="Livelli di potenza"><h2>Livelli di potenza</h2><div class="chart radar"><canvas id="radarPower"></canvas></div></div>
         <div class="card half" data-card="radarHr" data-title="Zone cardiache"><h2>Zone cardiache</h2><div class="chart radar"><canvas id="radarHr"></canvas></div></div>
         <div class="card" id="wellCard" data-card="well" data-title="Recupero: HRV, sonno e FC a riposo" hidden><h2>Recupero: HRV, sonno e FC a riposo</h2><div class="pmc-leg well-leg" id="wellLeg"></div><div class="chart"><button type="button" class="pmc-wk" id="wellBand" aria-pressed="true" title="Mostra la tua fascia normale di HRV">▤ Fascia normale</button><span class="pmc-day" id="wellDay"></span><canvas id="wellChart"></canvas></div></div>
+        <div class="card half" id="friendsCard" data-card="friends" data-title="Amici" hidden><div class="card-head"><h2>👥 Amici</h2><span class="hint fr-sub">settimana · ore</span></div><div id="friendsMini"></div></div>
         <div class="card" id="weightCard" data-card="weight" data-title="Peso"><div class="card-head"><h2>Peso</h2><button type="button" class="wt-add" id="wtAdd" aria-expanded="false">+ Pesata</button></div><div id="wtForm"></div><div class="pmc-leg wt-leg" id="wtLeg"></div><p class="hint" id="wtEmpty" hidden></p><div class="chart"><canvas id="wtChart"></canvas></div></div>
         <div class="card half" data-card="week" data-title="Carico settimanale"><h2>Carico settimanale (TSS e ore)</h2><div class="chart"><canvas id="weekChart"></canvas></div></div>
         <div class="card half" data-card="month" data-title="Volume mensile"><div class="card-head"><h2 id="monthTitle">Volume mensile</h2><div class="seg mini" id="monthUnit"><button data-u="km" class="on">km</button><button data-u="h">ore</button><button data-u="up">D+</button></div></div><div class="chart"><canvas id="monthChart"></canvas></div></div>
@@ -153,6 +155,7 @@
       <div class="card cal-card"><div id="calView"></div></div>
     </section>
 
+    <section id="tab-friends" class="tab"><div id="friendsPage"></div></section>
     <section id="tab-set" class="tab">
       <div class="card" id="loginForm">
         <h2>intervals.icu</h2>
