@@ -1,5 +1,6 @@
 // KAIROS Cloud – fase 1: accesso con l'account intervals.icu, registro degli accessi, impostazioni e uso dell'app
-// di ogni account (obiettivo, Piano, schede), pagina admin.
+// di ogni account (obiettivo, Piano, schede), stato della sincronizzazione, valori del giorno (sonno, HRV, FC a riposo e
+// Readiness solo con il consenso dell'atleta), pagina admin.
 // Un solo file, senza dipendenze: si incolla così com'è in un Worker di Cloudflare con un database D1 collegato
 // come «DB». Le tabelle si creano da sole alla prima richiesta.
 //
@@ -26,7 +27,12 @@ const SCHEMA = [
   // uso dell'app per dispositivo (pagine aperte, allenamenti confermati e caricati…): contatori dall'inizio
   `CREATE TABLE IF NOT EXISTS usage (session TEXT PRIMARY KEY, user_id TEXT NOT NULL, device TEXT, since INTEGER, updated INTEGER NOT NULL, data TEXT)`,
   `CREATE INDEX IF NOT EXISTS usage_user ON usage(user_id)`,
+  // stato della sincronizzazione: ultima riuscita, ultimo errore, quanti giorni hanno HRV/FC/sonno (non i valori)
+  `CREATE TABLE IF NOT EXISTS diag (user_id TEXT PRIMARY KEY, updated INTEGER NOT NULL, data TEXT)`,
+  // valori del giorno: fitness e fatica sempre; Readiness, HRV, FC a riposo e sonno solo con il consenso dell'atleta
+  `CREATE TABLE IF NOT EXISTS days (user_id TEXT NOT NULL, day TEXT NOT NULL, ctl REAL, atl REAL, ready INTEGER, hrv REAL, rhr REAL, sleep REAL, PRIMARY KEY (user_id, day))`,
 ];
+const num = v => (typeof v === 'number' && isFinite(v) ? Math.round(v * 10) / 10 : null);
 const MAX_JSON = 32e3; // impostazioni e contatori: al massimo 32 kB
 let ready = false;
 
@@ -112,13 +118,30 @@ const routes = {
     if (st.length) await env.DB.batch(st);
     return [200, { user: { id: s.id, name: s.name, admin: isAdmin(env, s.id) } }];
   },
+  // Valori del giorno e stato della sincronizzazione: { days: [{ day, ctl, atl, ready, hrv, rhr, sleep }], health, diag }
+  // health falso: Readiness, HRV, FC a riposo e sonno non si salvano e quelli già salvati si cancellano
+  'POST /v1/days': async (req, env, s) => {
+    const b = await body(req), now = Date.now(), health = b.health === true, st = [];
+    const dj = b.diag && typeof b.diag === 'object' ? JSON.stringify(b.diag) : null;
+    if (dj && dj.length <= MAX_JSON) st.push(env.DB.prepare('INSERT INTO diag (user_id, updated, data) VALUES (?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET updated = excluded.updated, data = excluded.data').bind(s.id, now, dj));
+    for (const d of (Array.isArray(b.days) ? b.days : []).slice(-60)) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(d?.day || '')) continue;
+      const h = health ? [d.ready == null ? null : Math.round(d.ready), num(d.hrv), num(d.rhr), num(d.sleep)] : [null, null, null, null];
+      st.push(env.DB.prepare('INSERT INTO days (user_id, day, ctl, atl, ready, hrv, rhr, sleep) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(user_id, day) DO UPDATE SET ctl = excluded.ctl, atl = excluded.atl, ready = excluded.ready, hrv = excluded.hrv, rhr = excluded.rhr, sleep = excluded.sleep')
+        .bind(s.id, d.day, num(d.ctl), num(d.atl), ...h));
+    }
+    if (!health) st.push(env.DB.prepare('UPDATE days SET ready = NULL, hrv = NULL, rhr = NULL, sleep = NULL WHERE user_id = ?').bind(s.id));
+    st.push(env.DB.prepare('DELETE FROM days WHERE user_id = ? AND day < ?').bind(s.id, new Date(now - 400 * DAY).toISOString().slice(0, 10)));
+    await env.DB.batch(st);
+    return [200, { ok: true }];
+  },
   'POST /v1/logout': async (req, env, s) => {
     await env.DB.prepare('DELETE FROM sessions WHERE hash = ?').bind(s.hash).run();
     return [200, { ok: true }];
   },
   // Cancella tutto di sé: utente, sessioni, accessi
   'DELETE /v1/me': async (req, env, s) => {
-    await env.DB.batch(['access', 'sessions', 'usage', 'profile'].map(t => env.DB.prepare(`DELETE FROM ${t} WHERE user_id = ?`).bind(s.id))
+    await env.DB.batch(['access', 'sessions', 'usage', 'profile', 'diag', 'days'].map(t => env.DB.prepare(`DELETE FROM ${t} WHERE user_id = ?`).bind(s.id))
       .concat(env.DB.prepare('DELETE FROM users WHERE id = ?').bind(s.id)));
     return [200, { ok: true }];
   },
@@ -130,9 +153,12 @@ const routes = {
         (SELECT COUNT(*) FROM access a WHERE a.user_id = u.id AND a.at >= ?) AS n30,
         (SELECT COUNT(*) FROM sessions x WHERE x.user_id = u.id) AS devices,
         (SELECT version FROM access a WHERE a.user_id = u.id ORDER BY at DESC LIMIT 1) AS version,
-        (SELECT device FROM access a WHERE a.user_id = u.id ORDER BY at DESC LIMIT 1) AS device
+        (SELECT device FROM access a WHERE a.user_id = u.id ORDER BY at DESC LIMIT 1) AS device,
+        (SELECT data FROM diag d WHERE d.user_id = u.id) AS diag,
+        (SELECT ready FROM days y WHERE y.user_id = u.id AND y.ready IS NOT NULL ORDER BY day DESC LIMIT 1) AS ready
       FROM users u ORDER BY u.last_seen DESC`).bind(since).all();
-    return [200, { users: results }];
+    const parse = t => { try { return JSON.parse(t); } catch { return null; } };
+    return [200, { users: results.map(u => ({ ...u, diag: parse(u.diag) })) }];
   },
   // Admin: un utente nel dettaglio: impostazioni di KAIROS, uso per dispositivo, ultimi accessi
   'GET /v1/admin/user': async (req, env, s) => {
@@ -143,8 +169,11 @@ const routes = {
     const p = await env.DB.prepare('SELECT updated, prefs FROM profile WHERE user_id = ?').bind(id).first();
     const u = (await env.DB.prepare('SELECT device, since, updated, data FROM usage WHERE user_id = ? ORDER BY updated DESC').bind(id).all()).results;
     const a = (await env.DB.prepare('SELECT at, device, version, country, kind FROM access WHERE user_id = ? ORDER BY at DESC LIMIT 20').bind(id).all()).results;
+    const dg = await env.DB.prepare('SELECT updated, data FROM diag WHERE user_id = ?').bind(id).first();
+    const days = (await env.DB.prepare('SELECT day, ctl, atl, ready, hrv, rhr, sleep FROM days WHERE user_id = ? ORDER BY day DESC LIMIT 42').bind(id).all()).results.reverse();
     const parse = t => { try { return JSON.parse(t); } catch { return null; } };
-    return [200, { user, prefs: p ? { updated: p.updated, data: parse(p.prefs) } : null, usage: u.map(x => ({ device: x.device, since: x.since, updated: x.updated, data: parse(x.data) })), access: a }];
+    return [200, { user, prefs: p ? { updated: p.updated, data: parse(p.prefs) } : null, usage: u.map(x => ({ device: x.device, since: x.since, updated: x.updated, data: parse(x.data) })), access: a,
+      diag: dg ? { updated: dg.updated, data: parse(dg.data) } : null, days }];
   },
   // Admin: gli ultimi accessi di un utente (o di tutti)
   'GET /v1/admin/access': async (req, env, s) => {

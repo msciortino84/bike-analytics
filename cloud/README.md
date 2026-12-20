@@ -33,5 +33,7 @@ Quando `cloud/worker.js` cambia: **Edit code**, incolla la versione nuova, **Dep
 - `access`: aperture dell'app (giorno e ora, dispositivo, versione, paese). Aperture a meno di 30′ dallo stesso dispositivo contano una volta.
 - `profile`: impostazioni di KAIROS (obiettivo, scarichi, schede, FTP, riassunto del Piano).
 - `usage`: contatori d'uso per dispositivo (pagine aperte, sincronizzazioni, allenamenti confermati e caricati).
+- `diag`: stato della sincronizzazione (ultima riuscita, ultimo errore, quanti giorni hanno sonno, HRV e FC a riposo).
+- `days`: fitness e fatica degli ultimi giorni; Readiness, sonno, HRV e FC a riposo solo se l'atleta acconsente.
 
-Mai uscite, valori di salute, indirizzo IP o chiavi di intervals.
+Mai uscite, peso, indirizzo IP o chiavi di intervals.

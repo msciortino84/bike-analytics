@@ -1551,3 +1551,11 @@ button.ra-vr.me { font-weight: 700; background: color-mix(in srgb, #2f6fde 9%, t
 .ca-bar b { text-align: right; font-variant-numeric: tabular-nums; }
 .ca-acc { margin: 0; padding-left: 16px; font-size: 12.5px; }
 .ca-acc li { margin: 2px 0; }
+.ca-h, .ca-u { grid-template-columns: minmax(0, 1fr) 86px 34px 44px; }
+.ca-s { font-weight: 800; color: var(--c); text-align: center !important; }
+.ca-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--c); margin-right: 6px; vertical-align: 1px; }
+.ca-hr { display: grid; grid-template-columns: 86px 1fr 64px; gap: 8px; align-items: center; font-size: 12.5px; margin: 2px 0; }
+.ca-hr > span:first-child { color: var(--muted); }
+.ca-hr b { text-align: right; font-variant-numeric: tabular-nums; }
+.ca-sp { width: 100%; height: 26px; }
+.cloud-ask p { margin: 0 0 8px; font-size: 13.5px; line-height: 1.4; }

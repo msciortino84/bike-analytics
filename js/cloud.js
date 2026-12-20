@@ -85,3 +85,17 @@ export async function cloudDeleteMe() {
 export const cloudAdminUsers = () => api('/v1/admin/users', { token: read().token }).then(r => r.users || []);
 export const cloudAdminUser = id => api(`/v1/admin/user?id=${encodeURIComponent(id)}`, { token: read().token });
 export const cloudAdminAccess = user => api(`/v1/admin/access?limit=30${user ? `&user=${encodeURIComponent(user)}` : ''}`, { token: read().token }).then(r => r.access || []);
+
+// Come stai (Readiness, HRV, FC a riposo, sonno) visibile all'amministratore: solo se dici sì ('1'); null = non ancora chiesto
+export const cloudHealth = () => { try { return localStorage.getItem('cloudHealth'); } catch { return null; } };
+export const setCloudHealth = yes => { try { localStorage.setItem('cloudHealth', yes ? '1' : '0'); } catch { /* ok */ } save({ ...read(), ds: null }); };
+// Valori del giorno e stato della sincronizzazione: si mandano dopo ogni aggiornamento, solo se cambiati
+export async function cloudDaily({ days, diag }) {
+  const st = read();
+  if (!cloudOn() || !st.token) return;
+  const health = cloudHealth() === '1';
+  const ds = sig({ days, diag, health });
+  if (ds === st.ds) return;
+  await api('/v1/days', { method: 'POST', token: st.token, body: { days, diag, health } });
+  save({ ...read(), ds });
+}

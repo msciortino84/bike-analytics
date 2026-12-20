@@ -22,10 +22,63 @@ const TAB = { dash: 'Dashboard', ana: 'Analisi', plan: 'Piano', cal: 'Calendario
 // Elenco utenti: una riga per utente, toccandola si apre il dettaglio
 export function usersHtml(users, open = null) {
   if (!users.length) return '<p class="hint">Ancora nessun utente.</p>';
-  const rows = users.map(u => `<button type="button" class="ca-u${open === u.id ? ' on' : ''}" data-cu="${esc(u.id)}">
-      <span class="ca-n"><b>${esc(u.name || u.id)}</b><small>${esc(u.device || '')}${u.version ? ` · ${esc(u.version)}` : ''}</small></span>
-      <span class="ca-w">${when(u.last_seen)}</span><span class="ca-c">${u.n30 || 0}</span></button><div class="ca-det" data-cd="${esc(u.id)}"${open === u.id ? '' : ' hidden'}></div>`).join('');
-  return `<div class="ca-h"><span>utente</span><span>ultimo accesso</span><span>accessi 30 gg</span></div>${rows}`;
+  const rows = users.map(u => { const sy = syncState(u.diag);
+    return `<button type="button" class="ca-u${open === u.id ? ' on' : ''}" data-cu="${esc(u.id)}">
+      <span class="ca-n"><b>${u.ready != null ? `<i class="ca-dot" style="--c:${readyCol(u.ready)}" title="Readiness ${u.ready}"></i>` : ''}${esc(u.name || u.id)}</b><small>${esc(u.device || '')}${u.version ? ` · ${esc(u.version)}` : ''}</small></span>
+      <span class="ca-w">${when(u.last_seen)}</span><span class="ca-s" style="--c:${sy.c}" title="${esc(sy.t)}">${sy.i}</span><span class="ca-c">${u.n30 || 0}</span></button><div class="ca-det" data-cd="${esc(u.id)}"${open === u.id ? '' : ' hidden'}></div>`; }).join('');
+  return `<div class="ca-h"><span>utente</span><span>ultimo accesso</span><span>sinc.</span><span>accessi 30 gg</span></div>${rows}`;
+}
+
+const readyCol = s => (s >= 70 ? '#1f9d55' : s >= 50 ? '#d98a00' : '#d64545');
+// Stato della sincronizzazione in breve: ✓ verde (oggi o ieri), ! arancio (2–6 giorni o errore dopo l'ultima riuscita),
+// ✕ rosso (da una settimana o mai)
+function syncState(d) {
+  if (!d) return { i: '–', c: 'var(--muted)', t: 'nessun dato' };
+  const age = d.lastSync ? (Date.now() - d.lastSync) / D : Infinity, errAfter = d.err && (!d.lastSync || d.err.at > d.lastSync);
+  if (age >= 7) return { i: '✕', c: '#d64545', t: d.lastSync ? `ultima sincronizzazione ${when(d.lastSync)}` : 'mai sincronizzato' };
+  if (age >= 2 || errAfter) return { i: '!', c: '#d98a00', t: errAfter ? `errore: ${d.err.msg}` : `ultima sincronizzazione ${when(d.lastSync)}` };
+  return { i: '✓', c: '#1f9d55', t: `ultima sincronizzazione ${when(d.lastSync)}` };
+}
+const dShort = s => (s ? new Date(s + 'T12:00:00').toLocaleDateString('it-IT', { day: 'numeric', month: 'short' }).replace('.', '') : '–');
+// Sincronizzazione: quando è riuscita, l'ultimo errore, uscite e benessere che arrivano
+function syncHtml(r) {
+  const d = r.diag?.data;
+  if (!d) return '<p class="hint">Ancora nessun dato (arriva dopo la prima sincronizzazione con la versione nuova).</p>';
+  const sy = syncState(d), errAfter = d.err && (!d.lastSync || d.err.at > d.lastSync);
+  const w = (lbl, x) => [lbl, x?.n ? `<span style="color:${x.n >= 20 ? '#1f9d55' : x.n >= 8 ? '#d98a00' : '#d64545'}">${x.n}/28 giorni</span> · ultimo ${dShort(x.last)}` : '<span style="color:#d64545">non arriva</span>'];
+  const rows = [
+    ['Ultima riuscita', `<span style="color:${sy.c}">${d.lastSync ? when(d.lastSync) : 'mai'}</span>`],
+    d.err && [errAfter ? '⚠️ Errore dopo' : 'Ultimo errore (poi risolto)', `${when(d.err.at)} · ${esc(d.err.msg)}${d.err.net ? ' (rete o proxy)' : ''}`],
+    ['Uscite', `${d.rides} · ultima ${dShort(d.lastRide)}`],
+    w('Sonno', d.sleep), w('HRV', d.hrv), w('FC a riposo', d.rhr),
+    ['Readiness', d.ready ? 'calcolata' : '<span style="color:#d64545">non calcolata (mancano dati)</span>'],
+    ['Collegamento', `${d.login === 'oauth' ? 'Accedi con intervals' : d.login === 'chiave' ? 'chiave API' : '–'}${d.proxy ? ' · con proxy' : ''}`],
+    ['Dispositivo', `${esc(d.device || '–')} · ${esc(d.version || '')} · inviato ${when(r.diag.updated)}`],
+  ].filter(Boolean);
+  return `<dl class="ca-dl">${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>`;
+}
+// Mini grafico di 28 giorni (punti mancanti = buchi), con l'ultimo valore
+function spark(vals, col, fmt) {
+  const pts = vals.map((v, i) => [i, v]).filter(([, v]) => v != null);
+  if (!pts.length) return '<span class="hint">–</span>';
+  const lo = Math.min(...pts.map(p => p[1])), hi = Math.max(...pts.map(p => p[1])), W = 120, H = 28, n = Math.max(1, vals.length - 1);
+  const x = i => (i / n * W).toFixed(1), y = v => (hi === lo ? H / 2 : H - 3 - (v - lo) / (hi - lo) * (H - 6)).toFixed(1);
+  let path = '', prev = -2;
+  for (const [i, v] of pts) { path += `${i === prev + 1 ? 'L' : 'M'}${x(i)} ${y(v)}`; prev = i; }
+  const [li, lv] = pts[pts.length - 1];
+  return `<svg class="ca-sp" viewBox="-2 0 ${W + 4} ${H}" preserveAspectRatio="none" aria-hidden="true"><path d="${path}" fill="none" stroke="${col}" stroke-width="1.6" vector-effect="non-scaling-stroke"/><circle cx="${x(li)}" cy="${y(lv)}" r="2.2" fill="${col}"/></svg><b>${fmt(lv)}</b>`;
+}
+// Come sta: ultimi 28 giorni di Readiness, sonno, HRV, FC a riposo (con il consenso) e Forma
+function healthHtml(days) {
+  const l = (days || []).slice(-28);
+  if (!l.length) return '<p class="hint">Nessun valore.</p>';
+  const col = k => l.map(d => d[k]), shared = l.some(d => d.ready != null || d.hrv != null || d.rhr != null || d.sleep != null);
+  const tsb = l.map(d => (d.ctl != null && d.atl != null ? d.ctl - d.atl : null));
+  const row = (lbl, vals, c, f) => `<div class="ca-hr"><span>${lbl}</span>${spark(vals, c, f)}</div>`;
+  return (shared ? row('Readiness', col('ready'), '#2f6fde', v => Math.round(v)) + row('Sonno', col('sleep'), '#7a5cc7', v => `${Math.floor(v)}h${String(Math.round(v % 1 * 60)).padStart(2, '0')}`)
+      + row('HRV', col('hrv'), '#1f9d55', v => `${Math.round(v)} ms`) + row('FC a riposo', col('rhr'), '#d64545', v => `${Math.round(v)} bpm`)
+    : '<p class="hint">🔒 Readiness, sonno, HRV e FC a riposo: l\'atleta non li condivide.</p>')
+    + row('Fitness', col('ctl'), '#2f6fde', v => Math.round(v)) + row('Forma', tsb, '#d98a00', v => Math.round(v));
 }
 
 // Obiettivo così com'è impostato nella scheda Obiettivo
@@ -76,7 +129,9 @@ export function userHtml(r) {
   const planRows = [['Settimana: giorni modificati', pl.mod], ['Confermati (OK)', pl.ok], ['Già caricati', pl.sent], ['«Non posso»', pl.skip], ['🏠/🌳 scelti', pl.io],
     ['Scarichi anticipati (anno)', (p.deloads || []).length], ['Carichi al posto dello scarico', (p.noDeloads || []).length]].filter(([, n]) => n > 0);
   const acc = (r.access || []).map(a => `<li><b>${when(a.at)}</b> ${esc(a.device || '')}${a.version ? ` · ${esc(a.version)}` : ''}${a.country ? ` · ${esc(a.country)}` : ''}${a.kind === 'login' ? ' · <em>primo accesso</em>' : ''}</li>`).join('');
-  return `<div class="ca-sec"><h4>🎯 Obiettivo</h4>${goalHtml(p.goal)}</div>
+  return `<div class="ca-sec"><h4>🔄 Sincronizzazione</h4>${syncHtml(r)}</div>
+    <div class="ca-sec"><h4>❤️ Come sta · 28 giorni</h4>${healthHtml(r.days)}</div>
+    <div class="ca-sec"><h4>🎯 Obiettivo</h4>${goalHtml(p.goal)}</div>
     <div class="ca-sec"><h4>📅 Piano</h4>${planRows.length ? `<dl class="ca-dl">${planRows.map(([k, n]) => `<dt>${k}</dt><dd>${n}</dd>`).join('')}</dl>` : '<p class="hint">Nessuna modifica da oggi in poi.</p>'}</div>
     <div class="ca-sec"><h4>📊 Uso dell'app</h4>${usageHtml(r.usage)}</div>
     <div class="ca-sec"><h4>⚙️ Altro</h4><dl class="ca-dl">

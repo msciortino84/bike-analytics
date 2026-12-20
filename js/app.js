@@ -13,11 +13,11 @@ import { fuelPlan, fuelHtml, setStartHabits } from './fuel.js';
 import { renderAnalysis, goalCard, powerCurveCard, fitCP } from './analysis.js';
 import { drawRideAnalysis } from './rideana.js';
 import { roadFactor } from './road.js';
-import { cloudReady, cloudOn, cloudUser, cloudHello, cloudForget, cloudSetOff, cloudDeleteMe, cloudCount, cloudAdminUsers, cloudAdminUser } from './cloud.js';
+import { cloudDevice, cloudReady, cloudOn, cloudUser, cloudHello, cloudForget, cloudSetOff, cloudDeleteMe, cloudCount, cloudAdminUsers, cloudAdminUser, cloudDaily, cloudHealth, setCloudHealth } from './cloud.js';
 import { usersHtml, userHtml } from './cloudadmin.js';
 import { habits, renderHabits, buildPlan, tssRate, setRoad, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange, blockWindow } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v370';
+const APP_VERSION = 'v371';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -272,12 +272,46 @@ function cloudPrefs() {
     plan: { mod: ed.filter(e => e?.mod).length, ok: ed.filter(e => e?.ok).length, sent: ed.filter(e => e?.sent).length, skip: ed.filter(e => e?.skip).length, io: Object.keys(planIO()).length },
     ftp: settings.ftp || null, login: settings.token ? 'oauth' : settings.apiKey ? 'chiave' : null };
 }
+// Valori degli ultimi 28 giorni (fitness e fatica; Readiness, HRV, FC a riposo e sonno li tiene il cloud solo con il
+// consenso) e lo stato della sincronizzazione: quando è riuscita, l'ultimo errore, quanti giorni hanno HRV/FC/sonno
+let cloudLast = null;
+async function cloudData({ p, wellRaw, rHist, acts }) {
+  if (!cloudReady()) return;
+  const k = t => dayKey(t), from = sod(Date.now()) - 27 * 864e5;
+  const wl = new Map(wellRaw.filter(w => w.date >= from).map(w => [k(w.date), w])), rd = new Map(rHist.map(r => [k(r.date), r.score]));
+  const days = p.filter(x => x.date >= from && x.date <= Date.now()).map(x => { const w = wl.get(k(x.date)) || {};
+    return { day: k(x.date), ctl: x.ctl ?? null, atl: x.atl ?? null, ready: rd.get(k(x.date)) ?? null, hrv: w.hrv ?? null, rhr: w.restingHR ?? null, sleep: w.sleepSecs ? w.sleepSecs / 3600 : null }; });
+  const has = f => { const l = [...wl.values()].filter(f); return { n: l.length, last: l.length ? k(Math.max(...l.map(w => w.date))) : null }; };
+  let err = null; try { err = JSON.parse(localStorage.getItem('syncErr')); } catch { /* ok */ }
+  const rides = acts.filter(a => !a.planned);
+  const diag = { lastSync: (await kvGet('lastSync')) || null, err, device: cloudDevice(), version: APP_VERSION, proxy: !!settings.proxyUrl, login: settings.token ? 'oauth' : settings.apiKey ? 'chiave' : null,
+    rides: rides.length, lastRide: rides.length ? k(Math.max(...rides.map(a => a.date))) : null, wellDays: wl.size,
+    hrv: has(w => w.hrv > 0), rhr: has(w => w.restingHR > 0), sleep: has(w => w.sleepSecs > 0), ready: rHist.length > 0 };
+  cloudLast = { days, diag };
+  try { await cloudDaily(cloudLast); } catch (e) { console.warn('cloud', e.message); }
+  drawCloudAsk();
+}
+// Una volta: «l'amministratore può vedere come stai?» (in Dashboard, finché non rispondi; poi in Impostazioni)
+function drawCloudAsk() {
+  const box = $('cloudAsk');
+  box.hidden = !(cloudOn() && cloudUser() && cloudHealth() == null);
+  if (box.hidden) return;
+  box.innerHTML = `<p><b>☁️ Come stai, visibile all'amministratore?</b> Readiness, sonno, HRV e FC a riposo degli ultimi 28 giorni: servono a capire se i dati arrivano e a darti una mano. Puoi cambiare idea in Impostazioni.</p>
+    <div class="cloud-btns"><button type="button" class="primary" data-ch="1">Sì</button><button type="button" data-ch="0">No</button></div>`;
+}
+$('cloudAsk').onclick = async e => {
+  const b = e.target.closest('[data-ch]'); if (!b) return;
+  setCloudHealth(b.dataset.ch === '1'); drawCloudAsk(); drawCloud();
+  status(b.dataset.ch === '1' ? 'L\'amministratore vedrà come stai.' : 'Come stai resta privato.');
+  if (cloudLast) try { await cloudDaily(cloudLast); } catch { /* ok */ }
+};
 async function cloudGo(force = false) {
   if (cloudReady() && loggedIn()) {
     try { await cloudHello({ icuAuth: icuAuth(settings), athleteId: settings.athleteId, version: APP_VERSION, prefs: cloudPrefs, force }); }
     catch (e) { console.warn('cloud', e.message); }
+    if (cloudLast) try { await cloudDaily(cloudLast); } catch { /* ok */ }
   }
-  drawCloud();
+  drawCloud(); drawCloudAsk();
 }
 let cloudOpen = null; // utente aperto nella vista admin
 function drawCloud() {
@@ -286,9 +320,12 @@ function drawCloud() {
   if (card.hidden) return;
   const u = cloudUser(), on = cloudOn();
   $('cloudState').innerHTML = !on ? 'Scollegato: su questo dispositivo il cloud non registra nulla.'
-    : u ? `Collegato come <b>${esc(u.name || u.id)}</b>${u.admin ? ' · amministratore' : ''}. Il cloud registra quando apri l'app (giorno e ora, dispositivo, versione), le impostazioni di KAIROS (obiettivo, Piano, schede) e quanto usi le sezioni: le vede l'amministratore. Le tue uscite e i valori di salute no.`
+    : u ? `Collegato come <b>${esc(u.name || u.id)}</b>${u.admin ? ' · amministratore' : ''}. Stiamo preparando amicizie e confronti. Cosa vede l'amministratore: <a href="privacy.html" target="_blank" rel="noopener">privacy</a>.`
       : 'Collegamento in corso…';
   $('cloudToggle').textContent = on ? 'Scollega questo dispositivo' : 'Collega al cloud';
+  const hz = cloudHealth() === '1';
+  $('cloudHealth').hidden = !(on && u);
+  $('cloudHealth').innerHTML = `${hz ? '❤️ L\'amministratore vede <b>come stai</b> (Readiness, sonno, HRV, FC a riposo).' : '🔒 <b>Come stai</b> (Readiness, sonno, HRV, FC a riposo) resta privato.'} <button type="button" class="linkbtn" id="cloudHz">${hz ? 'Rendilo privato' : 'Fallo vedere'}</button>`;
   $('cloudDel').hidden = !u;
   $('cloudAdmin').hidden = !(on && u?.admin);
   if (on && u?.admin && document.querySelector('#tab-set.active')) drawCloudUsers();
@@ -313,6 +350,11 @@ $('cloudUsers').onclick = e => {
   if (!was) { b.classList.add('on'); openCloudUser(id); }
 };
 $('cloudReload').onclick = () => drawCloudUsers();
+$('cloudHealth').onclick = async e => {
+  if (!e.target.closest('#cloudHz')) return;
+  setCloudHealth(cloudHealth() !== '1'); drawCloud(); drawCloudAsk();
+  if (cloudLast) try { await cloudDaily(cloudLast); } catch { /* ok */ }
+};
 $('cloudToggle').onclick = async () => {
   if (cloudOn()) { if (!confirm('Scollegare questo dispositivo dal cloud di KAIROS?')) return; await cloudSetOff(true); status('Scollegato dal cloud.'); drawCloud(); }
   else { await cloudSetOff(false); status('Collegamento al cloud…'); await cloudGo(true); status(cloudUser() ? 'Collegato al cloud.' : 'Non riesco a collegarmi al cloud: riprova più tardi.'); }
@@ -456,6 +498,7 @@ async function sync({ auto = false } = {}) {
     if (await fillBlocks()) render();
     if (await backfillHistory()) render();
   } catch (e) {
+    try { localStorage.setItem('syncErr', JSON.stringify({ at: Date.now(), msg: String(e.message || e).slice(0, 160), net: e instanceof TypeError })); } catch { /* ok */ }
     status(e instanceof TypeError
       ? (auto ? 'Offline: mostro i dati salvati.' : 'Connessione bloccata dal browser (CORS) o rete assente. Serve il proxy: vedi README.')
       : e.message);
@@ -1527,7 +1570,9 @@ async function render() {
   const dlSignals = deloadSignals({ pmc: p, wellness, feel: FEEL_BETA ? feelMap(wellness) : {} });
   // mesociclo automatico (se l'hai scelto nell'obiettivo): dal recupero negli scarichi (FC a riposo, HRV, sensazioni) e dagli scarichi anticipati
   setAutoCycle(autoCycle({ pmc: p, deloads: readDeloads(), wellness, feel: FEEL_BETA ? feelMap(wellness) : {} }));
-  drawReadiness(ready, ready ? readinessHistory(rArgs, 30) : []);
+  const rHist = ready ? readinessHistory(rArgs, 30) : [];
+  drawReadiness(ready, rHist);
+  cloudData({ p, wellRaw, rHist, acts }); // KAIROS Cloud: valori del giorno e stato della sincronizzazione (per l'amministratore)
   const wo = suggestWorkout(p, acts, events, wstat, ready);
   const plannedToday = events.find(e => e.category === 'WORKOUT' && startOfDay(e.date) === startOfDay(Date.now()));
   // Se oggi c'è già un allenamento in calendario la scheda non serve: si nasconde

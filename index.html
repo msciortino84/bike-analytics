@@ -69,6 +69,7 @@
     </div>
     <section id="tab-dash" class="tab active">
       <!-- Le schede con data-card si possono spostare tra Dashboard e Analisi (Impostazioni → Schede: Dashboard e Analisi) -->
+      <div class="card cloud-ask" id="cloudAsk" hidden></div>
       <div id="dashTop"><div class="card ready" id="readyCard" data-card="ready" data-title="Readiness" hidden></div></div>
       <div class="board" id="dashBoard">
         <div class="kpis" id="kpis" data-card="kpis" data-title="Numeri del periodo"></div>
@@ -166,6 +167,7 @@
       <div class="card" id="cloudCard" hidden>
         <h2>☁️ KAIROS Cloud</h2>
         <p class="hint" id="cloudState"></p>
+        <p class="hint" id="cloudHealth" hidden></p>
         <div class="cloud-btns"><button type="button" id="cloudToggle"></button><button type="button" id="cloudDel" class="linkbtn danger-link">Elimina i miei dati dal cloud</button></div>
         <div id="cloudAdmin" hidden>
           <h3 class="ca-title">👥 Utenti <button type="button" id="cloudReload" class="linkbtn">↻ Aggiorna</button></h3>
