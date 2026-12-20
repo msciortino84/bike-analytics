@@ -1,6 +1,6 @@
 import { parseFit } from './fit.js';
 import { analyzeRecords, pmc, POWER_ZONES, startOfDay, bestEfforts, normalizedPower, powerZones, decEval, hrPowerBins, HRP_V, weightAt } from './metrics.js';
-import { SPORT, fetchAthlete, fetchActivities, fetchActivitiesRange, fetchEvents, fetchPowerCurve, fetchWellness, fetchStreams, fetchWatts, createWorkout, createRace, moveEventDate, putWellness, deleteEvent, eventFit, activityFit, updateWorkout, oauthUrl, oauthToken } from './intervals.js';
+import { SPORT, fetchAthlete, fetchActivities, fetchActivitiesRange, fetchEvents, fetchPowerCurve, fetchWellness, fetchStreams, fetchWatts, createWorkout, renameEvent, createRace, moveEventDate, putWellness, deleteEvent, eventFit, activityFit, updateWorkout, oauthUrl, oauthToken } from './intervals.js';
 import { initPrefSync } from './prefsync.js';
 import { workoutOptions, stats as wkStats, wkName } from './wkedit.js';
 import { guidedEditor, draftGet, draftSet, draftDrop } from './wkguide.js';
@@ -15,7 +15,7 @@ import { drawRideAnalysis } from './rideana.js';
 import { roadFactor } from './road.js';
 import { habits, renderHabits, buildPlan, tssRate, setRoad, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange, blockWindow } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v369.04';
+const APP_VERSION = 'v369.05';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -376,6 +376,7 @@ async function sync({ auto = false } = {}) {
       const got = new Set(acts.map(a => a.id)), from = Date.now() - SYNC_DAYS * 864e5;
       for (const a of prev.values()) if (a.source === 'intervals' && a.date >= from && !got.has(a.id)) await delAct(a.id);
     }
+    const renamed = await fixFondoNames(events);
     await kvSet('events', events);
     await kvSet('dayLoads', acts.dayLoads);
     await kvSet('others', acts.others || []);
@@ -383,7 +384,7 @@ async function sync({ auto = false } = {}) {
     const well = await fetchWellness(settings, SYNC_DAYS).catch(() => null);
     if (well) await kvSet('wellness', well);
     await kvSet('lastSync', Date.now());
-    status(`Aggiornato alle ${new Date().toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })} · ${acts.length} uscite, ${events.length} eventi.`);
+    status(`Aggiornato alle ${new Date().toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })} · ${acts.length} uscite, ${events.length} eventi.${renamed ? ` Nome corretto: ${renamed === 1 ? '1 allenamento' : `${renamed} allenamenti`}.` : ''}`);
     render();
     if (await fillBlocks()) render();
     if (await backfillHistory()) render();
@@ -2144,6 +2145,26 @@ function planIO() {
   return all;
 }
 function savePlanIO(all) { try { localStorage.setItem('planIO', JSON.stringify(all)); } catch { /* ok */ } }
+// Fondi caricati da KAIROS e modificati prima della v369.04: il nome diceva solo il tratto centrale (es. «1h35» su 1h50).
+// Alla sincronizzazione, da oggi in poi, si corregge la durata nel nome (anche su intervals, quindi su MyWhoosh e Garmin).
+const durOfName = t => { const h = t.match(/^(\d+)h(\d{2})?$/); if (h) return (+h[1] * 60 + (+h[2] || 0)) * 60; const mm = t.match(/^(\d+)′$/); return mm ? +mm[1] * 60 : null; };
+const durForName = s => { const t = Math.round(s / 60), h = Math.floor(t / 60); return h ? `${h}h${String(t % 60).padStart(2, '0')}` : `${t}′`; };
+function fondoNameFix(e, today = sod(Date.now())) {
+  if (e?.category !== 'WORKOUT' || e.local || e.id == null || sod(e.date) < today || !e.description) return null;
+  const m = String(e.name || '').match(/^((?:Fondo|Lunga|Recupero) · )(\d+h(?:\d{2})?|\d+′)( (?:Z2 a|Z1 sotto) \d+ W.*)$/);
+  if (!m) return null;
+  const tot = wkStats(e.description).secs, cur = durOfName(m[2]);
+  return tot && cur != null && Math.abs(tot - cur) >= 60 ? m[1] + durForName(tot) + m[3] : null;
+}
+async function fixFondoNames(events) {
+  let n = 0;
+  for (const e of events) {
+    const name = fondoNameFix(e);
+    if (!name) continue;
+    try { await renameEvent(settings, e.id, name); e.name = name; n++; } catch (err) { console.error('nome', err); } // ci riprova alla prossima
+  }
+  return n;
+}
 async function uploadPlan(days, redraw) {
   if (!confirm(`Carico ${days.length} allenament${days.length === 1 ? 'o' : 'i'} nel calendario di intervals?`)) return;
   const all = planEdits();

@@ -199,6 +199,12 @@ export async function updateWorkout(settings, id, { description, name }) {
   return e?.id != null ? mapEvent(e) : null;
 }
 
+// Cambia solo il nome di un evento (passi, data e carico restano)
+export async function renameEvent(settings, id, name) {
+  const e = await call(settings, `/events/${encodeURIComponent(id)}`, { method: 'PUT', body: { name } });
+  return e?.id != null ? mapEvent(e) : null;
+}
+
 // Elimina un evento (allenamento, gara, nota) dal calendario intervals.icu
 export async function deleteEvent(settings, id) {
   return call(settings, `/events/${encodeURIComponent(id)}`, { method: 'DELETE' });
