@@ -25,7 +25,20 @@ Manda l'indirizzo: va messo in `js/cloud.js` (`CLOUD_URL`). Da quella versione l
 Aprendo `https://kairos-cloud.<tuo-nome>.workers.dev/v1/admin/users` nel browser deve rispondere `{"error":"sessione non valida"}`: vuol dire che funziona.
 
 ## Aggiornare il Worker
-Quando `cloud/worker.js` cambia: **Edit code**, incolla la versione nuova, **Deploy**. Il database resta.
+**In automatico** (consigliato): quando `cloud/worker.js` cambia su GitHub, l'automazione `.github/workflows/worker.yml`
+lo pubblica da sola su Cloudflare. Va preparata una volta:
+1. Cloudflare → icona profilo → **My Profile → API Tokens → Create Token** → modello **Edit Cloudflare Workers** → **Use template**.
+   In **Permissions** aggiungi una riga: **Account · D1 · Edit**. In **Account Resources** scegli il tuo account → **Continue to summary → Create Token**.
+   Copia la chiave (si vede una volta sola) e non scriverla in chat né nel codice.
+2. Su GitHub, nel repository: **Settings → Secrets and variables → Actions → New repository secret**, tre volte:
+   - `CLOUDFLARE_API_TOKEN` = la chiave del punto 1;
+   - `CLOUDFLARE_ACCOUNT_ID` = l'Account ID (Cloudflare → Workers & Pages, nella colonna a destra, oppure nell'indirizzo della dashboard);
+   - `CF_D1_ID` = l'ID del database (Cloudflare → D1 → kairos → **Database ID**).
+3. Prova: GitHub → **Actions → Aggiorna KAIROS Cloud → Run workflow**. Spunta verde = fatto.
+
+Il database, `ADMIN_IDS` e `ORIGINS` restano come sono.
+
+**A mano** (se l'automazione non è pronta): **Edit code**, incolla la versione nuova, **Deploy**.
 
 ## Cosa salva
 - `users`: ID e nome intervals, primo e ultimo accesso.

@@ -1,0 +1,14 @@
+# Configurazione del Worker per l'aggiornamento automatico (vedi .github/workflows/worker.yml).
+# Il nome è quello del Worker già creato su Cloudflare: viene aggiornato, non ne nasce uno nuovo.
+name = "kairos-cloud"
+main = "worker.js"
+compatibility_date = "2025-01-01"
+workers_dev = true
+# le variabili messe su Cloudflare (ORIGINS) restano; i secret (ADMIN_IDS) restano sempre
+keep_vars = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "kairos"
+# lo scrive l'automazione dal secret CF_D1_ID di GitHub
+database_id = "__D1_ID__"

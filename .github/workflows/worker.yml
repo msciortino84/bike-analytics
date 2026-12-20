@@ -1,0 +1,48 @@
+# Aggiorna il Worker di KAIROS Cloud su Cloudflare quando cambia cloud/worker.js (o a mano da Actions → Run workflow).
+# Servono tre secret del repository (Settings → Secrets and variables → Actions):
+#   CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID, CF_D1_ID (ID del database D1 «kairos»). Vedi cloud/README.md.
+name: Aggiorna KAIROS Cloud
+on:
+  push:
+    branches: [main]
+    paths: ['cloud/worker.js', 'cloud/wrangler.toml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: worker-deploy
+  cancel-in-progress: false
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Controlla i secret
+        id: chk
+        env:
+          TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          D1: ${{ secrets.CF_D1_ID }}
+        run: |
+          if [ -z "$TOKEN" ] || [ -z "$ACCOUNT" ] || [ -z "$D1" ]; then
+            echo "::warning::Mancano i secret CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID o CF_D1_ID: il Worker non è stato aggiornato (vedi cloud/README.md)."
+            echo "ok=0" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=1" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v4
+        if: steps.chk.outputs.ok == '1'
+      - name: ID del database
+        if: steps.chk.outputs.ok == '1'
+        env:
+          D1: ${{ secrets.CF_D1_ID }}
+        run: |
+          case "$D1" in *[!0-9a-fA-F-]*) echo "::error::CF_D1_ID non sembra un ID di database D1"; exit 1;; esac
+          sed -i "s/__D1_ID__/$D1/" cloud/wrangler.toml
+      - name: Pubblica il Worker
+        if: steps.chk.outputs.ok == '1'
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: cloud
+          command: deploy
