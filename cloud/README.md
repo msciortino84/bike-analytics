@@ -22,7 +22,7 @@ Menu **Storage & Databases → D1 SQL Database → Create**. Nome: `kairos`. Le 
 Manda l'indirizzo: va messo in `js/cloud.js` (`CLOUD_URL`). Da quella versione l'app si collega al cloud.
 
 ## Prova
-Aprendo `https://kairos-cloud.<tuo-nome>.workers.dev/v1/hello` nel browser deve rispondere `{"error":"sessione non valida"}`: vuol dire che funziona.
+Aprendo `https://kairos-cloud.<tuo-nome>.workers.dev/v1/admin/users` nel browser deve rispondere `{"error":"sessione non valida"}`: vuol dire che funziona.
 
 ## Aggiornare il Worker
 Quando `cloud/worker.js` cambia: **Edit code**, incolla la versione nuova, **Deploy**. Il database resta.

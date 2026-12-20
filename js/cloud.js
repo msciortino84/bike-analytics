@@ -6,7 +6,7 @@
 // e risponde con un codice di sessione suo. Niente password nuove; sul dispositivo resta solo quel codice.
 
 // Indirizzo del Worker: vuoto = cloud non ancora attivo (nessuna chiamata, la scheda in Impostazioni non compare)
-export const CLOUD_URL = '';
+export const CLOUD_URL = 'https://kairos-cloud.sciortinomatteo.workers.dev';
 const KEY = 'cloud'; // { token, user: { id, name, admin }, at, off } — solo su questo dispositivo
 const read = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } };
 const save = o => { try { localStorage.setItem(KEY, JSON.stringify(o)); } catch { /* ok */ } };
