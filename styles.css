@@ -1553,7 +1553,7 @@ button.ra-vr.me { font-weight: 700; background: color-mix(in srgb, #2f6fde 9%, t
 .ca-acc li { margin: 2px 0; }
 .ca-h, .ca-u { grid-template-columns: minmax(0, 1fr) 86px 34px 44px; }
 .ca-s { font-weight: 800; color: var(--c); text-align: center !important; }
-.ca-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--c); margin-right: 6px; vertical-align: 1px; }
+.ca-dot { display: inline-block; min-width: 22px; padding: 1px 4px; box-sizing: border-box; border-radius: 9px; background: var(--c); color: #fff; font: 700 11px/16px system-ui, sans-serif; font-style: normal; text-align: center; margin-right: 6px; vertical-align: 1px; }
 .ca-hr { display: grid; grid-template-columns: 86px 1fr 64px; gap: 8px; align-items: center; font-size: 12.5px; margin: 2px 0; }
 .ca-hr > span:first-child { color: var(--muted); }
 .ca-hr b { text-align: right; font-variant-numeric: tabular-nums; }
