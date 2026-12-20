@@ -6,13 +6,16 @@ const ICU = 'https://intervals.icu';
 
 function iso(d) { const x = new Date(d); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; } // data locale, non UTC
 
+// L'intestazione di accesso a intervals (OAuth o chiave API): la usa anche il cloud di KAIROS per sapere chi sei
+export const icuAuth = settings => (settings.token ? 'Bearer ' + settings.token : settings.apiKey ? 'Basic ' + btoa('API_KEY:' + settings.apiKey) : null);
+
 function call(settings, path, opts) {
   return callRaw(settings, `/athlete/${settings.athleteId || '0'}${path}`, opts);
 }
 
 async function fetchRaw(settings, path, { method = 'GET', body, keepalive } = {}) {
   const base = settings.proxyUrl ? settings.proxyUrl.replace(/\/$/, '') : BASE;
-  const headers = { Authorization: settings.token ? 'Bearer ' + settings.token : 'Basic ' + btoa('API_KEY:' + settings.apiKey) };
+  const headers = { Authorization: icuAuth(settings) };
   if (body) headers['Content-Type'] = 'application/json';
   const res = await fetch(`${base}${path}`, { method, headers, body: body && JSON.stringify(body), keepalive: !!keepalive });
   if (res.status === 401 || res.status === 403) {

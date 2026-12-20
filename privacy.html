@@ -42,11 +42,23 @@
   <div class="card">
     <h2>Dove restano i dati</h2>
     <ul>
-      <li>I dati scaricati sono salvati <b>solo sul tuo dispositivo</b>, nella memoria del browser o dell'app installata. Non esiste un server di KAIROS che li raccolga.</li>
+      <li>I dati scaricati (uscite, valori di salute, calendario) sono salvati <b>solo sul tuo dispositivo</b>, nella memoria del browser o dell'app installata.</li>
       <li>Il collegamento a intervals.icu (o la chiave API, se la usi) resta salvato sul tuo dispositivo.</li>
-      <li>Le uniche cose salvate fuori dal dispositivo sono le personalizzazioni, nel tuo stesso account intervals.</li>
+      <li>Fuori dal dispositivo restano le personalizzazioni, nel tuo stesso account intervals, e quanto descritto sotto in <b>KAIROS Cloud</b>.</li>
       <li>Le richieste partono dal tuo dispositivo direttamente verso intervals.icu, oppure verso il proxy che hai impostato tu, se ne usi uno.</li>
-      <li>KAIROS non usa pubblicità, statistiche di utilizzo, profilazione o cookie di terze parti, e non vende né cede dati.</li>
+      <li>KAIROS non usa pubblicità, profilazione o cookie di terze parti, e non vende né cede dati.</li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <h2>KAIROS Cloud</h2>
+    <ul>
+      <li><b>A cosa serve</b>: chi gestisce KAIROS (l'amministratore) vede chi usa l'app e come, per migliorarla. Più avanti servirà anche per amicizie e confronti, sempre con il tuo consenso.</li>
+      <li><b>Cosa registra</b>: il tuo nome e ID atleta di intervals.icu; quando apri l'app (giorno e ora, tipo di dispositivo e browser, versione dell'app, paese); le impostazioni di KAIROS (obiettivo, giorni e ore, mesociclo, scarichi, schede, tema, FTP, un riassunto del Piano della settimana); quante volte usi le sezioni (pagine aperte, sincronizzazioni, allenamenti confermati e caricati).</li>
+      <li><b>Cosa non registra</b>: uscite, valori di salute (FC, HRV, sonno, peso), posizioni, indirizzo IP, il tuo accesso a intervals.icu (serve una volta sola per sapere chi sei e non viene salvato).</li>
+      <li><b>Chi lo vede</b>: solo l'amministratore. Gli altri utenti no.</li>
+      <li><b>Dove</b>: in un database Cloudflare (D1) gestito dall'amministratore.</li>
+      <li><b>Come fermarlo</b>: Impostazioni → KAIROS Cloud → <b>Scollega questo dispositivo</b>; <b>Elimina i miei dati dal cloud</b> cancella tutto ciò che è stato registrato di te.</li>
     </ul>
   </div>
 
@@ -56,6 +68,7 @@
       <li><b>intervals.icu</b>: la fonte dei dati, con le sue condizioni e la sua privacy.</li>
       <li><b>GitHub Pages</b>: ospita i file dell'app.</li>
       <li><b>cdnjs (Cloudflare)</b>: fornisce le librerie per grafici e mappe.</li>
+      <li><b>Cloudflare Workers e D1</b>: ospitano KAIROS Cloud (sopra).</li>
       <li><b>OpenStreetMap</b>: fornisce le mappe; per disegnare il percorso il dispositivo scarica i riquadri della zona.</li>
     </ul>
     <p class="muted">Questi servizi ricevono le normali informazioni tecniche di ogni richiesta web (per esempio l'indirizzo IP).</p>
@@ -66,13 +79,14 @@
     <ul>
       <li>Puoi revocare l'accesso in qualsiasi momento da intervals.icu: Impostazioni → App.</li>
       <li>Per cancellare i dati salvati sul dispositivo: cancella i dati del sito nel browser, oppure rimuovi l'app dalla schermata Home.</li>
+      <li>Per cancellare i dati di KAIROS Cloud: Impostazioni → KAIROS Cloud → Elimina i miei dati dal cloud.</li>
     </ul>
     <p class="muted">Per domande rivolgiti a chi ti ha invitato a usare KAIROS.</p>
   </div>
 
   <div class="card">
     <h2>In English</h2>
-    <p>KAIROS reads your intervals.icu activities, wellness, calendar and sport settings with your permission, and writes wellness values and planned workouts only when you ask it to. Your data stays on your device, except your KAIROS preferences (cards layout, goal, theme), which are kept in a single private item in your own intervals.icu account so they are the same on all your devices. There is no KAIROS server, no analytics, no ads, and nothing is sold or shared. You can revoke access at any time in intervals.icu (Settings → Apps).</p>
+    <p>KAIROS reads your intervals.icu activities, wellness, calendar and sport settings with your permission, and writes wellness values and planned workouts only when you ask it to. Your data stays on your device, except your KAIROS preferences (cards layout, goal, theme), which are kept in a single private item in your own intervals.icu account so they are the same on all your devices. KAIROS Cloud records, for the administrator only, when you open the app (time, device type, app version, country), your KAIROS settings (goal, plan summary, cards, FTP) and how often you use each section; never your rides, health values or IP address. You can disconnect it or delete your cloud data in Settings. No ads, nothing is sold. You can revoke access at any time in intervals.icu (Settings → Apps).</p>
   </div>
   <p class="muted"><a href="./">← Torna a KAIROS</a></p>
 </main>

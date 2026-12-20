@@ -1,6 +1,6 @@
 import { parseFit } from './fit.js';
 import { analyzeRecords, pmc, POWER_ZONES, startOfDay, bestEfforts, normalizedPower, powerZones, decEval, hrPowerBins, HRP_V, weightAt } from './metrics.js';
-import { SPORT, fetchAthlete, fetchActivities, fetchActivitiesRange, fetchEvents, fetchPowerCurve, fetchWellness, fetchStreams, fetchWatts, createWorkout, renameEvent, createRace, moveEventDate, putWellness, deleteEvent, eventFit, activityFit, updateWorkout, oauthUrl, oauthToken } from './intervals.js';
+import { SPORT, fetchAthlete, fetchActivities, fetchActivitiesRange, fetchEvents, fetchPowerCurve, fetchWellness, fetchStreams, fetchWatts, createWorkout, renameEvent, icuAuth, createRace, moveEventDate, putWellness, deleteEvent, eventFit, activityFit, updateWorkout, oauthUrl, oauthToken } from './intervals.js';
 import { initPrefSync } from './prefsync.js';
 import { workoutOptions, stats as wkStats, wkName } from './wkedit.js';
 import { guidedEditor, draftGet, draftSet, draftDrop } from './wkguide.js';
@@ -13,9 +13,11 @@ import { fuelPlan, fuelHtml, setStartHabits } from './fuel.js';
 import { renderAnalysis, goalCard, powerCurveCard, fitCP } from './analysis.js';
 import { drawRideAnalysis } from './rideana.js';
 import { roadFactor } from './road.js';
+import { cloudReady, cloudOn, cloudUser, cloudHello, cloudForget, cloudSetOff, cloudDeleteMe, cloudCount, cloudAdminUsers, cloudAdminUser } from './cloud.js';
+import { usersHtml, userHtml } from './cloudadmin.js';
 import { habits, renderHabits, buildPlan, tssRate, setRoad, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange, blockWindow } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v369.05';
+const APP_VERSION = 'v370';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -197,6 +199,8 @@ document.querySelectorAll(TAB_BTNS).forEach(b => b.onclick = () => {
   document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.id === 'tab-' + b.dataset.tab));
   placeRangeBar(b.dataset.tab);
   window.scrollTo(0, 0); // il menu resta fisso: una scheda nuova si apre sempre dall'inizio
+  cloudCount('tab_' + b.dataset.tab); // uso dell'app (per l'amministratore)
+  if (b.dataset.tab === 'set') drawCloud();
 });
 // Il logo riporta alla Dashboard, dall'inizio
 { const br = document.querySelector('h1.brand'), go = () => document.querySelector('nav button[data-tab="dash"]')?.click();
@@ -239,7 +243,7 @@ $('oauthLogout').onclick = () => {
   if (!confirm('Scollegare intervals da questo dispositivo?')) return; // i dati salvati e gli altri dispositivi restano
   settings = { ...settings, token: null, athleteName: null };
   if (!settings.apiKey) settings.athleteId = '';
-  saveSettings(settings); prefs.forget(); fillSettings(); drawLogin(); drawPrefState(); status('Scollegato da intervals.');
+  saveSettings(settings); prefs.forget(); cloudForget(); fillSettings(); drawLogin(); drawPrefState(); drawCloud(); status('Scollegato da intervals.');
 };
 // Ritorno da intervals con il codice di autorizzazione
 async function oauthReturn() {
@@ -258,6 +262,68 @@ async function oauthReturn() {
     return true;
   } catch (e) { status(e.message); return false; }
 }
+
+// ---------- KAIROS Cloud: accessi, impostazioni e uso; l'amministratore vede gli utenti ----------
+// Le impostazioni di KAIROS che vede l'amministratore: obiettivo, scarichi, schede e un riassunto del Piano (niente uscite)
+function cloudPrefs() {
+  const j = k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
+  const ed = Object.values(planEdits());
+  return { goal: j('goal'), deloads: j('deloads'), noDeloads: j('noDeloads'), dashCards: j('dashCards'), theme: localStorage.getItem('theme') || 'auto',
+    plan: { mod: ed.filter(e => e?.mod).length, ok: ed.filter(e => e?.ok).length, sent: ed.filter(e => e?.sent).length, skip: ed.filter(e => e?.skip).length, io: Object.keys(planIO()).length },
+    ftp: settings.ftp || null, login: settings.token ? 'oauth' : settings.apiKey ? 'chiave' : null };
+}
+async function cloudGo(force = false) {
+  if (cloudReady() && loggedIn()) {
+    try { await cloudHello({ icuAuth: icuAuth(settings), athleteId: settings.athleteId, version: APP_VERSION, prefs: cloudPrefs, force }); }
+    catch (e) { console.warn('cloud', e.message); }
+  }
+  drawCloud();
+}
+let cloudOpen = null; // utente aperto nella vista admin
+function drawCloud() {
+  const card = $('cloudCard');
+  card.hidden = !cloudReady() || !loggedIn();
+  if (card.hidden) return;
+  const u = cloudUser(), on = cloudOn();
+  $('cloudState').innerHTML = !on ? 'Scollegato: su questo dispositivo il cloud non registra nulla.'
+    : u ? `Collegato come <b>${esc(u.name || u.id)}</b>${u.admin ? ' · amministratore' : ''}. Il cloud registra quando apri l'app (giorno e ora, dispositivo, versione), le impostazioni di KAIROS (obiettivo, Piano, schede) e quanto usi le sezioni: le vede l'amministratore. Le tue uscite e i valori di salute no.`
+      : 'Collegamento in corso…';
+  $('cloudToggle').textContent = on ? 'Scollega questo dispositivo' : 'Collega al cloud';
+  $('cloudDel').hidden = !u;
+  $('cloudAdmin').hidden = !(on && u?.admin);
+  if (on && u?.admin && document.querySelector('#tab-set.active')) drawCloudUsers();
+}
+async function drawCloudUsers() {
+  const box = $('cloudUsers');
+  try { box.innerHTML = usersHtml(await cloudAdminUsers(), cloudOpen); if (cloudOpen) openCloudUser(cloudOpen); }
+  catch (e) { box.innerHTML = `<p class="hint">Non riesco a leggere gli utenti: ${esc(e.message)}</p>`; }
+}
+async function openCloudUser(id) {
+  const det = $('cloudUsers').querySelector(`[data-cd="${CSS.escape(id)}"]`);
+  if (!det) return;
+  det.hidden = false; det.innerHTML = '<p class="hint">Caricamento…</p>';
+  try { det.innerHTML = userHtml(await cloudAdminUser(id)); } catch (e) { det.innerHTML = `<p class="hint">Errore: ${esc(e.message)}</p>`; }
+}
+$('cloudUsers').onclick = e => {
+  const b = e.target.closest('[data-cu]'); if (!b) return;
+  const id = b.dataset.cu, was = cloudOpen === id;
+  $('cloudUsers').querySelectorAll('.ca-u.on').forEach(x => x.classList.remove('on'));
+  $('cloudUsers').querySelectorAll('.ca-det').forEach(x => { x.hidden = true; });
+  cloudOpen = was ? null : id;
+  if (!was) { b.classList.add('on'); openCloudUser(id); }
+};
+$('cloudReload').onclick = () => drawCloudUsers();
+$('cloudToggle').onclick = async () => {
+  if (cloudOn()) { if (!confirm('Scollegare questo dispositivo dal cloud di KAIROS?')) return; await cloudSetOff(true); status('Scollegato dal cloud.'); drawCloud(); }
+  else { await cloudSetOff(false); status('Collegamento al cloud…'); await cloudGo(true); status(cloudUser() ? 'Collegato al cloud.' : 'Non riesco a collegarmi al cloud: riprova più tardi.'); }
+};
+$('cloudDel').onclick = async () => {
+  if (!confirm('Eliminare dal cloud tutti i tuoi dati (accessi, impostazioni, uso)? Il cloud resta scollegato finché non lo ricolleghi.')) return;
+  try { await cloudDeleteMe(); status('Dati eliminati dal cloud.'); } catch (e) { status(`Non riesco a eliminarli: ${e.message}`); }
+  drawCloud();
+};
+// tornando sull'app dopo un po' conta come un nuovo accesso
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') cloudGo(); });
 
 // ---------- Personalizzazioni uguali su tutti i dispositivi ----------
 let prefState = null;
@@ -384,6 +450,7 @@ async function sync({ auto = false } = {}) {
     const well = await fetchWellness(settings, SYNC_DAYS).catch(() => null);
     if (well) await kvSet('wellness', well);
     await kvSet('lastSync', Date.now());
+    cloudCount('sync');
     status(`Aggiornato alle ${new Date().toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })} · ${acts.length} uscite, ${events.length} eventi.${renamed ? ` Nome corretto: ${renamed === 1 ? '1 allenamento' : `${renamed} allenamenti`}.` : ''}`);
     render();
     if (await fillBlocks()) render();
@@ -1983,7 +2050,7 @@ async function render() {
         onDeload: on => { // anticipa lo scarico questa settimana (o torna al piano): Piano, Obiettivo e calendario
           const wk = dayKey(mondayOf(Date.now())), cut = dayKey(addDays(sod(Date.now()), -365));
           const prev = readDeloads(), list = prev.filter(k => k !== wk && k >= cut);
-          if (on) list.push(wk);
+          if (on) { list.push(wk); cloudCount('deload'); }
           const put = l => { try { localStorage.setItem('deloads', JSON.stringify(l)); } catch { /* ok */ } setDeloads(l); };
           put(list);
           // allenamenti già su intervals: si chiede prima; con Annulla non cambia niente (né la settimana né la testata)
@@ -2026,6 +2093,7 @@ async function render() {
             // proposta del piano (che non sa dello spostamento e potrebbe ripetere un lavoro)
             const base = cur?.base || (cur && (cur.moved || cur.fz) ? cur : null);
             if (edit) {
+              if (edit.ok && !cur?.ok) cloudCount('ok'); else if (edit.mod) cloudCount('edit');
               all[key] = (edit.mod || edit.skip) && base && !edit.base ? { ...edit, base } : edit;
               for (const [k, sp] of opt.keep || []) if (!all[k]) all[k] = { ...(sp.kind === 'rest' ? { kind: 'rest' } : sp), fz: true }; // gli altri giorni restano come sono
             } else if (cur?.base && !opt.regen) all[key] = cur.base;
@@ -2056,7 +2124,7 @@ async function render() {
           if (moved) render(); else { drawGoal(); drawPlan(); }
         },
         // 🏠 rulli / 🌳 fuori per quel giorno (v nullo: torna automatico); gli altri giorni si ricalcolano
-        onIO: (key, v) => { const all = planIO(); if (v) all[key] = v; else delete all[key]; savePlanIO(all); drawGoal(); drawPlan(); },
+        onIO: (key, v) => { cloudCount('io'); const all = planIO(); if (v) all[key] = v; else delete all[key]; savePlanIO(all); drawGoal(); drawPlan(); },
         onUpload: loggedIn() ? days => uploadPlan(days, drawPlan) : null,
         onUnpin: loggedIn() ? () => unpinWeek(off).catch(e => status(`Non riesco a toglierli: ${e.message}`)) : null,
         onDeleteEvent: loggedIn() ? removeEvent : null,
@@ -2179,6 +2247,7 @@ async function uploadPlan(days, redraw) {
       ok++;
     }
     status(`${ok} allenamenti caricati su intervals.`);
+    cloudCount('upload', ok);
   } catch (e) {
     status(`Caricati ${ok} su ${days.length}: ${e.message}`);
   }
@@ -2696,7 +2765,7 @@ function wkPanel(box, ev, mode, draft) {
     if (btn) btn.disabled = true;
     let upd;
     const name = wkName(ev.name, desc, settings.ftp); // il nome segue i passi nuovi (blocchi, watt, cadenza)
-    try { upd = await updateWorkout(settings, ev.id, { description: desc, ...(name !== ev.name ? { name } : {}) }); }
+    try { upd = await updateWorkout(settings, ev.id, { description: desc, ...(name !== ev.name ? { name } : {}) }); cloudCount('wkedit'); }
     catch (e) { if (btn) btn.disabled = false; return status(`Non riesco a modificarlo: ${e.message}`); }
     const o = wkOrig();
     if (o[ev.id] == null) o[ev.id] = ev.description; // la prima versione, per ↺
@@ -2780,6 +2849,7 @@ function showTab(name) {
     // su iPhone/iPad no: il gesto di iOS mostrerebbe una pagina bianca e ricaricherebbe lento; lì basta il nostro scorrimento, immediato
     if (cur && cur !== 'detail' && !IOS) { clearTimeout(dropT); if (history.state?.kairos !== 'detail') try { history.pushState({ kairos: 'detail' }, ''); } catch { /* ok */ } }
   } else leaveDetailHist();
+  if (name === 'detail') cloudCount('detail'); // uso dell'app (per l'amministratore)
   document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.id === 'tab-' + name)); placeRangeBar(name);
   document.querySelectorAll(TAB_BTNS).forEach(x => x.classList.toggle('active', x.dataset.tab === name));
   window.scrollTo(0, 0);
@@ -3559,6 +3629,7 @@ fillSettings();
 drawLogin();
 drawPrefState();
 render();
+cloudGo(justLogged); // accesso al cloud di KAIROS (se attivo), in sottofondo
 if (justLogged) { document.querySelector('[data-tab=dash]').click(); sync(); }
 else if (loggedIn()) prefs.sync();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').then(watchUpdates).catch(() => {});

@@ -1,0 +1,87 @@
+// KAIROS Cloud (fase 1): ogni dispositivo collegato a intervals entra da solo nel cloud di KAIROS (un Worker di
+// Cloudflare, vedi cloud/). Il cloud registra gli accessi (giorno e ora, dispositivo, versione), le impostazioni di
+// KAIROS (obiettivo, scarichi, schede…) e quanto usi le sezioni (pagine aperte, allenamenti confermati e caricati):
+// l'amministratore li vede in Impostazioni. Le fasi dopo: valori riassunti giornalieri, amicizie e confronto.
+// Chi è l'utente lo conferma intervals.icu: l'app manda una volta il suo accesso a intervals, il cloud chiede di chi è
+// e risponde con un codice di sessione suo. Niente password nuove; sul dispositivo resta solo quel codice.
+
+// Indirizzo del Worker: vuoto = cloud non ancora attivo (nessuna chiamata, la scheda in Impostazioni non compare)
+export const CLOUD_URL = '';
+const KEY = 'cloud'; // { token, user: { id, name, admin }, at, off } — solo su questo dispositivo
+const read = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } };
+const save = o => { try { localStorage.setItem(KEY, JSON.stringify(o)); } catch { /* ok */ } };
+
+export const cloudReady = () => !!CLOUD_URL;
+export const cloudOn = () => !!CLOUD_URL && !read().off;
+export const cloudUser = () => read().user || null;
+
+// Il dispositivo, in breve: «iPhone · Safari», «Android · Chrome», «Mac · Chrome», «Windows · Edge», «App» se installata
+export function cloudDevice(ua = navigator.userAgent, plat = navigator.platform || '', touch = navigator.maxTouchPoints || 0) {
+  const os = /iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) || (plat === 'MacIntel' && touch > 1) ? 'iPad' : /Android/.test(ua) ? 'Android'
+    : /Mac/.test(ua) ? 'Mac' : /Windows/.test(ua) ? 'Windows' : /Linux/.test(ua) ? 'Linux' : 'Altro';
+  const br = /Edg\//.test(ua) ? 'Edge' : /SamsungBrowser/.test(ua) ? 'Samsung' : /CriOS|Chrome\//.test(ua) ? 'Chrome' : /FxiOS|Firefox\//.test(ua) ? 'Firefox' : /Safari\//.test(ua) ? 'Safari' : '';
+  let app = false; try { app = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true; } catch { /* ok */ }
+  return [os, app ? 'App' : br].filter(Boolean).join(' · ');
+}
+
+async function api(path, { method = 'GET', token, icu, body } = {}) {
+  const headers = {};
+  if (token) headers.Authorization = 'Bearer ' + token;
+  if (icu) headers['X-Icu-Auth'] = icu;
+  if (body) headers['Content-Type'] = 'application/json';
+  const r = await fetch(CLOUD_URL.replace(/\/$/, '') + path, { method, headers, body: body && JSON.stringify(body) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) { const e = new Error(j.error || `cloud: errore ${r.status}`); e.status = r.status; throw e; }
+  return j;
+}
+
+// Uso dell'app su questo dispositivo: contatori dall'inizio (pagine aperte, dettagli uscita, allenamenti confermati…)
+const USE = 'cloudUse';
+export function cloudCount(k, n = 1) {
+  if (!cloudOn()) return;
+  try { const u = JSON.parse(localStorage.getItem(USE)) || { since: Date.now() }; u[k] = (u[k] || 0) + n; localStorage.setItem(USE, JSON.stringify(u)); } catch { /* ok */ }
+}
+const usage = () => { try { return JSON.parse(localStorage.getItem(USE)) || null; } catch { return null; } };
+// impronta delle impostazioni: si mandano solo se cambiate (o una volta al giorno)
+const sig = o => { const t = JSON.stringify(o ?? null); let h = 0; for (let i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) | 0; return String(h); };
+
+// All'apertura (e quando torni sull'app dopo un po'): registra l'accesso, le impostazioni se cambiate e l'uso;
+// la prima volta entra con l'accesso a intervals. prefs: funzione che dà le impostazioni di KAIROS
+export async function cloudHello({ icuAuth, athleteId, version, prefs = null, force = false, again = false }) {
+  if (!cloudOn() || !icuAuth) return null;
+  let st = read();
+  if (!force && st.token && st.at && Date.now() - st.at < 30 * 60e3) return st.user; // già registrato da poco
+  const device = cloudDevice();
+  if (st.token) {
+    let p = null, ps = null;
+    try { p = prefs?.() ?? null; ps = sig(p); } catch { /* le impostazioni non bloccano l'accesso */ }
+    const send = p && (ps !== st.ps || Date.now() - (st.pat || 0) > 864e5);
+    try {
+      const r = await api('/v1/hello', { method: 'POST', token: st.token, body: { device, version, ...(send ? { prefs: p } : {}), usage: usage() } });
+      save({ ...st, user: r.user, at: Date.now(), ...(send ? { ps, pat: Date.now() } : {}) }); return r.user;
+    }
+    catch (e) { if (e.status !== 401 || again) throw e; st = {}; } // sessione scaduta o tolta: si rientra
+  }
+  const r = await api('/v1/login', { method: 'POST', icu: icuAuth, body: { athleteId, device, version } });
+  save({ token: r.token, user: r.user, at: 0 });
+  return cloudHello({ icuAuth, athleteId, version, prefs, again: true }); // subito anche impostazioni e uso
+}
+// Esci da intervals su questo dispositivo: anche il cloud dimentica questo dispositivo
+export async function cloudForget() {
+  const st = read();
+  if (st.token) api('/v1/logout', { method: 'POST', token: st.token }).catch(() => {});
+  save(st.off ? { off: true } : {});
+}
+// Interruttore: spento, il dispositivo esce dal cloud e non registra più nulla
+export async function cloudSetOff(off) {
+  if (off) { await cloudForget(); save({ off: true }); } else save({});
+}
+// Cancella tutto di sé dal cloud (utente, accessi, sessioni di tutti i dispositivi)
+export async function cloudDeleteMe() {
+  const st = read();
+  if (st.token) await api('/v1/me', { method: 'DELETE', token: st.token });
+  save({ off: true });
+}
+export const cloudAdminUsers = () => api('/v1/admin/users', { token: read().token }).then(r => r.users || []);
+export const cloudAdminUser = id => api(`/v1/admin/user?id=${encodeURIComponent(id)}`, { token: read().token });
+export const cloudAdminAccess = user => api(`/v1/admin/access?limit=30${user ? `&user=${encodeURIComponent(user)}` : ''}`, { token: read().token }).then(r => r.access || []);

@@ -163,6 +163,15 @@
         <p class="hint" style="margin-top:10px">Alla prima sincronizzazione KAIROS scarica tutto il tuo storico (anche gli anni vecchi), poi solo le novità.
           <button type="button" id="reloadHistory" class="linkbtn">Riscarica tutto lo storico</button></p>
       </div>
+      <div class="card" id="cloudCard" hidden>
+        <h2>☁️ KAIROS Cloud</h2>
+        <p class="hint" id="cloudState"></p>
+        <div class="cloud-btns"><button type="button" id="cloudToggle"></button><button type="button" id="cloudDel" class="linkbtn danger-link">Elimina i miei dati dal cloud</button></div>
+        <div id="cloudAdmin" hidden>
+          <h3 class="ca-title">👥 Utenti <button type="button" id="cloudReload" class="linkbtn">↻ Aggiorna</button></h3>
+          <div id="cloudUsers"><p class="hint">Caricamento…</p></div>
+        </div>
+      </div>
       <div class="card">
         <h2>Aspetto</h2>
         <div class="seg" role="radiogroup" aria-label="Tema">
