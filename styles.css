@@ -1604,3 +1604,9 @@ body.nav-mini #mainNav button { position: relative; }
 .fr-sw { color: var(--text); display: flex; flex-direction: row; align-items: center; justify-content: flex-start; gap: 8px; margin: 8px 0 0; font-size: 14px; text-align: left; }
 .fr-sw input { flex: none; width: 18px; height: 18px; margin: 0; }
 @media (min-width: 900px) { #friendsPage { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; align-items: start; } #friendsPage > .card { margin-bottom: 14px; } }
+/* scheda «Oggi» nel giorno di riposo del Piano: una riga */
+.wo-rest { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 15px; }
+.wo-rest .wo-k { grid-area: auto; }
+.wo-rest small { color: var(--muted); }
+.wo-rest .linkbtn { margin-left: auto; }
+.wo-body [data-wo-plan] { display: block; margin-top: 8px; }

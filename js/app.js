@@ -19,7 +19,7 @@ import { friendsCardHtml, friendsPageHtml, mondayIso } from './friends.js';
 import { usersHtml, userHtml } from './cloudadmin.js';
 import { habits, renderHabits, buildPlan, tssRate, setRoad, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange, blockWindow } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v373.01';
+const APP_VERSION = 'v373.02';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -427,6 +427,26 @@ $('cloudDel').onclick = async () => {
   try { await cloudDeleteMe(); status('Dati eliminati dal cloud.'); } catch (e) { status(`Non riesco a eliminarli: ${e.message}`); }
   drawCloud();
 };
+// La scheda «Oggi» con il giorno del Piano: fatto, in calendario o gara → nascosta; riposo → una riga; seduta → quella del Piano
+function todayFromPlan(td) {
+  const box = $('workout');
+  if (td.state !== 'free') { box.hidden = true; return; }
+  const openPlan = '<button type="button" class="linkbtn" data-wo-plan>Apri nel Piano</button>';
+  if (!td.kind || td.kind === 'rest') {
+    box.innerHTML = `<div class="wo-rest"><span class="wo-k">Oggi</span><span>Riposo, come da Piano${td.why ? ` · <small>${esc(td.why)}</small>` : ''}</span>${openPlan}</div>`;
+  } else {
+    const body = td.kind === 'strength'
+      ? `<ul class="pl-ex">${(td.exercises || []).map(e => `<li>${esc(e.name)} <b>${esc(e.reps)}</b></li>`).join('')}</ul>`
+      : td.description ? stepsBlock({ description: td.description }, settings.ftp) : '';
+    box.innerHTML = `<details class="wo-box"><summary><span class="wo-k">Oggi</span>
+        <span class="wo-n">${esc(td.name || KIND_NAME[td.kind] || '')}${td.secs ? ` <span class="tag">${fmtDur(td.secs)}</span>` : ''}</span>
+        <span class="wo-why">${esc([td.short, td.tss ? `${td.tss} TSS` : '', td.why].filter(Boolean).join(' · '))} · dal Piano</span>
+        <span class="kb-more">Dettagli</span></summary>
+      <div class="wo-body">${body}${openPlan}</div></details>`;
+  }
+  box.querySelector('[data-wo-plan]').onclick = e => { e.preventDefault(); document.querySelector('#mainNav [data-tab=plan]')?.click(); };
+}
+
 // ---------- Amici ----------
 // La pagina e la scheda si disegnano subito con l'ultima risposta salvata; poi si chiede al cloud (al massimo ogni 2 minuti,
 // subito aprendo la pagina). Se il cloud non conosce ancora gli amici (Worker da aggiornare) la pagina lo dice.
@@ -2083,6 +2103,15 @@ async function render() {
   try { road = roadFactor({ acts, events, ftp: settings.ftp, hab, ratePct: tssRate(hab).pct }); } catch (e) { console.error('roadFactor', e); }
   setRoad(road); // anche la scheda Obiettivo conta i TSS all'ora in più delle uscite fuori
   setStartHabits(acts); // orario abituale di partenza, per il consiglio di integrazione «prima»
+  // Scheda «Oggi»: chi ha un obiettivo segue il Piano (la sua seduta di oggi, o riposo), non la proposta automatica
+  let goalToday = null; try { goalToday = JSON.parse(localStorage.getItem('goal')); } catch { /* nessun obiettivo */ }
+  if (goalToday && acts.length && !$('workout').hidden) {
+    try {
+      const td = buildPlan({ habits: hab, pmc: p, events, acts, others, goal: goalToday, ftp: settings.ftp, edits: planEdits(), signals: dlSignals, road, io: planIO(), ready })
+        .days.find(d => dayKey(d.date) === dayKey(Date.now()));
+      if (td) todayFromPlan(td);
+    } catch (e) { console.error('oggi dal Piano', e); }
+  }
   // Settimane con giorni tolti nel Piano ("Non posso"): quanto carico manca al previsto (lunedì → TSS).
   // La scheda Obiettivo lo usa nella linea della fitness; le settimane dopo possono recuperarlo.
   const weekCuts = () => {
