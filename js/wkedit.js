@@ -160,11 +160,13 @@ export function wkName(name, text, ftp) {
     else if (isWork(l) && l.group == null) units.push({ w: l.secs * (l.inl || 1), p: avgP(l), txt: `${l.inl ? `${l.inl}×` : ''}${one(l)}` });
   });
   const big = Math.max(0, ...units.map(u => u.w)), keep = units.filter(u => u.w >= big / 4 || u.p >= 121);
-  if (!keep.length) { // senza lavoro (fondo, recupero): il tratto più lungo, es. «2h05 Z2 a 160 W», «45′ Z1 sotto 135 W»
+  if (!keep.length) { // senza lavoro (fondo, recupero): la durata totale, come le proposte del Piano (con riscaldamento e
+    // defaticamento), e i watt del tratto più lungo, es. «2h05 Z2 a 160 W», «45′ Z1 sotto 135 W»
     const l = L.filter(x => x.type === 'step' && !x.ramp).sort((x, y) => y.secs * (y.inl || 1) - x.secs * (x.inl || 1))[0];
     if (!l) return nm;
     const W = Math.round(avgP(l) * ftp / 100 / 5) * 5;
-    return `${nm.slice(0, cut)} · ${dShort(l.secs * (l.inl || 1))} ${avgP(l) < 56 ? `Z1 sotto ${Math.round(0.55 * ftp / 5) * 5} W` : `Z2 a ${W} W`}${cad(l)}`;
+    const tot = L.reduce((a, x) => a + (x.type === 'step' ? x.secs * (x.inl || 1) * (x.group != null ? L[x.group].n || 1 : 1) : 0), 0);
+    return `${nm.slice(0, cut)} · ${dShort(tot)} ${avgP(l) < 56 ? `Z1 sotto ${Math.round(0.55 * ftp / 5) * 5} W` : `Z2 a ${W} W`}${cad(l)}`;
   }
   return `${nm.slice(0, cut)} · ${keep.map(u => u.txt).join(' + ')}`;
 }
