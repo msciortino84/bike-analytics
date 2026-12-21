@@ -62,6 +62,7 @@ input { display: block; width: 100%; margin-top: 4px; padding: 9px; font: inheri
 .row .r { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .row button { padding: 2px 8px; font-size: 12px; }
 #status { padding: 0 16px; font-size: 13px; color: var(--muted); min-height: 18px; }
+body[data-tab="guide"] #status { display: none; } /* nella Guida niente riga di stato: solo la guida */
 .chart.tall { height: 300px; }
 .row.click { cursor: pointer; }
 .row.click:hover .t { color: var(--accent); }

@@ -21,7 +21,7 @@ import { usersHtml, userHtml } from './cloudadmin.js';
 import { initGuide, guideGo } from './guide.js';
 import { habits, renderHabits, buildPlan, tssRate, setRoad, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange, blockWindow } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v375.04';
+const APP_VERSION = 'v375.05';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -199,7 +199,7 @@ function chart(id, cfg) {
 const TAB_BTNS = 'nav button[data-tab]';
 // nome della pagina nell'intestazione, accanto al ☰
 const PAGE_TITLES = { dash: 'Dashboard', ana: 'Analisi', plan: 'Piano', cal: 'Calendario', acts: 'Attività', friends: 'Amici', set: 'Impostazioni', guide: 'Guida', detail: 'Dettaglio' };
-function setPageTitle(tab) { const t = PAGE_TITLES[tab] || ''; $('pageTitle').textContent = t; document.title = t ? `Kairos · ${t}` : 'Kairos'; }
+function setPageTitle(tab) { document.body.dataset.tab = tab; const t = PAGE_TITLES[tab] || ''; $('pageTitle').textContent = t; document.title = t ? `Kairos · ${t}` : 'Kairos'; }
 // Menu laterale. Schermo largo: sempre visibile, la freccia lo riduce a sole icone (scelta salvata sul dispositivo).
 // Telefono e tablet stretto: si apre col ☰ sopra la pagina e si chiude toccando una voce, fuori dal menu o con Esc.
 const NAV_WIDE = matchMedia('(min-width: 900px)');
