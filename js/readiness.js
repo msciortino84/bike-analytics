@@ -254,7 +254,7 @@ export function readinessHistory(args, days = 30) {
   const out = [];
   for (let i = Math.max(7, args.pmc.length - days); i < args.pmc.length; i++) {
     const r = computeReadiness({ ...args, day: args.pmc[i].date });
-    if (r) out.push({ date: r.date, score: r.score, contrib: r.contrib });
+    if (r) out.push({ date: r.date, score: r.score, contrib: r.contrib, level: r.level, pl: r.pillars.map(p => p.score) });
   }
   return out;
 }

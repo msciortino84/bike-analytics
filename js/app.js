@@ -23,7 +23,7 @@ import { devicesHtml, accessHtml, sharePageHtml, bugHtml, reportsHtml, pushHtml,
 import { initGuide, guideGo } from './guide.js';
 import { habits, renderHabits, buildPlan, tssRate, setRoad, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange, blockWindow } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v383.05';
+const APP_VERSION = 'v384';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -1221,6 +1221,7 @@ async function setFeel(level) {
 let readyAnim = null;
 let wellCache = []; // benessere salvato (per precompilare l'inserimento a mano)
 let wellOpen = null; // pilastro con il pannello di inserimento aperto ('sleep' | 'body')
+let readyScrub = false;
 function animateReadiness(card, target, C) {
   const DUR = 1800;
   const num = card.querySelector('.ready-num'), prog = card.querySelector('.ready-prog');
@@ -1230,6 +1231,7 @@ function animateReadiness(card, target, C) {
   const widths = bars.map(b => b.style.width);
   const step = () => {
     if (!num.isConnected) return; // sostituita da un nuovo disegno, che riparte da qui
+    if (readyScrub) { readyAnim.done = true; bars.forEach((b, i) => { b.style.width = widths[i]; }); return; } // stai scorrendo lo storico
     const p = Math.min(1, (performance.now() - readyAnim.start) / DUR);
     const e = 1 - Math.pow(1 - p, 4); // veloce all'inizio, poi rallenta
     num.textContent = Math.round(target * e);
@@ -1447,8 +1449,12 @@ function drawReadiness(r, hist) {
     const a0 = off / CO * 2 * Math.PI - Math.PI / 2, a1 = (off + len - gap) / CO * 2 * Math.PI - Math.PI / 2;
     const p0 = [115 + RT * Math.cos(a0), 115 + RT * Math.sin(a0)], p1 = [115 + RT * Math.cos(a1), 115 + RT * Math.sin(a1)];
     tdefs += `<path id="rpath${i}" d="M ${p0[0].toFixed(1)} ${p0[1].toFixed(1)} A ${RT} ${RT} 0 0 1 ${p1[0].toFixed(1)} ${p1[1].toFixed(1)}"/>`;
-    const el = `<circle cx="115" cy="115" r="${RO}" fill="none" stroke="${pcol(pl.score)}" stroke-width="7" stroke-dasharray="${len - gap} ${CO}" stroke-dashoffset="${-off}" transform="rotate(-90 115 115)"><title>${pl.name}: ${pl.score ?? 'n.d.'}</title></circle>
-      <text class="ready-plabel" fill="${pl.color}"${pl.score == null ? ' opacity=".45"' : ''}><textPath href="#rpath${i}" startOffset="50%" text-anchor="middle">${ringName[pl.key] || pl.name}</textPath></text>`;
+    // numero del pilastro (scorrendo lo storico): su un arco appena fuori dal nome
+    const RN = RT + 11, n0 = [115 + RN * Math.cos(a0), 115 + RN * Math.sin(a0)], n1 = [115 + RN * Math.cos(a1), 115 + RN * Math.sin(a1)];
+    tdefs += `<path id="rnum${i}" d="M ${n0[0].toFixed(1)} ${n0[1].toFixed(1)} A ${RN} ${RN} 0 0 1 ${n1[0].toFixed(1)} ${n1[1].toFixed(1)}"/>`;
+    const el = `<circle class="rp-seg" cx="115" cy="115" r="${RO}" fill="none" stroke="${pcol(pl.score)}" stroke-width="7" stroke-dasharray="${len - gap} ${CO}" stroke-dashoffset="${-off}" transform="rotate(-90 115 115)"><title>${pl.name}: ${pl.score ?? 'n.d.'}</title></circle>
+      <text class="ready-plabel" fill="${pl.color}"${pl.score == null ? ' opacity=".45"' : ''}><textPath href="#rpath${i}" startOffset="50%" text-anchor="middle">${ringName[pl.key] || pl.name}</textPath></text>
+      <text class="ready-pnum" fill="${pl.color}"><textPath href="#rnum${i}" startOffset="50%" text-anchor="middle"></textPath></text>`;
     off += len;
     return el;
   }).join('');
@@ -1523,8 +1529,25 @@ function drawReadiness(r, hist) {
       scales: { x: { grid: { display: false }, border: { display: false },
           // qualche data sotto la linea come riferimento del periodo
           ticks: { maxRotation: 0, autoSkip: true, maxTicksLimit: 5, padding: 2, font: { size: 10 } } },
-        y: { min: 0, max: 100, ticks: { stepSize: 20, font: { size: 10 } }, grid: { color: css('--line') } } } },
+        y: { min: 0, max: 100, ticks: { stepSize: 20, font: { size: 10 } }, grid: { color: css('--line') } } },
+      onHover: (e, els) => { if (els.length) readyDay(hist[els[0].index]); } },
   });
+  // Scorrendo la linea l'anello mostra quel giorno, con il numero di ogni pilastro lungo l'arco; lasciando torna a oggi
+  const svg = card.querySelector('.ready-ring svg'), segEls = [...svg.querySelectorAll('.rp-seg')], nums = [...svg.querySelectorAll('.ready-pnum textPath')];
+  const rNum = svg.querySelector('.ready-num'), rProg = svg.querySelector('.ready-prog'), rLvl = svg.querySelector('.ready-lvl');
+  function readyDay(h) {
+    const today = !h || h.date === r.date;
+    readyScrub = !today;
+    const sc = today ? r.score : h.score, lv = today ? r.level : h.level, ps = today ? r.pillars.map(p => p.score) : h.pl;
+    rNum.textContent = sc;
+    rProg.setAttribute('stroke-dasharray', `${sc / 100 * C} ${C}`); rProg.setAttribute('stroke', lv.color);
+    rLvl.textContent = lv.name.toUpperCase(); rLvl.setAttribute('fill', lv.color);
+    segEls.forEach((el, i) => el.setAttribute('stroke', pcol(ps?.[i] ?? null)));
+    nums.forEach((t, i) => { t.textContent = today || ps?.[i] == null ? '' : ps[i]; });
+  }
+  const cv = $('readySpark');
+  const out = () => { const c = charts.readySpark; if (c) { c.setActiveElements([]); c.tooltip?.setActiveElements([], { x: 0, y: 0 }); c.update('none'); } readyDay(null); };
+  cv.onmouseleave = out; cv.ontouchend = out; cv.ontouchcancel = out;
 }
 
 // ---------- Tema chiaro / scuro / automatico ----------
