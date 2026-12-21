@@ -2,6 +2,7 @@ import { roadCardHtml } from './road.js';
 import { decEval, DEC_VI, DEC_COAST, hrAtPower, weightAt } from './metrics.js';
 import { GOAL_TYPES, GOAL_STYLES, goalCheck, goalRef, hoursLoad, lastYearRef, HOURS_RAMP, HOURS_FULL, SAFE_RAMP, EASY_RAMP, cycleAvgOf, autoCycleInfo, noteCycleChange, yearMode, yearRows, seasonYear, yearProjection, YEAR_P, YEAR_W, YEAR_PCT, YEAR_BASE, roadF } from './plan.js';
 import { ico } from './icons.js';
+import { barretta } from './barretta.js';
 // Analisi avanzate (scheda "Analisi"; ogni scheda si può portare in Dashboard dalle Impostazioni).
 // CP e W′, efficienza aerobica, durabilità, pianificatore obiettivo (mostrato nella pagina Piano), anno a quadretti, record.
 const D = 864e5;
@@ -214,7 +215,9 @@ async function cpCard(ctx) {
     <p><b>Grafico</b>: guarda i <b>picchi</b> della linea, che dicono quanto vali; le valli sono spesso mesi di solo fondo o di pausa. Le barre chiare sono la W′ del mese: alte = più esplosivo, basse con CP alta = passista.</p>
     <p><b>Per una stima affidabile</b> allarga il periodo a 3–6 mesi e ogni tanto fai uno sforzo al massimo di 3–5 minuti e uno di 12–20 minuti.</p>
   </details>`;
-  ctx.chart('cpChart', {
+  // barretta: senza tocco l'ultimo mese
+  const cpLab = months.map(m => `${MONTHS[m.d.getMonth()]} ${m.d.getFullYear()}`);
+  ctx.chart('cpChart', barretta({
     type: 'line',
     data: { labels: months.map(m => MONTHS[m.d.getMonth()] + (months.length > 12 ? ` ${String(m.d.getFullYear()).slice(2)}` : '')), datasets: [
       { label: 'CP', data: fits.map(f => f ? Math.round(f.cp) : null), borderColor: '#7b3fbf', backgroundColor: '#7b3fbf', spanGaps: true, tension: .3, order: 1,
@@ -227,12 +230,12 @@ async function cpCard(ctx) {
       // W′: barre leggere sullo sfondo, con la sua scala a destra
       { type: 'bar', label: 'W′', yAxisID: 'y2', data: fits.map(f => f ? +(f.wp / 1000).toFixed(1) : null), backgroundColor: weak.map((w, i) => (w || out[i] ? '#7b3fbf0a' : '#7b3fbf1f')), borderColor: weak.map((w, i) => (out[i] ? '#7b3fbf22' : w ? '#7b3fbf33' : '#7b3fbf55')), borderWidth: 1, borderRadius: 4, barPercentage: .6, order: 3 },
     ] },
-    options: { plugins: { legend: { display: false },
-      tooltip: { callbacks: { label: t => t.dataset.label === 'W′' ? `W′: ${t.raw} kJ` : `${t.dataset.label}: ${t.raw} W`,
-        footer: items => { const i = items[0]?.dataIndex; return [out[i] ? 'Prima del periodo scelto: solo per la tendenza' : '', weak[i] ? 'Stima poco affidabile: mancano sforzi al massimo di 12–20′' : '', fits[i]?.s1 ? `Stima ${cpFrom(fits[i])}` : ''].filter(Boolean).join('\n'); } } } },
+    options: {
       scales: { x: { ticks: { maxTicksLimit: 12 } }, y: { grace: '8%', ...(ftp ? { suggestedMax: ftp + 10 } : {}) },
         y2: { position: 'right', beginAtZero: true, grid: { display: false }, ticks: { color: '#7b3fbf99', callback: v => `${v} kJ`, maxTicksLimit: 5 } } } },
-  });
+  }, 'cpChart', i => { const k = i < 0 ? months.length - 1 : i, f = fits[k];
+    return { day: `<b>${cpLab[k]}</b>${out[k] ? ' · prima del periodo, solo per la tendenza' : weak[k] ? ' · stima poco affidabile: mancano sforzi al massimo di 12–20′' : f?.s1 ? ` · ${cpFrom(f)}` : ''}`,
+      boxes: [['CP', f ? `${Math.round(f.cp)} W` : '–', '#7b3fbf'], ['W′', f ? `${(f.wp / 1000).toFixed(1).replace('.', ',')} kJ` : '–', '#a17fd6'], ...(ftp ? [['FTP', `${ftp} W`, '#8891a0']] : [])] }; }));
 }
 
 // ---------- Curva di potenza del periodo (filtri in alto), a confronto con lo stesso periodo un anno prima ----------
@@ -926,17 +929,21 @@ function yearTable(ctx, g, hours, rate, capH, redraw) {
     store(rows.map((_, m) => { const r = rows[(m - shift + 12) % 12]; return { p: r.p, w: r.w, pct: r.pct, vol: r.vol }; })); };
   // grafico: la fitness prevista, colorata per periodo, con la gara
   const chartBox = $('goalChart')?.closest('.chart');
-  if (chartBox) chartBox.hidden = !pr.out.length;
+  if (chartBox) { chartBox.hidden = !pr.out.length; const rd = chartBox.previousElementSibling; if (rd?.classList.contains('bar-rd')) rd.hidden = chartBox.hidden; }
   if (pr.out.length) {
     const labels = pr.out.map(x => new Date(x.t + D / 2).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' }));
-    ctx.chart('goalChart', { type: 'line', data: { labels, datasets: [
+    const PN = { base: 'Base', build: 'Build', race: 'Racing', tr: 'Transizione', taper: 'Scarico finale' };
+    const gi = pr.out.findIndex(x => atG && x.t === yg.gd);
+    // barretta: senza tocco la gara obiettivo (o l'ultimo punto)
+    ctx.chart('goalChart', barretta({ type: 'line', data: { labels, datasets: [
       { label: 'Fitness prevista', data: pr.out.map(x => +x.c.toFixed(1)), borderColor: '#2f6fde', backgroundColor: '#2f6fde14', fill: true, pointRadius: 0, tension: .3, borderWidth: 2.5,
         segment: { borderColor: c => YEAR_COL[pr.out[c.p1DataIndex]?.p] || '#2f6fde' } },
       ...(pr.races.length ? [{ label: 'Gare in calendario', data: pr.out.map(x => (pr.races.some(r => r.t === x.t) ? +x.c.toFixed(1) : null)), borderColor: '#d64545', backgroundColor: '#fff', pointRadius: 5, pointHoverRadius: 6, pointBorderWidth: 2.5, showLine: false }] : []),
       ...(atG ? [{ label: yg.name || 'Gara', data: pr.out.map(x => (x.t === yg.gd ? +x.c.toFixed(1) : null)), borderColor: '#fff', backgroundColor: '#1f9d55', pointRadius: 8, pointHoverRadius: 9, pointBorderWidth: 2.5, showLine: false, order: -1 }] : []),
-    ] }, options: { interaction: { mode: 'index', intersect: false }, plugins: { legend: { display: false },
-      tooltip: { callbacks: { afterLabel: c => (c.datasetIndex ? (pr.races.filter(r => r.t === pr.out[c.dataIndex].t).map(r => `${r.name}${r.a ? ' (A)' : ''}`).join(', ')) : { base: 'Base', build: 'Build', race: 'Racing', tr: 'Transizione', taper: 'Scarico finale' }[pr.out[c.dataIndex].p]) } } },
-      scales: { x: { ticks: { maxTicksLimit: 7 } } } } });
+    ] }, options: { scales: { x: { ticks: { maxTicksLimit: 7 } } } } }, 'goalChart', i => {
+      const k = i < 0 ? (gi >= 0 ? gi : pr.out.length - 1) : i, x = pr.out[k], col = YEAR_COL[x.p] || '#2f6fde';
+      const rn = [...(gi === k ? [yg.name || 'Gara'] : []), ...pr.races.filter(r => r.t === x.t).map(r => `${r.name}${r.a ? ' (A)' : ''}`)];
+      return { day: `<b>${labels[k]}</b>${rn.length ? ` · ${rn.map(esc).join(', ')}` : ''}`, boxes: [['Fitness', Math.round(x.c), col], ['Periodo', PN[x.p] || '–', col]] }; }));
   }
   $('yrReset').onclick = () => { if (confirm('Rimettere lo schema base? Le tue modifiche si perdono.')) store(null); };
 }
@@ -1118,14 +1125,16 @@ export function goalCard(ctx) {
     labels.push(new Date(today + i * D + D / 2).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' }));
     proj.push(+(i ? projArr[i - 1] : C0).toFixed(1));
   }
-  ctx.chart('goalChart', {
+  // barretta: senza tocco il giorno dell'obiettivo
+  ctx.chart('goalChart', barretta({
     type: 'line',
     data: { labels, datasets: [
-      { label: 'Fitness prevista', data: proj, borderColor: '#2f6fde', backgroundColor: '#2f6fde22', fill: true, pointRadius: 0, tension: .3 },
-      { label: 'Obiettivo', data: labels.map(() => g.ctl), borderColor: '#1f9d55', borderDash: [4, 4], pointRadius: 0, borderWidth: 1 },
+      { label: 'Fitness prevista', data: proj, borderColor: '#2f6fde', backgroundColor: '#2f6fde22', fill: true, pointRadius: 0, pointHoverRadius: 4, tension: .3 },
+      { label: 'Obiettivo', data: labels.map(() => g.ctl), borderColor: '#1f9d55', borderDash: [4, 4], pointRadius: 0, pointHoverRadius: 0, borderWidth: 1 },
     ] },
-    options: { interaction: { mode: 'index', intersect: false }, plugins: { legend: { display: false } }, scales: { x: { ticks: { maxTicksLimit: 6 } } } },
-  });
+    options: { scales: { x: { ticks: { maxTicksLimit: 6 } } } },
+  }, 'goalChart', i => { const k = i < 0 ? labels.length - 1 : i;
+    return { day: k === labels.length - 1 ? `<b>${labels[k]}</b> · ${g.name ? g.name.replace(/</g, '&lt;') : 'obiettivo'}` : k ? `<b>${labels[k]}</b>` : '<b>oggi</b>', boxes: [['Fitness prevista', Math.round(proj[k]), '#2f6fde'], ['Obiettivo', g.ctl, '#1f9d55']] }; }));
 }
 
 // ---------- Anno a quadretti: un quadretto al giorno colorato per il carico ----------

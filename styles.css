@@ -1796,3 +1796,8 @@ h2 .ki, h3 .ki, h4 .ki, .adv-group > summary .ki, .pp-t .ki { width: 1.45em; hei
 .fr-zl { display: flex; flex-wrap: wrap; gap: 2px 10px; font-size: 11.5px; color: var(--muted); margin-top: 4px; }
 .fr-zl span { white-space: nowrap; } .fr-zl b { font-size: 9px; }
 .fr-rb td:first-child { white-space: nowrap; }
+/* Barretta: valori sopra il grafico al posto del fumetto */
+.bar-rd .bar-day { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: 17px; }
+.bar-rd .bar-day b { color: var(--text); }
+.bar-rd .pmc-leg { margin: 3px 0 8px; }
+.bar-rd .pmc-box b { white-space: nowrap; }

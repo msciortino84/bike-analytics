@@ -21,10 +21,11 @@ import { friendsCardHtml, friendsPageHtml, findResHtml, mondayIso, frCodeFormat,
 import { usersHtml, userHtml } from './cloudadmin.js';
 import { devicesHtml, accessHtml, sharePageHtml, bugHtml, reportsHtml, pushHtml, syncMeHtml, kloudIco } from './cloudme.js';
 import { initGuide, guideGo } from './guide.js';
+import { barretta } from './barretta.js';
 import { habits, renderHabits, buildPlan, tssRate, setRoad, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange, blockWindow } from './plan.js';
 import { ico } from './icons.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v388.01';
+const APP_VERSION = 'v389';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -2417,14 +2418,16 @@ async function render() {
     const w = ra.filter(a => a.date >= s && a.date < e);
     weeks.push({ label: new Date(s).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' }), tss: sum(w, 'tss'), h: sum(w, 'movingTime') / 3600 });
   }
-  chart('weekChart', {
+  // barretta: senza tocco la settimana in corso
+  chart('weekChart', barretta({
     type: 'bar',
     data: { labels: weeks.map(w => w.label), datasets: [
       { label: 'TSS', data: weeks.map(w => Math.round(w.tss)), backgroundColor: '#2f6fde', order: 2 },
       { label: 'Ore', type: 'line', data: weeks.map(w => +w.h.toFixed(1)), borderColor: '#d98a00', yAxisID: 'y2', order: 1 },
     ] },
-    options: { scales: { y2: { position: 'right', grid: { display: false } } }, plugins: { legend: { labels: { sort: (a, b) => a.datasetIndex - b.datasetIndex } }, tooltip: { itemSort: (a, b) => a.datasetIndex - b.datasetIndex } } }, // la linea sopra le barre, ma TSS resta prima
-  });
+    options: { scales: { y2: { position: 'right', grid: { display: false } } } },
+  }, 'weekChart', i => { const k = i < 0 ? weeks.length - 1 : i, w = weeks[k];
+    return { day: k === weeks.length - 1 ? 'settimana in corso' : `settimana del <b>${w.label}</b>`, boxes: [['TSS', Math.round(w.tss), '#2f6fde'], ['Ore', fmtDur(w.h * 3600), '#d98a00']] }; }));
 
   // Mensile: ogni mese dell'anno dell'Al confrontato con lo stesso mese dell'anno prima (barre sovrapposte)
   const yC = new Date(R.to).getFullYear(), yP = yC - 1;
@@ -2442,7 +2445,10 @@ async function render() {
     b.classList.toggle('on', b.dataset.u === mu);
     b.onclick = () => { try { localStorage.setItem('monthUnit', b.dataset.u); } catch {} render(); };
   });
-  chart('monthChart', {
+  const mFmt = v => (v == null ? '–' : `${Math.round(v).toLocaleString('it-IT')} ${{ km: 'km', h: 'h', up: 'm' }[mu]}`);
+  const mName = i => new Date(2000, i, 1).toLocaleDateString('it-IT', { month: 'long' });
+  // barretta: senza tocco il mese in corso, con i due anni e la differenza
+  chart('monthChart', barretta({
     type: 'bar',
     data: { labels: Array.from({ length: 12 }, (_, i) => new Date(2000, i, 1).toLocaleDateString('it-IT', { month: 'short' })), datasets: [
       { label: String(yP), data: mP.map(m => Math.round(m[mu])), backgroundColor: '#8891a055', borderColor: '#8891a0', borderWidth: 1, barPercentage: .9, categoryPercentage: .9, order: 2 },
@@ -2452,15 +2458,11 @@ async function render() {
       scales: { x: { stacked: false }, y: { title: { display: true, text: { km: 'km', h: 'ore', up: 'metri D+' }[mu] } } },
       // Barre una sopra l'altra invece che affiancate
       datasets: { bar: { grouped: false } },
-      plugins: { tooltip: { callbacks: { afterBody: items => {
-        const i = items[0].dataIndex, c = mC[i], q = mP[i];
-        const vr = m => (m.vup >= 1 ? ` (+${Math.round(m.vup).toLocaleString('it-IT')} virtuali)` : '');
-        if (!q[mu]) return `${yC}: ${Math.round(c.h)} h · ${Math.round(c.up).toLocaleString('it-IT')} m D+${vr(c)}`;
-        const d = q[mu] ? Math.round((c[mu] - q[mu]) / q[mu] * 100) : 0;
-        return [`Differenza: ${d >= 0 ? '+' : ''}${d}%`, `${yC}: ${Math.round(c.h)} h · ${Math.round(c.up).toLocaleString('it-IT')} m D+${vr(c)}`, `${yP}: ${Math.round(q.h)} h · ${Math.round(q.up).toLocaleString('it-IT')} m D+${vr(q)}`];
-      } } } },
     },
-  });
+  }, 'monthChart', i => { const k = i < 0 ? nowM : i, c = k <= nowM ? mC[k][mu] : null, q = mP[k][mu];
+    const d = c != null && q ? Math.round((c - q) / q * 100) : null, vr = m => (m.vup >= 1 ? ` (+${Math.round(m.vup).toLocaleString('it-IT')} virtuali)` : '');
+    return { day: `<b>${mName(k)}</b>${k <= nowM ? ` · ${yC}: ${Math.round(mC[k].h)} h · ${Math.round(mC[k].up).toLocaleString('it-IT')} m D+${vr(mC[k])}` : ''}`,
+      boxes: [[String(yC), mFmt(c), '#1f9d55'], [String(yP), mFmt(q || null), '#8891a0'], ['Diff.', d == null ? '–' : `${d >= 0 ? '+' : ''}${d}%`, d == null ? '#8891a0' : d >= 0 ? '#1f9d55' : '#d64545']] }; }));
 
   // Curva di potenza del periodo a confronto (scheda in analysis.js): non blocca il resto del disegno
   powerCurveCard({ R, acts, settings, wellness, getCurve, chart, openDetail, stale: () => seq !== renderSeq }).catch(e => console.error('powerCurveCard', e));
