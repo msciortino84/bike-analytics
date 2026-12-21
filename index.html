@@ -48,6 +48,11 @@
     <button data-tab="cal" title="Calendario"><span class="nav-i">🗓️</span><span class="nav-l">Calendario</span></button>
     <button data-tab="acts" title="Attività"><span class="nav-i">🚴</span><span class="nav-l">Attività</span></button>
     <button data-tab="friends" id="navFriends" title="Amici" hidden><span class="nav-i">👥</span><span class="nav-l">Amici</span><span class="nav-bdg" id="frBadge" hidden></span></button>
+    <!-- solo per l'amministratore: KAIROS Cloud con le sue sottovoci -->
+    <button type="button" id="navCloud" class="nav-grp" title="KAIROS Cloud" aria-expanded="true" aria-controls="navCloudSub" hidden><span class="nav-i">☁️</span><span class="nav-l">KAIROS Cloud</span><span class="nav-car" aria-hidden="true">›</span></button>
+    <div id="navCloudSub" class="nav-subs" hidden>
+      <button data-tab="cusers" class="nav-sub" title="Utenti"><span class="nav-i">👤</span><span class="nav-l">Utenti</span></button>
+    </div>
     <hr>
     <button data-tab="set" title="Impostazioni"><span class="nav-i">⚙️</span><span class="nav-l">Impostazioni</span></button>
     <button data-tab="guide" title="Guida"><span class="nav-i">❓</span><span class="nav-l">Guida</span></button>
@@ -157,6 +162,10 @@
     </section>
 
     <section id="tab-friends" class="tab"><div id="friendsPage"></div></section>
+    <section id="tab-cusers" class="tab"><div class="card">
+      <h3 class="ca-title" style="margin-top:0">👤 Utenti <button type="button" id="cloudReload" class="linkbtn">↻ Aggiorna</button></h3>
+      <div id="cloudUsers"><p class="hint">Caricamento…</p></div>
+    </div></section>
     <section id="tab-guide" class="tab"><div id="guidePage"><p class="hint">Carico la guida…</p></div></section>
     <section id="tab-set" class="tab">
       <div class="card" id="loginForm">
@@ -181,10 +190,6 @@
         <p class="hint" id="cloudState"></p>
         <p class="hint" id="cloudHealth" hidden></p>
         <div class="cloud-btns"><button type="button" id="cloudToggle"></button><button type="button" id="cloudDel" class="linkbtn danger-link">Elimina i miei dati dal cloud</button></div>
-        <div id="cloudAdmin" hidden>
-          <h3 class="ca-title">👥 Utenti <button type="button" id="cloudReload" class="linkbtn">↻ Aggiorna</button></h3>
-          <div id="cloudUsers"><p class="hint">Caricamento…</p></div>
-        </div>
       </div>
       <div class="card">
         <h2>Aspetto</h2>

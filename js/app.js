@@ -21,7 +21,7 @@ import { usersHtml, userHtml } from './cloudadmin.js';
 import { initGuide, guideGo } from './guide.js';
 import { habits, renderHabits, buildPlan, tssRate, setRoad, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange, blockWindow } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v376.08';
+const APP_VERSION = 'v376.09';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -198,7 +198,7 @@ function chart(id, cfg) {
 // schede: i pulsanti del menu e l'ingranaggio delle impostazioni nell'intestazione
 const TAB_BTNS = 'nav button[data-tab]';
 // nome della pagina nell'intestazione, accanto al ☰
-const PAGE_TITLES = { dash: 'Dashboard', ana: 'Analisi', plan: 'Piano', cal: 'Calendario', acts: 'Attività', friends: 'Amici', set: 'Impostazioni', guide: 'Guida', detail: 'Dettaglio' };
+const PAGE_TITLES = { dash: 'Dashboard', ana: 'Analisi', plan: 'Piano', cal: 'Calendario', acts: 'Attività', friends: 'Amici', cusers: 'Utenti', set: 'Impostazioni', guide: 'Guida', detail: 'Dettaglio' };
 function setPageTitle(tab) { document.body.dataset.tab = tab; const t = PAGE_TITLES[tab] || ''; $('pageTitle').textContent = t; document.title = t ? `Kairos · ${t}` : 'Kairos'; }
 // Menu laterale. Schermo largo: sempre visibile, la freccia lo riduce a sole icone (scelta salvata sul dispositivo).
 // Telefono e tablet stretto: si apre col ☰ sopra la pagina e si chiude toccando una voce, fuori dal menu o con Esc.
@@ -236,6 +236,7 @@ document.querySelectorAll(TAB_BTNS).forEach(b => b.onclick = () => {
   window.scrollTo(0, 0); // il menu resta fisso: una scheda nuova si apre sempre dall'inizio
   cloudCount('tab_' + b.dataset.tab); // uso dell'app (per l'amministratore)
   if (b.dataset.tab === 'set') drawCloud();
+  if (b.dataset.tab === 'cusers') drawCloudUsers();
   if (b.dataset.tab === 'friends') { drawFriends(); refreshFriends(true); if (pushSupported() && pushOn()) pushDiag().then(d => { frUi.pdiag = d; drawFriends(); }); }
 });
 // Guida dentro l'app (resta il menu laterale): si carica la prima volta che la apri, con i gruppi chiusi.
@@ -407,7 +408,20 @@ async function cloudGo(force = false) {
   drawCloud(); drawCloudAsk(); drawFriends(); frInviteOpen();
 }
 let cloudOpen = null; // utente aperto nella vista admin
+// Menu dell'amministratore: «KAIROS Cloud» si apre e si chiude (scelta ricordata sul dispositivo)
+const navCloudOpen = () => { try { return localStorage.getItem('navCloud') !== '0'; } catch { return true; } };
+function drawNavCloud() {
+  const adm = cloudReady() && loggedIn() && cloudOn() && !!cloudUser()?.admin, open = navCloudOpen() || document.body.dataset.tab === 'cusers';
+  $('navCloud').hidden = !adm; $('navCloudSub').hidden = !adm || !open;
+  $('navCloud').setAttribute('aria-expanded', String(open));
+}
+$('navCloud').onclick = () => {
+  const open = $('navCloudSub').hidden;
+  try { localStorage.setItem('navCloud', open ? '1' : '0'); } catch { /* ok */ }
+  $('navCloudSub').hidden = !open; $('navCloud').setAttribute('aria-expanded', String(open));
+};
 function drawCloud() {
+  drawNavCloud();
   const card = $('cloudCard');
   card.hidden = !cloudReady() || !loggedIn();
   if (card.hidden) return;
@@ -420,8 +434,7 @@ function drawCloud() {
   $('cloudHealth').hidden = !(on && u);
   $('cloudHealth').innerHTML = `${hz ? '❤️ L\'amministratore vede <b>come stai</b> (Readiness, sonno, HRV, FC a riposo).' : '🔒 <b>Come stai</b> (Readiness, sonno, HRV, FC a riposo) resta privato.'} <button type="button" class="linkbtn" id="cloudHz">${hz ? 'Rendilo privato' : 'Fallo vedere'}</button>`;
   $('cloudDel').hidden = !u;
-  $('cloudAdmin').hidden = !(on && u?.admin);
-  if (on && u?.admin && document.querySelector('#tab-set.active')) drawCloudUsers();
+  if (on && u?.admin && document.querySelector('#tab-cusers.active')) drawCloudUsers();
 }
 async function drawCloudUsers() {
   const box = $('cloudUsers');
