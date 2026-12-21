@@ -1568,6 +1568,10 @@ body.side-nav.nav-mini { --side-w: 68px; }
 body.side-nav #mainNav { transform: none; width: var(--side-w); z-index: 7; box-shadow: none; }
 body.side-nav .menu-btn { display: none; }
 body.side-nav header { padding-left: 24px; }
+/* schermo largo: barra delle date nell'intestazione, in riga con il nome della pagina e Sincronizza */
+header .range-bar { position: static; flex: 1 1 auto; min-width: 0; justify-content: center; margin: 0; padding: 0; border: 0; box-shadow: none !important; }
+header .range-bar:not([hidden]) ~ .head-actions, header:has(.range-bar:not([hidden])) .page-title { flex: 0 0 auto; }
+header .range-bar .range-info { margin-left: 0; }
 body.side-nav #status { text-align: right; max-width: 1560px; margin: 0 auto; }
 body.side-nav #mainNav .nav-mini { display: flex; justify-content: center; margin-top: auto; color: var(--muted); }
 /* ridotto a sole icone: il nome compare passando il mouse */

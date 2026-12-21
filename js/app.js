@@ -23,7 +23,7 @@ import { devicesHtml, accessHtml, sharePageHtml, bugHtml, reportsHtml, pushHtml,
 import { initGuide, guideGo } from './guide.js';
 import { habits, renderHabits, buildPlan, tssRate, setRoad, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange, blockWindow } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v382.07';
+const APP_VERSION = 'v382.08';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -212,6 +212,14 @@ function placeSideNav() {
   const m = NAV_WIDE.matches && navMini();
   ['title', 'aria-label'].forEach(a => $('navMini').setAttribute(a, m ? 'Allarga il menu' : 'Riduci il menu'));
   if (NAV_WIDE.matches) closeNav();
+  moveRangeBar();
+}
+// Schermo largo: la barra delle date sta nell'intestazione, sulla stessa riga del nome della pagina e di Sincronizza
+function moveRangeBar() {
+  const bar = $('rangeBar'), head = document.querySelector('header');
+  if (!bar || !head) return;
+  if (NAV_WIDE.matches && bar.parentNode !== head) { bar.classList.remove('stuck', 'open'); head.insertBefore(bar, head.querySelector('.head-actions')); }
+  else if (!NAV_WIDE.matches && bar.parentNode === head) $('rangeSentinel').after(bar);
 }
 function openNav() {
   document.body.classList.add('nav-open'); $('navScrim').hidden = false; $('menuBtn').setAttribute('aria-expanded', 'true');
@@ -1944,7 +1952,7 @@ setNavH();
 // border-box: conta anche i margini interni (la barra di stato dell'iPhone), non solo il contenuto
 new ResizeObserver(setNavH).observe(headEl, { box: 'border-box' });
 function onStick() {
-  const stuck = !$('rangeBar').hidden && $('rangeSentinel').getBoundingClientRect().top < navH();
+  const stuck = !$('rangeBar').hidden && $('rangeBar').parentNode !== headEl && $('rangeSentinel').getBoundingClientRect().top < navH();
   if ($('rangeBar').classList.contains('stuck') !== stuck) {
     $('rangeBar').classList.toggle('stuck', stuck);
     if (!stuck) $('rangeBar').classList.remove('open');
