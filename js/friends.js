@@ -66,7 +66,16 @@ function fitSvg(people) {
 const PW = [[5, '5″'], [60, '1′'], [300, '5′'], [1200, '20′']];
 
 // Pagina Amici
-export function friendsPageHtml({ me, code, friends, incoming, outgoing, metric = 'h', cmp, unit = 'w', share, err }) {
+// Codice amico come si scrive: XXX-XXX. Il trattino lo mette l'app dopo la terza lettera (e lo toglie se lo incolli);
+// incollando l'invito intero (testo con il link) si prende solo il codice.
+export function frCodeFormat(v, { typing = true } = {}) {
+  const t = String(v || '').toUpperCase();
+  const m = t.match(/AMICO=([A-Z0-9]{3})-?([A-Z0-9]{3})/) || t.match(/(?:^|[^A-Z0-9])([A-Z0-9]{3})-([A-Z0-9]{3})(?![A-Z0-9])/)
+    || (t.length > 8 ? [...t.matchAll(/(?:^|[^A-Z0-9])([A-Z0-9]{3})([A-Z0-9]{3})(?![A-Z0-9])/g)].pop() : null);
+  const raw = m ? m[1] + m[2] : t.replace(/[^A-Z0-9]/g, '').slice(0, 6);
+  return raw.length > 3 || (raw.length === 3 && typing) ? `${raw.slice(0, 3)}-${raw.slice(3)}` : raw;
+}
+export function friendsPageHtml({ me, code, friends, incoming, outgoing, metric = 'h', cmp, unit = 'w', share, err, push }) {
   const people = [me, ...friends];
   const reqs = incoming.map(p => `<div class="fr-req">${av(p)}<div class="fr-nm"><b>${esc(p.name || p.id)}</b> vuole essere tuo amico</div>
       <button type="button" data-fr-rej="${esc(p.id)}">Rifiuta</button><button type="button" class="primary" data-fr-acc="${esc(p.id)}">Accetta</button></div>`).join('');
@@ -74,10 +83,10 @@ export function friendsPageHtml({ me, code, friends, incoming, outgoing, metric 
   const top = `<div class="card fr-card">
     <div class="fr-code"><div><div class="hint">Il tuo codice amico</div><span class="fr-cd">${esc(code || '…')}</span></div>
       <button type="button" class="primary" data-fr-invite ${code ? '' : 'disabled'}>Invita 📲</button></div>
-    <form class="fr-add" data-fr-form><input id="frCode" placeholder="Codice amico, es. K7P-42X" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="9"><button type="submit">Aggiungi</button></form>
+    <form class="fr-add" data-fr-form><input id="frCode" placeholder="Codice amico, es. K7P-42X" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="7" inputmode="text" enterkeyhint="send"><button type="submit">Aggiungi</button></form>
     ${err ? `<p class="fr-err">${esc(err)}</p>` : ''}${reqs}${outs}</div>`;
   if (!friends.length) {
-    return `${top}<div class="card"><p class="hint">Ancora nessun amico. Mandagli il tuo codice con <b>Invita</b> oppure scrivi il suo qui sopra: quando accetta, qui confrontate la settimana, la fitness, la potenza migliore e la gara obiettivo.</p></div>${shareHtml(share)}`;
+    return `${top}<div class="card"><p class="hint">Ancora nessun amico. Mandagli il tuo codice con <b>Invita</b> oppure scrivi il suo qui sopra: quando accetta, qui confrontate la settimana, la fitness, la potenza migliore e la gara obiettivo.</p></div>${pushHtml(push)}${shareHtml(share)}`;
   }
   const M = METRICS[metric] || METRICS.h, rk = ranked(people, metric), max = Math.max(1, ...rk.map(p => M.val(weekOf(p))));
   const week = `<div class="card"><div class="fr-head"><h3>🏆 Settimana</h3><div class="seg mini">${Object.entries(METRICS).map(([k, x]) => `<button type="button" data-fr-metric="${k}" class="${k === metric ? 'on' : ''}">${x.lbl}</button>`).join('')}</div></div>
@@ -104,13 +113,29 @@ export function friendsPageHtml({ me, code, friends, incoming, outgoing, metric 
       <span class="fr-num">${Math.round((new Date(g.date + 'T12:00').getTime() - today) / 864e5)} gg</span></div>`).join('') : '<p class="hint">Nessuna gara obiettivo in arrivo.</p>'}</div>`;
   const list = `<div class="card"><h3>👥 I tuoi amici</h3>${friends.map(f => `<div class="fr-row">${av(f)}<div class="fr-nm"><b>${esc(f.name || f.id)}</b><small>${f.updated ? `dati del ${new Date(f.updated).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' })}` : 'nessun dato ancora'}</small></div>
       <button type="button" class="linkbtn danger-link" data-fr-del="${esc(f.id)}" data-fr-what="dagli amici">Togli</button></div>`).join('')}</div>`;
-  return top + week + fit + pw + health + gl + list + shareHtml(share);
+  return top + week + fit + pw + health + gl + list + pushHtml(push) + shareHtml(share);
+}
+
+// Notifiche su questo dispositivo: richieste ricevute e accettate
+function pushHtml(p) {
+  if (!p) return '';
+  const body = !p.supported
+    ? (p.ios ? '<p class="hint">Su iPhone e iPad arrivano solo con KAIROS sulla schermata Home: in Safari tocca Condividi → Aggiungi alla schermata Home, poi apri KAIROS da lì.</p>'
+      : '<p class="hint">Questo browser non riceve notifiche.</p>')
+    : `<label class="fr-sw"><input type="checkbox" data-fr-push${p.on ? ' checked' : ''}${p.busy ? ' disabled' : ''}> Avvisami quando qualcuno mi chiede l'amicizia o accetta la mia</label>
+      ${p.denied ? '<p class="hint">Notifiche bloccate per KAIROS: riattivale nelle impostazioni del telefono o del browser.</p>' : ''}
+      ${p.on ? '<button type="button" class="linkbtn" data-fr-ptest>Manda una prova</button>' : ''}
+      <p class="hint">Vale per questo dispositivo: accendile su ognuno dove le vuoi.</p>`;
+  return `<div class="card"><h3>🔔 Notifiche</h3>${body}</div>`;
 }
 
 function shareHtml(share) {
   const sw = (k, on, l) => `<label class="fr-sw"><input type="checkbox" data-fr-share="${k}"${on ? ' checked' : ''}> ${l}</label>`;
+  const chips = a => a.map(t => `<span class="fr-chip">${t}</span>`).join('');
   return `<div class="card"><h3>🔐 Cosa vedono i tuoi amici</h3>
-    <p class="hint">Sempre: ore, km, dislivello e carico della settimana, fitness e forma, gara obiettivo, potenza migliore. Mai le singole uscite, le mappe o gli orari.</p>
-    ${sw('health', share.health, 'Come sto oggi: Readiness, HRV e FC a riposo')}
-    ${sw('kg', share.kg, 'Il mio peso, per confrontare i W/kg')}</div>`;
+    <div class="fr-see"><span class="fr-see-k ok">✓ Sempre</span><div>${chips(['Settimana: ore, km, D+, carico', 'Fitness e forma', 'Gara obiettivo', 'Potenza migliore'])}</div></div>
+    <div class="fr-see"><span class="fr-see-k no">✕ Mai</span><div>${chips(['Singole uscite', 'Mappe', 'Orari'])}</div></div>
+    <div class="fr-see"><span class="fr-see-k">⚙ A scelta</span><div>
+      ${sw('health', share.health, 'Come sto oggi: Readiness, HRV, FC a riposo')}
+      ${sw('kg', share.kg, 'Peso, per i W/kg')}</div></div></div>`;
 }

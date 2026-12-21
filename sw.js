@@ -1,5 +1,5 @@
 // Service worker: rende l'app disponibile offline. Cambia VERSION a ogni rilascio.
-const VERSION = 'v373.03';
+const VERSION = 'v374';
 const FILES = ['./', 'index.html', 'guida.html', 'styles.css', 'manifest.json', 'privacy.html', 'icon.svg', 'icon-180.png', 'icon-192.png', 'icon-512.png',
   'js/app.js', 'js/fit.js', 'js/metrics.js', 'js/intervals.js', 'js/advice.js', 'js/calendar.js', 'js/fuel.js', 'js/coach.js', 'js/readiness.js', 'js/analysis.js', 'js/plan.js', 'js/wkedit.js', 'js/prefsync.js', 'js/wkguide.js', 'js/news.js', 'js/rideana.js', 'js/road.js', 'js/cloud.js', 'js/cloudadmin.js', 'js/friends.js', 'js/guide.js',
   'https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js',
@@ -28,4 +28,20 @@ self.addEventListener('fetch', e => {
       return caches.match(e.request).then(c => c || r);
     }).catch(() => caches.match(e.request))
   );
+});
+
+// Notifiche push dal cloud di KAIROS (richieste di amicizia): { title, body, tag, url }
+self.addEventListener('push', e => {
+  let m = {}; try { m = e.data?.json() || {}; } catch { m = { body: e.data?.text() }; }
+  e.waitUntil(self.registration.showNotification(m.title || 'KAIROS', { body: m.body || '', tag: m.tag || 'kairos', icon: 'icon-192.png', badge: 'icon-192.png', data: { url: m.url || './' } }));
+});
+// Toccando la notifica: se KAIROS è già aperta si porta davanti sulla pagina Amici, altrimenti si apre
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  const url = new URL(e.notification.data?.url || './', self.registration.scope).href;
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(cs => {
+    const c = cs.find(x => x.url.startsWith(self.registration.scope));
+    if (c) { c.postMessage({ open: new URL(url).searchParams.get('apri') }); return c.focus(); }
+    return self.clients.openWindow(url);
+  }));
 });

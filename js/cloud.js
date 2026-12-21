@@ -71,7 +71,7 @@ export async function cloudForget() {
   const st = read();
   if (st.token) api('/v1/logout', { method: 'POST', token: st.token }).catch(() => {});
   save(st.off ? { off: true } : {});
-  try { localStorage.removeItem('friendsCache'); } catch { /* ok */ }
+  try { localStorage.removeItem('friendsCache'); localStorage.removeItem('frPush'); } catch { /* ok */ }
 }
 // Interruttore: spento, il dispositivo esce dal cloud e non registra più nulla
 export async function cloudSetOff(off) {
@@ -82,7 +82,7 @@ export async function cloudDeleteMe() {
   const st = read();
   if (st.token) await api('/v1/me', { method: 'DELETE', token: st.token });
   save({ off: true });
-  try { localStorage.removeItem('friendsCache'); } catch { /* ok */ }
+  try { localStorage.removeItem('friendsCache'); localStorage.removeItem('frPush'); } catch { /* ok */ }
 }
 export const cloudAdminUsers = () => api('/v1/admin/users', { token: read().token }).then(r => r.users || []);
 export const cloudAdminUser = id => api(`/v1/admin/user?id=${encodeURIComponent(id)}`, { token: read().token });
@@ -129,4 +129,44 @@ export async function cloudStats(data) {
   if (ss === st.ss && Date.now() - (st.sat || 0) < 864e5) return;
   await api('/v1/stats', { method: 'POST', token: st.token, body: { data } });
   save({ ...read(), ss, sat: Date.now() });
+}
+
+// ---------- Notifiche push di questo dispositivo (richieste di amicizia) ----------
+// 'frPush' = l'indirizzo che il browser ha dato a questo dispositivo (solo qui, non va sugli altri dispositivi)
+export const pushSupported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+export const pushOn = () => { try { return !!localStorage.getItem('frPush') && Notification.permission === 'granted'; } catch { return false; } };
+const swReady = () => Promise.race([navigator.serviceWorker.ready, new Promise((_, no) => setTimeout(() => no(new Error('app non installata del tutto: riapri KAIROS')), 8000))]);
+const b64 = buf => btoa(String.fromCharCode(...new Uint8Array(buf || []))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const unb64 = t => { const s = t.replace(/-/g, '+').replace(/_/g, '/'); return Uint8Array.from(atob(s + '==='.slice((s.length + 3) % 4)), c => c.charCodeAt(0)); };
+async function pushSend(sub) {
+  await api('/v1/push/sub', { method: 'POST', token: read().token, body: { sub: sub.toJSON(), device: cloudDevice() } });
+  try { localStorage.setItem('frPush', sub.endpoint); } catch { /* ok */ }
+}
+async function pushSub(reg) {
+  const { key } = await api('/v1/push/key', { token: read().token });
+  let sub = await reg.pushManager.getSubscription();
+  if (sub && b64(sub.options?.applicationServerKey) !== key) { await sub.unsubscribe().catch(() => {}); sub = null; } // chiave del cloud cambiata
+  return sub || reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: unb64(key) });
+}
+// Accende: il permesso va chiesto subito, dentro il tocco (iPhone lo vuole così)
+export async function cloudPushOn() {
+  const perm = await Notification.requestPermission();
+  if (perm !== 'granted') throw new Error(perm === 'denied' ? 'notifiche bloccate: riattivale nelle impostazioni del telefono o del browser' : 'permesso non dato');
+  await pushSend(await pushSub(await swReady()));
+}
+export async function cloudPushOff() {
+  try { localStorage.removeItem('frPush'); } catch { /* ok */ }
+  const sub = await (await swReady()).pushManager.getSubscription();
+  if (!sub) return;
+  await api('/v1/push/unsub', { method: 'POST', token: read().token, body: { endpoint: sub.endpoint } }).catch(() => {});
+  await sub.unsubscribe().catch(() => {});
+}
+export const cloudPushTest = () => api('/v1/push/test', { method: 'POST', token: read().token });
+// All'apertura: se il browser ha cambiato indirizzo (succede) lo si manda di nuovo; permesso tolto → spento
+export async function cloudPushCheck() {
+  let saved = null; try { saved = localStorage.getItem('frPush'); } catch { /* ok */ }
+  if (!saved || !pushSupported() || !read().token) return;
+  if (Notification.permission !== 'granted') { try { localStorage.removeItem('frPush'); } catch { /* ok */ } return; }
+  const reg = await swReady(), had = await reg.pushManager.getSubscription(), sub = await pushSub(reg);
+  if (!had || sub.endpoint !== saved) await pushSend(sub);
 }

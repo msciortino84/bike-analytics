@@ -1,6 +1,7 @@
 // KAIROS Cloud: accesso con l'account intervals.icu, registro degli accessi, impostazioni e uso dell'app
 // di ogni account (obiettivo, Piano, schede), stato della sincronizzazione, valori del giorno (sonno, HRV, FC a riposo e
 // Readiness solo con il consenso dell'atleta), pagina admin. Amici: codice amico, richieste, valori riassunti da confrontare.
+// Notifiche push (Web Push) per le richieste di amicizia: le chiavi le crea il Worker da solo e le tiene nel database.
 // Un solo file, senza dipendenze: si incolla così com'è in un Worker di Cloudflare con un database D1 collegato
 // come «DB». Le tabelle si creano da sole alla prima richiesta.
 //
@@ -38,6 +39,10 @@ const SCHEMA = [
   `CREATE INDEX IF NOT EXISTS friends_b ON friends(b)`,
   `CREATE TABLE IF NOT EXISTS tries (user_id TEXT NOT NULL, at INTEGER NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS stats (user_id TEXT PRIMARY KEY, updated INTEGER NOT NULL, data TEXT)`,
+  // notifiche push: un indirizzo per dispositivo (quello che dà il browser) e le chiavi per cifrare il messaggio
+  `CREATE TABLE IF NOT EXISTS push (endpoint TEXT PRIMARY KEY, user_id TEXT NOT NULL, p256dh TEXT NOT NULL, auth TEXT NOT NULL, device TEXT, created INTEGER NOT NULL)`,
+  `CREATE INDEX IF NOT EXISTS push_user ON push (user_id)`,
+  `CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT NOT NULL)`,
 ];
 const CODE_ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // senza 0/O, 1/I/L: si leggono e si dettano senza errori
 const MAX_STATS = 8e3; // valori riassunti per gli amici: al massimo 8 kB
@@ -113,6 +118,71 @@ async function icuWho(auth, athleteId) {
   return a?.id ? { id: String(a.id), name: clip(a.name || a.firstname || '', 80) } : null;
 }
 
+// ---------- Notifiche push (Web Push: RFC 8291 per cifrare il messaggio, RFC 8292 per firmarlo) ----------
+const MAX_PUSH = 10; // dispositivi per utente
+const PUSH_HOSTS = ['fcm.googleapis.com', 'push.apple.com', 'push.services.mozilla.com', 'notify.windows.com'];
+const PUSH_SUB = 'https://msciortino84.github.io/bike-analytics/';
+const b64u = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const unb64u = t => { const s = String(t || '').replace(/-/g, '+').replace(/_/g, '/'); return Uint8Array.from(atob(s + '==='.slice((s.length + 3) % 4)), c => c.charCodeAt(0)); };
+const okEndpoint = ep => { try { const u = new URL(ep); return u.protocol === 'https:' && PUSH_HOSTS.some(h => u.hostname === h || u.hostname.endsWith('.' + h)); } catch { return false; } };
+const cat = (...a) => { const out = new Uint8Array(a.reduce((n, x) => n + x.length, 0)); let i = 0; for (const x of a) { out.set(x, i); i += x.length; } return out; };
+const te = t => new TextEncoder().encode(t);
+// chiavi VAPID del Worker: si creano alla prima richiesta e restano nel database (la privata non esce mai dal Worker)
+let vapidKeys = null;
+async function vapid(env) {
+  if (vapidKeys) return vapidKeys;
+  let r = await env.DB.prepare("SELECT v FROM meta WHERE k = 'vapid'").first();
+  if (!r) {
+    const kp = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+    const v = JSON.stringify({ jwk: await crypto.subtle.exportKey('jwk', kp.privateKey), pub: b64u(await crypto.subtle.exportKey('raw', kp.publicKey)) });
+    await env.DB.prepare("INSERT INTO meta (k, v) VALUES ('vapid', ?) ON CONFLICT(k) DO NOTHING").bind(v).run();
+    r = await env.DB.prepare("SELECT v FROM meta WHERE k = 'vapid'").first();
+  }
+  const { jwk, pub } = JSON.parse(r.v);
+  vapidKeys = { pub, key: await crypto.subtle.importKey('jwk', jwk, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']) };
+  return vapidKeys;
+}
+const hkdf = async (salt, ikm, info, n) => new Uint8Array(await crypto.subtle.deriveBits({ name: 'HKDF', hash: 'SHA-256', salt, info },
+  await crypto.subtle.importKey('raw', ikm, 'HKDF', false, ['deriveBits']), n * 8));
+// il messaggio cifrato per quel dispositivo (aes128gcm, un solo blocco)
+async function encrypt(sub, text) {
+  const ua = unb64u(sub.p256dh), auth = unb64u(sub.auth);
+  const kp = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']);
+  const as = new Uint8Array(await crypto.subtle.exportKey('raw', kp.publicKey));
+  const uaKey = await crypto.subtle.importKey('raw', ua, { name: 'ECDH', namedCurve: 'P-256' }, false, []);
+  const shared = new Uint8Array(await crypto.subtle.deriveBits({ name: 'ECDH', public: uaKey }, kp.privateKey, 256));
+  const ikm = await hkdf(auth, shared, cat(te('WebPush: info\0'), ua, as), 32);
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const cek = await hkdf(salt, ikm, te('Content-Encoding: aes128gcm\0'), 16), nonce = await hkdf(salt, ikm, te('Content-Encoding: nonce\0'), 12);
+  const key = await crypto.subtle.importKey('raw', cek, 'AES-GCM', false, ['encrypt']);
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv: nonce }, key, cat(te(text), new Uint8Array([2]))));
+  return cat(salt, new Uint8Array([0, 0, 16, 0]), new Uint8Array([as.length]), as, ct);
+}
+async function vapidAuth(env, endpoint) {
+  const { pub, key } = await vapid(env);
+  const head = b64u(te(JSON.stringify({ typ: 'JWT', alg: 'ES256' })));
+  const claims = b64u(te(JSON.stringify({ aud: new URL(endpoint).origin, exp: Math.floor(Date.now() / 1000) + 12 * 3600, sub: PUSH_SUB })));
+  const sig = await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, key, te(`${head}.${claims}`));
+  return `vapid t=${head}.${claims}.${b64u(sig)}, k=${pub}`;
+}
+// manda { title, body, tag, url } a tutti i dispositivi dell'utente; quelli che il browser ha tolto si cancellano
+async function pushTo(env, userId, msg) {
+  const { results } = await env.DB.prepare('SELECT endpoint, p256dh, auth FROM push WHERE user_id = ?').bind(userId).all();
+  let sent = 0;
+  await Promise.all(results.map(async sub => {
+    try {
+      const r = await fetch(sub.endpoint, { method: 'POST', body: await encrypt(sub, JSON.stringify(msg)),
+        headers: { Authorization: await vapidAuth(env, sub.endpoint), 'Content-Encoding': 'aes128gcm', 'Content-Type': 'application/octet-stream', TTL: '86400', Urgency: 'normal' } });
+      if (r.status === 404 || r.status === 410) await env.DB.prepare('DELETE FROM push WHERE endpoint = ?').bind(sub.endpoint).run();
+      else if (r.ok) sent++;
+    } catch { /* un dispositivo che non risponde non ferma gli altri */ }
+  }));
+  return { sent, devices: results.length };
+}
+// la notifica parte dopo la risposta all'app (non la fa aspettare)
+const later = (ctx, p) => (ctx?.waitUntil ? ctx.waitUntil(p.catch(() => {})) : p.catch(() => {}));
+const nameOf = s => s.name || 'Un ciclista';
+
 const routes = {
   // Accesso: { athleteId, device, version } + intestazione X-Icu-Auth → { token, user }
   'POST /v1/login': async (req, env) => {
@@ -170,7 +240,7 @@ const routes = {
     return [200, { code: code.slice(0, 3) + '-' + code.slice(3), friends }];
   },
   // Richiesta di amicizia col codice dell'altro: { code }. Se l'altro aveva già chiesto a me, diventiamo amici subito.
-  'POST /v1/friends/add': async (req, env, s) => {
+  'POST /v1/friends/add': async (req, env, s, ctx) => {
     const b = await body(req), now = Date.now(), code = cleanCode(b.code);
     const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM tries WHERE user_id = ? AND at > ?').bind(s.id, now - 3600e3).first();
     if (n.n >= 10) return [429, { error: 'troppi codici sbagliati: riprova tra un\'ora' }];
@@ -184,19 +254,25 @@ const routes = {
     const rel = await env.DB.prepare('SELECT a, b, status FROM friends WHERE (a = ? AND b = ?) OR (a = ? AND b = ?)').bind(s.id, o, o, s.id).first();
     const who = await env.DB.prepare('SELECT id, name FROM users WHERE id = ?').bind(o).first();
     if (rel?.status === 'ok') return [200, { state: 'ok', friend: who }];
-    if (rel && rel.a === o) { await env.DB.prepare("UPDATE friends SET status = 'ok' WHERE a = ? AND b = ?").bind(o, s.id).run(); return [200, { state: 'ok', friend: who }]; }
+    if (rel && rel.a === o) {
+      await env.DB.prepare("UPDATE friends SET status = 'ok' WHERE a = ? AND b = ?").bind(o, s.id).run();
+      await later(ctx, pushTo(env, o, { title: 'KAIROS · Amici', body: `${nameOf(s)} ha accettato: ora vi confrontate`, tag: 'fr-ok', url: './?apri=amici' }));
+      return [200, { state: 'ok', friend: who }];
+    }
     if (rel) return [200, { state: 'out', friend: who }];
     const c = await env.DB.prepare('SELECT COUNT(*) AS n FROM friends WHERE a = ? OR b = ?').bind(s.id, s.id).first();
     if (c.n >= MAX_FRIENDS) return [400, { error: `al massimo ${MAX_FRIENDS} amici` }];
     await env.DB.prepare("INSERT INTO friends (a, b, status, created) VALUES (?, ?, 'pending', ?)").bind(s.id, o, now).run();
+    await later(ctx, pushTo(env, o, { title: 'KAIROS · Amici', body: `${nameOf(s)} vuole essere tuo amico`, tag: 'fr-in', url: './?apri=amici' }));
     return [200, { state: 'out', friend: who }];
   },
   // Accetta una richiesta arrivata: { id } di chi l'ha mandata
-  'POST /v1/friends/accept': async (req, env, s) => {
+  'POST /v1/friends/accept': async (req, env, s, ctx) => {
     const b = await body(req), o = String(b.id || '');
     const r = await env.DB.prepare("SELECT a FROM friends WHERE a = ? AND b = ? AND status = 'pending'").bind(o, s.id).first();
     if (!r) return [404, { error: 'richiesta non trovata' }];
     await env.DB.prepare("UPDATE friends SET status = 'ok' WHERE a = ? AND b = ?").bind(o, s.id).run();
+    await later(ctx, pushTo(env, o, { title: 'KAIROS · Amici', body: `${nameOf(s)} ha accettato la tua richiesta`, tag: 'fr-ok', url: './?apri=amici' }));
     return [200, { ok: true }];
   },
   // Togli un amico, rifiuta una richiesta o annulla la tua: { id }
@@ -213,13 +289,35 @@ const routes = {
     await env.DB.prepare('INSERT INTO stats (user_id, updated, data) VALUES (?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET updated = excluded.updated, data = excluded.data').bind(s.id, Date.now(), dj).run();
     return [200, { ok: true }];
   },
+  // Notifiche: la chiave pubblica che il browser vuole per iscriversi
+  'GET /v1/push/key': async (req, env) => [200, { key: (await vapid(env)).pub }],
+  // Iscrive questo dispositivo: { sub: { endpoint, keys: { p256dh, auth } }, device }
+  'POST /v1/push/sub': async (req, env, s) => {
+    const b = await body(req), ep = String(b.sub?.endpoint || ''), k = b.sub?.keys || {};
+    let ok = ep.length < 1000 && okEndpoint(ep);
+    try { ok = ok && unb64u(k.p256dh).length === 65 && unb64u(k.auth).length === 16; } catch { ok = false; }
+    if (!ok) return [400, { error: 'iscrizione non valida' }];
+    const now = Date.now();
+    await env.DB.prepare('INSERT INTO push (endpoint, user_id, p256dh, auth, device, created) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(endpoint) DO UPDATE SET user_id = excluded.user_id, p256dh = excluded.p256dh, auth = excluded.auth, device = excluded.device')
+      .bind(ep, s.id, String(k.p256dh), String(k.auth), clip(b.device, 60), now).run();
+    await env.DB.prepare('DELETE FROM push WHERE user_id = ? AND endpoint NOT IN (SELECT endpoint FROM push WHERE user_id = ? ORDER BY created DESC LIMIT ?)').bind(s.id, s.id, MAX_PUSH).run();
+    return [200, { ok: true }];
+  },
+  // Toglie questo dispositivo: { endpoint }
+  'POST /v1/push/unsub': async (req, env, s) => {
+    const b = await body(req);
+    await env.DB.prepare('DELETE FROM push WHERE endpoint = ? AND user_id = ?').bind(String(b.endpoint || ''), s.id).run();
+    return [200, { ok: true }];
+  },
+  // Notifica di prova ai miei dispositivi
+  'POST /v1/push/test': async (req, env, s) => [200, await pushTo(env, s.id, { title: 'KAIROS', body: 'Le notifiche funzionano 👍', tag: 'test', url: './?apri=amici' })],
   'POST /v1/logout': async (req, env, s) => {
     await env.DB.prepare('DELETE FROM sessions WHERE hash = ?').bind(s.hash).run();
     return [200, { ok: true }];
   },
   // Cancella tutto di sé: utente, sessioni, accessi, amicizie e valori per gli amici
   'DELETE /v1/me': async (req, env, s) => {
-    await env.DB.batch(['access', 'sessions', 'usage', 'profile', 'diag', 'days', 'codes', 'tries', 'stats'].map(t => env.DB.prepare(`DELETE FROM ${t} WHERE user_id = ?`).bind(s.id))
+    await env.DB.batch(['access', 'sessions', 'usage', 'profile', 'diag', 'days', 'codes', 'tries', 'stats', 'push'].map(t => env.DB.prepare(`DELETE FROM ${t} WHERE user_id = ?`).bind(s.id))
       .concat(env.DB.prepare('DELETE FROM friends WHERE a = ? OR b = ?').bind(s.id, s.id), env.DB.prepare('DELETE FROM users WHERE id = ?').bind(s.id)));
     return [200, { ok: true }];
   },
@@ -267,7 +365,7 @@ const routes = {
 const PUBLIC = new Set(['POST /v1/login']);
 
 export default {
-  async fetch(req, env) {
+  async fetch(req, env, ctx) {
     const h = cors(req, env);
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: h });
     const key = `${req.method} ${new URL(req.url).pathname.replace(/\/+$/, '')}`;
@@ -278,7 +376,7 @@ export default {
       if (!ready) { await env.DB.batch(SCHEMA.map(s => env.DB.prepare(s))); ready = true; }
       let s = null;
       if (!PUBLIC.has(key)) { s = await session(req, env); if (!s) return json({ error: 'sessione non valida' }, 401, h); }
-      const [status, data] = await fn(req, env, s);
+      const [status, data] = await fn(req, env, s, ctx);
       return json(data, status, h);
     } catch (e) {
       return json({ error: 'errore del server' }, 500, h);

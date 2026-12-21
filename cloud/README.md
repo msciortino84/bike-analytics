@@ -52,5 +52,7 @@ Il database, `ADMIN_IDS` e `ORIGINS` restano come sono.
 - `friends`: le amicizie e le richieste in attesa.
 - `tries`: i codici amico sbagliati dell'ultima ora (oltre 10 si aspetta un'ora: niente tentativi a caso).
 - `stats`: i valori riassunti che vedono gli amici (settimana, fitness, gara, potenza migliore; come sta e peso solo se l'atleta li condivide).
+- `push`: gli indirizzi di notifica dei dispositivi che hanno acceso le notifiche (richieste di amicizia).
+- `meta`: le chiavi delle notifiche (VAPID), create dal Worker alla prima richiesta.
 
 Mai uscite, indirizzo IP o chiavi di intervals. Il peso solo se l'atleta lo condivide con gli amici.

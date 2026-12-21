@@ -14,13 +14,14 @@ import { renderAnalysis, goalCard, powerCurveCard, fitCP } from './analysis.js';
 import { drawRideAnalysis } from './rideana.js';
 import { roadFactor } from './road.js';
 import { cloudDevice, cloudReady, cloudOn, cloudUser, cloudHello, cloudForget, cloudSetOff, cloudDeleteMe, cloudCount, cloudAdminUsers, cloudAdminUser, cloudDaily, cloudHealth, setCloudHealth,
-  friendsCached, cloudFriends, cloudFriendAdd, cloudFriendAccept, cloudFriendRemove, frShare, setFrShare, cloudStats } from './cloud.js';
-import { friendsCardHtml, friendsPageHtml, mondayIso } from './friends.js';
+  friendsCached, cloudFriends, cloudFriendAdd, cloudFriendAccept, cloudFriendRemove, frShare, setFrShare, cloudStats,
+  pushSupported, pushOn, cloudPushOn, cloudPushOff, cloudPushTest, cloudPushCheck } from './cloud.js';
+import { friendsCardHtml, friendsPageHtml, mondayIso, frCodeFormat } from './friends.js';
 import { usersHtml, userHtml } from './cloudadmin.js';
 import { initGuide, guideGo } from './guide.js';
 import { habits, renderHabits, buildPlan, tssRate, setRoad, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange, blockWindow } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v373.03';
+const APP_VERSION = 'v374';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -401,6 +402,7 @@ async function cloudGo(force = false) {
     if (cloudLast) try { await cloudDaily(cloudLast); } catch { /* ok */ }
     if (frMe && cloudUser()) try { await cloudStats(frSend(frMe)); } catch { /* ok */ }
     refreshFriends();
+    cloudPushCheck().catch(e => console.warn('notifiche', e.message));
   }
   drawCloud(); drawCloudAsk(); drawFriends(); frInviteOpen();
 }
@@ -478,7 +480,7 @@ function todayFromPlan(td) {
 // ---------- Amici ----------
 // La pagina e la scheda si disegnano subito con l'ultima risposta salvata; poi si chiede al cloud (al massimo ogni 2 minuti,
 // subito aprendo la pagina). Se il cloud non conosce ancora gli amici (Worker da aggiornare) la pagina lo dice.
-const frUi = { metric: 'h', cmp: null, unit: 'w', err: '', at: 0, busy: false };
+const frUi = { metric: 'h', cmp: null, unit: 'w', err: '', at: 0, busy: false, pushBusy: false };
 function frPeople() {
   const c = friendsCached();
   const fr = c?.friends || [];
@@ -497,7 +499,7 @@ function drawFriends() {
   $('friendsMini').innerHTML = friendsCardHtml({ me: P.me, friends: P.ok, incoming: P.incoming.length });
   if (document.querySelector('#tab-friends.active') && !$('friendsPage').contains(document.activeElement?.closest?.('input:not([type=checkbox]), select') || null)) {
     const keep = $('frCode')?.value || '';
-    $('friendsPage').innerHTML = friendsPageHtml({ me: P.me, code: P.code, friends: P.ok, incoming: P.incoming, outgoing: P.outgoing, metric: frUi.metric, cmp: frUi.cmp, unit: frUi.unit, share: frShare(), err: frUi.err });
+    $('friendsPage').innerHTML = friendsPageHtml({ me: P.me, code: P.code, friends: P.ok, incoming: P.incoming, outgoing: P.outgoing, metric: frUi.metric, cmp: frUi.cmp, unit: frUi.unit, share: frShare(), err: frUi.err, push: frPushState() });
     if (keep && $('frCode')) $('frCode').value = keep;
   }
 }
@@ -508,6 +510,11 @@ async function refreshFriends(force = false) {
   catch (e) { if (e.status === 404) frUi.err = 'Gli amici non sono ancora attivi: il cloud va aggiornato dall\'amministratore.'; console.warn('cloud', e.message); }
   finally { frUi.busy = false; }
   drawFriends();
+}
+// notifiche di questo dispositivo: su iPhone/iPad solo con KAIROS aperta dalla schermata Home
+function frPushState() {
+  const supported = pushSupported();
+  return { supported, ios: IOS, on: supported && pushOn(), busy: frUi.pushBusy, denied: supported && Notification.permission === 'denied' };
 }
 async function frAct(fn, okMsg) {
   try { await fn(); frUi.err = ''; if (okMsg) status(okMsg); } catch (e) { frUi.err = e.message; }
@@ -524,6 +531,11 @@ async function frInvite() {
 $('friendsPage').onclick = async e => {
   const t = e.target.closest('button'); if (!t) return;
   if (t.matches('[data-fr-invite]')) return frInvite();
+  if (t.matches('[data-fr-ptest]')) {
+    try { const r = await cloudPushTest(); status(r.sent ? 'Prova mandata: tra poco arriva la notifica.' : 'Nessun dispositivo raggiungibile: spegni e riaccendi le notifiche.'); }
+    catch (er) { status(`Prova non riuscita: ${er.message}`); }
+    return;
+  }
   if (t.dataset.frMetric) { frUi.metric = t.dataset.frMetric; return drawFriends(); }
   if (t.dataset.frUnit) { frUi.unit = t.dataset.frUnit; return drawFriends(); }
   if (t.dataset.frAcc) return frAct(() => cloudFriendAccept(t.dataset.frAcc), 'Amicizia accettata.');
@@ -534,6 +546,17 @@ $('friendsPage').onclick = async e => {
     return frAct(() => cloudFriendRemove(t.dataset.frDel), t.dataset.frWhat === 'dagli amici' ? 'Amico tolto.' : 'Richiesta annullata.');
   }
 };
+// codice amico: trattino automatico dopo la terza lettera; cancellando non si rimette, incollando si sistema
+$('friendsPage').addEventListener('input', e => {
+  if (e.target.id !== 'frCode') return;
+  const v = frCodeFormat(e.target.value, { typing: !/^delete/.test(e.inputType || '') });
+  if (v !== e.target.value) { e.target.value = v; e.target.setSelectionRange(v.length, v.length); }
+});
+$('friendsPage').addEventListener('paste', e => {
+  if (e.target.id !== 'frCode') return;
+  const t = e.clipboardData?.getData('text'); if (!t) return;
+  e.preventDefault(); e.target.value = frCodeFormat(t);
+});
 $('friendsPage').addEventListener('submit', e => {
   if (!e.target.matches('[data-fr-form]')) return;
   e.preventDefault();
@@ -546,6 +569,16 @@ $('friendsPage').addEventListener('submit', e => {
 });
 $('friendsPage').addEventListener('change', async e => {
   if (e.target.matches('[data-fr-cmp]')) { frUi.cmp = e.target.value; e.target.blur(); return drawFriends(); }
+  if (e.target.matches('[data-fr-push]')) {
+    const want = e.target.checked;
+    frUi.pushBusy = true;
+    try {
+      if (want) { await cloudPushOn(); status('Notifiche accese su questo dispositivo.'); } else { await cloudPushOff(); status('Notifiche spente su questo dispositivo.'); }
+      frUi.err = '';
+    } catch (er) { frUi.err = `Notifiche: ${er.message}`; }
+    frUi.pushBusy = false;
+    return drawFriends();
+  }
   if (e.target.matches('[data-fr-share]')) {
     setFrShare({ [e.target.dataset.frShare]: e.target.checked });
     status(e.target.checked ? 'Gli amici lo vedranno dal prossimo aggiornamento.' : 'Non è più visibile agli amici.');
@@ -556,12 +589,17 @@ $('friendsMini').onclick = e => { if (e.target.closest('[data-fr-open]')) docume
 // link d'invito (?amico=CODICE): il codice va nella pagina Amici appena il cloud è collegato
 { const q = new URLSearchParams(location.search), c = q.get('amico');
   if (c) { try { localStorage.setItem('frInvite', c.slice(0, 12)); } catch { /* ok */ } q.delete('amico'); history.replaceState(history.state, '', location.pathname + (q.size ? `?${q}` : '') + location.hash); } }
+// notifica toccata: ?apri=amici (app chiusa) o messaggio dal service worker (app già aperta)
+{ const q = new URLSearchParams(location.search);
+  if (q.get('apri') === 'amici') { try { localStorage.setItem('frOpen', '1'); } catch { /* ok */ } q.delete('apri'); history.replaceState(history.state, '', location.pathname + (q.size ? `?${q}` : '') + location.hash); } }
+navigator.serviceWorker?.addEventListener('message', e => { if (e.data?.open === 'amici') { document.querySelector('#mainNav [data-tab=friends]')?.click(); refreshFriends(true); } });
 function frInviteOpen() {
-  let c = null; try { c = localStorage.getItem('frInvite'); } catch { /* ok */ }
+  let c = null, open = null; try { c = localStorage.getItem('frInvite'); open = localStorage.getItem('frOpen'); } catch { /* ok */ }
+  if (open && cloudOn() && cloudUser()) { try { localStorage.removeItem('frOpen'); } catch { /* ok */ } if (!c) { document.querySelector('#mainNav [data-tab=friends]')?.click(); return; } }
   if (!c || !cloudOn() || !cloudUser()) return;
   try { localStorage.removeItem('frInvite'); } catch { /* ok */ }
   document.querySelector('#mainNav [data-tab=friends]')?.click();
-  setTimeout(() => { if ($('frCode')) { $('frCode').value = c; status('Codice amico ricevuto: tocca Aggiungi per mandare la richiesta.'); } }, 50);
+  setTimeout(() => { if ($('frCode')) { $('frCode').value = frCodeFormat(c); status('Codice amico ricevuto: tocca Aggiungi per mandare la richiesta.'); } }, 50);
 }
 
 // tornando sull'app dopo un po' conta come un nuovo accesso
