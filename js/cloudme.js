@@ -116,14 +116,14 @@ function friendViewHtml(o) {
     ['Potenza · 42 gg', o.pw ? [[5, '5″'], [60, '1′'], [300, '5′'], [1200, '20′']].filter(([s]) => o.pw[s]).map(([s, l]) => `${l} ${o.kg ? (o.pw[s] / o.kg).toFixed(1).replace('.', ',') + ' W/kg' : Math.round(o.pw[s]) + ' W'}`).join(' · ') || '–' : lock],
     ['Gara', o.goal ? (o.goal.date ? `${esc(o.goal.name || 'Gara')} · ${new Date(o.goal.date + 'T12:00').toLocaleDateString('it-IT', { day: 'numeric', month: 'short', year: 'numeric' })}` : 'nessuna') : lock],
     ['Come sto', o.ready != null || o.hrv != null || o.rhr != null ? [o.ready != null && `Readiness ${Math.round(o.ready)}`, o.hrv && `HRV ${Math.round(o.hrv)} ms`, o.rhr && `FC ${Math.round(o.rhr)}`].filter(Boolean).join(' · ') : lock],
-    ['Uscite · 14 gg', o.rides ? (o.rides.length ? `${o.rides.length} · ultima ${esc(o.rides[0].n || (o.rides[0].o ? 'Uscita all\'aperto' : 'Rulli'))}` : 'nessuna') : lock],
+    ['Uscite · 14 gg', o.rides ? (o.rides.length ? `${o.rides.length} · ultima ${esc(o.rides[0].n || (o.rides[0].o ? 'All\'aperto' : 'Rulli'))}` : 'nessuna') : lock],
     ['Peso', o.kg ? `${String(Math.round(o.kg * 10) / 10).replace('.', ',')} kg` : lock],
   ];
   return `<dl class="ca-dl cs-view">${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>`;
 }
 export function sharePageHtml({ share, findable, admin = false, hz = false, preview = null, open = false }) {
   return `<div class="card"><h3>👥 Con gli amici</h3><p class="hint cs-intro">Vale per tutti i tuoi amici.</p>
-      ${SHARE.map(([k, t, sm]) => sw(`data-sh="${k}"`, share[k], t, sm) + (k === 'rides' && share.rides ? `<div class="cs-sub">${sw('data-sh="rname"', share.rname, 'Mostra il nome delle uscite', 'Senza nome: «Uscita all\'aperto» o «Rulli»')}</div>` : '')).join('')}
+      ${SHARE.map(([k, t, sm]) => sw(`data-sh="${k}"`, share[k], t, sm) + (k === 'rides' && share.rides ? `<div class="cs-sub">${sw('data-sh="rname"', share.rname, 'Mostra il nome delle uscite', 'Senza nome: «All\'aperto» o «Rulli»')}</div>` : '')).join('')}
       <button type="button" class="linkbtn cs-prev" data-sh-prev aria-expanded="${open}">${open ? 'Chiudi l\'anteprima' : 'Vedi come ti vede un amico ›'}</button>
       ${open ? `<div class="cs-box">${friendViewHtml(preview)}<p class="hint">Si aggiorna su ogni dispositivo dei tuoi amici alla loro prossima apertura di KAIROS.</p></div>` : ''}</div>
     <div class="card"><h3>🔎 Farsi trovare</h3>${sw('data-sh-find', findable, 'Fammi trovare per nome', 'Altrimenti solo con il tuo codice amico')}</div>

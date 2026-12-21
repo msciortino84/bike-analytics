@@ -191,7 +191,7 @@ export function friendsPageHtml({ me, code, friends, incoming, outgoing, metric 
   const rl = rpeople.flatMap(p => (p.s?.rides || []).map(r => ({ p, r }))).sort((a, b) => b.r.d.localeCompare(a.r.d)).slice(0, 15);
   const rlock = rpeople.filter(p => hid(p, 'rides'));
   const rides = `<div class="card"><div class="fr-head"><h3>🚴 Ultime uscite</h3><select data-fr-rdp aria-label="Uscite di"><option value="all">Tutti</option>${friends.map(f => `<option value="${esc(f.id)}"${f === rsel ? ' selected' : ''}>${esc(shortName(f))}</option>`).join('')}</select></div>
-    ${rl.length ? rl.map(({ p, r }) => `<div class="fr-ride">${av(p)}<div class="fr-nm"><div class="fr-rl"><b>${esc(r.n || (r.o ? 'Uscita all\'aperto' : 'Rulli'))}</b><em>${fmtH(r.s)}</em></div>
+    ${rl.length ? rl.map(({ p, r }) => `<div class="fr-ride">${av(p)}<div class="fr-nm"><div class="fr-rl"><b>${esc(r.n || (r.o ? 'All\'aperto' : 'Rulli'))}</b><em>${fmtH(r.s)}</em></div>
       <small>${p.me ? 'Tu' : esc(shortName(p))} · ${new Date(r.d + 'T12:00').toLocaleDateString('it-IT', { weekday: 'short', day: 'numeric', month: 'short' }).replace('.', '')} · ${r.o ? '🌳' : '🏠'}</small>
       <div class="fr-chips">${[r.km ? `${String(r.km).replace('.', ',')} km` : '', r.o && r.up ? `${String(r.up).replace(/\B(?=(\d{3})+$)/g, '.')} m` : '', r.tss ? `TSS ${r.tss}` : '', r.np ? `NP ${r.np} W` : ''].filter(Boolean).map(c => `<span>${c}</span>`).join('')}</div></div></div>`).join('')
       : rlock.length === rpeople.length ? '' : '<p class="hint">Nessuna uscita negli ultimi 14 giorni.</p>'}
