@@ -23,7 +23,7 @@ import { devicesHtml, accessHtml, sharePageHtml, bugHtml, reportsHtml, pushHtml,
 import { initGuide, guideGo } from './guide.js';
 import { habits, renderHabits, buildPlan, tssRate, setRoad, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange, blockWindow } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v383.04';
+const APP_VERSION = 'v383.05';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -73,7 +73,14 @@ navigator.storage?.persist?.().catch(() => {});
 
 // ---------- Utility ----------
 const $ = id => document.getElementById(id);
-const status = msg => ($('status').textContent = msg || '');
+// I messaggi di conferma restano qualche secondo, poi torna «Ultima sincronizzazione»; errori e lavori in corso («…») restano
+let statusT = 0;
+const STATUS_KEEP = /…$|Non riesco|Errore|errore|interrott|non riuscit|⚠|Ultima sincronizzazione/;
+const status = msg => {
+  $('status').textContent = msg || '';
+  clearTimeout(statusT);
+  if (msg && !STATUS_KEEP.test(msg)) statusT = setTimeout(async () => { const t = await kvGet('lastSync'); if ($('status').textContent === msg) $('status').textContent = t ? 'Ultima sincronizzazione: ' + new Date(t).toLocaleString('it-IT') : ''; }, 6000);
+};
 const fmtDur = s => { const h = Math.floor(s / 3600), m = Math.round((s % 3600) / 60); return h ? `${h}h${String(m).padStart(2, '0')}` : `${m}'`; };
 const fmtDate = t => new Date(t).toLocaleDateString('it-IT', { weekday: 'short', day: 'numeric', month: 'short', year: '2-digit' });
 const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
