@@ -25,7 +25,7 @@ import { barretta } from './barretta.js';
 import { habits, renderHabits, buildPlan, tssRate, setRoad, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange, blockWindow } from './plan.js';
 import { ico } from './icons.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v393';
+const APP_VERSION = 'v393.01';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -506,8 +506,12 @@ function drawCloudAsk() {
 }
 $('cloudAsk').onclick = async e => {
   const b = e.target.closest('[data-ch]'); if (!b) return;
-  setCloudHealth(b.dataset.ch === '1'); drawCloudAsk(); drawCloud();
-  status(b.dataset.ch === '1' ? 'L\'amministratore vedrà come stai.' : 'Come stai resta privato.');
+  const yes = b.dataset.ch === '1';
+  // al primo «Sì» si accendono anche le notifiche (risposte dell'amministratore, amicizie): il permesso si chiede subito, col tocco
+  const pu = yes && pushSupported() && !pushOn() && Notification.permission !== 'denied' ? cloudPushOn().then(() => true, () => false) : null;
+  setCloudHealth(yes); drawCloudAsk(); drawCloud();
+  status(yes ? 'L\'amministratore vedrà come stai.' : 'Come stai resta privato.');
+  if (pu && await pu) { status('L\'amministratore vedrà come stai · notifiche accese su questo dispositivo.'); frUi.pdiag = await pushDiag().catch(() => ''); drawCmPush(); }
   if (cloudLast) try { await cloudDaily(cloudLast); } catch { /* ok */ }
 };
 async function cloudGo(force = false) {
