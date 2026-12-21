@@ -1729,3 +1729,13 @@ body.nav-mini #mainNav .nav-new { position: absolute; margin: 0; transform: tran
 .fr-sel { display: block; margin: 0 0 6px; font-size: 13px; }
 .fr-wkg td.fr-up { color: #1f9d55; font-weight: 600; } .fr-wkg td.fr-down { color: #d64545; font-weight: 600; }
 .fr-wkg tr.fr-kg td { color: var(--muted); font-size: 12.5px; }
+/* Amici: ultime uscite (senza mappa) */
+.fr-ride { display: flex; gap: 10px; align-items: center; padding: 9px 0; border-top: 1px solid var(--line); }
+.fr-head + .fr-ride { border-top: 0; }
+.fr-ride .fr-nm { flex: 1; min-width: 0; }
+.fr-rl { display: flex; gap: 8px; align-items: baseline; }
+.fr-rl b { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fr-rl em { font-style: normal; font-weight: 800; font-variant-numeric: tabular-nums; }
+.fr-chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.fr-chips span { font-size: 12px; background: color-mix(in srgb, var(--text) 7%, transparent); border-radius: 6px; padding: 1px 6px; font-variant-numeric: tabular-nums; }
+.cs-sub { margin-left: 26px; }

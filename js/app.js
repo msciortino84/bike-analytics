@@ -23,7 +23,7 @@ import { devicesHtml, accessHtml, sharePageHtml, bugHtml, reportsHtml, pushHtml,
 import { initGuide, guideGo } from './guide.js';
 import { habits, renderHabits, buildPlan, tssRate, setRoad, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange, blockWindow } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v382.09';
+const APP_VERSION = 'v383';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -408,8 +408,13 @@ async function myFriendStats({ p, wellRaw, rd, acts }) {
   const wks = { from: dayKey(w0.getTime()), h: Array(12).fill(0), t: Array(12).fill(0) };
   for (const a of acts) { const i = Math.floor((a.date - w0.getTime()) / (7 * 864e5)); if (i >= 0 && i < 12 && a.date <= Date.now()) { wks.h[i] += a.movingTime || 0; wks.t[i] += a.tss || 0; } }
   wks.h = wks.h.map(x => Math.round(x / 60) * 60); wks.t = wks.t.map(Math.round);
+  // ultime uscite (14 giorni, al massimo 10): solo i valori riassunti, mai mappa né percorso
+  const r0 = today - 13 * 864e5;
+  const rides = acts.filter(a => a.date >= r0 && a.date <= Date.now()).sort((a, b) => b.date - a.date).slice(0, 10)
+    .map(a => ({ d: dayKey(a.date), n: cleanName(a.name).slice(0, 40), o: a.indoor ? 0 : 1, s: Math.round((a.movingTime || 0) / 60) * 60,
+      km: Math.round((a.distance || 0) / 100) / 10, up: Math.round(upOut(a)), tss: Math.round(a.tss || 0), np: a.np ? Math.round(a.np) : null }));
   const k = dayKey(today), w = wellRaw.find(x => dayKey(x.date) === k) || {};
-  return { v: 1, week, wks, ctl: last.ctl != null ? Math.round(last.ctl) : null, atl: last.atl != null ? Math.round(last.atl) : null,
+  return { v: 1, week, wks, rides, ctl: last.ctl != null ? Math.round(last.ctl) : null, atl: last.atl != null ? Math.round(last.atl) : null,
     form: last.ctl != null && last.atl != null ? Math.round(last.ctl - last.atl) : null, fit, fitTo: pt.length ? dayKey(pt[pt.length - 1].date) : null, goal, pw,
     ready: rd.get(k) ?? null, hrv: w.hrv ?? null, rhr: w.restingHR ?? null, kg: settings.weight || null };
 }
@@ -422,7 +427,9 @@ const frSend = s => { if (!s) return s; const sh = frShare(), o = { ...s }, hide
   if (!sh.goal) { delete o.goal; hide.push('goal'); }
   if (!sh.health) { delete o.ready; delete o.hrv; delete o.rhr; hide.push('health'); }
   if (!sh.kg || !o.kg) delete o.kg;
+  if (!sh.rides) { delete o.rides; hide.push('rides'); } else if (!sh.rname && o.rides) o.rides = o.rides.map(({ n, ...r }) => r);
   if (hide.length) o.hide = hide;
+  while (o.rides?.length && JSON.stringify(o).length > 7500) o.rides = o.rides.slice(0, -1); // resta sotto il limite del cloud
   return o; };
 // Pagina Condivisione (Kloud)
 const shUi = { open: false };
@@ -654,7 +661,7 @@ function openPlanDay(key) {
 // ---------- Amici ----------
 // La pagina e la scheda si disegnano subito con l'ultima risposta salvata; poi si chiede al cloud (al massimo ogni 2 minuti,
 // subito aprendo la pagina). Se il cloud non conosce ancora gli amici (Worker da aggiornare) la pagina lo dice.
-const frUi = { metric: 'h', cmp: null, wkm: 'h', wkp: 'all', wkg: 'all', err: '', at: 0, busy: false, pushBusy: false, ptest: '', pdiag: '', find: { open: false, q: '', res: null, err: '' } };
+const frUi = { metric: 'h', cmp: null, wkm: 'h', wkp: 'all', wkg: 'all', rdp: 'all', err: '', at: 0, busy: false, pushBusy: false, ptest: '', pdiag: '', find: { open: false, q: '', res: null, err: '' } };
 function frPeople() {
   const c = friendsCached();
   const fr = c?.friends || [];
@@ -677,7 +684,7 @@ function drawFriends() {
   $('friendsMini').innerHTML = friendsCardHtml({ me: P.me, friends: P.ok, incoming: P.incoming.length });
   if (document.querySelector('#tab-friends.active') && !$('friendsPage').contains(document.activeElement?.closest?.('input:not([type=checkbox]), select') || null)) {
     const keep = $('frCode')?.value || '';
-    $('friendsPage').innerHTML = friendsPageHtml({ me: P.me, code: P.code, friends: P.ok, incoming: P.incoming, outgoing: P.outgoing, metric: frUi.metric, cmp: frUi.cmp, wkm: frUi.wkm, wkp: frUi.wkp, wkg: frUi.wkg, share: frShare(), err: frUi.err, push: frPushState(), find: frUi.find, findable: !!friendsCached()?.findable });
+    $('friendsPage').innerHTML = friendsPageHtml({ me: P.me, code: P.code, friends: P.ok, incoming: P.incoming, outgoing: P.outgoing, metric: frUi.metric, cmp: frUi.cmp, wkm: frUi.wkm, wkp: frUi.wkp, wkg: frUi.wkg, rdp: frUi.rdp, share: frShare(), err: frUi.err, push: frPushState(), find: frUi.find, findable: !!friendsCached()?.findable });
     if (keep && $('frCode')) $('frCode').value = keep;
   }
 }
@@ -810,6 +817,7 @@ $('friendsPage').addEventListener('submit', e => {
 $('friendsPage').addEventListener('change', async e => {
   if (e.target.matches('[data-fr-cmp]')) { frUi.cmp = e.target.value; e.target.blur(); return drawFriends(); }
   if (e.target.matches('[data-fr-wkp]')) { frUi.wkp = e.target.value; e.target.blur(); return drawFriends(); }
+  if (e.target.matches('[data-fr-rdp]')) { frUi.rdp = e.target.value; e.target.blur(); return drawFriends(); }
   if (e.target.matches('[data-fr-wkg]')) { frUi.wkg = e.target.value; e.target.blur(); return drawFriends(); }
 });
 $('friendsMini').onclick = e => { if (e.target.closest('[data-fr-open]')) document.querySelector('#mainNav [data-tab=friends]')?.click(); };
@@ -1572,7 +1580,7 @@ const actMonthOpen = m => actMonthChoice.get(m) ?? m === monthKey(Date.now());
 // migliaia sempre col punto (in italiano il browser non separa i numeri di 4 cifre: 8372 ma 11.112)
 const thous = v => String(Math.round(v)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
 // nome breve del periodo scelto in alto
-const perName = () => ({ mtd: new Date().toLocaleDateString('it-IT', { month: 'long' }), '4w': '4 sett', '6w': '6 sett', '3m': '3 mesi', '6m': '6 mesi', '1y': '12 mesi', ytd: String(new Date().getFullYear()), all: 'di sempre' }[range.preset] || 'periodo');
+const perName = () => ({ mtd: new Date().toLocaleDateString('it-IT', { month: 'long' }), '6w': '6 sett', '3m': '3 mesi', '6m': '6 mesi', '1y': '12 mesi', ytd: String(new Date().getFullYear()), all: 'di sempre' }[range.preset] || 'periodo');
 // Fonte dell'uscita su intervals: nome corto e colore («File» = caricata a mano su intervals, «KAIROS» = caricata solo in quest'app)
 const SRC_NAME = { GARMIN_CONNECT: 'Garmin', STRAVA: 'Strava', UPLOAD: 'File', MANUAL: 'A mano', ZWIFT: 'Zwift', WAHOO: 'Wahoo', POLAR: 'Polar', SUUNTO: 'Suunto', COROS: 'Coros', DROPBOX: 'Dropbox', ZEPP: 'Zepp', HUAWEI: 'Huawei', CONCEPT2: 'Concept2' };
 const SRC_COL = { Garmin: '#2f6fde', Strava: '#e0662b', File: '#8891a0', KAIROS: '#5a6372', Zwift: '#d98a00', MyWhoosh: '#1f9d55' };
@@ -1908,9 +1916,10 @@ function yearProgress(acts) {
 }
 
 // ---------- Intervallo di date della dashboard ----------
-const PRESETS = { mtd: 'mtd', '4w': 28, '6w': 42, '3m': 91, '6m': 182, '1y': 365, ytd: 'ytd', all: 'all' }; // ytd: niente più pulsante, resta per chi l'aveva scelto
+const PRESETS = { mtd: 'mtd', '6w': 42, '3m': 91, '6m': 182, '1y': 365, ytd: 'ytd', all: 'all' }; // ytd: niente più pulsante, resta per chi l'aveva scelto
 const isoDay = t => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 let range = (() => { try { return JSON.parse(localStorage.getItem('range')) || { preset: '3m' }; } catch { return { preset: '3m' }; } })();
+if (range.preset === '4w') range = { preset: '6w' }; // «4 sett» tolto: chi l'aveva passa a 6 settimane
 let firstActDate = null;
 
 function getRange() {

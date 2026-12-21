@@ -140,7 +140,7 @@ function findHtml(find) {
     <div id="frFindRes">${findResHtml(find)}</div>
     <button type="button" class="fr-wa" data-fr-invite>Non lo trovi? Invia con WhatsApp 📲</button></div>`;
 }
-export function friendsPageHtml({ me, code, friends, incoming, outgoing, metric = 'h', cmp, wkm = 'h', wkp = 'all', wkg = 'all', share, err, push, find, findable }) {
+export function friendsPageHtml({ me, code, friends, incoming, outgoing, metric = 'h', cmp, wkm = 'h', wkp = 'all', wkg = 'all', rdp = 'all', share, err, push, find, findable }) {
   const people = [me, ...friends];
   const reqs = incoming.map(p => `<div class="fr-req">${av(p)}<div class="fr-nm"><b>${esc(p.name || p.id)}</b><small>vuole essere tuo amico</small></div>
       <button type="button" data-fr-rej="${esc(p.id)}">Rifiuta</button><button type="button" class="primary" data-fr-acc="${esc(p.id)}">Accetta</button></div>`).join('');
@@ -186,12 +186,22 @@ export function friendsPageHtml({ me, code, friends, incoming, outgoing, metric 
       <span class="fr-num">${Math.round((new Date(g.date + 'T12:00').getTime() - today) / 864e5)} gg</span></div>`).join('') : '<p class="hint">Nessuna gara obiettivo in arrivo.</p>'}${friends.some(f => hid(f, 'goal')) ? `<p class="hint">🔒 Non condividono la gara: ${friends.filter(f => hid(f, 'goal')).map(f => esc(shortName(f))).join(', ')}</p>` : ''}</div>`;
   const list = `<div class="card"><h3>👥 I tuoi amici</h3>${friends.map(f => `<div class="fr-row">${av(f)}<div class="fr-nm"><b>${esc(f.name || f.id)}</b><small>${f.updated ? `dati del ${new Date(f.updated).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' })}` : 'nessun dato ancora'}</small></div>
       <button type="button" class="linkbtn danger-link" data-fr-del="${esc(f.id)}" data-fr-what="dagli amici">Togli</button></div>`).join('')}</div>`;
-  return inbox + top + week + weeks + fit + pw + wk + health + gl + list + shareHtml(share);
+  // ultime uscite di tutti (o di uno solo), dalla più recente: niente mappa né percorso
+  const rsel = people.find(p => p.id === rdp && !p.me), rpeople = rsel ? [rsel] : people;
+  const rl = rpeople.flatMap(p => (p.s?.rides || []).map(r => ({ p, r }))).sort((a, b) => b.r.d.localeCompare(a.r.d)).slice(0, 15);
+  const rlock = rpeople.filter(p => hid(p, 'rides'));
+  const rides = `<div class="card"><div class="fr-head"><h3>🚴 Ultime uscite</h3><select data-fr-rdp aria-label="Uscite di"><option value="all">Tutti</option>${friends.map(f => `<option value="${esc(f.id)}"${f === rsel ? ' selected' : ''}>${esc(shortName(f))}</option>`).join('')}</select></div>
+    ${rl.length ? rl.map(({ p, r }) => `<div class="fr-ride">${av(p)}<div class="fr-nm"><div class="fr-rl"><b>${esc(r.n || (r.o ? 'Uscita all\'aperto' : 'Rulli'))}</b><em>${fmtH(r.s)}</em></div>
+      <small>${p.me ? 'Tu' : esc(shortName(p))} · ${new Date(r.d + 'T12:00').toLocaleDateString('it-IT', { weekday: 'short', day: 'numeric', month: 'short' }).replace('.', '')} · ${r.o ? '🌳' : '🏠'}</small>
+      <div class="fr-chips">${[r.km ? `${String(r.km).replace('.', ',')} km` : '', r.o && r.up ? `${String(r.up).replace(/\B(?=(\d{3})+$)/g, '.')} m` : '', r.tss ? `TSS ${r.tss}` : '', r.np ? `NP ${r.np} W` : ''].filter(Boolean).map(c => `<span>${c}</span>`).join('')}</div></div></div>`).join('')
+      : rlock.length === rpeople.length ? '' : '<p class="hint">Nessuna uscita negli ultimi 14 giorni.</p>'}
+    ${rlock.length ? `<p class="hint">🔒 Non condividono le uscite: ${rlock.map(p => esc(shortName(p))).join(', ')}</p>` : ''}</div>`;
+  return inbox + top + week + rides + weeks + fit + pw + wk + health + gl + list + shareHtml(share);
 }
 
 // Privacy: le scelte stanno in Kloud → Condivisione
 function shareHtml(share) {
-  const on = ['week', 'fit', 'pw', 'goal', 'health', 'kg'].filter(k => share?.[k]).length;
+  const on = ['week', 'fit', 'pw', 'goal', 'health', 'kg', 'rides'].filter(k => share?.[k]).length;
   return `<div class="card"><h3>🔐 Cosa vedono gli amici</h3>
-    <div class="cm-act"><div class="cm-nm"><b>${on} voci su 6 condivise</b><small>Sceglile una per una, con l'anteprima di come ti vedono</small></div><button type="button" class="cm-btn" data-fr-goshare>Gestisci ›</button></div></div>`;
+    <div class="cm-act"><div class="cm-nm"><b>${on} voci su 7 condivise</b><small>Sceglile una per una, con l'anteprima di come ti vedono</small></div><button type="button" class="cm-btn" data-fr-goshare>Gestisci ›</button></div></div>`;
 }
