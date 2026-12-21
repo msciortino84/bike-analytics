@@ -57,7 +57,8 @@ function syncHtml(r) {
   ].filter(Boolean);
   return `<dl class="ca-dl">${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>`;
 }
-// Mini grafico di 28 giorni (punti mancanti = buchi), con l'ultimo valore
+// Mini grafico di 28 giorni (punti mancanti = buchi), con l'ultimo valore. Il pallino finale è un tratto
+// di lunghezza zero con le punte tonde: resta rotondo anche quando il grafico si allarga (PC)
 function spark(vals, col, fmt) {
   const pts = vals.map((v, i) => [i, v]).filter(([, v]) => v != null);
   if (!pts.length) return '<span class="hint">–</span>';
@@ -66,7 +67,7 @@ function spark(vals, col, fmt) {
   let path = '', prev = -2;
   for (const [i, v] of pts) { path += `${i === prev + 1 ? 'L' : 'M'}${x(i)} ${y(v)}`; prev = i; }
   const [li, lv] = pts[pts.length - 1];
-  return `<svg class="ca-sp" viewBox="-2 0 ${W + 4} ${H}" preserveAspectRatio="none" aria-hidden="true"><path d="${path}" fill="none" stroke="${col}" stroke-width="1.6" vector-effect="non-scaling-stroke"/><circle cx="${x(li)}" cy="${y(lv)}" r="2.2" fill="${col}"/></svg><b>${fmt(lv)}</b>`;
+  return `<svg class="ca-sp" viewBox="-2 0 ${W + 4} ${H}" preserveAspectRatio="none" aria-hidden="true"><path d="${path}" fill="none" stroke="${col}" stroke-width="1.6" vector-effect="non-scaling-stroke"/><path d="M${x(li)} ${y(lv)}h0" stroke="${col}" stroke-width="5" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg><b>${fmt(lv)}</b>`;
 }
 // Come sta: ultimi 28 giorni di Readiness, sonno, HRV, FC a riposo (con il consenso) e Forma
 function healthHtml(days) {
