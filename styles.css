@@ -1567,7 +1567,7 @@ body.nav-mini #mainNav .nav-sub { padding-left: 0; }
 #mainNav .theme-toggle .tt-track { margin-left: auto; flex: none; }
 #mainNav .nav-mini { display: none; }
 /* Schermo largo: menu sempre visibile, la pagina si sposta a destra */
-body.side-nav { --side-w: 220px; padding-left: var(--side-w); }
+body.side-nav { --side-w: 252px; padding-left: var(--side-w); }
 body.side-nav.nav-mini { --side-w: 68px; }
 body.side-nav #mainNav { transform: none; width: var(--side-w); z-index: 7; box-shadow: none; }
 body.side-nav .menu-btn { display: none; }
@@ -1825,3 +1825,15 @@ h2 .ki, h3 .ki, h4 .ki, .adv-group > summary .ki, .pp-t .ki { width: 1.45em; hei
 #friendsPage > .card.collapsed { align-self: start; }
 #friendsPage .card.collapsed > h3.card-title, #friendsPage .card.collapsed > .fr-head { margin: 0 !important; }
 .fr-ordhint { text-align: center; margin: 2px 0 14px; }
+/* Amici: barra Confronta/Periodo ferma in alto; gli amici su una fila che scorre di lato */
+#friendsPage > .fr-bar { position: sticky; top: var(--nav-h, 0px); z-index: 5; transition: box-shadow .2s; }
+#friendsPage > .fr-bar.stuck { box-shadow: 0 4px 12px #0000001f; }
+#friendsPage > .fr-bar { flex-wrap: nowrap; }
+.fr-bar .fr-brow { flex-wrap: nowrap; min-width: 0; }
+.fr-bar .fr-dt { flex: none; }
+.fr-bar .fr-pick { flex: 1 1 0; min-width: 0; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; padding: 2px 0; }
+.fr-bar .fr-pick.more { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 24px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 24px), transparent); }
+.fr-bar .fr-pick::-webkit-scrollbar { display: none; }
+.fr-bar .fr-chip { flex: none; white-space: nowrap; }
+/* Menu laterale: le voci restano su una riga anche se lunghe */
+#mainNav .nav-l { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

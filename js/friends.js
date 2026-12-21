@@ -8,7 +8,7 @@ import { ico } from './icons.js';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 // colori ben distinti dal tuo blu e tra loro, assegnati agli amici in ordine (mai due uguali finché bastano)
-const COLS = ['#e0703a', '#1f9d55', '#c2416b', '#8e44ad', '#c99a06', '#17a2b8', '#7a5230', '#e84393'];
+const COLS = ['#e0703a', '#1f9d55', '#c2416b', '#8e44ad', '#c99a06', '#17a2b8', '#7a5230', '#e84393', '#d62728', '#7d8f1f', '#4a5568', '#0f766e'];
 const ME_COL = '#2f6fde';
 const hash = t => { let h = 0; for (const ch of String(t)) h = (h * 31 + ch.charCodeAt(0)) | 0; return Math.abs(h); };
 let colOf = new Map();

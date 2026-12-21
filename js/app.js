@@ -25,7 +25,7 @@ import { barretta } from './barretta.js';
 import { habits, renderHabits, buildPlan, tssRate, setRoad, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange, blockWindow } from './plan.js';
 import { ico } from './icons.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v391';
+const APP_VERSION = 'v391.01';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -721,12 +721,24 @@ function drawFriends() {
   card.querySelector('.fr-sub').hidden = !P.ok.length; // «ore della settimana» solo se c'è una classifica
   $('friendsMini').innerHTML = friendsCardHtml({ me: P.me, friends: P.ok, incoming: P.incoming.length });
   if (document.querySelector('#tab-friends.active') && !$('friendsPage').contains(document.activeElement?.closest?.('input:not([type=checkbox]), select') || null)) {
-    const keep = $('frCode')?.value || '';
+    const keep = $('frCode')?.value || '', pickX = $('friendsPage').querySelector('.fr-bar .fr-pick')?.scrollLeft || 0;
     $('friendsPage').innerHTML = friendsPageHtml({ me: P.me, code: P.code, friends: P.ok, incoming: P.incoming, outgoing: P.outgoing, metric: frUi.metric, sel: frUi.sel, wkm: frUi.wkm, pwu: frUi.pwu, per: frUi.per, ride: frUi.ride, share: frShare(), err: frUi.err, push: frPushState(), find: frUi.find, findable: !!friendsCached()?.findable });
     if (keep && $('frCode')) $('frCode').value = keep;
+    const pick = $('friendsPage').querySelector('.fr-bar .fr-pick'); if (pick) { // la fila degli amici resta dov'era; sfuma a destra solo se ce ne sono altri da scorrere
+      pick.scrollLeft = pickX;
+      const more = () => pick.classList.toggle('more', pick.scrollLeft + pick.clientWidth < pick.scrollWidth - 2);
+      more(); pick.addEventListener('scroll', more, { passive: true });
+    }
     bindFrCharts($('friendsPage'));
+    frStick();
   }
 }
+// La barra Confronta/Periodo resta ferma sotto l'intestazione: quando è attaccata prende l'ombra
+function frStick() {
+  const bar = document.querySelector('#tab-friends.active .fr-bar');
+  if (bar) bar.classList.toggle('stuck', scrollY > 0 && bar.getBoundingClientRect().top <= document.querySelector('header').getBoundingClientRect().height + 1);
+}
+addEventListener('scroll', frStick, { passive: true });
 async function refreshFriends(force = false) {
   if (!cloudOn() || !cloudUser() || frUi.busy || (!force && Date.now() - frUi.at < 30e3)) return; // al ritorno sull'app si ricontrolla presto se ci sono richieste nuove
   frUi.busy = true;
@@ -3580,7 +3592,7 @@ addEventListener('popstate', () => {
     if (document.querySelector('#tab-plan.active') && !edge) return null; // nel Piano lo scorrimento cambia settimana: il menu solo dal bordo
     return navOk() ? { kind: 'menu' } : null;
   };
-  const NO = 'canvas, .chart, .fr-ch svg, .leaflet-container, #dBlk, .ra-wh, input, select, textarea, [contenteditable], .wk-ed, .cal-inline, .pl-opts, .news, .lay-grip';
+  const NO = 'canvas, .chart, .fr-ch svg, .fr-pick, .leaflet-container, #dBlk, .ra-wh, input, select, textarea, [contenteditable], .wk-ed, .cal-inline, .pl-opts, .news, .lay-grip';
   const hScroll = el => { for (; el && el !== document.body; el = el.parentElement) if (el.scrollWidth > el.clientWidth + 2 && /auto|scroll/.test(getComputedStyle(el).overflowX)) return true; return false; };
   const ind = document.createElement('div'); ind.className = 'sw-back'; ind.textContent = '‹'; ind.setAttribute('aria-hidden', 'true'); document.body.append(ind);
   let g = null; // gesto in corso: { kind, el, x, y, ms, on, w }
