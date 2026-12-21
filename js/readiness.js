@@ -50,6 +50,18 @@ export const PILLARS = [
 export const activePillars = feelOn => PILLARS.filter(p => feelOn || !p.feelOnly).map(p => ({ ...p, weight: feelOn ? p.wFeel : p.weight }));
 // Sensazione 1 (scarsa) … 5 (ottima) → punteggio del pilastro
 export const FEEL = [null, { s: 10, t: 'scarsa', f: '😫' }, { s: 35, t: 'così così', f: '😕' }, { s: 60, t: 'normale', f: '😐' }, { s: 80, t: 'buona', f: '🙂' }, { s: 100, t: 'ottima', f: '😄' }];
+// Le stesse faccine in stile KAIROS: solo contorno, col gradiente dell'anello
+const FACE = [null,
+  'M29 36L40 43L29 50M71 36L60 43L71 50M33 73Q50 56 67 73',
+  'M36 38v8M64 38v8M35 70Q50 61 65 70',
+  'M36 38v8M64 38v8M35 66H65',
+  'M36 38v8M64 38v8M33 60Q50 75 67 60',
+  'M30 41Q36 33 42 41M58 41Q64 33 70 41M31 57H69Q69 79 50 79Q31 79 31 57Z'];
+let faceN = 0;
+export function feelIco(l) {
+  const id = `fc${++faceN}`;
+  return `<svg class="feel-ico" viewBox="0 0 100 100" aria-hidden="true"><defs><linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="10" y1="90" x2="90" y2="10"><stop offset="0" stop-color="#1f9d55"/><stop offset=".25" stop-color="#2f6fde"/><stop offset=".5" stop-color="#7b3fbf"/><stop offset=".75" stop-color="#d64545"/><stop offset="1" stop-color="#d98a00"/></linearGradient></defs><g fill="none" stroke="url(#${id})" stroke-linecap="round" stroke-linejoin="round"><circle cx="50" cy="50" r="41" stroke-width="8"/><path d="${FACE[l]}" stroke-width="7"/></g></svg>`;
+}
 
 export const LEVELS = [
   { min: 80, name: 'Pronto', color: '#1f9d55', advice: 'giornata adatta alla qualità' },

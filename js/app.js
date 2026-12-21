@@ -7,7 +7,7 @@ import { guidedEditor, draftGet, draftSet, draftDrop } from './wkguide.js';
 import { showNews, watchUpdates } from './news.js';
 import { wellnessStatus, suggestWorkout } from './advice.js';
 import { structuredAdvice } from './coach.js';
-import { computeReadiness, readinessHistory, PILLARS, FEEL, todayTss, markRhr, LEVELS } from './readiness.js';
+import { computeReadiness, readinessHistory, PILLARS, FEEL, feelIco, todayTss, markRhr, LEVELS } from './readiness.js';
 import { renderCalendar, renderEventDetail, detailCols, linkSteps, barCursor, setCursorFtp, mondayOf, addWeeks, workoutSvg, workoutBlocks, stepsBlock, movingWatts, movingClock, rideBlocks, rideSvg, blkSimplify, blkSeries, BLK_V } from './calendar.js';
 import { fuelPlan, fuelHtml, setStartHabits } from './fuel.js';
 import { renderAnalysis, goalCard, powerCurveCard, fitCP } from './analysis.js';
@@ -23,7 +23,7 @@ import { devicesHtml, accessHtml, sharePageHtml, bugHtml, reportsHtml, pushHtml,
 import { initGuide, guideGo } from './guide.js';
 import { habits, renderHabits, buildPlan, tssRate, setRoad, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange, blockWindow } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v385';
+const APP_VERSION = 'v385.01';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -1506,7 +1506,7 @@ function drawReadiness(r, hist) {
       </div>
       <div class="ready-side">
         <div class="ready-msgbox">${readyMsg(r)}</div>
-        ${FEEL_BETA ? `<div class="feel-row"><span>Come ti senti oggi?</span><div class="feel-btns">${[1, 2, 3, 4, 5].map(l => `<button data-feel="${l}" class="${feelToday() === l ? 'on' : ''}" title="${l} · ${FEEL[l].t}" aria-label="${FEEL[l].t}">${FEEL[l].f}</button>`).join('')}</div></div>` : ''}
+        ${FEEL_BETA ? `<div class="feel-row"><span>Come ti senti oggi?</span><div class="feel-btns">${[1, 2, 3, 4, 5].map(l => `<button data-feel="${l}" class="${feelToday() === l ? 'on' : ''}" title="${l} · ${FEEL[l].t}" aria-label="${FEEL[l].t}">${feelIco(l)}</button>`).join('')}</div></div>` : ''}
         <details class="ready-det" id="readyDet"${readyDetOpen() ? ' open' : ''}><summary>Dettagli dei pilastri <span class="rd-dots">${r.pillars.filter(pl => pl.score != null).map(pl => `<i style="background:${pcol(pl.score)}" title="${esc(pl.name)} ${pl.score}"></i>`).join('')}</span></summary>
         <div class="ready-pillars">${r.pillars.map(pl => { const ed = ['sleep', 'body'].includes(pl.key); return `
           <div class="rp${pl.score == null ? ' na' : ''}${ed ? ' rp-edit' : ''}${ed && wellOpen === pl.key ? ' open' : ''}" ${ed ? `data-well="${pl.key}" role="button" tabindex="0" aria-expanded="${wellOpen === pl.key}"` : ''} title="${esc(pl.note)}">
