@@ -19,11 +19,11 @@ import { cloudDevice, cloudReady, cloudOn, cloudUser, cloudHello, cloudForget, c
   cloudDevices, cloudDeviceRemove, cloudReport, cloudMyReports, cloudAdminReports, cloudAdminReport } from './cloud.js';
 import { friendsCardHtml, friendsPageHtml, findResHtml, mondayIso, frCodeFormat } from './friends.js';
 import { usersHtml, userHtml } from './cloudadmin.js';
-import { devicesHtml, bugHtml, reportsHtml } from './cloudme.js';
+import { devicesHtml, bugHtml, reportsHtml, pushHtml, syncMeHtml } from './cloudme.js';
 import { initGuide, guideGo } from './guide.js';
 import { habits, renderHabits, buildPlan, tssRate, setRoad, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange, blockWindow } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v377.04';
+const APP_VERSION = 'v377.05';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -239,11 +239,11 @@ document.querySelectorAll(TAB_BTNS).forEach(b => b.onclick = () => {
   cloudCount('tab_' + b.dataset.tab); // uso dell'app (per l'amministratore)
   if (b.dataset.tab === 'set') drawCloud();
   if (b.dataset.tab === 'cusers') drawCloudUsers();
-  if (b.dataset.tab === 'cme') drawCloud();
+  if (b.dataset.tab === 'cme') { drawCloud(); if (pushSupported() && pushOn()) pushDiag().then(d => { frUi.pdiag = d; drawCmPush(); }); }
   if (b.dataset.tab === 'cdev') drawDevs();
   if (b.dataset.tab === 'cbug') { bugUi.sent = false; bugUi.err = ''; drawBug(); }
   if (b.dataset.tab === 'creports') drawReports();
-  if (b.dataset.tab === 'friends') { drawFriends(); refreshFriends(true); if (pushSupported() && pushOn()) pushDiag().then(d => { frUi.pdiag = d; drawFriends(); }); }
+  if (b.dataset.tab === 'friends') { drawFriends(); refreshFriends(true); }
 });
 // Guida dentro l'app (resta il menu laterale): si carica la prima volta che la apri, con i gruppi chiusi.
 // Ogni link a guida.html nell'app (il «?» del Piano, Apri la guida) apre questa pagina al punto giusto.
@@ -358,6 +358,7 @@ async function cloudData({ p, wellRaw, rHist, acts }) {
     rides: rides.length, lastRide: rides.length ? k(Math.max(...rides.map(a => a.date))) : null, wellDays: wl.size,
     hrv: has(w => w.hrv > 0), rhr: has(w => w.restingHR > 0), sleep: has(w => w.sleepSecs > 0), ready: rHist.length > 0 };
   cloudLast = { days, diag };
+  drawCmSync();
   try { await cloudDaily(cloudLast); } catch (e) { console.warn('cloud', e.message); }
   drawCloudAsk();
   // Amici: i miei valori riassunti (li vedono solo gli amici che ho accettato)
@@ -492,13 +493,14 @@ $('navCloud').onclick = () => {
 function drawCloud() {
   drawNavCloud();
   const card = $('cloudCard'), show = cloudReady() && loggedIn();
-  card.hidden = $('cmDevCard').hidden = !show;
-  if (!show) { $('cmShare').hidden = true; return; }
+  card.hidden = $('cmDevCard').hidden = $('cmSync').hidden = !show;
+  if (!show) { $('cmShare').hidden = true; $('cmPush').innerHTML = ''; return; }
   const u = cloudUser(), on = cloudOn(), con = on && !!u;
   const ini = String(u?.name || '').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase();
   $('cmAv').textContent = con && ini ? ini : '☁️'; $('cmAv').classList.toggle('on', con);
   $('cmName').textContent = con ? (u.name || u.id) : 'Kloud';
-  $('cloudState').textContent = !on ? 'Su questo dispositivo il cloud non registra nulla.' : u ? (u.admin ? 'Amministratore' : 'Utente KAIROS') : 'Collegamento in corso…';
+  const since = u?.since ? new Date(u.since).toLocaleDateString('it-IT', { month: 'long', year: 'numeric' }) : '';
+  $('cloudState').textContent = !on ? 'Su questo dispositivo il cloud non registra nulla.' : u ? `${u.admin ? 'Amministratore' : 'Utente'}${since ? ` da ${since}` : ' KAIROS'}${u.n > 1 ? ` · ${u.n} accessi` : ''}` : 'Collegamento in corso…';
   $('cmPill').textContent = con ? 'Collegato' : on ? '…' : 'Scollegato'; $('cmPill').classList.toggle('on', con);
   // «come sto» all'amministratore: non serve all'amministratore stesso
   $('cmShare').hidden = !con || !!u.admin;
@@ -508,8 +510,20 @@ function drawCloud() {
   $('cloudToggle').textContent = on ? 'Scollega' : 'Collega';
   $('cloudToggle').classList.toggle('primary', !on);
   $('cmDelRow').hidden = !u;
+  drawCmPush(); drawCmSync();
   if (con && u.admin && document.querySelector('#tab-cusers.active')) drawCloudUsers();
 }
+// Notifiche (solo con il cloud collegato) e sincronizzazione di questo dispositivo, in «Il mio cloud»
+function drawCmPush() {
+  const u = cloudUser(), con = cloudReady() && loggedIn() && cloudOn() && !!u;
+  $('cmPush').innerHTML = con ? pushHtml(frPushState(), !!u.admin) : '';
+}
+async function drawCmSync() {
+  if ($('cmSync').hidden) return;
+  let err = null; try { err = JSON.parse(localStorage.getItem('syncErr')); } catch { /* ok */ }
+  $('cmSyncBody').innerHTML = syncMeHtml({ ...(cloudLast?.diag || {}), lastSync: (await kvGet('lastSync')) || null, err });
+}
+$('cmSyncNow').onclick = async () => { $('cmSyncNow').disabled = true; try { await sync(); } finally { $('cmSyncNow').disabled = false; drawCmSync(); } };
 async function drawCloudUsers() {
   const box = $('cloudUsers');
   try { box.innerHTML = usersHtml(await cloudAdminUsers(), cloudOpen); if (cloudOpen) openCloudUser(cloudOpen); }
@@ -656,6 +670,19 @@ $('friendsPage').onclick = async e => {
     catch (er) { frUi.find.err = er.message; }
     await frFindRun(); return refreshFriends(true);
   }
+  if (t.dataset.frMetric) { frUi.metric = t.dataset.frMetric; return drawFriends(); }
+  if (t.dataset.frUnit) { frUi.unit = t.dataset.frUnit; return drawFriends(); }
+  if (t.dataset.frAcc) return frAct(() => cloudFriendAccept(t.dataset.frAcc), 'Amicizia accettata.');
+  if (t.dataset.frRej) return frAct(() => cloudFriendRemove(t.dataset.frRej), 'Richiesta rifiutata.');
+  if (t.dataset.frDel) {
+    const f = (friendsCached()?.friends || []).find(x => x.id === t.dataset.frDel);
+    if (!confirm(t.dataset.frWhat === 'dagli amici' ? `Togliere ${f?.name || 'questo amico'} dagli amici? Non riceve avvisi.` : `Annullare la richiesta a ${f?.name || 'questa persona'}?`)) return;
+    return frAct(() => cloudFriendRemove(t.dataset.frDel), t.dataset.frWhat === 'dagli amici' ? 'Amico tolto.' : 'Richiesta annullata.');
+  }
+};
+// Notifiche in «Il mio cloud»: interruttore e notifica test
+$('cmPush').onclick = async e => {
+  const t = e.target.closest('button'); if (!t) return;
   if (t.matches('[data-fr-ptest]')) {
     t.disabled = true;
     try {
@@ -667,18 +694,22 @@ $('friendsPage').onclick = async e => {
             : { ok: !!r.sent, t: r.sent ? 'Notifica test inviata' : 'Nessun dispositivo raggiungibile' };
     } catch (er) { frUi.ptest = { ok: false, t: `Invio non riuscito: ${er.message}` }; }
     frUi.pdiag = await pushDiag();
-    return drawFriends();
-  }
-  if (t.dataset.frMetric) { frUi.metric = t.dataset.frMetric; return drawFriends(); }
-  if (t.dataset.frUnit) { frUi.unit = t.dataset.frUnit; return drawFriends(); }
-  if (t.dataset.frAcc) return frAct(() => cloudFriendAccept(t.dataset.frAcc), 'Amicizia accettata.');
-  if (t.dataset.frRej) return frAct(() => cloudFriendRemove(t.dataset.frRej), 'Richiesta rifiutata.');
-  if (t.dataset.frDel) {
-    const f = (friendsCached()?.friends || []).find(x => x.id === t.dataset.frDel);
-    if (!confirm(t.dataset.frWhat === 'dagli amici' ? `Togliere ${f?.name || 'questo amico'} dagli amici? Non riceve avvisi.` : `Annullare la richiesta a ${f?.name || 'questa persona'}?`)) return;
-    return frAct(() => cloudFriendRemove(t.dataset.frDel), t.dataset.frWhat === 'dagli amici' ? 'Amico tolto.' : 'Richiesta annullata.');
+    return drawCmPush();
   }
 };
+$('cmPush').addEventListener('change', async e => {
+  if (e.target.matches('[data-fr-push]')) {
+    const want = e.target.checked;
+    frUi.pushBusy = true;
+    try {
+      if (want) { await cloudPushOn(); status('Notifiche accese su questo dispositivo.'); } else { await cloudPushOff(); status('Notifiche spente su questo dispositivo.'); }
+    } catch (er) { status(`Notifiche: ${er.message}`); }
+    frUi.pushBusy = false;
+    frUi.pdiag = frUi.ptest = ''; drawCmPush();
+    if (pushOn()) { frUi.pdiag = await pushDiag(); drawCmPush(); }
+    return;
+  }
+});
 // Cerca per nome (dopo «Invita»): si cerca mentre scrivi, da 3 lettere, e si aggiornano solo i risultati
 let frFindT = 0;
 async function frFindRun() {
@@ -722,16 +753,6 @@ $('friendsPage').addEventListener('change', async e => {
     try { await cloudFindable(on); status(on ? 'Ora chi usa KAIROS ti trova cercando il tuo nome.' : 'Non ti trovano più per nome: solo con il tuo codice.'); }
     catch (er) { e.target.checked = !on; status(`Non riesco a cambiarlo: ${er.message}`); }
     return;
-  }
-  if (e.target.matches('[data-fr-push]')) {
-    const want = e.target.checked;
-    frUi.pushBusy = true;
-    try {
-      if (want) { await cloudPushOn(); status('Notifiche accese su questo dispositivo.'); } else { await cloudPushOff(); status('Notifiche spente su questo dispositivo.'); }
-      frUi.err = '';
-    } catch (er) { frUi.err = `Notifiche: ${er.message}`; }
-    frUi.pushBusy = false;
-    return drawFriends();
   }
   if (e.target.matches('[data-fr-share]')) {
     setFrShare({ [e.target.dataset.frShare]: e.target.checked });

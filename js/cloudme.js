@@ -43,3 +43,34 @@ export function reportsHtml(reports, err = '') {
   return `${open.length ? `<div class="card"><h3>Aperte · ${open.length}</h3>${open.map(one).join('')}</div>` : '<div class="card"><p class="hint">Nessuna segnalazione aperta 👍</p></div>'}
     ${done.length ? `<div class="card"><h3>Risolte</h3>${done.map(one).join('')}</div>` : ''}`;
 }
+
+// Notifiche su questo dispositivo: amicizie, risposte alle segnalazioni (all'amministratore: segnalazioni nuove)
+export function pushHtml(p, admin = false) {
+  if (!p) return '';
+  const body = !p.supported
+    ? (p.ios ? '<p class="hint">Su iPhone e iPad arrivano solo con KAIROS sulla schermata Home: in Safari tocca Condividi → Aggiungi alla schermata Home, poi apri KAIROS da lì.</p>'
+      : '<p class="hint">Questo browser non riceve notifiche.</p>')
+    : `<label class="fr-sw"><input type="checkbox" data-fr-push${p.on ? ' checked' : ''}${p.busy ? ' disabled' : ''}><span>Ricevi le notifiche<small>${admin ? 'Amicizie e nuove segnalazioni' : 'Amicizie e risposte alle tue segnalazioni'} · solo su questo dispositivo</small></span></label>
+      ${p.denied && !p.on ? '<p class="hint">Notifiche bloccate per KAIROS: riattivale nelle impostazioni del telefono o del browser.</p>' : ''}
+      ${p.on ? `<div class="pu-row">${!p.diag ? '<span class="pu-st">Controllo…</span>' : p.diag.issue ? `<span class="pu-st warn">${esc(p.diag.issue)}</span>` : '<span class="pu-st ok">Attive</span>'}
+        <button type="button" class="pu-test" data-fr-ptest>Invia notifica test</button></div>
+      ${p.test ? `<p class="pu-res ${p.test.ok ? 'ok' : 'warn'}">${p.test.ok ? '✓' : '✕'} ${esc(p.test.t)}</p>` : ''}
+      ${p.diag ? `<details class="pu-diag"><summary>Dettagli</summary>${esc(p.diag.text)}</details>` : ''}` : ''}`;
+  return `<div class="card"><h3>Notifiche</h3>${body}</div>`;
+}
+
+// Sincronizzazione con intervals di questo dispositivo: quando è riuscita, l'errore se dopo, uscite e benessere
+const dShort = s => (s ? new Date(s + 'T12:00:00').toLocaleDateString('it-IT', { day: 'numeric', month: 'short' }).replace('.', '') : '–');
+export function syncMeHtml(d) {
+  const errAfter = d.err && (!d.lastSync || d.err.at > d.lastSync);
+  const age = d.lastSync ? (Date.now() - d.lastSync) / 864e5 : Infinity;
+  const c = age >= 7 ? '#d64545' : age >= 2 || errAfter ? '#d98a00' : '#1f9d55';
+  const n = (l, x) => x && `${l} <span style="color:${x.n >= 20 ? '#1f9d55' : x.n >= 8 ? '#d98a00' : '#d64545'}">${x.n}</span>`;
+  const rows = [
+    ['Ultima riuscita', `<span style="color:${c}">${d.lastSync ? when(d.lastSync) : 'mai'}</span>`],
+    errAfter && ['Ultimo tentativo', `<span style="color:#c2410c">${when(d.err.at)} · ${esc(d.err.msg)}${d.err.net ? ' (rete)' : ''}</span>`],
+    d.rides != null && ['Uscite', d.rides ? `${d.rides} · ultima ${dShort(d.lastRide)}` : 'nessuna'],
+    d.sleep && ['Giorni con dati · 28', [n('Sonno', d.sleep), n('HRV', d.hrv), n('FC', d.rhr)].filter(Boolean).join(' · ')],
+  ].filter(Boolean);
+  return `<dl class="ca-dl">${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>`;
+}

@@ -110,7 +110,7 @@ export function friendsPageHtml({ me, code, friends, incoming, outgoing, metric 
     ${err ? `<p class="fr-err">${esc(err)}</p>` : ''}${outs}</div>`;
   const inbox = incoming.length ? `<div class="card fr-reqs"><h3>📨 Richieste di amicizia <span class="nav-bdg">${incoming.length}</span></h3>${reqs}</div>` : '';
   if (!friends.length) {
-    return `${inbox}${top}<div class="card"><p class="hint">Ancora nessun amico: tocca <b>Invita</b> per trovarlo.</p></div>${pushHtml(push)}${shareHtml(share, findable)}`;
+    return `${inbox}${top}<div class="card"><p class="hint">Ancora nessun amico: tocca <b>Invita</b> per trovarlo.</p></div>${shareHtml(share, findable)}`;
   }
   const M = METRICS[metric] || METRICS.h, rk = ranked(people, metric), max = Math.max(1, ...rk.map(p => M.val(weekOf(p))));
   const week = `<div class="card"><div class="fr-head"><h3>🏆 Settimana</h3><div class="seg mini">${Object.entries(METRICS).map(([k, x]) => `<button type="button" data-fr-metric="${k}" class="${k === metric ? 'on' : ''}">${x.lbl}</button>`).join('')}</div></div>
@@ -137,22 +137,7 @@ export function friendsPageHtml({ me, code, friends, incoming, outgoing, metric 
       <span class="fr-num">${Math.round((new Date(g.date + 'T12:00').getTime() - today) / 864e5)} gg</span></div>`).join('') : '<p class="hint">Nessuna gara obiettivo in arrivo.</p>'}</div>`;
   const list = `<div class="card"><h3>👥 I tuoi amici</h3>${friends.map(f => `<div class="fr-row">${av(f)}<div class="fr-nm"><b>${esc(f.name || f.id)}</b><small>${f.updated ? `dati del ${new Date(f.updated).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' })}` : 'nessun dato ancora'}</small></div>
       <button type="button" class="linkbtn danger-link" data-fr-del="${esc(f.id)}" data-fr-what="dagli amici">Togli</button></div>`).join('')}</div>`;
-  return inbox + top + week + fit + pw + health + gl + list + pushHtml(push) + shareHtml(share, findable);
-}
-
-// Notifiche su questo dispositivo: richieste ricevute e accettate
-function pushHtml(p) {
-  if (!p) return '';
-  const body = !p.supported
-    ? (p.ios ? '<p class="hint">Su iPhone e iPad arrivano solo con KAIROS sulla schermata Home: in Safari tocca Condividi → Aggiungi alla schermata Home, poi apri KAIROS da lì.</p>'
-      : '<p class="hint">Questo browser non riceve notifiche.</p>')
-    : `<label class="fr-sw"><input type="checkbox" data-fr-push${p.on ? ' checked' : ''}${p.busy ? ' disabled' : ''}><span>Avvisami di nuove richieste e amicizie confermate<small>Solo su questo dispositivo</small></span></label>
-      ${p.denied && !p.on ? '<p class="hint">Notifiche bloccate per KAIROS: riattivale nelle impostazioni del telefono o del browser.</p>' : ''}
-      ${p.on ? `<div class="pu-row">${!p.diag ? '<span class="pu-st">Controllo…</span>' : p.diag.issue ? `<span class="pu-st warn">${esc(p.diag.issue)}</span>` : '<span class="pu-st ok">Attive</span>'}
-        <button type="button" class="pu-test" data-fr-ptest>Invia notifica test</button></div>
-      ${p.test ? `<p class="pu-res ${p.test.ok ? 'ok' : 'warn'}">${p.test.ok ? '✓' : '✕'} ${esc(p.test.t)}</p>` : ''}
-      ${p.diag ? `<details class="pu-diag"><summary>Dettagli</summary>${esc(p.diag.text)}</details>` : ''}` : ''}`;
-  return `<div class="card"><h3>🔔 Notifiche</h3>${body}</div>`;
+  return inbox + top + week + fit + pw + health + gl + list + shareHtml(share, findable);
 }
 
 function shareHtml(share, findable) {

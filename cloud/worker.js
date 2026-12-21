@@ -239,7 +239,9 @@ const routes = {
     if (uj && uj.length <= MAX_JSON) st.push(env.DB.prepare('INSERT INTO usage (session, user_id, device, since, updated, data) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(session) DO UPDATE SET device = excluded.device, since = excluded.since, updated = excluded.updated, data = excluded.data')
       .bind(s.hash, s.id, device, +b.usage.since || null, now, uj));
     if (st.length) await env.DB.batch(st);
-    return [200, { user: { id: s.id, name: s.name, admin: isAdmin(env, s.id) } }];
+    // da quando usa KAIROS e quante volte l'ha aperta (per «Il mio cloud»)
+    const me = await env.DB.prepare('SELECT u.created AS since, (SELECT COUNT(*) FROM access WHERE user_id = u.id) AS n FROM users u WHERE u.id = ?').bind(s.id).first();
+    return [200, { user: { id: s.id, name: s.name, admin: isAdmin(env, s.id), since: me?.since || null, n: me?.n || 0 } }];
   },
   // Valori del giorno e stato della sincronizzazione: { days: [{ day, ctl, atl, ready, hrv, rhr, sleep }], health, diag }
   // health falso: Readiness, HRV, FC a riposo e sonno non si salvano e quelli già salvati si cancellano
