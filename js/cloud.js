@@ -117,10 +117,7 @@ export async function cloudFriends() {
 }
 export const cloudFriendAdd = code => api('/v1/friends/add', { method: 'POST', token: read().token, body: { code } });
 export const cloudFriendAccept = id => api('/v1/friends/accept', { method: 'POST', token: read().token, body: { id } });
-// icu: l'accesso a intervals, per chi non si fa trovare per nome ma è tra gli atleti che segui (il cloud lo verifica e non lo salva)
-export const cloudFriendAddId = (id, icu) => api('/v1/friends/add', { method: 'POST', token: read().token, icu, body: { id } });
-// Gli atleti che segui su intervals, con chi usa già KAIROS
-export const cloudIcuPeople = icu => api('/v1/people/icu', { method: 'POST', token: read().token, icu }).then(r => r.people || []);
+export const cloudFriendAddId = id => api('/v1/friends/add', { method: 'POST', token: read().token, body: { id } });
 // Cerca per nome tra chi usa KAIROS e si fa trovare; «Fammi trovare» (sì / no)
 export const cloudPeople = q => api(`/v1/people?q=${encodeURIComponent(q)}`, { token: read().token }).then(r => r.people || []);
 export async function cloudFindable(on) {

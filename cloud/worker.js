@@ -206,13 +206,6 @@ const later = (ctx, p) => (ctx?.waitUntil ? ctx.waitUntil(p.catch(() => {})) : p
 const nameOf = s => s.name || 'Un ciclista';
 
 // Gli atleti che segui o alleni su intervals.icu (con l'accesso dell'app, usato solo per questa richiesta e non salvato)
-async function icuFollowing(auth) {
-  if (!/^(Bearer|Basic) \S+$/.test(auth || '')) return null;
-  const r = await fetch(`${ICU}/athletes`, { headers: { Authorization: auth, Accept: 'application/json' } });
-  if (!r.ok) return null;
-  const a = await r.json().catch(() => null);
-  return Array.isArray(a) ? a.filter(x => x?.id).slice(0, 500).map(x => ({ id: String(x.id), name: clip(x.name || [x.firstname, x.lastname].filter(Boolean).join(' '), 80) })) : null;
-}
 const routes = {
   // Accesso: { athleteId, device, version } + intestazione X-Icu-Auth → { token, user }
   'POST /v1/login': async (req, env) => {
@@ -303,10 +296,7 @@ const routes = {
       const id = String(b.id);
       const u = await env.DB.prepare('SELECT u.id AS user_id, (SELECT 1 FROM hide h WHERE h.user_id = u.id) AS hid FROM users u WHERE u.id = ?').bind(id).first();
       if (!u) return null;
-      if (!u.hid) return u;
-      // non si fa trovare per nome: va bene se siete collegati su intervals (lo segui o lo alleni)
-      const list = await icuFollowing(req.headers.get('X-Icu-Auth'));
-      return list?.some(a => a.id === id) ? u : null;
+      return u.hid ? null : u; // chi ha spento «Fammi trovare» si aggiunge solo col codice
     })() : await (async () => {
       const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM tries WHERE user_id = ? AND at > ?').bind(s.id, now - 3600e3).first();
       if (n.n >= 10) return 'limit';
@@ -357,20 +347,6 @@ const routes = {
     if (!dj || dj.length > MAX_STATS) return [400, { error: 'dati non validi' }];
     await env.DB.prepare('INSERT INTO stats (user_id, updated, data) VALUES (?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET updated = excluded.updated, data = excluded.data').bind(s.id, Date.now(), dj).run();
     return [200, { ok: true }];
-  },
-  // Gli atleti che segui su intervals, con chi usa già KAIROS (e a che punto è l'amicizia). Intestazione X-Icu-Auth.
-  'POST /v1/people/icu': async (req, env, s) => {
-    const list = await icuFollowing(req.headers.get('X-Icu-Auth'));
-    if (!list) return [502, { error: 'intervals non dà l\'elenco degli atleti che segui' }];
-    const others = list.filter(a => a.id !== s.id);
-    const known = new Map();
-    for (let i = 0; i < others.length; i += 90) {
-      const ids = others.slice(i, i + 90).map(a => a.id);
-      const { results } = await env.DB.prepare(`SELECT u.id, f.a, f.status FROM users u LEFT JOIN friends f ON (f.a = ? AND f.b = u.id) OR (f.b = ? AND f.a = u.id)
-        WHERE u.id IN (${ids.map(() => '?').join(',')})`).bind(s.id, s.id, ...ids).all();
-      for (const r of results) known.set(r.id, !r.status ? null : r.status === 'ok' ? 'ok' : r.a === s.id ? 'out' : 'in');
-    }
-    return [200, { people: others.map(a => ({ id: a.id, name: a.name, kairos: known.has(a.id), state: known.get(a.id) ?? null })) }];
   },
   // Notifiche: la chiave pubblica che il browser vuole per iscriversi
   'GET /v1/push/key': async (req, env) => [200, { key: (await vapid(env)).pub }],

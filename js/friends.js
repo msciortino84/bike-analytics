@@ -75,49 +75,27 @@ export function frCodeFormat(v, { typing = true } = {}) {
   const raw = m ? m[1] + m[2] : t.replace(/[^A-Z0-9]/g, '').slice(0, 6);
   return raw.length > 3 || (raw.length === 3 && typing) ? `${raw.slice(0, 3)}-${raw.slice(3)}` : raw;
 }
-// «Invita»: gli atleti che segui su intervals (chi usa KAIROS in cima) più chi si fa trovare per nome.
+// «Invita»: ricerca per nome tra chi usa KAIROS e si fa trovare.
 // Chi usa KAIROS: Invita (o Accetta / già amici); gli altri: il link con WhatsApp.
-const FIND_MAX = 30;
-// stessa ricerca del cloud: senza accenti, tutto attaccato o iniziale+cognome («GMorana» → Giuseppe Morana)
-const nmNorm = s => String(s || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
-export function nameMatch(name, q) {
-  const w = nmNorm(name).split(/[^\p{L}\p{N}]+/u).filter(Boolean), qw = nmNorm(q).split(/[^\p{L}\p{N}]+/u).filter(Boolean), qc = qw.join('');
-  if (!qc) return true;
-  if (!w.length) return false;
-  if (qw.every(x => w.some(y => y.startsWith(x)))) return true;
-  const c = [w.join(''), [...w].reverse().join('')];
-  w.forEach((a, i) => w.forEach((b, j) => { if (i !== j) c.push(a[0] + b); }));
-  return c.some(x => x.includes(qc));
-}
-export function findResHtml({ q = '', res = null, icu = null, err = '', icuErr = '' } = {}) {
-  const ql = q.trim().toLowerCase(), letters = ql.replace(/[^\p{L}\p{N}]/gu, '').length;
-  const fromIcu = (icu || []).filter(p => nameMatch(p.name, ql));
-  const seen = new Set(fromIcu.map(p => p.id));
-  const all = [...fromIcu, ...(res || []).filter(p => !seen.has(p.id)).map(p => ({ ...p, kairos: true }))]
-    .sort((a, b) => (b.kairos - a.kairos) || String(a.name || '').localeCompare(String(b.name || ''), 'it'));
-  const btn = p => !p.kairos ? '<button type="button" class="fr-wa-s" data-fr-invite title="Non usa KAIROS: mandagli il link">📲 Invita</button>'
-    : p.state === 'ok' ? '<span class="fr-st">Già amici</span>'
-      : p.state === 'out' ? '<span class="fr-st">Richiesta inviata</span>'
-        : p.state === 'in' ? `<button type="button" class="primary" data-fr-acc="${esc(p.id)}">Accetta</button>`
-          : `<button type="button" class="primary" data-fr-ask="${esc(p.id)}">Invita</button>`;
-  const row = p => `<div class="fr-row">${av(p)}<div class="fr-nm"><b>${esc(p.name || p.id)}</b><small>${p.kairos ? 'usa KAIROS' : 'non usa ancora KAIROS'}</small></div>${btn(p)}</div>`;
-  const msg = [];
-  if (err) msg.push(`<p class="fr-err">${esc(err)}</p>`);
-  if (icu === null && !icuErr) msg.push('<p class="hint">Carico gli atleti che segui su intervals…</p>');
-  if (icuErr) msg.push(`<p class="hint">${esc(icuErr)}</p>`);
-  if (Array.isArray(icu) && !icu.length && !icuErr) msg.push('<p class="hint">Nessun atleta arrivato da intervals: cercalo per nome qui sopra.</p>');
-  if (!all.length && ql) msg.push(`<p class="hint">${letters < 3 ? 'Nessuno tra chi segui: scrivi almeno 3 lettere per cercare tra chi usa KAIROS.' : 'Nessuno con questo nome. Mandagli il link con WhatsApp qui sotto.'}</p>`);
-  const head = all.length && !ql ? '<div class="fr-sub">Atleti che segui su intervals</div>' : '';
-  const more = all.length > FIND_MAX ? `<p class="hint">…e altri ${all.length - FIND_MAX}: scrivi il nome.</p>` : '';
-  return msg.join('') + head + all.slice(0, FIND_MAX).map(row).join('') + more;
+export function findResHtml({ q = '', res = null, err = '' } = {}) {
+  const letters = q.replace(/[^\p{L}\p{N}]/gu, '').length, all = res || [];
+  const btn = p => p.state === 'ok' ? '<span class="fr-st">Già amici</span>'
+    : p.state === 'out' ? '<span class="fr-st">Richiesta inviata</span>'
+      : p.state === 'in' ? `<button type="button" class="primary" data-fr-acc="${esc(p.id)}">Accetta</button>`
+        : `<button type="button" class="primary" data-fr-ask="${esc(p.id)}">Invita</button>`;
+  const row = p => `<div class="fr-row">${av(p)}<div class="fr-nm"><b>${esc(p.name || p.id)}</b></div>${btn(p)}</div>`;
+  if (err) return `<p class="fr-err">${esc(err)}</p>`;
+  if (letters < 3) return '';
+  if (res && !all.length) return '<p class="hint">Nessuno con questo nome su KAIROS: mandagli il link con WhatsApp qui sotto.</p>';
+  return all.map(row).join('');
 }
 function findHtml(find) {
   if (!find?.open) return '';
   return `<div class="fr-find">
-    <input id="frFindQ" type="search" placeholder="Cerca per nome, es. Luca" autocomplete="off" spellcheck="false" enterkeyhint="search" value="${esc(find.q || '')}">
+    <input id="frFindQ" type="search" placeholder="Nome e cognome, es. Luca Rossi" autocomplete="off" spellcheck="false" enterkeyhint="search" value="${esc(find.q || '')}">
     <div id="frFindRes">${findResHtml(find)}</div>
     <button type="button" class="fr-wa" data-fr-invite>Non lo trovi? Invia con WhatsApp 📲</button>
-    <p class="hint">Trovi chi segui su intervals e chi usa KAIROS (tranne chi ha spento «Fammi trovare per nome»).</p></div>`;
+    <p class="hint">Trovi chi usa KAIROS (tranne chi ha spento «Fammi trovare per nome»).</p></div>`;
 }
 export function friendsPageHtml({ me, code, friends, incoming, outgoing, metric = 'h', cmp, unit = 'w', share, err, push, find, findable }) {
   const people = [me, ...friends];
