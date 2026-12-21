@@ -25,7 +25,7 @@ import { barretta } from './barretta.js';
 import { habits, renderHabits, buildPlan, tssRate, setRoad, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange, blockWindow } from './plan.js';
 import { ico } from './icons.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v393.03';
+const APP_VERSION = 'v393.04';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -874,6 +874,13 @@ $('friendsPage').onclick = async e => {
     } catch (er) { frUi.find.err = er.message; }
     await frFindRun(); return refreshFriends(true);
   }
+  if (t.dataset.frAddcode) { // codice amico scritto nel campo di ricerca
+    const code = t.dataset.frAddcode; t.disabled = true;
+    return frAct(async () => {
+      const r = await cloudFriendAdd(code); frUi.find.q = ''; frUi.find.res = null; if ($('frFindQ')) $('frFindQ').value = '';
+      status(r.state === 'ok' ? `Ora tu e ${r.friend?.name || 'il tuo amico'} siete amici.` : `Richiesta inviata a ${r.friend?.name || 'il tuo amico'}: quando accetta, lo vedi qui.`);
+    });
+  }
   if (t.dataset.frPick) { // confronto: tu più gli amici scelti, uguale in tutte le schede
     const all = (friendsCached()?.friends || []).filter(f => f.state === 'ok').map(f => f.id), cur = frUi.sel || all, id = t.dataset.frPick;
     frUi.sel = cur.includes(id) ? cur.filter(x => x !== id) : [...cur, id];
@@ -996,7 +1003,8 @@ function frInviteOpen() {
   // il campo del codice sta nella riga di Invita della scheda «I tuoi amici» (visibile anche a scheda chiusa): la apro e ci porto lo sguardo
   frUi.find.open = true;
   drawFriends();
-  setTimeout(() => { $('frCode')?.scrollIntoView({ block: 'center' }); if ($('frCode')) { $('frCode').value = frCodeFormat(c); status('Codice amico ricevuto: tocca Aggiungi per mandare la richiesta.'); } }, 50);
+  frUi.find.q = frCodeFormat(c); frUi.find.res = null; drawFriends();
+  setTimeout(() => { $('frFindQ')?.scrollIntoView({ block: 'center' }); if ($('frFindQ')) { status('Codice amico ricevuto: tocca Aggiungi per mandare la richiesta.'); } }, 50);
 }
 
 // tornando sull'app dopo un po' conta come un nuovo accesso

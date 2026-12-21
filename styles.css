@@ -1876,3 +1876,6 @@ h2 .ki, h3 .ki, h4 .ki, .adv-group > summary .ki, .pp-t .ki { width: 1.45em; hei
 .fr-ban { margin: 0 0 0 auto; padding: 6px; min-height: 0; background: none; border: 0; border-radius: 50%; line-height: 0; cursor: pointer; flex: none; }
 .fr-ban .ki { width: 22px; height: 22px; }
 .fr-ban:hover { background: color-mix(in srgb, var(--text) 7%, transparent); }
+/* Codice amico scritto nel campo di ricerca */
+.fr-coderow .fr-cd { font-size: 16px; letter-spacing: 2px; }
+.fr-coderow .fr-nm small { display: block; color: var(--muted); font-size: 12px; }

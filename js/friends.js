@@ -267,19 +267,23 @@ export function findResHtml({ q = '', res = null, err = '', list = null, more = 
       : p.state === 'in' ? `<button type="button" class="primary" data-fr-acc="${esc(p.id)}">Accetta</button>`
         : `<button type="button" class="primary" data-fr-ask="${esc(p.id)}">Invita</button>`;
   const row = p => `<div class="fr-row">${av(p)}<div class="fr-nm"><b>${esc(p.name || p.id)}</b></div>${btn(p)}</div>`;
-  if (err) return `<p class="fr-err">${esc(err)}</p>`;
+  // se quello che scrivi sembra un codice amico (6 lettere e cifre, anche con trattino o dentro l'invito), c'è la riga per aggiungerlo
+  const cf = frCodeFormat(q, { typing: false }), cc = cf.replace('-', '');
+  const codeRow = /^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{6}$/.test(cc) ? `<div class="fr-row fr-coderow"><div class="fr-nm"><b class="fr-cd">${esc(cf)}</b><small>Codice amico</small></div><button type="button" class="primary" data-fr-addcode="${esc(cc)}">Aggiungi</button></div>` : '';
+  if (err) return codeRow + `<p class="fr-err">${esc(err)}</p>`;
+  if (codeRow && (!res || !all.length)) return codeRow;
   if (letters < 3) {
     if (!list) return busy ? '<p class="hint">Carico gli utenti KAIROS…</p>' : '';
     if (!list.length) return '<p class="hint">Nessun altro utente KAIROS da invitare.</p>';
     return `<div class="fr-sub">Su KAIROS</div>${list.map(row).join('')}${more ? `<button type="button" class="fr-more" data-fr-more${busy ? ' disabled' : ''}>Mostra altri 10 ›</button>` : ''}`;
   }
   if (res && !all.length) return '<p class="hint">Nessun utente KAIROS con questo nome.</p>';
-  return all.map(row).join('');
+  return codeRow + all.map(row).join('');
 }
 function findHtml(find) {
   if (!find?.open) return '';
   return `<div class="fr-find">
-    <input id="frFindQ" type="search" placeholder="Nome e cognome, es. Luca Rossi" autocomplete="off" spellcheck="false" enterkeyhint="search" value="${esc(find.q || '')}">
+    <input id="frFindQ" type="search" placeholder="Nome o codice amico, es. Luca Rossi o K7P-42X" autocomplete="off" spellcheck="false" enterkeyhint="search" value="${esc(find.q || '')}">
     <div id="frFindRes">${findResHtml(find)}</div>
     <button type="button" class="fr-wa" data-fr-invite>Non lo trovi? Invia con WhatsApp ${ico('telefono')}</button></div>`;
 }
@@ -293,14 +297,12 @@ export function friendsPageHtml({ me, code, friends, incoming, outgoing, metric 
   const top = `<div class="card fr-card fr-wide">
     <div class="fr-code"><div><div class="hint">Il tuo codice amico</div><span class="fr-cd">${esc(code || '…')}</span></div>
       <button type="button" class="primary${find?.open ? ' on' : ''}" data-fr-find aria-expanded="${find?.open ? 'true' : 'false'}">Invita ${ico('amici')}</button></div>
-    ${findHtml(find)}
-    <form class="fr-add" data-fr-form><input id="frCode" placeholder="Codice amico, es. K7P-42X" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="7" inputmode="text" enterkeyhint="send"><button type="submit">Aggiungi</button></form>
+    ${findHtml({ ...find, open: true })}
     ${err ? `<p class="fr-err">${esc(err)}</p>` : ''}${outs}</div>`;
   // con almeno un amico il codice va nella scheda «I tuoi amici», compatto: Invita apre la ricerca e il campo per il codice
-  const addForm = `<form class="fr-add" data-fr-form><input id="frCode" placeholder="Codice amico, es. K7P-42X" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="7" inputmode="text" enterkeyhint="send"><button type="submit">Aggiungi</button></form>`;
   const inv = `<div class="fr-inv"><div class="fr-code"><div class="fr-cdl"><small>Il tuo codice</small><span class="fr-cd">${esc(code || '…')}</span></div>
       <button type="button" class="primary${find?.open ? ' on' : ''}" data-fr-find aria-expanded="${find?.open ? 'true' : 'false'}">Invita ${ico('amici')}</button></div>
-    ${find?.open ? findHtml(find) + addForm : ''}${err ? `<p class="fr-err">${esc(err)}</p>` : ''}${outs}</div>`;
+    ${find?.open ? findHtml(find) : ''}${err ? `<p class="fr-err">${esc(err)}</p>` : ''}${outs}</div>`;
   const inbox = incoming.length ? `<div class="card fr-reqs fr-wide"><h3>${ico('busta')} Richieste di amicizia <span class="nav-bdg">${incoming.length}</span></h3>${reqs}</div>` : '';
   if (!friends.length) {
     return `${inbox}${top}<div class="card"><p class="hint">Ancora nessun amico: tocca <b>Invita</b> per trovarlo.</p></div>${shareHtml(share)}`;
