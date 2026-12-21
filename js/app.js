@@ -17,7 +17,7 @@ import { cloudDevice, cloudCountMany, cloudReady, cloudOn, cloudUser, cloudHello
   friendsCached, cloudFriends, cloudFriendAdd, cloudFriendAddId, cloudPeople, cloudPeopleList, cloudFindable, cloudFriendAccept, cloudFriendRemove, frShare, setFrShare, cloudStats,
   pushSupported, pushOn, cloudPushOn, cloudPushOff, cloudPushTest, cloudPushCheck,
   cloudDevices, cloudDeviceRemove, cloudReport, cloudMyReports, cloudAdminReports, cloudAdminReport } from './cloud.js';
-import { friendsCardHtml, friendsPageHtml, findResHtml, mondayIso, frCodeFormat, bindFrCharts } from './friends.js';
+import { friendsCardHtml, friendsPageHtml, findResHtml, mondayIso, frCodeFormat, bindFrCharts, frOrder, frFolded } from './friends.js';
 import { usersHtml, userHtml } from './cloudadmin.js';
 import { devicesHtml, accessHtml, sharePageHtml, bugHtml, reportsHtml, pushHtml, syncMeHtml, kloudIco } from './cloudme.js';
 import { initGuide, guideGo } from './guide.js';
@@ -25,7 +25,7 @@ import { barretta } from './barretta.js';
 import { habits, renderHabits, buildPlan, tssRate, setRoad, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange, blockWindow } from './plan.js';
 import { ico } from './icons.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v390';
+const APP_VERSION = 'v391';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -408,28 +408,39 @@ async function myFriendStats({ p, wellRaw, rd, acts }) {
   const week = { from: mon, n: wk.length, h: wk.reduce((x, a) => x + (a.movingTime || 0), 0), km: Math.round(wk.reduce((x, a) => x + (a.distance || 0), 0) / 100) / 10,
     up: Math.round(wk.reduce((x, a) => x + upOut(a), 0)), load: Math.round(wk.reduce((x, a) => x + (a.tss || 0), 0)) };
   const today = sod(Date.now()), pt = p.filter(x => x.date <= today), last = pt[pt.length - 1] || {};
-  const fit = pt.slice(-43).map(x => (x.ctl == null ? null : Math.round(x.ctl * 10) / 10));
+  const fit = pt.slice(-184).map(x => (x.ctl == null ? null : Math.round(x.ctl * 10) / 10));
   let goal = null; try { const g = JSON.parse(localStorage.getItem('goal')); const x = g?.season === 'year' ? g.yGoal : g; if (x?.date) goal = { name: String(x.name || '').slice(0, 60), date: x.date }; } catch { /* nessuno */ }
-  const c = (await kvGet('curve42')) || {}, pw = {}; // ultime 6 settimane (42 giorni)
-  for (const sec of [5, 60, 300, 1200]) if (c[sec] > 0) pw[sec] = Math.round(c[sec]);
-  // ultime 6 settimane (42 giorni, come il resto di Amici): ore (secondi) e TSS di ogni settimana, dalla più vecchia a questa
-  const w0 = new Date(mon + 'T00:00'); w0.setDate(w0.getDate() - 35);
-  const wks = { from: dayKey(w0.getTime()), h: Array(6).fill(0), t: Array(6).fill(0) };
-  for (const a of acts) { const i = Math.floor((a.date - w0.getTime()) / (7 * 864e5)); if (i >= 0 && i < 6 && a.date <= Date.now()) { wks.h[i] += a.movingTime || 0; wks.t[i] += a.tss || 0; } }
+  // watt migliori: 42 giorni, 6 mesi e di sempre
+  const best = c => { const o = {}; for (const sec of [5, 60, 300, 1200]) if (c?.[sec] > 0) o[sec] = Math.round(c[sec]); return o; };
+  const pw = best(await kvGet('curve42')), cf = (await kvGet('curveFr')) || {}, pw6 = best(cf.c6), pwA = best(cf.ca);
+  // fitness di fine mese per tutta la storia e ore (decimi) e TSS di ogni mese
+  const mk = t => { const d = new Date(t); return d.getFullYear() * 12 + d.getMonth(); }, mIso = m => `${Math.floor(m / 12)}-${String(m % 12 + 1).padStart(2, '0')}`;
+  const fm = new Map(); for (const x of pt) if (x.ctl != null) fm.set(mk(x.date), Math.round(x.ctl));
+  const f0 = fm.size ? Math.min(...fm.keys()) : null, nowM = mk(Date.now());
+  const fitM = f0 == null ? null : { from: mIso(f0), v: Array.from({ length: nowM - f0 + 1 }, (_, i) => fm.get(f0 + i) ?? null) };
+  const past = acts.filter(a => a.date <= Date.now()), m0 = past.length ? Math.min(...past.map(a => mk(a.date))) : null;
+  let mtot = null;
+  if (m0 != null) { mtot = { from: mIso(m0), h: Array(nowM - m0 + 1).fill(0), t: Array(nowM - m0 + 1).fill(0) };
+    for (const a of past) { const i = mk(a.date) - m0; mtot.h[i] += (a.movingTime || 0) / 360; mtot.t[i] += a.tss || 0; }
+    mtot.h = mtot.h.map(x => Math.round(x)); mtot.t = mtot.t.map(Math.round); } // h in decimi d'ora
+  // ultime 26 settimane (6 mesi; 42 gg = le ultime 6): ore (secondi) e TSS di ogni settimana, dalla più vecchia a questa
+  const w0 = new Date(mon + 'T00:00'); w0.setDate(w0.getDate() - 175);
+  const wks = { from: dayKey(w0.getTime()), h: Array(26).fill(0), t: Array(26).fill(0) };
+  for (const a of acts) { const i = Math.floor((a.date - w0.getTime()) / (7 * 864e5)); if (i >= 0 && i < 26 && a.date <= Date.now()) { wks.h[i] += a.movingTime || 0; wks.t[i] += a.tss || 0; } }
   wks.h = wks.h.map(x => Math.round(x / 60) * 60); wks.t = wks.t.map(Math.round);
   // ultime uscite (14 giorni, al massimo 10): solo i valori riassunti, mai mappa né percorso
   const r0 = today - 13 * 864e5;
   const rides = acts.filter(a => a.date >= r0 && a.date <= Date.now()).sort((a, b) => b.date - a.date).slice(0, 10)
     .map(a => ({ d: dayKey(a.date), n: cleanName(a.name).slice(0, 40), o: a.indoor ? 0 : 1, s: Math.round((a.movingTime || 0) / 60) * 60,
       km: Math.round((a.distance || 0) / 100) / 10, up: Math.round(upOut(a)), tss: Math.round(a.tss || 0), np: a.np ? Math.round(a.np) : null, ...rideMore(a) }));
-  // totali e record, solo bici (dislivello all'aperto): ultimi 42 giorni, anno in corso, da sempre
+  // totali e record, solo bici (dislivello all'aperto): ultimi 42 giorni, 6 mesi, anno in corso, da sempre
   const bk = acts.filter(a => !a.sport && !a.dupOf && a.date <= Date.now()), y0 = new Date(new Date().getFullYear(), 0, 1).getTime();
   const agg = l => ({ n: l.length, km: Math.round(l.reduce((x, a) => x + (a.distance || 0), 0) / 100) / 10, up: Math.round(l.reduce((x, a) => x + upOut(a), 0)), s: Math.round(l.reduce((x, a) => x + (a.movingTime || 0), 0) / 60) * 60 });
   const mx = f => bk.reduce((x, a) => Math.max(x, f(a) || 0), 0);
-  const tot = { w6: agg(bk.filter(a => a.date >= today - 41 * 864e5)), yr: new Date().getFullYear(), y: agg(bk.filter(a => a.date >= y0)), all: agg(bk),
+  const tot = { w6: agg(bk.filter(a => a.date >= today - 41 * 864e5)), m6: agg(bk.filter(a => a.date >= today - 181 * 864e5)), from: bk.length ? dayKey(Math.min(...bk.map(a => a.date))) : null, yr: new Date().getFullYear(), y: agg(bk.filter(a => a.date >= y0)), all: agg(bk),
     rec: { km: Math.round(mx(a => a.distance) / 100) / 10, up: Math.round(mx(upOut)), s: Math.round(mx(a => a.movingTime) / 60) * 60 } };
   const k = dayKey(today), w = wellRaw.find(x => dayKey(x.date) === k) || {};
-  return { v: 1, week, wks, rides, tot, ctl: last.ctl != null ? Math.round(last.ctl) : null, atl: last.atl != null ? Math.round(last.atl) : null,
+  return { v: 1, week, wks, mon: mtot, rides, tot, fitM, pw6, pwA, ctl: last.ctl != null ? Math.round(last.ctl) : null, atl: last.atl != null ? Math.round(last.atl) : null,
     form: last.ctl != null && last.atl != null ? Math.round(last.ctl - last.atl) : null, fit, fitTo: pt.length ? dayKey(pt[pt.length - 1].date) : null, goal, pw,
     ready: rd.get(k) ?? null, hrv: w.hrv ?? null, rhr: w.restingHR ?? null, kg: settings.weight || null };
 }
@@ -447,16 +458,16 @@ function rideMore(a) {
 // agli amici solo quello che scelgo di condividere (io nella mia app vedo sempre tutto)
 // Ogni voce spenta in Condivisione non parte; «hide» dice agli amici cosa non condividi (lì compare 🔒)
 const frSend = s => { if (!s) return s; const sh = frShare(), o = { ...s }, hide = [];
-  if (!sh.week) { delete o.week; delete o.wks; hide.push('week'); }
-  if (!sh.fit) { ['ctl', 'atl', 'form', 'fit', 'fitTo'].forEach(k => delete o[k]); hide.push('fit'); }
-  if (!sh.pw) { delete o.pw; hide.push('pw'); }
+  if (!sh.week) { delete o.week; delete o.wks; delete o.mon; hide.push('week'); }
+  if (!sh.fit) { ['ctl', 'atl', 'form', 'fit', 'fitTo', 'fitM'].forEach(k => delete o[k]); hide.push('fit'); }
+  if (!sh.pw) { delete o.pw; delete o.pw6; delete o.pwA; hide.push('pw'); }
   if (!sh.tot) { delete o.tot; hide.push('tot'); }
   if (!sh.goal) { delete o.goal; hide.push('goal'); }
   if (!sh.health) { delete o.ready; delete o.hrv; delete o.rhr; hide.push('health'); }
   if (!sh.kg || !o.kg) delete o.kg;
   if (!sh.rides) { delete o.rides; hide.push('rides'); } else if (!sh.rname && o.rides) o.rides = o.rides.map(({ n, ...r }) => r);
   if (hide.length) o.hide = hide;
-  while (o.rides?.length && JSON.stringify(o).length > 7500) o.rides = o.rides.slice(0, -1); // resta sotto il limite del cloud
+  while (o.rides?.length && JSON.stringify(o).length > 15000) o.rides = o.rides.slice(0, -1); // resta sotto il limite del cloud
   return o; };
 // Pagina Condivisione (Kloud)
 const shUi = { open: false };
@@ -688,7 +699,7 @@ function openPlanDay(key) {
 // ---------- Amici ----------
 // La pagina e la scheda si disegnano subito con l'ultima risposta salvata; poi si chiede al cloud (al massimo ogni 2 minuti,
 // subito aprendo la pagina). Se il cloud non conosce ancora gli amici (Worker da aggiornare) la pagina lo dice.
-const frUi = { metric: 'h', sel: null, wkm: 'h', pwu: 'w', err: '', at: 0, busy: false, pushBusy: false, ptest: '', pdiag: '', find: { open: false, q: '', res: null, err: '', list: null, more: false, busy: false } };
+const frUi = { metric: 'h', sel: null, wkm: 'h', pwu: 'w', per: (() => { try { return localStorage.getItem('frPer') || '42'; } catch { return '42'; } })(), err: '', at: 0, busy: false, pushBusy: false, ptest: '', pdiag: '', find: { open: false, q: '', res: null, err: '', list: null, more: false, busy: false } };
 function frPeople() {
   const c = friendsCached();
   const fr = c?.friends || [];
@@ -711,7 +722,7 @@ function drawFriends() {
   $('friendsMini').innerHTML = friendsCardHtml({ me: P.me, friends: P.ok, incoming: P.incoming.length });
   if (document.querySelector('#tab-friends.active') && !$('friendsPage').contains(document.activeElement?.closest?.('input:not([type=checkbox]), select') || null)) {
     const keep = $('frCode')?.value || '';
-    $('friendsPage').innerHTML = friendsPageHtml({ me: P.me, code: P.code, friends: P.ok, incoming: P.incoming, outgoing: P.outgoing, metric: frUi.metric, sel: frUi.sel, wkm: frUi.wkm, pwu: frUi.pwu, ride: frUi.ride, share: frShare(), err: frUi.err, push: frPushState(), find: frUi.find, findable: !!friendsCached()?.findable });
+    $('friendsPage').innerHTML = friendsPageHtml({ me: P.me, code: P.code, friends: P.ok, incoming: P.incoming, outgoing: P.outgoing, metric: frUi.metric, sel: frUi.sel, wkm: frUi.wkm, pwu: frUi.pwu, per: frUi.per, ride: frUi.ride, share: frShare(), err: frUi.err, push: frPushState(), find: frUi.find, findable: !!friendsCached()?.findable });
     if (keep && $('frCode')) $('frCode').value = keep;
     bindFrCharts($('friendsPage'));
   }
@@ -759,6 +770,13 @@ $('friendsPage').onclick = async e => {
   const rr = e.target.closest('[data-fr-ride]'); // uscita di un amico: si apre e si chiude toccandola
   if (rr && !e.target.closest('button, a, select')) { frUi.ride = frUi.ride === rr.dataset.frRide ? null : rr.dataset.frRide; return drawFriends(); }
   const t = e.target.closest('button'); if (!t) return;
+  if (t.dataset.frFold) { // chiude o apre la scheda senza ridisegnare la pagina
+    const k = t.dataset.frFold, f = frFolded(), card = t.closest('.card'), shut = !card.classList.contains('collapsed');
+    shut ? f.add(k) : f.delete(k); try { localStorage.setItem('frFold', JSON.stringify([...f])); } catch { /* ok */ }
+    card.classList.toggle('collapsed', shut); t.textContent = shut ? '+' : '−'; t.title = shut ? 'Apri' : 'Chiudi'; t.setAttribute('aria-expanded', String(!shut));
+    return;
+  }
+  if (t.matches('[data-fr-ordreset]')) { try { localStorage.removeItem('frOrder'); } catch { /* ok */ } return drawFriends(); }
   if (t.matches('[data-fr-invite]')) return frInvite();
   if (t.matches('[data-fr-goshare]')) return document.querySelector('#mainNav [data-tab="cshare"]')?.click();
   if (t.matches('[data-fr-find]')) {
@@ -785,6 +803,7 @@ $('friendsPage').onclick = async e => {
   if (t.dataset.frMetric) { frUi.metric = t.dataset.frMetric; return drawFriends(); }
   if (t.dataset.frWkm) { frUi.wkm = t.dataset.frWkm; return drawFriends(); }
   if (t.dataset.frPwu) { frUi.pwu = t.dataset.frPwu; return drawFriends(); }
+  if (t.dataset.frPer) { frUi.per = t.dataset.frPer; try { localStorage.setItem('frPer', frUi.per); } catch { /* ok */ } return drawFriends(); }
   if (t.dataset.frAcc) return frAct(() => cloudFriendAccept(t.dataset.frAcc), 'Amicizia accettata.');
   if (t.dataset.frRej) return frAct(() => cloudFriendRemove(t.dataset.frRej), 'Richiesta rifiutata.');
   if (t.dataset.frDel) {
@@ -793,6 +812,10 @@ $('friendsPage').onclick = async e => {
     return frAct(() => cloudFriendRemove(t.dataset.frDel), t.dataset.frWhat === 'dagli amici' ? 'Amico tolto.' : 'Richiesta annullata.');
   }
 };
+// Amici: le schede si spostano tenendo premuto il titolo (col mouse: trascinando)
+cardDrag({ box: $('friendsPage'), sel: '[data-fk]', key: c => c.dataset.fk, order: () => frOrder(),
+  layout: o => { const box = $('friendsPage'), cs = new Map([...box.querySelectorAll('[data-fk]')].map(c => [c.dataset.fk, c])); let ref = box.querySelector('.fr-bar'); for (const k of o) { const c = cs.get(k); if (c && ref) { ref.after(c); ref = c; } } },
+  save: o => { try { localStorage.setItem('frOrder', JSON.stringify(o)); } catch { /* ok */ } drawFriends(); } });
 $('friendsPage').addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches?.('[data-fr-ride]')) { e.preventDefault(); e.target.click(); } });
 // Notifiche in «Il mio cloud»: interruttore e notifica test
 $('cmPush').onclick = async e => {
@@ -1020,6 +1043,12 @@ async function sync({ auto = false } = {}) {
     { // watt migliori delle ultime 6 settimane, per il confronto con gli amici (se non risponde si tiene quella salvata)
       const t = sod(Date.now()), c42 = await fetchPowerCurve(settings, `r.${dayKey(t - 41 * 864e5)}.${dayKey(t)}`).catch(() => null);
       if (c42 && Object.keys(c42).length) await kvSet('curve42', c42);
+      // 6 mesi e di sempre: una volta al giorno basta
+      const fr = (await kvGet('curveFr')) || {};
+      if (!fr.at || Date.now() - fr.at > 864e5) {
+        const [c6, ca] = await Promise.all([fetchPowerCurve(settings, `r.${dayKey(t - 181 * 864e5)}.${dayKey(t)}`).catch(() => null), fetchPowerCurve(settings, 'all').catch(() => null)]);
+        if (c6 && Object.keys(c6).length && ca && Object.keys(ca).length) await kvSet('curveFr', { at: Date.now(), c6, ca });
+      }
     }
     const well = await fetchWellness(settings, SYNC_DAYS).catch(() => null);
     if (well) await kvSet('wellness', well);
@@ -3905,16 +3934,17 @@ function detailLayout(order = detailOrder()) {
   }
   box.querySelectorAll('.d-cols').forEach(g => g.classList.toggle('one', [...g.children].filter(c => !c.hidden).length < 2));
 }
-(function detailDrag() {
-  const box = $('dCards'); if (!box) return;
+// Trascinare le schede dal titolo per cambiarne l'ordine: dettaglio uscita e Amici
+function cardDrag({ box, sel, key, order, save, layout }) {
+  if (!box) return;
   let st = null, raf = 0;
-  const keys = () => [...box.querySelectorAll('[data-dk]')].map(c => c.dataset.dk);
+  const keys = () => [...box.querySelectorAll(sel)].map(key);
   const start = () => { if (!st) return; st.on = true; st.card.classList.add('dragging'); document.body.classList.add('d-dragging'); try { navigator.vibrate?.(15); } catch { /* ok */ } loop(); };
   const stop = () => {
     if (!st) return; clearTimeout(st.timer); cancelAnimationFrame(raf);
     if (st.on) {
       st.card.classList.remove('dragging'); document.body.classList.remove('d-dragging');
-      const o = keys(); if (o.join() !== detailOrder().join()) try { localStorage.setItem('detailOrder', JSON.stringify(o)); } catch { /* ok */ }
+      const o = keys(); if (o.join() !== order().join()) save(o);
       const swallow = e => { e.stopPropagation(); e.preventDefault(); }; // niente clic alla fine del trascinamento
       window.addEventListener('click', swallow, { capture: true, once: true }); setTimeout(() => window.removeEventListener('click', swallow, true), 300);
     }
@@ -3926,14 +3956,14 @@ function detailLayout(order = detailOrder()) {
     .map(el => el.getBoundingClientRect().bottom));
   const moveTo = (x, y) => {
     y = Math.max(y, topEdge() + 4); // sopra, sotto il dito c'è il menu: si guarda subito sotto
-    const over = document.elementFromPoint(x, y)?.closest?.('#dCards [data-dk]');
+    const over = document.elementFromPoint(x, y)?.closest?.(sel); if (over && !box.contains(over)) return;
     if (!over || over === st.card) return;
     const r = over.getBoundingClientRect(), before = y < r.top + r.height / 2;
     if (st.last === over && st.lastB === before) return;
     st.last = over; st.lastB = before;
-    const o = keys().filter(k => k !== st.card.dataset.dk), i = o.indexOf(over.dataset.dk);
-    o.splice(before ? i : i + 1, 0, st.card.dataset.dk);
-    if (o.join() !== keys().join()) detailLayout(o);
+    const o = keys().filter(k => k !== key(st.card)), i = o.indexOf(key(over));
+    o.splice(before ? i : i + 1, 0, key(st.card));
+    if (o.join() !== keys().join()) layout(o);
   };
   // vicino ai bordi dello schermo la pagina scorre da sola
   const loop = () => {
@@ -3946,7 +3976,7 @@ function detailLayout(order = detailOrder()) {
     if (e.button > 0 || st) return;
     const head = e.target.closest('.card-title');
     if (!head || e.target.closest('button, a, input, select, label')) return;
-    const card = head.closest('#dCards [data-dk]'); if (!card || head.parentElement !== card) return;
+    const card = head.closest(sel); if (!card || !box.contains(card) || head.parentElement !== card) return;
     st = { card, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, id: e.pointerId, touch: e.pointerType !== 'mouse', on: false, timer: 0 };
     if (st.touch) st.timer = setTimeout(start, 450); // col dito: tieni premuto mezzo secondo
     else e.preventDefault(); // col mouse: niente selezione del testo
@@ -3968,6 +3998,10 @@ function detailLayout(order = detailOrder()) {
   window.addEventListener('touchend', () => { if (st?.on) stop(); });
   window.addEventListener('pointercancel', () => { if (!st?.on) { clearTimeout(st?.timer); st = null; } });
   window.addEventListener('contextmenu', e => { if (st) e.preventDefault(); });
+}
+cardDrag({ box: $('dCards'), sel: '[data-dk]', key: c => c.dataset.dk, order: () => detailOrder(), layout: o => detailLayout(o),
+  save: o => { try { localStorage.setItem('detailOrder', JSON.stringify(o)); } catch { /* ok */ } } });
+(function detailReset() {
   $('dOrderReset').onclick = () => { try { localStorage.removeItem('detailOrder'); } catch { /* ok */ } detailLayout(); status('Ordine del dettaglio uscita ripristinato.'); };
 })();
 

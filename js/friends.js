@@ -53,43 +53,93 @@ export function friendsCardHtml({ me, friends, incoming = 0 }) {
     <p class="hint fr-foot">Sei ${pos}° su ${all.length} questa settimana (ore)${incoming ? ` · <b>${incoming} richiest${incoming === 1 ? 'a' : 'e'} di amicizia</b>` : ''} · <button type="button" class="linkbtn" data-fr-open>Apri Amici</button></p>`;
 }
 
-// Fitness delle ultime 6 settimane: la mia linea e quella degli amici scelti
-function fitSvg(people) {
-  const W = 340, H = 120, L = 22, B = 16, now = new Date(isoDay(Date.now()) + 'T12:00').getTime(), from = now - 42 * 864e5;
-  const series = people.map(p => {
+// Periodo dei confronti: 42 giorni, 6 mesi o di sempre (uno per tutta la pagina)
+const PER = { 42: '42 gg', '6m': '6 mesi', all: 'di sempre' };
+const DAY = 864e5;
+const dLbl = t => new Date(t).toLocaleDateString('it-IT', { weekday: 'short', day: 'numeric', month: 'short' }).replace(/\./g, '');
+const sLbl = t => new Date(t).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' }).replace('.', '');
+const mKey = t => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; };
+const mLbl = k => new Date(k + '-15T12:00').toLocaleDateString('it-IT', { month: 'short', year: 'numeric' }).replace('.', '');
+// i mesi da k0 (AAAA-MM) a questo
+function monthsFrom(k0) {
+  const out = [], end = mKey(Date.now()), d = new Date(k0 + '-01T12:00');
+  for (let g = 0; g < 600; g++) { const k = mKey(d.getTime()); out.push(k); if (k >= end) break; d.setMonth(d.getMonth() + 1); }
+  return out;
+}
+// etichette dei mesi: con più di 2 anni solo gli anni (a gennaio), altrimenti un mese ogni 2 o 3
+function monthLabs(keys) {
+  const n = keys.length;
+  if (n > 24) { const yrs = keys.map((k, i) => [k, i]).filter(([k]) => k.endsWith('-01')), st = Math.ceil(yrs.length / 6); return yrs.filter((_, j) => j % st === 0).map(([k, i]) => ({ i, t: k.slice(0, 4) })); }
+  const st = n > 12 ? 3 : n > 6 ? 2 : 1;
+  return keys.map((k, i) => ({ i, t: new Date(k + '-15T12:00').toLocaleDateString('it-IT', { month: 'short' }).replace('.', '') })).filter(x => x.i % st === 0);
+}
+// arrotonda in su a 1, 2, 2,5 o 5 per una potenza di 10
+const nice = v => { const e = 10 ** Math.floor(Math.log10(Math.max(v, 1e-9))); return [1, 2, 2.5, 5, 10].map(x => x * e).find(x => x >= v); };
+// Grafico a linee degli Amici: un punto per giorno, settimana o mese; una linea per persona, con la barretta
+function lineSvg({ series, d, labs, zero, fmt, yfmt, aria, leg, partial }) {
+  const W = 340, H = 125, L = 26, B = 16, n = d.length;
+  const all = series.flatMap(x => x.v.filter(v => v != null));
+  if (!all.length) return '<p class="hint">Ancora nessun dato: arriva quando gli amici aprono KAIROS.</p>';
+  let lo = 0, hi;
+  if (zero) hi = nice(Math.max(...all) || 1);
+  else { lo = Math.max(0, Math.floor((Math.min(...all) - 5) / 10) * 10); hi = Math.ceil((Math.max(...all) + 5) / 10) * 10; }
+  const X = i => L + (n > 1 ? i / (n - 1) : 0) * (W - L - 16), Y = v => 6 + (hi - v) / (hi - lo || 1) * (H - B - 10);
+  const grid = [lo, (lo + hi) / 2, hi].map(v => `<line x1="${L}" x2="${W}" y1="${Y(v)}" y2="${Y(v)}"/><text x="0" y="${Y(v) + 3}">${yfmt(v)}</text>`).join('');
+  const lab = labs.map(({ i, t }) => `<text x="${X(i)}" y="${H - 2}" text-anchor="${i === 0 ? 'start' : i === n - 1 ? 'end' : 'middle'}">${t}</text>`).join('');
+  // partial: l'ultimo punto (settimana o mese in corso) è a metà, tratteggiato e con il pallino vuoto
+  const lines = series.map(({ p, v }) => {
+    const c = frColor(p), end = partial ? n - 1 : n, P = i => `${X(i).toFixed(1)} ${Y(v[i]).toFixed(1)}`;
+    let path = '', pen = false; v.slice(0, end).forEach((y, i) => { if (y == null) { pen = false; return; } path += `${pen ? 'L' : 'M'}${P(i)}`; pen = true; });
+    const tail = partial && v[n - 1] != null && v[n - 2] != null ? `<path d="M${P(n - 2)}L${P(n - 1)}" fill="none" stroke="${c}" stroke-width="2" stroke-dasharray="3 3" opacity=".7"/>` : '';
+    const li = v.map((y, i) => (y == null ? -1 : i)).filter(i => i >= 0).pop();
+    const dot = i => (partial && i === n - 1 ? `<circle cx="${X(i).toFixed(1)}" cy="${Y(v[i]).toFixed(1)}" r="2.8" fill="var(--card)" stroke="${c}" stroke-width="1.6"/>` : `<circle cx="${X(i).toFixed(1)}" cy="${Y(v[i]).toFixed(1)}" r="${n <= 30 ? 2.2 : 3}" fill="${c}"/>`);
+    const dots = n <= 30 ? v.map((y, i) => (y == null ? '' : dot(i))).join('') : li != null ? dot(li) : '';
+    return `<path d="${path}" fill="none" stroke="${c}" stroke-width="${p.me ? 2.8 : 2.4}" stroke-linejoin="round" stroke-linecap="round"/>${tail}${dots}`;
+  }).join('');
+  const meta = { W, top: 11, bot: H - B, x: d.map((_, i) => +X(i).toFixed(1)), d,
+    y: series.map(({ v }) => v.map(y => (y == null ? null : +Y(y).toFixed(1)))), s: series.map(({ v }) => v.map(y => (y == null ? '–' : fmt(y)))) };
+  return chartBox(meta, `<svg class="fr-fit" viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="${aria}"><g class="fr-grid">${grid}${lab}</g>${lines}${scrubSvg(series)}</svg><div class="fr-leg">${leg(series)}</div>`);
+}
+const lastOf = v => { for (let i = v.length - 1; i >= 0; i--) if (v[i] != null) return v[i]; return null; };
+// Legenda in tabellina: una riga per atleta (pallino, nome, valori in colonna). La prima colonna segue la barretta.
+const legTab = (cols, rows) => `<table class="fr-lg"><tr><th></th>${cols.map((c, i) => `<th${i ? '' : ` class="fr-vh"`}>${c}</th>`).join('')}</tr>${rows.map(([p, vals]) => `<tr><td><i style="background:${frColor(p)}"></i>${esc(shortName(p))}</td>${vals.map((v, i) => `<td${i ? '' : ' class="fr-v"'}>${v}</td>`).join('')}</tr>`).join('')}</table>`;
+
+// Fitness del periodo: un punto al giorno (42 gg e 6 mesi) o a fine mese (di sempre)
+function fitSvg(people, per) {
+  const fmt = v => String(Math.round(v)), leg = ser => legTab([per === 'all' ? 'Ultimo mese' : 'Oggi'], ser.map(({ p, v }) => { const l = lastOf(v); return [p, [l == null ? '–' : fmt(l)]]; }));
+  if (per === 'all') {
+    const ser = people.map(p => { const f = p.s?.fitM; if (!f?.from || !Array.isArray(f.v)) return null; const ks = monthsFrom(f.from), m = new Map(); f.v.forEach((v, i) => { if (v != null && ks[i]) m.set(ks[i], v); }); return m.size > 1 ? { p, m } : null; }).filter(Boolean);
+    if (!ser.length) return '<p class="hint">Nessun dato di fitness ancora.</p>';
+    const keys = monthsFrom(ser.map(x => [...x.m.keys()][0]).sort()[0]);
+    return lineSvg({ series: ser.map(({ p, m }) => ({ p, v: keys.map(k => m.get(k) ?? null) })), d: keys.map((k, i) => (i === keys.length - 1 ? 'questo mese' : mLbl(k))), labs: monthLabs(keys), fmt, yfmt: fmt, aria: 'Fitness di sempre', leg });
+  }
+  const n = per === '6m' ? 182 : 42, now = new Date(isoDay(Date.now()) + 'T12:00').getTime(), days = Array.from({ length: n }, (_, i) => now - (n - 1 - i) * DAY);
+  const ser = people.map(p => {
     const f = p.s?.fit, to = p.s?.fitTo ? new Date(p.s.fitTo + 'T12:00').getTime() : null;
     if (!Array.isArray(f) || !to) return null;
-    return { p, pts: f.map((v, i) => [to - (f.length - 1 - i) * 864e5, v]).filter(([t, v]) => t >= from && v != null) };
-  }).filter(x => x?.pts.length > 1);
-  if (!series.length) return '<p class="hint">Nessun dato di fitness ancora.</p>';
-  const vals = series.flatMap(x => x.pts.map(q => q[1])), lo = Math.max(0, Math.floor((Math.min(...vals) - 5) / 10) * 10), hi = Math.ceil((Math.max(...vals) + 5) / 10) * 10;
-  const X = t => L + (t - from) / (now - from) * (W - L - 4), Y = v => 6 + (hi - v) / (hi - lo || 1) * (H - B - 10);
-  const grid = [lo, (lo + hi) / 2, hi].map(v => `<line x1="${L}" x2="${W}" y1="${Y(v)}" y2="${Y(v)}"/><text x="0" y="${Y(v) + 3}">${Math.round(v)}</text>`).join('');
-  // date ogni 2 settimane: la prima allineata a sinistra, «oggi» a destra
-  const mlab = [42, 28, 14, 0].map(k => { const t = now - k * 864e5; return `<text x="${X(t)}" y="${H - 2}" text-anchor="${k === 42 ? 'start' : k ? 'middle' : 'end'}">${k ? new Date(t).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' }) : 'oggi'}</text>`; }).join('');
-  const lines = series.map(({ p, pts }) => `<polyline fill="none" stroke="${frColor(p)}" stroke-width="${p.me ? 2.8 : 2.4}" stroke-linejoin="round" points="${pts.map(([t, v]) => `${X(t).toFixed(1)},${Y(v).toFixed(1)}`).join(' ')}"/>
-    <circle cx="${X(pts[pts.length - 1][0])}" cy="${Y(pts[pts.length - 1][1])}" r="3" fill="${frColor(p)}"/>`).join('');
-  // un punto al giorno per la barretta: data e valore di ognuno
-  const days = []; for (let t = from; t <= now + 1; t += 864e5) days.push(t);
-  const byDay = series.map(({ pts }) => { const m = new Map(pts.map(([t, v]) => [isoDay(t), v])); return days.map(t => m.get(isoDay(t)) ?? null); });
-  const meta = { W, top: 11, bot: H - B, x: days.map(t => +X(t).toFixed(1)), d: days.map(t => new Date(t).toLocaleDateString('it-IT', { weekday: 'short', day: 'numeric', month: 'short' }).replace(/\./g, '')),
-    y: byDay.map(a => a.map(v => (v == null ? null : +Y(v).toFixed(1)))), s: byDay.map(a => a.map(v => (v == null ? '–' : String(Math.round(v))))) };
-  return chartBox(meta, `<svg class="fr-fit" viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Fitness delle ultime 6 settimane"><g class="fr-grid">${grid}${mlab}</g>${lines}${scrubSvg(series)}</svg>
-    <div class="fr-leg">${series.map(({ p, pts }) => `<span><b style="color:${frColor(p)}">━</b> ${esc(shortName(p))} <i class="fr-v">${Math.round(pts[pts.length - 1][1])}</i></span>`).join('')}</div>`);
+    const m = new Map(f.map((v, i) => [isoDay(to - (f.length - 1 - i) * DAY), v]));
+    const v = days.map(t => m.get(isoDay(t)) ?? null);
+    return v.filter(x => x != null).length > 1 ? { p, v } : null;
+  }).filter(Boolean);
+  if (!ser.length) return '<p class="hint">Nessun dato di fitness ancora.</p>';
+  const labs = per === '6m' ? days.map((t, i) => ({ i, t: new Date(t).getDate() === 1 ? new Date(t).toLocaleDateString('it-IT', { month: 'short' }).replace('.', '') : '' })).filter(x => x.t && x.i > 6)
+    : [0, 14, 28, 41].map(i => ({ i, t: i === 41 ? 'oggi' : sLbl(days[i]) }));
+  return lineSvg({ series: ser, d: days.map(dLbl), labs, fmt, yfmt: fmt, aria: `Fitness · ${PER[per]}`, leg });
 }
 
 // Barretta: tieni premuto (o passa col mouse) sul grafico per leggere data e valori di tutti; lasciando torna a oggi
-const scrubSvg = series => `<g class="fr-scrub" style="display:none"><line class="fr-vl"/><text class="fr-vt" y="8"></text>${series.map(({ p }) => `<circle class="fr-vd" r="4" fill="${frColor(p)}"/>`).join('')}</g>`;
+const scrubSvg = series => `<g class="fr-scrub" style="display:none"><line class="fr-vl"/>${series.map(({ p }) => `<circle class="fr-vd" r="4" fill="${frColor(p)}"/>`).join('')}</g>`;
 const chartBox = (meta, html) => `<div class="fr-ch" data-ch="${esc(JSON.stringify(meta))}">${html}</div>`;
 export function bindFrCharts(root) {
   root.querySelectorAll('.fr-ch').forEach(box => {
     const m = JSON.parse(box.dataset.ch), svg = box.querySelector('svg'), g = svg.querySelector('.fr-scrub');
-    const vl = g.querySelector('.fr-vl'), vt = g.querySelector('.fr-vt'), dots = [...g.querySelectorAll('.fr-vd')], vs = [...box.querySelectorAll('.fr-v')], def = vs.map(v => v.textContent);
+    const vl = g.querySelector('.fr-vl'), dots = [...g.querySelectorAll('.fr-vd')], vs = [...box.querySelectorAll('.fr-v')], def = vs.map(v => v.textContent);
+    const vh = box.querySelector('.fr-vh'), vh0 = vh?.textContent;
     vl.setAttribute('y1', m.top); vl.setAttribute('y2', m.bot);
     const show = i => {
-      if (i == null) { g.style.display = 'none'; vs.forEach((v, k) => { v.textContent = def[k]; }); return; }
+      if (i == null) { g.style.display = 'none'; vs.forEach((v, k) => { v.textContent = def[k]; }); if (vh) { vh.textContent = vh0; vh.classList.remove('on'); } return; }
       const x = m.x[i]; g.style.display = ''; vl.setAttribute('x1', x); vl.setAttribute('x2', x);
-      vt.textContent = m.d[i]; vt.setAttribute('x', x); vt.setAttribute('text-anchor', x < m.W * 0.2 ? 'start' : x > m.W * 0.8 ? 'end' : 'middle');
+      if (vh) { vh.textContent = m.d[i]; vh.classList.add('on'); }
       dots.forEach((c, k) => { const y = m.y[k]?.[i]; c.style.display = y == null ? 'none' : ''; if (y != null) { c.setAttribute('cx', x); c.setAttribute('cy', y); } });
       vs.forEach((v, k) => { v.textContent = m.s[k]?.[i] ?? '–'; });
     };
@@ -105,36 +155,33 @@ export function bindFrCharts(root) {
 const PW = [[5, '5″'], [60, '1′'], [300, '5′'], [1200, '20′']];
 const it1 = v => v.toFixed(1).replace('.', ',');
 
-// Ultime 6 settimane (42 giorni, come il resto della pagina): ore o TSS di ogni settimana, una linea per atleta (le settimane allineate per data)
-function weeksSvg(people, key) {
-  const W = 340, H = 130, L = 26, B = 16, mon = new Date(mondayIso() + 'T12:00'), D7 = 7 * 864e5;
-  const N = 6, weeks = Array.from({ length: N }, (_, i) => mon.getTime() - (N - 1 - i) * D7);
-  const series = people.map(p => {
+// Settimane del periodo: ore o TSS di ogni settimana (42 gg: 6, 6 mesi: 26) o di ogni mese (di sempre), una linea per atleta
+function weeksSvg(people, key, per) {
+  const fmt = v => (key === 'h' ? fmtH(v * 3600) : n0(v)), yfmt = v => (key === 'h' ? `${Math.round(v)}h` : n0(v));
+  // in tabellina: il periodo in corso e la media di quelli conclusi
+  const leg = ser => legTab([per === 'all' ? 'Questo mese' : 'Questa sett.', per === 'all' ? 'Media mese' : 'Media sett.'], ser.map(({ p, v }) => { const last = v[v.length - 1], ok = v.slice(0, -1).filter(x => x != null);
+    return [p, [last == null ? '–' : fmt(last), ok.length ? fmt(ok.reduce((a, b) => a + b, 0) / ok.length) : '–']]; }));
+  if (per === 'all') {
+    const ser = people.map(p => { const m = p.s?.mon; if (!m?.from || !Array.isArray(m[key])) return null; const ks = monthsFrom(m.from), mm = new Map(); m[key].forEach((v, i) => { if (v != null && ks[i]) mm.set(ks[i], key === 'h' ? v / 10 : v); }); return mm.size ? { p, mm } : null; }).filter(Boolean);
+    if (!ser.length) return '<p class="hint">Ancora nessun dato: arriva quando gli amici aggiornano KAIROS.</p>';
+    const keys = monthsFrom(ser.map(x => [...x.mm.keys()][0]).sort()[0]);
+    return lineSvg({ series: ser.map(({ p, mm }) => ({ p, v: keys.map(k => mm.get(k) ?? null) })), d: keys.map((k, i) => (i === keys.length - 1 ? 'questo mese' : mLbl(k))), labs: monthLabs(keys), zero: true, fmt, yfmt, aria: 'Mesi di sempre', leg, partial: true });
+  }
+  const N = per === '6m' ? 26 : 6, mon = new Date(mondayIso() + 'T12:00'), D7 = 7 * DAY;
+  const weeks = Array.from({ length: N }, (_, i) => mon.getTime() - (N - 1 - i) * D7);
+  const ser = people.map(p => {
     const w = p.s?.wks; if (!w?.from || !Array.isArray(w[key])) return null;
     const f = new Date(w.from + 'T12:00').getTime();
-    const pts = weeks.map(t => { const i = Math.round((t - f) / D7); const v = w[key][i]; return v == null || i < 0 ? null : key === 'h' ? v / 3600 : v; });
-    return pts.some(v => v != null) ? { p, pts } : null;
+    const v = weeks.map(t => { const i = Math.round((t - f) / D7); const x = w[key][i]; return x == null || i < 0 ? null : key === 'h' ? x / 3600 : x; });
+    return v.some(x => x != null) ? { p, v } : null;
   }).filter(Boolean);
-  if (!series.length) return '<p class="hint">Ancora nessun dato: arriva quando gli amici aprono KAIROS.</p>';
-  const all = series.flatMap(x => x.pts.filter(v => v != null)), step = key === 'h' ? 2 : 100, hi = Math.max(step, Math.ceil(Math.max(...all) / step) * step);
-  const X = i => L + i / (N - 1) * (W - L - 16), Y = v => 6 + (1 - v / hi) * (H - B - 10);
-  const fmt = v => (key === 'h' ? fmtH(v * 3600) : n0(v));
-  const grid = [0, hi / 2, hi].map(v => `<line x1="${L}" x2="${W}" y1="${Y(v)}" y2="${Y(v)}"/><text x="0" y="${Y(v) + 3}">${key === 'h' ? `${Math.round(v)}h` : Math.round(v)}</text>`).join('');
-  const lab = weeks.map((t, i) => `<text x="${i < N - 1 ? X(i) - 8 : X(i) + 4}" y="${H - 2}"${i < N - 1 ? '' : ' text-anchor="end"'}>${new Date(t).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' }).replace('.', '')}</text>`).join('');
-  const lines = series.map(({ p, pts }) => {
-    let d = '', pen = false; pts.forEach((v, i) => { if (v == null) { pen = false; return; } d += `${pen ? 'L' : 'M'}${X(i).toFixed(1)} ${Y(v).toFixed(1)}`; pen = true; });
-    return `<path d="${d}" fill="none" stroke="${frColor(p)}" stroke-width="${p.me ? 2.8 : 2.4}" stroke-linejoin="round"/>${pts.map((v, i) => (v == null ? '' : `<circle cx="${X(i).toFixed(1)}" cy="${Y(v).toFixed(1)}" r="2.2" fill="${frColor(p)}"/>`)).join('')}`;
-  }).join('');
-  const leg = series.map(({ p, pts }) => { const ok = pts.slice(0, N - 1).filter(v => v != null), last = pts[N - 1];
-    return `<span><b style="color:${frColor(p)}">━</b> ${esc(shortName(p))} <i class="fr-v">${last == null ? '–' : fmt(last)}</i> ${ok.length ? `· media ${fmt(ok.reduce((a, b) => a + b, 0) / ok.length)}` : ''}</span>`; }).join('');
-  const meta = { W, top: 11, bot: H - B, x: weeks.map((t, i) => +X(i).toFixed(1)), d: weeks.map((t, i) => (i === N - 1 ? 'questa settimana' : `sett. del ${new Date(t).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' }).replace('.', '')}`)),
-    y: series.map(({ pts }) => pts.map(v => (v == null ? null : +Y(v).toFixed(1)))), s: series.map(({ pts }) => pts.map(v => (v == null ? '–' : fmt(v)))) };
-  return chartBox(meta, `<svg class="fr-fit" viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Ultime 6 settimane"><g class="fr-grid">${grid}${lab}</g>${lines}${scrubSvg(series)}</svg><div class="fr-leg">${leg}</div>`) + '<p class="hint">Primo valore: settimana in corso · media delle 5 concluse.</p>';
+  const st = N > 6 ? 5 : 1, labs = weeks.map((t, i) => ({ i, t: sLbl(t) })).filter(x => (N - 1 - x.i) % st === 0);
+  return lineSvg({ series: ser, d: weeks.map((t, i) => (i === N - 1 ? 'questa settimana' : `sett. del ${sLbl(t)}`)), labs, zero: true, fmt, yfmt, aria: `Settimane · ${PER[per]}`, leg, partial: true });
 }
 // W/kg delle ultime 6 settimane: tutti (il migliore in verde) o tu e un amico, con la differenza
-function wkgHtml(people) {
-  const ok = people.filter(p => p.s?.kg > 0 && p.s?.pw && !hid(p, 'pw'));
-  const v = (p, s) => (p.s.pw[s] ? p.s.pw[s] / p.s.kg : null);
+function wkgHtml(people, pk = 'pw') {
+  const ok = people.filter(p => p.s?.kg > 0 && p.s?.[pk] && !hid(p, 'pw'));
+  const v = (p, s) => (p.s[pk][s] ? p.s[pk][s] / p.s.kg : null);
   const fr = ok.filter(p => !p.me), other = fr.length === 1 && fr[0], me = ok.find(p => p.me);
   if (other && me) {
     return `<table class="fr-pw fr-wkg"><tr><th></th><th>Tu</th><th>${esc(shortName(other))}</th><th>Differenza</th></tr>
@@ -183,7 +230,7 @@ function findHtml(find) {
     <div id="frFindRes">${findResHtml(find)}</div>
     <button type="button" class="fr-wa" data-fr-invite>Non lo trovi? Invia con WhatsApp ${ico('telefono')}</button></div>`;
 }
-export function friendsPageHtml({ me, code, friends, incoming, outgoing, metric = 'h', sel = null, wkm = 'h', pwu = 'w', ride = null, share, err, push, find, findable }) {
+export function friendsPageHtml({ me, code, friends, incoming, outgoing, metric = 'h', sel = null, wkm = 'h', pwu = 'w', per = '42', ride = null, share, err, push, find, findable }) {
   setCols(friends);
   const people = [me, ...friends];
   const pick = sel ? friends.filter(f => sel.includes(f.id)).map(f => f.id) : friends.map(f => f.id), chosen = [me, ...friends.filter(f => pick.includes(f.id))];
@@ -205,19 +252,22 @@ export function friendsPageHtml({ me, code, friends, incoming, outgoing, metric 
     ${rk.map((p, i) => { const w = weekOf(p), v = M.val(w); return `<div class="fr-lb${p.me ? ' me' : ''}"><b>${i + 1}</b>${av(p)}<div class="fr-bw"><span>${esc(shortName(p))}</span><i style="width:${Math.round(v / max * 100)}%;--c:${frColor(p)}"></i></div><span class="fr-num">${w ? M.fmt(v) : hid(p, 'week') ? ico('lucchetto') : '–'}</span></div>`; }).join('')}
     <p class="hint">Da lunedì a oggi. «–»: non ha ancora aperto KAIROS questa settimana${rk.some(p => hid(p, 'week')) ? `; ${ico('lucchetto')}: non la condivide` : ''}.</p></div>`;
   const fitLock = chosen.filter(p => hid(p, 'fit'));
-  const bar = `<div class="card fr-bar fr-wide"><span class="fr-dt">Confronta</span>${pickHtml(friends, pick)}</div>`;
-  const fit = `<div class="card"><div class="fr-head"><h3>${ico('trend')} Fitness · 42 gg</h3></div>
-    ${fitSvg(chosen)}${fitLock.length ? `<p class="hint">${ico('lucchetto')} Non condividono la fitness: ${fitLock.map(p => esc(shortName(p))).join(', ')}</p>` : ''}</div>`;
-  // ultime 6 settimane (le persone scelte) e potenza delle ultime 6 settimane
+  if (!PER[per]) per = '42';
+  const pk = { 42: 'pw', '6m': 'pw6', all: 'pwA' }[per];
+  const bar = `<div class="card fr-bar fr-wide"><div class="fr-brow"><span class="fr-dt">Confronta</span>${pickHtml(friends, pick)}</div>
+    <div class="fr-brow"><span class="fr-dt">Periodo</span><div class="seg mini">${[['42', '42 gg'], ['6m', '6 mesi'], ['all', 'Di sempre']].map(([k, l]) => `<button type="button" data-fr-per="${k}" class="${k === per ? 'on' : ''}">${l}</button>`).join('')}</div></div></div>`;
+  const fit = `<div class="card"><div class="fr-head"><h3>${ico('trend')} Fitness · ${PER[per]}</h3></div>
+    ${fitSvg(chosen, per)}${fitLock.length ? `<p class="hint">${ico('lucchetto')} Non condividono la fitness: ${fitLock.map(p => esc(shortName(p))).join(', ')}</p>` : ''}</div>`;
+  // settimane (o mesi) e potenza del periodo scelto, per le persone scelte
   const wpeople = chosen;
-  const weeks = `<div class="card"><div class="fr-head"><h3>${ico('barre')} Settimane · 42 gg</h3><div class="seg mini"><button type="button" data-fr-wkm="h" class="${wkm === 'h' ? 'on' : ''}">Ore</button><button type="button" data-fr-wkm="t" class="${wkm === 't' ? 'on' : ''}">TSS</button></div></div>
-    ${weeksSvg(wpeople, wkm)}${wpeople.some(p => hid(p, 'week')) ? `<p class="hint">${ico('lucchetto')} Non condividono le settimane: ${wpeople.filter(p => hid(p, 'week')).map(p => esc(shortName(p))).join(', ')}</p>` : ''}</div>`;
-  const kgOk = me.s?.kg > 0 && friends.some(f => f.s?.kg > 0 && f.s?.pw && !hid(f, 'pw')), unit = kgOk && pwu === 'kg' ? 'kg' : 'w';
-  const best = Object.fromEntries(PW.map(([s]) => [s, Math.max(...chosen.map(p => (hid(p, 'pw') ? 0 : p.s?.pw?.[s] ?? 0)))]));
+  const weeks = `<div class="card"><div class="fr-head"><h3>${ico('barre')} ${per === 'all' ? 'Mesi' : 'Settimane'} · ${PER[per]}</h3><div class="seg mini"><button type="button" data-fr-wkm="h" class="${wkm === 'h' ? 'on' : ''}">Ore</button><button type="button" data-fr-wkm="t" class="${wkm === 't' ? 'on' : ''}">TSS</button></div></div>
+    ${weeksSvg(wpeople, wkm, per)}${wpeople.some(p => hid(p, 'week')) ? `<p class="hint">${ico('lucchetto')} Non condividono le settimane: ${wpeople.filter(p => hid(p, 'week')).map(p => esc(shortName(p))).join(', ')}</p>` : ''}</div>`;
+  const kgOk = me.s?.kg > 0 && friends.some(f => f.s?.kg > 0 && f.s?.[pk] && !hid(f, 'pw')), unit = kgOk && pwu === 'kg' ? 'kg' : 'w';
+  const best = Object.fromEntries(PW.map(([s]) => [s, Math.max(...chosen.map(p => (hid(p, 'pw') ? 0 : p.s?.[pk]?.[s] ?? 0)))]));
   const wTab = `<table class="fr-pw"><tr><th></th>${PW.map(([, l]) => `<th>${l}</th>`).join('')}</tr>
-    ${chosen.map(p => `<tr><td>${p.me ? '<b>Tu</b>' : esc(shortName(p))}</td>${PW.map(([s]) => { if (hid(p, 'pw')) return `<td>${ico('lucchetto')}</td>`; const v = p.s?.pw?.[s]; return `<td${v && v === best[s] && chosen.length > 1 ? ' class="fr-best"' : ''}>${v ? Math.round(v) : '–'}</td>`; }).join('')}</tr>`).join('')}</table>`;
-  const pw = `<div class="card"><div class="fr-head"><h3>${ico('fulmine')} Potenza migliore · 42 gg</h3>${kgOk ? `<div class="seg mini"><button type="button" data-fr-pwu="w" class="${unit === 'w' ? 'on' : ''}">W</button><button type="button" data-fr-pwu="kg" class="${unit === 'kg' ? 'on' : ''}">W/kg</button></div>` : ''}</div>
-    ${unit === 'kg' ? wkgHtml(chosen) : wTab}<p class="hint">Migliori delle ultime 6 settimane · in verde il più alto.</p></div>`;
+    ${chosen.map(p => `<tr><td>${p.me ? '<b>Tu</b>' : esc(shortName(p))}</td>${PW.map(([s]) => { if (hid(p, 'pw')) return `<td>${ico('lucchetto')}</td>`; const v = p.s?.[pk]?.[s]; return `<td${v && v === best[s] && chosen.length > 1 ? ' class="fr-best"' : ''}>${v ? Math.round(v) : '–'}</td>`; }).join('')}</tr>`).join('')}</table>`;
+  const pw = `<div class="card"><div class="fr-head"><h3>${ico('fulmine')} Potenza migliore · ${PER[per]}</h3>${kgOk ? `<div class="seg mini"><button type="button" data-fr-pwu="w" class="${unit === 'w' ? 'on' : ''}">W</button><button type="button" data-fr-pwu="kg" class="${unit === 'kg' ? 'on' : ''}">W/kg</button></div>` : ''}</div>
+    ${unit === 'kg' ? wkgHtml(chosen, pk) : wTab}<p class="hint">Migliori ${{ 42: 'delle ultime 6 settimane', '6m': 'degli ultimi 6 mesi', all: 'di sempre' }[per]} · in verde il più alto${unit === 'kg' && per !== '42' ? ' · W/kg col peso di oggi' : ''}.</p></div>`;
   const hs = people.filter(p => p.s?.ready != null || p.s?.hrv != null || p.s?.rhr != null), locked = people.filter(p => !hs.includes(p));
   const health = `<div class="card"><h3>${ico('cuore')} Come stanno oggi</h3>
     ${hs.map(p => `<div class="fr-row">${av(p)}<div class="fr-nm"><b>${esc(shortName(p))}</b><small>${[p.s.hrv ? `HRV ${Math.round(p.s.hrv)} ms` : '', p.s.rhr ? `FC a riposo ${Math.round(p.s.rhr)}` : ''].filter(Boolean).join(' · ') || '–'}</small></div>${pill(p)}</div>`).join('')}
@@ -240,23 +290,46 @@ export function friendsPageHtml({ me, code, friends, incoming, outgoing, metric 
       <div class="fr-chips">${[r.km ? `${String(r.km).replace('.', ',')} km` : '', r.o && r.up ? `${String(r.up).replace(/\B(?=(\d{3})+$)/g, '.')} m` : '', r.tss ? `TSS ${r.tss}` : '', r.np ? `NP ${r.np} W` : ''].filter(Boolean).map(c => `<span>${c}</span>`).join('')}</div>${open ? rideDet(p, r, me) : ''}</div></div>`; }).join('')
       : !rpeople.length ? '<p class="hint">Scegli almeno un amico in Confronta.</p>' : rlock.length === rpeople.length ? '' : '<p class="hint">Nessuna uscita negli ultimi 14 giorni.</p>'}</div>
     ${rlock.length ? `<p class="hint">${ico('lucchetto')} Non condividono le uscite: ${rlock.map(p => esc(shortName(p))).join(', ')}</p>` : ''}</div>`;
-  // ordine: chi sei e chi inviti, cosa confronti, poi a coppie dalla settimana alle uscite
-  return inbox + top + bar + week + health + fit + weeks + pw + gl + totHtml(chosen) + rides + list + shareHtml(share);
+  // in cima chi sei e chi inviti, cosa e quando confronti; poi le schede nell'ordine scelto (richiudibili, si spostano dal titolo)
+  const cards = { week, health, fit, weeks, pw, gl, tot: totHtml(chosen, per), rides, list, share: shareHtml(share) }, fold = frFolded(), ord = frOrder();
+  const moved = ord.join() !== FR_ORDER.join();
+  return inbox + top + bar + ord.map(k => foldCard(k, cards[k], fold.has(k))).join('')
+    + `<p class="hint fr-ordhint fr-wide">Tieni premuto il titolo di una scheda per spostarla${moved ? ' · <button type="button" class="linkbtn" data-fr-ordreset>Ripristina l\'ordine</button>' : ''}.</p>`;
+}
+
+// Schede di Amici: ordine e schede chiuse, salvati sul dispositivo
+export const FR_ORDER = ['week', 'health', 'fit', 'weeks', 'pw', 'gl', 'tot', 'rides', 'list', 'share'];
+export function frOrder() {
+  let o = []; try { o = JSON.parse(localStorage.getItem('frOrder')) || []; } catch { /* ok */ }
+  o = o.filter((k, i) => FR_ORDER.includes(k) && o.indexOf(k) === i);
+  FR_ORDER.forEach((k, i) => { if (o.includes(k)) return; const p = FR_ORDER.slice(0, i).reverse().find(x => o.includes(x)); o.splice(p ? o.indexOf(p) + 1 : 0, 0, k); });
+  return o;
+}
+export const frFolded = () => { try { return new Set(JSON.parse(localStorage.getItem('frFold')) || []); } catch { return new Set(); } };
+// la scheda con il pulsante − / + in alto a destra (come nel resto di KAIROS); il titolo è la maniglia per spostarla
+function foldCard(k, html, shut) {
+  if (!html) return '';
+  return html.replace(/^<div class="card([^"]*)"/, (_, c) => `<div class="card${c}${shut ? ' collapsed' : ''}" data-fk="${k}"`)
+    .replace('>', `><button type="button" class="card-toggle" data-fr-fold="${k}" aria-expanded="${!shut}" title="${shut ? 'Apri' : 'Chiudi'}">${shut ? '+' : '−'}</button>`)
+    .replace(/<div class="fr-head">|<h3>/, m => (m === '<h3>' ? '<h3 class="card-title">' : '<div class="fr-head card-title">'));
 }
 
 // Statistiche a confronto: una colonna per persona (tu e gli amici scelti), solo bici
 const tH = s => { const m = Math.round((s || 0) / 60); return `${n0(Math.floor(m / 60))}h${String(m % 60).padStart(2, '0')}`; };
 const tKm = v => `${v >= 1000 ? n0(v) : it1(v)} km`;
-function totHtml(people) {
+function totHtml(people, pd = '42') {
   const yr = new Date().getFullYear(), T = p => (hid(p, 'tot') ? 'lock' : p.s?.tot || null);
-  const avg = v => { const x = Math.round(v / 6 * 10) / 10; return Number.isInteger(x) ? String(x) : it1(x); };
+  // prima sezione: media a settimana nel periodo scelto (di sempre: dalla prima uscita)
+  const pg = t => (pd === '6m' ? t.m6 : pd === 'all' ? t.all : t.w6);
+  const nw = t => (pd === '6m' ? 26 : pd === 'all' ? Math.max(1, (Date.now() - new Date((t.from || isoDay(Date.now())) + 'T12:00').getTime()) / (7 * 864e5)) : 6);
+  const avg = (v, t) => { const x = Math.round(v / nw(t) * 10) / 10; return Number.isInteger(x) ? String(x) : it1(x); };
   const row = (l, f) => `<tr><td>${l}</td>${people.map(p => { const t = T(p); return `<td>${t === 'lock' ? ico('lucchetto') : t ? f(t) ?? '–' : '–'}</td>`; }).join('')}</tr>`;
   const sec = l => `<tr class="sec"><td colspan="${people.length + 1}">${l}</td></tr>`;
   // l'anno: se i dati dell'amico sono ancora dell'anno scorso non valgono per quest'anno
   const per = (k, l) => { const g = t => (k === 'y' && t.yr !== yr ? null : t[k]);
     return sec(l) + row('Uscite', t => (g(t) ? n0(g(t).n) : null)) + row('Distanza', t => (g(t) ? tKm(g(t).km) : null)) + row('Dislivello', t => (g(t) ? `${n0(g(t).up)} m` : null)) + row('Tempo', t => (g(t) ? tH(g(t).s) : null)); };
   return `<div class="card"><h3>${ico('lista')} Statistiche a confronto</h3><div class="fr-totw"><table class="fr-tot"><tr><th></th>${people.map(p => `<th>${av(p)}<span style="color:${frColor(p)}">${esc(shortName(p))}</span></th>`).join('')}</tr>
-    ${sec('42 gg · a settimana')}${row('Uscite', t => (t.w6 ? avg(t.w6.n) : null))}${row('Distanza', t => (t.w6 ? `${it1(t.w6.km / 6)} km` : null))}${row('Dislivello', t => (t.w6 ? `${n0(t.w6.up / 6)} m` : null))}${row('Tempo', t => (t.w6 ? fmtH(t.w6.s / 6) : null))}
+    ${sec(`${PER[pd]} · a settimana`)}${row('Uscite', t => (pg(t) ? avg(pg(t).n, t) : null))}${row('Distanza', t => (pg(t) ? `${it1(pg(t).km / nw(t))} km` : null))}${row('Dislivello', t => (pg(t) ? `${n0(pg(t).up / nw(t))} m` : null))}${row('Tempo', t => (pg(t) ? fmtH(pg(t).s / nw(t)) : null))}
     ${sec('Record · in un\'uscita')}${row('Distanza', t => (t.rec ? tKm(t.rec.km) : null))}${row('Dislivello', t => (t.rec ? `${n0(t.rec.up)} m` : null))}${row('Tempo', t => (t.rec ? fmtH(t.rec.s) : null))}
     ${per('y', String(yr))}${per('all', 'Da sempre')}</table></div>
     <p class="hint">Solo bici · dislivello all'aperto. «–»: l'amico deve ancora aggiornare KAIROS.</p></div>`;

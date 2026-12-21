@@ -1350,9 +1350,9 @@ a.act-card.other { color: inherit; text-decoration: none; }
 .d-cols:not(:has(> .card:not([hidden]))) { display: none; }
 @media (min-width: 800px) { .d-cols:not(.one) { columns: 2; column-gap: 12px; } }
 .d-cols > .card { break-inside: avoid; }
-#dCards .card-title { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
-@media (hover: hover) { #dCards .card-title { cursor: grab; } }
-#dCards .card.dragging { pointer-events: none; opacity: .9; outline: 2px dashed var(--accent, #2f6fde); outline-offset: 2px; box-shadow: 0 10px 28px #0003; transform: scale(.985); }
+#dCards .card-title, #friendsPage .card-title { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+@media (hover: hover) { #dCards .card-title, #friendsPage .card-title { cursor: grab; } }
+#dCards .card.dragging, #friendsPage .card.dragging { pointer-events: none; opacity: .9; outline: 2px dashed var(--accent, #2f6fde); outline-offset: 2px; box-shadow: 0 10px 28px #0003; transform: scale(.985); }
 body.d-dragging, body.d-dragging * { cursor: grabbing !important; -webkit-user-select: none; user-select: none; }
 .ra-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; margin: 0 0 8px; font-size: 12.5px; color: var(--muted); }
 .ra-line b { color: var(--text); font-size: 13.5px; }
@@ -1645,7 +1645,9 @@ body.nav-mini #mainNav button { position: relative; }
  }
 /* Amici: una sola scelta di chi confrontare, in alto */
 .fr-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding-top: 10px; padding-bottom: 10px; }
-.fr-bar .fr-dt { margin: 0; }
+.fr-bar { flex-direction: column; align-items: stretch; gap: 8px; }
+.fr-brow { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.fr-bar .fr-dt { margin: 0; min-width: 76px; }
 .fr-bar .fr-pick { margin: 0; }
 .fr-rides > .fr-ride:first-child { border-top: 0; }
 /* scheda «Oggi» nel giorno di riposo del Piano: una riga */
@@ -1810,3 +1812,16 @@ h2 .ki, h3 .ki, h4 .ki, .adv-group > summary .ki, .pp-t .ki { width: 1.45em; hei
 .fr-tot td { text-align: right; padding: 6px 4px; border-top: 1px solid var(--line); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .fr-tot td:first-child { text-align: left; color: var(--muted); }
 .fr-tot tr.sec td { border-top: 0; padding: 12px 4px 3px; font-size: 11.5px; font-weight: 650; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+/* Amici: legenda dei grafici in tabellina */
+.fr-lg { width: 100%; border-collapse: collapse; font-size: 13.5px; margin-top: 6px; font-variant-numeric: tabular-nums; }
+.fr-lg th { font-size: 11.5px; font-weight: 600; color: var(--muted); text-align: right; padding: 2px 4px; white-space: nowrap; }
+.fr-lg th.fr-vh.on { color: var(--text); }
+.fr-lg td { text-align: right; padding: 5px 4px; border-top: 1px solid var(--line); white-space: nowrap; }
+.fr-lg td:first-child { text-align: left; overflow: hidden; text-overflow: ellipsis; max-width: 0; width: 55%; }
+.fr-lg td:first-child i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 7px; vertical-align: 1px; }
+.fr-lg td.fr-v { font-weight: 700; }
+/* Amici: schede chiuse e nota sull'ordine */
+#friendsPage > .card { position: relative; }
+#friendsPage > .card.collapsed { align-self: start; }
+#friendsPage .card.collapsed > h3.card-title, #friendsPage .card.collapsed > .fr-head { margin: 0 !important; }
+.fr-ordhint { text-align: center; margin: 2px 0 14px; }

@@ -57,7 +57,7 @@ const SCHEMA = [
   `CREATE INDEX IF NOT EXISTS reports_user ON reports (user_id, created)`,
 ];
 const CODE_ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // senza 0/O, 1/I/L: si leggono e si dettano senza errori
-const MAX_STATS = 8e3; // valori riassunti per gli amici: al massimo 8 kB
+const MAX_STATS = 16e3; // valori riassunti per gli amici: al massimo 16 kB (con la storia di fitness e mesi)
 const MAX_FRIENDS = 50;
 const MAX_SEEKS = 40; // ricerche per nome ogni 10 minuti
 const MAX_REPORTS = 5; // segnalazioni al giorno per utente

@@ -95,10 +95,10 @@ export function syncMeHtml(d) {
 // Condivisione: cosa vedono gli amici (voce per voce), farsi trovare per nome, come stai all'amministratore.
 // preview: i valori che partono davvero verso gli amici (o null finché l'app non li ha calcolati)
 const SHARE = [
-  ['week', `${ico('coppa')} Le mie settimane`, 'Ore, km, dislivello e TSS'],
-  ['tot', `${ico('lista')} Totali e record`, 'Ultimi 42 giorni, anno e da sempre'],
-  ['fit', `${ico('trend')} Fitness e Forma`, 'Oggi e ultimi 42 giorni'],
-  ['pw', `${ico('fulmine')} Potenza migliore`, '5″, 1′, 5′ e 20′ · ultime 6 settimane'],
+  ['week', `${ico('coppa')} Le mie settimane`, 'Ore, km, dislivello e TSS · settimane e mesi'],
+  ['tot', `${ico('lista')} Totali e record`, '42 gg, 6 mesi, anno e da sempre'],
+  ['fit', `${ico('trend')} Fitness e Forma`, 'Oggi, 6 mesi e mese per mese'],
+  ['pw', `${ico('fulmine')} Potenza migliore`, '5″, 1′, 5′ e 20′ · 42 gg, 6 mesi e di sempre'],
   ['goal', `${ico('bersaglio')} Gara obiettivo`, 'Nome e data'],
   ['health', `${ico('cuore')} Come sto oggi`, 'Readiness, HRV e FC a riposo'],
   ['kg', `${ico('bilancia')} Peso`, 'Per il confronto in W/kg'],
