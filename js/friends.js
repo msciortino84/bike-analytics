@@ -125,6 +125,7 @@ function pushHtml(p) {
     : `<label class="fr-sw"><input type="checkbox" data-fr-push${p.on ? ' checked' : ''}${p.busy ? ' disabled' : ''}> Avvisami quando qualcuno mi chiede l'amicizia o accetta la mia</label>
       ${p.denied ? '<p class="hint">Notifiche bloccate per KAIROS: riattivale nelle impostazioni del telefono o del browser.</p>' : ''}
       ${p.on ? '<button type="button" class="linkbtn" data-fr-ptest>Manda una prova</button>' : ''}
+      ${p.test ? `<p class="fr-ptest"><b>Prova</b>: ${esc(p.test)}</p>` : ''}${p.diag ? `<p class="hint">Questo dispositivo: ${esc(p.diag)}</p>` : ''}
       <p class="hint">Vale per questo dispositivo: accendile su ognuno dove le vuoi.</p>`;
   return `<div class="card"><h3>🔔 Notifiche</h3>${body}</div>`;
 }

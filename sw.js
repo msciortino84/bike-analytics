@@ -1,5 +1,5 @@
 // Service worker: rende l'app disponibile offline. Cambia VERSION a ogni rilascio.
-const VERSION = 'v374.01';
+const VERSION = 'v374.02';
 const FILES = ['./', 'index.html', 'guida.html', 'styles.css', 'manifest.json', 'privacy.html', 'icon.svg', 'icon-180.png', 'icon-192.png', 'icon-512.png',
   'js/app.js', 'js/fit.js', 'js/metrics.js', 'js/intervals.js', 'js/advice.js', 'js/calendar.js', 'js/fuel.js', 'js/coach.js', 'js/readiness.js', 'js/analysis.js', 'js/plan.js', 'js/wkedit.js', 'js/prefsync.js', 'js/wkguide.js', 'js/news.js', 'js/rideana.js', 'js/road.js', 'js/cloud.js', 'js/cloudadmin.js', 'js/friends.js', 'js/guide.js',
   'https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js',
@@ -30,6 +30,8 @@ self.addEventListener('fetch', e => {
   );
 });
 
+// la versione del service worker attivo (per il controllo delle notifiche nella pagina Amici)
+self.addEventListener('message', e => { if (e.data?.ask === 'version') e.ports?.[0]?.postMessage({ version: VERSION }); });
 // Notifiche push dal cloud di KAIROS (richieste di amicizia): { title, body, tag, url }
 self.addEventListener('push', e => {
   let m = {}; try { m = e.data?.json() || {}; } catch { m = { body: e.data?.text() }; }

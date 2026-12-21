@@ -166,18 +166,24 @@ async function vapidAuth(env, endpoint) {
   return `vapid t=${head}.${claims}.${b64u(sig)}, k=${pub}`;
 }
 // manda { title, body, tag, url } a tutti i dispositivi dell'utente; quelli che il browser ha tolto si cancellano
+const pushSvc = ep => { const h = new URL(ep).hostname; return /apple/.test(h) ? 'Apple' : /google/.test(h) ? 'Google' : /mozilla/.test(h) ? 'Firefox' : /windows/.test(h) ? 'Windows' : h; };
 async function pushTo(env, userId, msg) {
-  const { results } = await env.DB.prepare('SELECT endpoint, p256dh, auth FROM push WHERE user_id = ?').bind(userId).all();
+  const { results } = await env.DB.prepare('SELECT endpoint, p256dh, auth, device FROM push WHERE user_id = ?').bind(userId).all();
   let sent = 0;
-  await Promise.all(results.map(async sub => {
+  // per ogni dispositivo: chi lo consegna (Apple, Google…) e cosa ha risposto, per capire perché una notifica non arriva
+  const out = await Promise.all(results.map(async sub => {
+    const one = { svc: pushSvc(sub.endpoint), device: sub.device || null, status: 0, reason: '' };
     try {
       const r = await fetch(sub.endpoint, { method: 'POST', body: await encrypt(sub, JSON.stringify(msg)),
         headers: { Authorization: await vapidAuth(env, sub.endpoint), 'Content-Encoding': 'aes128gcm', 'Content-Type': 'application/octet-stream', TTL: '86400', Urgency: 'normal' } });
+      one.status = r.status;
+      if (!r.ok) one.reason = clip((await r.text().catch(() => '')).replace(/\s+/g, ' '), 160);
       if (r.status === 404 || r.status === 410) await env.DB.prepare('DELETE FROM push WHERE endpoint = ?').bind(sub.endpoint).run();
       else if (r.ok) sent++;
-    } catch { /* un dispositivo che non risponde non ferma gli altri */ }
+    } catch (e) { one.reason = clip(e.message, 160); }
+    return one;
   }));
-  return { sent, devices: results.length };
+  return { sent, devices: results.length, results: out };
 }
 // la notifica parte dopo la risposta all'app (non la fa aspettare)
 const later = (ctx, p) => (ctx?.waitUntil ? ctx.waitUntil(p.catch(() => {})) : p.catch(() => {}));

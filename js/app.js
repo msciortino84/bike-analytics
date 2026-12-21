@@ -21,7 +21,7 @@ import { usersHtml, userHtml } from './cloudadmin.js';
 import { initGuide, guideGo } from './guide.js';
 import { habits, renderHabits, buildPlan, tssRate, setRoad, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange, blockWindow } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v374.01';
+const APP_VERSION = 'v374.02';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -236,7 +236,7 @@ document.querySelectorAll(TAB_BTNS).forEach(b => b.onclick = () => {
   window.scrollTo(0, 0); // il menu resta fisso: una scheda nuova si apre sempre dall'inizio
   cloudCount('tab_' + b.dataset.tab); // uso dell'app (per l'amministratore)
   if (b.dataset.tab === 'set') drawCloud();
-  if (b.dataset.tab === 'friends') { drawFriends(); refreshFriends(true); }
+  if (b.dataset.tab === 'friends') { drawFriends(); refreshFriends(true); if (pushSupported() && pushOn()) pushDiag().then(d => { frUi.pdiag = d; drawFriends(); }); }
 });
 // Guida dentro l'app (resta il menu laterale): si carica la prima volta che la apri, con i gruppi chiusi.
 // Ogni link a guida.html nell'app (il «?» del Piano, Apri la guida) apre questa pagina al punto giusto.
@@ -493,7 +493,7 @@ function openPlanDay(key) {
 // ---------- Amici ----------
 // La pagina e la scheda si disegnano subito con l'ultima risposta salvata; poi si chiede al cloud (al massimo ogni 2 minuti,
 // subito aprendo la pagina). Se il cloud non conosce ancora gli amici (Worker da aggiornare) la pagina lo dice.
-const frUi = { metric: 'h', cmp: null, unit: 'w', err: '', at: 0, busy: false, pushBusy: false };
+const frUi = { metric: 'h', cmp: null, unit: 'w', err: '', at: 0, busy: false, pushBusy: false, ptest: '', pdiag: '' };
 function frPeople() {
   const c = friendsCached();
   const fr = c?.friends || [];
@@ -525,9 +525,20 @@ async function refreshFriends(force = false) {
   drawFriends();
 }
 // notifiche di questo dispositivo: su iPhone/iPad solo con KAIROS aperta dalla schermata Home
+// stato di questo dispositivo, per capire dove si ferma una notifica che non arriva
+async function pushDiag() {
+  try {
+    const reg = await navigator.serviceWorker?.getRegistration();
+    const sub = await reg?.pushManager?.getSubscription();
+    const ver = await new Promise(ok => { const c = new MessageChannel(); c.port1.onmessage = e => ok(e.data?.version || '?'); reg?.active?.postMessage({ ask: 'version' }, [c.port2]); setTimeout(() => ok('?'), 1500); });
+    return [`permesso ${Notification.permission === 'granted' ? 'sì' : Notification.permission === 'denied' ? 'bloccato' : 'da chiedere'}`,
+      reg?.active ? `servizio ${ver}` : 'servizio non attivo', sub ? `iscritto (${/apple/.test(sub.endpoint) ? 'Apple' : /google/.test(sub.endpoint) ? 'Google' : new URL(sub.endpoint).hostname})` : 'non iscritto',
+      IOS ? (navigator.standalone ? 'aperta dalla Home' : 'aperta da Safari') : ''].filter(Boolean).join(' · ');
+  } catch (e) { return `controllo non riuscito: ${e.message}`; }
+}
 function frPushState() {
   const supported = pushSupported();
-  return { supported, ios: IOS, on: supported && pushOn(), busy: frUi.pushBusy, denied: supported && Notification.permission === 'denied' };
+  return { supported, ios: IOS, on: supported && pushOn(), busy: frUi.pushBusy, denied: supported && Notification.permission === 'denied', test: frUi.ptest || '', diag: frUi.pdiag || '' };
 }
 async function frAct(fn, okMsg) {
   try { await fn(); frUi.err = ''; if (okMsg) status(okMsg); } catch (e) { frUi.err = e.message; }
@@ -545,9 +556,15 @@ $('friendsPage').onclick = async e => {
   const t = e.target.closest('button'); if (!t) return;
   if (t.matches('[data-fr-invite]')) return frInvite();
   if (t.matches('[data-fr-ptest]')) {
-    try { const r = await cloudPushTest(); status(r.sent ? 'Prova mandata: tra poco arriva la notifica.' : 'Nessun dispositivo raggiungibile: spegni e riaccendi le notifiche.'); }
-    catch (er) { status(`Prova non riuscita: ${er.message}`); }
-    return;
+    t.disabled = true;
+    try {
+      const r = await cloudPushTest();
+      frUi.ptest = !r.devices ? 'Il cloud non ha nessun tuo dispositivo: spegni e riaccendi l\'interruttore.'
+        : (r.results || []).map(x => `${x.svc}${x.device ? ` (${x.device})` : ''}: ${x.status >= 200 && x.status < 300 ? 'consegnata ✓' : `rifiutata ${x.status || ''} ${x.reason || ''}`.trim()}`).join(' · ')
+          || (r.sent ? 'Prova mandata ✓' : 'Nessun dispositivo raggiungibile');
+    } catch (er) { frUi.ptest = `Prova non riuscita: ${er.message}`; }
+    frUi.pdiag = await pushDiag();
+    return drawFriends();
   }
   if (t.dataset.frMetric) { frUi.metric = t.dataset.frMetric; return drawFriends(); }
   if (t.dataset.frUnit) { frUi.unit = t.dataset.frUnit; return drawFriends(); }
