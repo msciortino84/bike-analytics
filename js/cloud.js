@@ -111,12 +111,19 @@ export async function cloudFriends() {
   const st = read();
   if (!cloudOn() || !st.token) return null;
   const r = await api('/v1/friends', { token: st.token });
-  const c = { at: Date.now(), code: r.code, friends: r.friends || [] };
+  const c = { at: Date.now(), code: r.code, friends: r.friends || [], findable: !!r.findable };
   try { localStorage.setItem(FR, JSON.stringify(c)); } catch { /* ok */ }
   return c;
 }
 export const cloudFriendAdd = code => api('/v1/friends/add', { method: 'POST', token: read().token, body: { code } });
 export const cloudFriendAccept = id => api('/v1/friends/accept', { method: 'POST', token: read().token, body: { id } });
+export const cloudFriendAddId = id => api('/v1/friends/add', { method: 'POST', token: read().token, body: { id } });
+// Cerca per nome tra chi usa KAIROS e si fa trovare; «Fammi trovare» (sì / no)
+export const cloudPeople = q => api(`/v1/people?q=${encodeURIComponent(q)}`, { token: read().token }).then(r => r.people || []);
+export async function cloudFindable(on) {
+  await api('/v1/findable', { method: 'POST', token: read().token, body: { on: !!on } });
+  const c = friendsCached(); if (c) try { localStorage.setItem(FR, JSON.stringify({ ...c, findable: !!on })); } catch { /* ok */ }
+}
 export const cloudFriendRemove = id => api('/v1/friends/remove', { method: 'POST', token: read().token, body: { id } });
 // Cosa vedono gli amici oltre ai valori riassunti: come stai (Readiness, HRV, FC a riposo) e peso (per i W/kg). Predefinito: no
 export const frShare = () => { try { return { health: false, kg: false, ...JSON.parse(localStorage.getItem('frShare')) }; } catch { return { health: false, kg: false }; } };

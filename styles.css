@@ -1622,3 +1622,13 @@ body.nav-mini #mainNav button { position: relative; }
 .fr-see .fr-sw { width: 100%; margin: 0; }
 .fr-chip { font-size: 13px; padding: 3px 9px; border-radius: 999px; background: color-mix(in srgb, var(--text) 6%, transparent); }
 .fr-ptest { font-size: 13.5px; margin: 8px 0 0; overflow-wrap: anywhere; }
+/* Amici: Invita → cerca per nome, poi WhatsApp */
+.fr-find { margin-top: 12px; padding: 10px 12px; border-radius: 10px; background: color-mix(in srgb, var(--accent) 6%, var(--bg)); }
+.fr-find input { width: 100%; box-sizing: border-box; font: inherit; font-size: 16px; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--text); }
+.fr-find #frFindRes { margin-top: 6px; }
+.fr-find #frFindRes:empty { display: none; }
+.fr-find .fr-row button { margin: 0; padding: 6px 12px; }
+.fr-st { font-size: 13px; color: var(--muted); white-space: nowrap; }
+.fr-wa { display: block; width: 100%; margin: 10px 0 0; }
+.fr-find .hint { margin: 6px 0 0; }
+.fr-code button.on { filter: brightness(.9); }

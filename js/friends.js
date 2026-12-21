@@ -75,18 +75,38 @@ export function frCodeFormat(v, { typing = true } = {}) {
   const raw = m ? m[1] + m[2] : t.replace(/[^A-Z0-9]/g, '').slice(0, 6);
   return raw.length > 3 || (raw.length === 3 && typing) ? `${raw.slice(0, 3)}-${raw.slice(3)}` : raw;
 }
-export function friendsPageHtml({ me, code, friends, incoming, outgoing, metric = 'h', cmp, unit = 'w', share, err, push }) {
+// Ricerca per nome (si apre con «Invita»): risultati con il pulsante giusto per ognuno
+export function findResHtml(list, q, err) {
+  if (err) return `<p class="fr-err">${esc(err)}</p>`;
+  if (!list) return q ? '<p class="hint">Scrivi almeno 3 lettere.</p>' : '';
+  if (!list.length) return '<p class="hint">Nessuno con questo nome tra chi si fa trovare. Mandagli il codice qui sotto.</p>';
+  const btn = p => p.state === 'ok' ? '<span class="fr-st">Già amici</span>'
+    : p.state === 'out' ? '<span class="fr-st">Richiesta inviata</span>'
+      : p.state === 'in' ? `<button type="button" class="primary" data-fr-acc="${esc(p.id)}">Accetta</button>`
+        : `<button type="button" class="primary" data-fr-ask="${esc(p.id)}">Invita</button>`;
+  return list.map(p => `<div class="fr-row">${av(p)}<div class="fr-nm"><b>${esc(p.name || p.id)}</b></div>${btn(p)}</div>`).join('');
+}
+function findHtml(find) {
+  if (!find?.open) return '';
+  return `<div class="fr-find">
+    <input id="frFindQ" type="search" placeholder="Cerca per nome, es. Luca" autocomplete="off" spellcheck="false" enterkeyhint="search" value="${esc(find.q || '')}">
+    <div id="frFindRes">${findResHtml(find.res, find.q, find.err)}</div>
+    <button type="button" class="fr-wa" data-fr-invite>Non lo trovi? Invia con WhatsApp 📲</button>
+    <p class="hint">Trovi solo chi usa KAIROS e ha acceso «Fammi trovare».</p></div>`;
+}
+export function friendsPageHtml({ me, code, friends, incoming, outgoing, metric = 'h', cmp, unit = 'w', share, err, push, find, findable }) {
   const people = [me, ...friends];
   const reqs = incoming.map(p => `<div class="fr-req">${av(p)}<div class="fr-nm"><b>${esc(p.name || p.id)}</b> vuole essere tuo amico</div>
       <button type="button" data-fr-rej="${esc(p.id)}">Rifiuta</button><button type="button" class="primary" data-fr-acc="${esc(p.id)}">Accetta</button></div>`).join('');
   const outs = outgoing.length ? `<p class="hint">In attesa che accettino: ${outgoing.map(p => `${esc(p.name || p.id)} <button type="button" class="linkbtn" data-fr-del="${esc(p.id)}" data-fr-what="la richiesta a">annulla</button>`).join(' · ')}</p>` : '';
   const top = `<div class="card fr-card">
     <div class="fr-code"><div><div class="hint">Il tuo codice amico</div><span class="fr-cd">${esc(code || '…')}</span></div>
-      <button type="button" class="primary" data-fr-invite ${code ? '' : 'disabled'}>Invita 📲</button></div>
+      <button type="button" class="primary${find?.open ? ' on' : ''}" data-fr-find aria-expanded="${find?.open ? 'true' : 'false'}">Invita 👥</button></div>
+    ${findHtml(find)}
     <form class="fr-add" data-fr-form><input id="frCode" placeholder="Codice amico, es. K7P-42X" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="7" inputmode="text" enterkeyhint="send"><button type="submit">Aggiungi</button></form>
     ${err ? `<p class="fr-err">${esc(err)}</p>` : ''}${reqs}${outs}</div>`;
   if (!friends.length) {
-    return `${top}<div class="card"><p class="hint">Ancora nessun amico. Mandagli il tuo codice con <b>Invita</b> oppure scrivi il suo qui sopra: quando accetta, qui confrontate la settimana, la fitness, la potenza migliore e la gara obiettivo.</p></div>${pushHtml(push)}${shareHtml(share)}`;
+    return `${top}<div class="card"><p class="hint">Ancora nessun amico. Tocca <b>Invita</b> per cercarlo per nome o mandargli il tuo codice, oppure scrivi il suo qui sopra: quando accetta, qui confrontate la settimana, la fitness, la potenza migliore e la gara obiettivo.</p></div>${pushHtml(push)}${shareHtml(share, findable)}`;
   }
   const M = METRICS[metric] || METRICS.h, rk = ranked(people, metric), max = Math.max(1, ...rk.map(p => M.val(weekOf(p))));
   const week = `<div class="card"><div class="fr-head"><h3>🏆 Settimana</h3><div class="seg mini">${Object.entries(METRICS).map(([k, x]) => `<button type="button" data-fr-metric="${k}" class="${k === metric ? 'on' : ''}">${x.lbl}</button>`).join('')}</div></div>
@@ -113,7 +133,7 @@ export function friendsPageHtml({ me, code, friends, incoming, outgoing, metric 
       <span class="fr-num">${Math.round((new Date(g.date + 'T12:00').getTime() - today) / 864e5)} gg</span></div>`).join('') : '<p class="hint">Nessuna gara obiettivo in arrivo.</p>'}</div>`;
   const list = `<div class="card"><h3>👥 I tuoi amici</h3>${friends.map(f => `<div class="fr-row">${av(f)}<div class="fr-nm"><b>${esc(f.name || f.id)}</b><small>${f.updated ? `dati del ${new Date(f.updated).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' })}` : 'nessun dato ancora'}</small></div>
       <button type="button" class="linkbtn danger-link" data-fr-del="${esc(f.id)}" data-fr-what="dagli amici">Togli</button></div>`).join('')}</div>`;
-  return top + week + fit + pw + health + gl + list + pushHtml(push) + shareHtml(share);
+  return top + week + fit + pw + health + gl + list + pushHtml(push) + shareHtml(share, findable);
 }
 
 // Notifiche su questo dispositivo: richieste ricevute e accettate
@@ -130,7 +150,7 @@ function pushHtml(p) {
   return `<div class="card"><h3>🔔 Notifiche</h3>${body}</div>`;
 }
 
-function shareHtml(share) {
+function shareHtml(share, findable) {
   const sw = (k, on, l) => `<label class="fr-sw"><input type="checkbox" data-fr-share="${k}"${on ? ' checked' : ''}> ${l}</label>`;
   const chips = a => a.map(t => `<span class="fr-chip">${t}</span>`).join('');
   return `<div class="card"><h3>🔐 Cosa vedono i tuoi amici</h3>
@@ -138,5 +158,6 @@ function shareHtml(share) {
     <div class="fr-see"><span class="fr-see-k no">✕ Mai</span><div>${chips(['Singole uscite', 'Mappe', 'Orari'])}</div></div>
     <div class="fr-see"><span class="fr-see-k">⚙ A scelta</span><div>
       ${sw('health', share.health, 'Come sto oggi: Readiness, HRV, FC a riposo')}
-      ${sw('kg', share.kg, 'Peso, per i W/kg')}</div></div></div>`;
+      ${sw('kg', share.kg, 'Peso, per i W/kg')}
+      <label class="fr-sw"><input type="checkbox" data-fr-findable${findable ? ' checked' : ''}> Fammi trovare per nome da chi usa KAIROS</label></div></div></div>`;
 }

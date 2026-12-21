@@ -43,10 +43,14 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS push (endpoint TEXT PRIMARY KEY, user_id TEXT NOT NULL, p256dh TEXT NOT NULL, auth TEXT NOT NULL, device TEXT, created INTEGER NOT NULL)`,
   `CREATE INDEX IF NOT EXISTS push_user ON push (user_id)`,
   `CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT NOT NULL)`,
+  // chi si fa trovare per nome da chi usa KAIROS (scelta dell'utente, spenta di partenza) e le ricerche fatte (limite)
+  `CREATE TABLE IF NOT EXISTS seek (user_id TEXT PRIMARY KEY, created INTEGER NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS seeks (user_id TEXT NOT NULL, at INTEGER NOT NULL)`,
 ];
 const CODE_ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // senza 0/O, 1/I/L: si leggono e si dettano senza errori
 const MAX_STATS = 8e3; // valori riassunti per gli amici: al massimo 8 kB
 const MAX_FRIENDS = 50;
+const MAX_SEEKS = 40; // ricerche per nome ogni 10 minuti
 const newCode = () => [...crypto.getRandomValues(new Uint8Array(6))].map(b => CODE_ABC[b % CODE_ABC.length]).join('');
 const cleanCode = c => String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12);
 // Il codice amico dell'utente (si crea la prima volta)
@@ -243,14 +247,40 @@ const routes = {
     const parse = t => { try { return JSON.parse(t); } catch { return null; } };
     const friends = results.map(r => ({ id: r.id, name: r.name, state: r.status === 'ok' ? 'ok' : r.a === s.id ? 'out' : 'in', since: r.created,
       ...(r.status === 'ok' && r.data ? { stats: { updated: r.updated, data: parse(r.data) } } : {}) }));
-    return [200, { code: code.slice(0, 3) + '-' + code.slice(3), friends }];
+    const seen = await env.DB.prepare('SELECT 1 AS y FROM seek WHERE user_id = ?').bind(s.id).first();
+    return [200, { code: code.slice(0, 3) + '-' + code.slice(3), friends, findable: !!seen }];
+  },
+  // Fammi trovare per nome (sì / no)
+  'POST /v1/findable': async (req, env, s) => {
+    const b = await body(req);
+    await env.DB.prepare(b.on ? 'INSERT INTO seek (user_id, created) VALUES (?, ?) ON CONFLICT(user_id) DO NOTHING' : 'DELETE FROM seek WHERE user_id = ? AND ? > 0').bind(s.id, Date.now()).run();
+    return [200, { findable: !!b.on }];
+  },
+  // Cerca per nome tra chi si fa trovare: ?q= almeno 3 lettere → al massimo 10 persone, con lo stato dell'amicizia
+  'GET /v1/people': async (req, env, s) => {
+    const q = String(new URL(req.url).searchParams.get('q') || '').trim().replace(/\s+/g, ' ').slice(0, 40);
+    if (q.replace(/[^\p{L}\p{N}]/gu, '').length < 3) return [400, { error: 'scrivi almeno 3 lettere' }];
+    const now = Date.now();
+    const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM seeks WHERE user_id = ? AND at > ?').bind(s.id, now - 600e3).first();
+    if (n.n >= MAX_SEEKS) return [429, { error: 'troppe ricerche: riprova tra qualche minuto' }];
+    await env.DB.batch([env.DB.prepare('INSERT INTO seeks (user_id, at) VALUES (?, ?)').bind(s.id, now), env.DB.prepare('DELETE FROM seeks WHERE at < ?').bind(now - 600e3)]);
+    const like = '%' + q.replace(/[\\%_]/g, c => '\\' + c) + '%';
+    const { results } = await env.DB.prepare(`SELECT u.id, u.name, f.a, f.status FROM seek k JOIN users u ON u.id = k.user_id
+        LEFT JOIN friends f ON (f.a = ? AND f.b = u.id) OR (f.b = ? AND f.a = u.id)
+      WHERE u.id != ? AND u.name LIKE ? ESCAPE '\\' ORDER BY u.name LIMIT 10`).bind(s.id, s.id, s.id, like).all();
+    return [200, { people: results.map(r => ({ id: r.id, name: r.name, state: !r.status ? null : r.status === 'ok' ? 'ok' : r.a === s.id ? 'out' : 'in' })) }];
   },
   // Richiesta di amicizia col codice dell'altro: { code }. Se l'altro aveva già chiesto a me, diventiamo amici subito.
   'POST /v1/friends/add': async (req, env, s, ctx) => {
     const b = await body(req), now = Date.now(), code = cleanCode(b.code);
-    const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM tries WHERE user_id = ? AND at > ?').bind(s.id, now - 3600e3).first();
-    if (n.n >= 10) return [429, { error: 'troppi codici sbagliati: riprova tra un\'ora' }];
-    const t = code && await env.DB.prepare('SELECT user_id FROM codes WHERE code = ?').bind(code).first();
+    // dall'elenco «Cerca per nome»: { id } di chi si fa trovare
+    const t = b.id != null ? await env.DB.prepare('SELECT user_id FROM seek WHERE user_id = ?').bind(String(b.id)).first() : await (async () => {
+      const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM tries WHERE user_id = ? AND at > ?').bind(s.id, now - 3600e3).first();
+      if (n.n >= 10) return 'limit';
+      return code ? env.DB.prepare('SELECT user_id FROM codes WHERE code = ?').bind(code).first() : null;
+    })();
+    if (t === 'limit') return [429, { error: 'troppi codici sbagliati: riprova tra un\'ora' }];
+    if (!t && b.id != null) return [404, { error: 'persona non trovata' }];
     if (!t) {
       await env.DB.batch([env.DB.prepare('INSERT INTO tries (user_id, at) VALUES (?, ?)').bind(s.id, now), env.DB.prepare('DELETE FROM tries WHERE at < ?').bind(now - DAY)]);
       return [404, { error: 'codice non trovato' }];
@@ -323,7 +353,7 @@ const routes = {
   },
   // Cancella tutto di sé: utente, sessioni, accessi, amicizie e valori per gli amici
   'DELETE /v1/me': async (req, env, s) => {
-    await env.DB.batch(['access', 'sessions', 'usage', 'profile', 'diag', 'days', 'codes', 'tries', 'stats', 'push'].map(t => env.DB.prepare(`DELETE FROM ${t} WHERE user_id = ?`).bind(s.id))
+    await env.DB.batch(['access', 'sessions', 'usage', 'profile', 'diag', 'days', 'codes', 'tries', 'stats', 'push', 'seek', 'seeks'].map(t => env.DB.prepare(`DELETE FROM ${t} WHERE user_id = ?`).bind(s.id))
       .concat(env.DB.prepare('DELETE FROM friends WHERE a = ? OR b = ?').bind(s.id, s.id), env.DB.prepare('DELETE FROM users WHERE id = ?').bind(s.id)));
     return [200, { ok: true }];
   },
