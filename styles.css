@@ -1704,3 +1704,11 @@ body.nav-mini #mainNav button { position: relative; }
 /* Kloud: la K con i colori di KAIROS (come l'anello del logo) */
 .kk { font-weight: 900; font-size: 1.18em; line-height: 1; background: linear-gradient(135deg, #1f9d55 15%, #2f6fde 38%, #7b3fbf 52%, #d64545 66%, #d98a00 85%); -webkit-background-clip: text; background-clip: text; color: transparent; }
 #cloudState { white-space: pre-line; }
+/* Condivisione (Kloud) */
+.cs-intro { margin: 0 0 4px; }
+.cs-prev { display: block; margin-top: 12px; padding: 0; font-size: 14px; }
+.cs-box { margin-top: 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; }
+.cs-view dd { font-weight: 500; }
+.cs-lock { color: var(--muted); font-weight: 400; }
+.cs-priv { display: block; margin: 4px 4px 0; font-size: 13px; }
+.cs-box .hint { margin: 8px 0 0; }

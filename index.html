@@ -52,6 +52,7 @@
     <button type="button" id="navCloud" class="nav-grp" title="Kloud" aria-expanded="true" aria-controls="navCloudSub" hidden><span class="nav-i">☁️</span><span class="nav-l"><span class="kk">K</span>loud</span><span class="nav-car" aria-hidden="true">›</span></button>
     <div id="navCloudSub" class="nav-subs" hidden>
       <button data-tab="cme" class="nav-sub" title="Il mio cloud"><span class="nav-i">⚙️</span><span class="nav-l">Il mio cloud</span></button>
+      <button data-tab="cshare" class="nav-sub cl-on" title="Condivisione"><span class="nav-i">🔐</span><span class="nav-l">Condivisione</span></button>
       <button data-tab="cdev" class="nav-sub cl-on" title="Dispositivi"><span class="nav-i">📱</span><span class="nav-l">Dispositivi</span></button>
       <button data-tab="cbug" class="nav-sub cl-on cl-user" title="Segnala un problema"><span class="nav-i">💬</span><span class="nav-l">Segnala un problema</span></button>
       <button data-tab="creports" class="nav-sub cl-on cl-admin" title="Segnalazioni"><span class="nav-i">💬</span><span class="nav-l">Segnalazioni</span><span class="nav-bdg" id="repBadge" hidden></span></button>
@@ -182,17 +183,13 @@
         <div class="pu-row"><span class="hint" style="margin:0">Con intervals.icu, da questo dispositivo</span><button type="button" class="pu-test" id="cmSyncNow">Sincronizza ora</button></div>
       </div>
       <div id="cmPush"></div>
-      <div class="card" id="cmShare" hidden>
-        <h3>Con l'amministratore</h3>
-        <label class="fr-sw"><input type="checkbox" id="cloudHz"><span>Mostra come sto<small>Readiness, sonno, HRV e FC a riposo degli ultimi 28 giorni</small></span></label>
-        <a class="fr-priv" href="privacy.html" target="_blank" rel="noopener">Cosa vede l'amministratore ›</a>
-      </div>
       <div class="card" id="cmDevCard" hidden>
         <h3>Questo dispositivo</h3>
         <div class="cm-act"><div class="cm-nm"><b id="cmDev"></b><small id="cmDevSub"></small></div><button type="button" id="cloudToggle" class="cm-btn"></button></div>
         <div class="cm-act cm-danger" id="cmDelRow"><div class="cm-nm"><b>Elimina i miei dati</b><small>Cancella dal cloud accessi, impostazioni, amicizie e segnalazioni.</small></div><button type="button" id="cloudDel" class="cm-btn cm-del">Elimina</button></div>
       </div>
     </section>
+    <section id="tab-cshare" class="tab"><div id="cShare"></div></section>
     <section id="tab-cdev" class="tab"><div class="card">
       <h3>📱 I tuoi dispositivi</h3>
       <div id="cDevs"><p class="hint">Caricamento…</p></div>

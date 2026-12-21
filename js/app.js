@@ -19,11 +19,11 @@ import { cloudDevice, cloudCountMany, cloudReady, cloudOn, cloudUser, cloudHello
   cloudDevices, cloudDeviceRemove, cloudReport, cloudMyReports, cloudAdminReports, cloudAdminReport } from './cloud.js';
 import { friendsCardHtml, friendsPageHtml, findResHtml, mondayIso, frCodeFormat } from './friends.js';
 import { usersHtml, userHtml } from './cloudadmin.js';
-import { devicesHtml, accessHtml, bugHtml, reportsHtml, pushHtml, syncMeHtml } from './cloudme.js';
+import { devicesHtml, accessHtml, sharePageHtml, bugHtml, reportsHtml, pushHtml, syncMeHtml } from './cloudme.js';
 import { initGuide, guideGo } from './guide.js';
 import { habits, renderHabits, buildPlan, tssRate, setRoad, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange, blockWindow } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v380.01';
+const APP_VERSION = 'v381';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -200,7 +200,7 @@ function chart(id, cfg) {
 // schede: i pulsanti del menu e l'ingranaggio delle impostazioni nell'intestazione
 const TAB_BTNS = 'nav button[data-tab]';
 // nome della pagina nell'intestazione, accanto al ☰
-const PAGE_TITLES = { dash: 'Dashboard', ana: 'Analisi', plan: 'Piano', cal: 'Calendario', acts: 'Attività', friends: 'Amici', cme: 'Il mio cloud', cdev: 'Dispositivi', cbug: 'Segnala un problema', creports: 'Segnalazioni', cusers: 'Utenti', set: 'Impostazioni', guide: 'Guida', detail: 'Dettaglio' };
+const PAGE_TITLES = { dash: 'Dashboard', ana: 'Analisi', plan: 'Piano', cal: 'Calendario', acts: 'Attività', friends: 'Amici', cme: 'Il mio cloud', cshare: 'Condivisione', cdev: 'Dispositivi', cbug: 'Segnala un problema', creports: 'Segnalazioni', cusers: 'Utenti', set: 'Impostazioni', guide: 'Guida', detail: 'Dettaglio' };
 function setPageTitle(tab) { document.body.dataset.tab = tab; const t = PAGE_TITLES[tab] || ''; $('pageTitle').textContent = t; document.title = t ? `Kairos · ${t}` : 'Kairos'; }
 // Menu laterale. Schermo largo: sempre visibile, la freccia lo riduce a sole icone (scelta salvata sul dispositivo).
 // Telefono e tablet stretto: si apre col ☰ sopra la pagina e si chiude toccando una voce, fuori dal menu o con Esc.
@@ -241,6 +241,7 @@ document.querySelectorAll(TAB_BTNS).forEach(b => b.onclick = () => {
   if (b.dataset.tab === 'cusers') drawCloudUsers();
   if (b.dataset.tab === 'cme') { drawCloud(); if (pushSupported() && pushOn()) pushDiag().then(d => { frUi.pdiag = d; drawCmPush(); }); }
   if (b.dataset.tab === 'cdev') drawDevs();
+  if (b.dataset.tab === 'cshare') { shUi.open = false; drawShare(); }
   if (b.dataset.tab === 'cbug') { bugUi.sent = false; bugUi.err = ''; drawBug(); }
   if (b.dataset.tab === 'creports') drawReports();
   if (b.dataset.tab === 'friends') { drawFriends(); refreshFriends(true); }
@@ -399,16 +400,46 @@ async function myFriendStats({ p, wellRaw, rd, acts }) {
     ready: rd.get(k) ?? null, hrv: w.hrv ?? null, rhr: w.restingHR ?? null, kg: settings.weight || null };
 }
 // agli amici solo quello che scelgo di condividere (io nella mia app vedo sempre tutto)
-const frSend = s => { if (!s) return s; const sh = frShare(), o = { ...s };
-  if (!sh.health) { delete o.ready; delete o.hrv; delete o.rhr; }
+// Ogni voce spenta in Condivisione non parte; «hide» dice agli amici cosa non condividi (lì compare 🔒)
+const frSend = s => { if (!s) return s; const sh = frShare(), o = { ...s }, hide = [];
+  if (!sh.week) { delete o.week; hide.push('week'); }
+  if (!sh.fit) { ['ctl', 'atl', 'form', 'fit', 'fitTo'].forEach(k => delete o[k]); hide.push('fit'); }
+  if (!sh.pw) { delete o.pw; hide.push('pw'); }
+  if (!sh.goal) { delete o.goal; hide.push('goal'); }
+  if (!sh.health) { delete o.ready; delete o.hrv; delete o.rhr; hide.push('health'); }
   if (!sh.kg || !o.kg) delete o.kg;
+  if (hide.length) o.hide = hide;
   return o; };
+// Pagina Condivisione (Kloud)
+const shUi = { open: false };
+function drawShare() {
+  if (!document.querySelector('#tab-cshare.active')) return;
+  if (!friendsCached() && cloudUser()) refreshFriends(true).then(() => { if (friendsCached()) drawShare(); });
+  $('cShare').innerHTML = sharePageHtml({ share: frShare(), findable: friendsCached() ? !!friendsCached().findable : true, admin: !!cloudUser()?.admin, hz: cloudHealth() === '1', preview: frMe ? frSend(frMe) : null, open: shUi.open });
+}
+$('cShare').onclick = e => { if (e.target.closest('[data-sh-prev]')) { shUi.open = !shUi.open; drawShare(); } };
+$('cShare').addEventListener('change', async e => {
+  const t = e.target;
+  if (t.dataset.sh) {
+    setFrShare({ [t.dataset.sh]: t.checked });
+    status(t.checked ? 'Gli amici lo vedranno dal prossimo aggiornamento.' : 'Non è più visibile agli amici.');
+    drawShare(); render(); // ricalcola e rimanda i valori riassunti
+  } else if (t.matches('[data-sh-find]')) {
+    const on = t.checked;
+    try { await cloudFindable(on); status(on ? 'Ora chi usa KAIROS ti trova cercando il tuo nome.' : 'Non ti trovano più per nome: solo con il tuo codice.'); }
+    catch (er) { t.checked = !on; status(`Non riesco a cambiarlo: ${er.message}`); }
+  } else if (t.matches('[data-sh-hz]')) {
+    setCloudHealth(t.checked); drawCloudAsk();
+    status(t.checked ? 'L\'amministratore vedrà come stai.' : 'Come stai resta privato.');
+    if (cloudLast) try { await cloudDaily(cloudLast); } catch { /* ok */ }
+  }
+});
 // Una volta: «l'amministratore può vedere come stai?» (in Dashboard, finché non rispondi; poi in Impostazioni)
 function drawCloudAsk() {
   const box = $('cloudAsk');
   box.hidden = !(cloudOn() && cloudUser() && cloudHealth() == null);
   if (box.hidden) return;
-  box.innerHTML = `<p><b>☁️ Come stai, visibile all'amministratore?</b> Readiness, sonno, HRV e FC a riposo degli ultimi 28 giorni: servono a capire se i dati arrivano e a darti una mano. Puoi cambiare idea in ☁️ Kloud → Il mio cloud.</p>
+  box.innerHTML = `<p><b>☁️ Come stai, visibile all'amministratore?</b> Readiness, sonno, HRV e FC a riposo degli ultimi 28 giorni: servono a capire se i dati arrivano e a darti una mano. Puoi cambiare idea in ☁️ Kloud → Condivisione.</p>
     <div class="cloud-btns"><button type="button" class="primary" data-ch="1">Sì</button><button type="button" data-ch="0">No</button></div>`;
 }
 $('cloudAsk').onclick = async e => {
@@ -434,7 +465,7 @@ const navCloudOpen = () => { try { return localStorage.getItem('navCloud') !== '
 // visibile a chi è collegato a intervals; scollegato dal cloud resta solo «Il mio cloud» (per ricollegarsi)
 function drawNavCloud() {
   const vis = cloudReady() && loggedIn(), con = vis && cloudOn() && !!cloudUser(), adm = con && !!cloudUser()?.admin;
-  const open = navCloudOpen() || /^c(me|dev|bug|reports|users)$/.test(document.body.dataset.tab || '');
+  const open = navCloudOpen() || /^c(me|share|dev|bug|reports|users)$/.test(document.body.dataset.tab || '');
   $('navCloud').hidden = !vis; $('navCloudSub').hidden = !vis || !open;
   $('navCloud').setAttribute('aria-expanded', String(open));
   $('navCloudSub').querySelectorAll('.cl-on').forEach(b => { b.hidden = !con || (b.classList.contains('cl-admin') && !adm) || (b.classList.contains('cl-user') && adm); });
@@ -508,7 +539,7 @@ function drawCloud() {
   drawNavCloud();
   const card = $('cloudCard'), show = cloudReady() && loggedIn();
   card.hidden = $('cmDevCard').hidden = $('cmSync').hidden = !show;
-  if (!show) { $('cmShare').hidden = true; $('cmPush').innerHTML = ''; return; }
+  if (!show) { $('cmPush').innerHTML = ''; return; }
   const u = cloudUser(), on = cloudOn(), con = on && !!u;
   const ini = String(u?.name || '').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase();
   $('cmAv').textContent = con && ini ? ini : '☁️'; $('cmAv').classList.toggle('on', con);
@@ -517,8 +548,6 @@ function drawCloud() {
   $('cloudState').textContent = !on ? 'Su questo dispositivo il cloud non registra nulla.' : u ? [u.admin ? 'Amministratore' : 'Utente KAIROS', since && `Da ${since}`, u.n > 1 && `${u.n} accessi`].filter(Boolean).join('\n') : 'Collegamento in corso…';
   $('cmPill').textContent = con ? 'Collegato' : on ? '…' : 'Scollegato'; $('cmPill').classList.toggle('on', con);
   // «come sto» all'amministratore: non serve all'amministratore stesso
-  $('cmShare').hidden = !con || !!u.admin;
-  $('cloudHz').checked = cloudHealth() === '1';
   $('cmDev').textContent = cloudDevice();
   $('cmDevSub').textContent = on ? 'Registra accessi, impostazioni e sincronizzazione' : 'Scollegato dal cloud';
   $('cloudToggle').textContent = on ? 'Scollega' : 'Collega';
@@ -558,11 +587,6 @@ $('cloudUsers').onclick = e => {
   if (!was) { b.classList.add('on'); openCloudUser(id); }
 };
 $('cloudReload').onclick = () => drawCloudUsers();
-$('cloudHz').onchange = async () => {
-  setCloudHealth($('cloudHz').checked); drawCloud(); drawCloudAsk();
-  status($('cloudHz').checked ? 'L\'amministratore vedrà come stai.' : 'Come stai resta privato.');
-  if (cloudLast) try { await cloudDaily(cloudLast); } catch { /* ok */ }
-};
 $('cloudToggle').onclick = async () => {
   if (cloudOn()) { if (!confirm('Scollegare questo dispositivo dal cloud di KAIROS?')) return; await cloudSetOff(true); status('Scollegato dal cloud.'); drawCloud(); }
   else { await cloudSetOff(false); status('Collegamento al cloud…'); await cloudGo(true); status(cloudUser() ? 'Collegato al cloud.' : 'Non riesco a collegarmi al cloud: riprova più tardi.'); }
@@ -677,6 +701,7 @@ async function frInvite() {
 $('friendsPage').onclick = async e => {
   const t = e.target.closest('button'); if (!t) return;
   if (t.matches('[data-fr-invite]')) return frInvite();
+  if (t.matches('[data-fr-goshare]')) return document.querySelector('#mainNav [data-tab="cshare"]')?.click();
   if (t.matches('[data-fr-find]')) { frUi.find.open = !frUi.find.open; drawFriends(); if (frUi.find.open) $('frFindQ')?.focus(); return; }
   if (t.dataset.frAsk) {
     t.disabled = true;
@@ -762,17 +787,6 @@ $('friendsPage').addEventListener('submit', e => {
 });
 $('friendsPage').addEventListener('change', async e => {
   if (e.target.matches('[data-fr-cmp]')) { frUi.cmp = e.target.value; e.target.blur(); return drawFriends(); }
-  if (e.target.matches('[data-fr-findable]')) {
-    const on = e.target.checked;
-    try { await cloudFindable(on); status(on ? 'Ora chi usa KAIROS ti trova cercando il tuo nome.' : 'Non ti trovano più per nome: solo con il tuo codice.'); }
-    catch (er) { e.target.checked = !on; status(`Non riesco a cambiarlo: ${er.message}`); }
-    return;
-  }
-  if (e.target.matches('[data-fr-share]')) {
-    setFrShare({ [e.target.dataset.frShare]: e.target.checked });
-    status(e.target.checked ? 'Gli amici lo vedranno dal prossimo aggiornamento.' : 'Non è più visibile agli amici.');
-    render(); // ricalcola e rimanda i valori riassunti
-  }
 });
 $('friendsMini').onclick = e => { if (e.target.closest('[data-fr-open]')) document.querySelector('#mainNav [data-tab=friends]')?.click(); };
 // link d'invito (?amico=CODICE): il codice va nella pagina Amici appena il cloud è collegato
