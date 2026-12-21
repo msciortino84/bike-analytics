@@ -1,7 +1,7 @@
 import { ico } from './icons.js';
 // Amici: pagina e scheda della Dashboard. Solo disegno (HTML); dati e pulsanti li gestisce l'app.
 // Ogni persona: { id, name, me?, s: valori riassunti, updated }. I valori riassunti (s) li manda ognuno dalla sua app:
-//   week { from, h (secondi), km, up (m), load, n }, wks { from (lunedì), h [secondi], t [TSS] } (ultime 12 settimane), ctl, atl, form, fit [fitness degli ultimi 91 giorni], fitTo (giorno),
+//   week { from, h (secondi), km, up (m), load, n }, wks { from (lunedì), h [secondi], t [TSS] } (ultime 6 settimane; le app vecchie ne mandano 12), ctl, atl, form, fit [fitness degli ultimi 91 giorni], fitTo (giorno),
 //   goal { name, date }, pw { 5, 60, 300, 1200 } (watt migliori delle ultime 6 settimane);
 //   solo se la persona lo condivide: ready, hrv, rhr (come sta oggi) e kg (peso, per i W/kg).
 //   hide: le voci che la persona ha spento in Condivisione (week, fit, pw, goal, health): lì si mostra 🔒.
@@ -105,10 +105,10 @@ export function bindFrCharts(root) {
 const PW = [[5, '5″'], [60, '1′'], [300, '5′'], [1200, '20′']];
 const it1 = v => v.toFixed(1).replace('.', ',');
 
-// Ultime 12 settimane: ore o TSS di ogni settimana, una linea per atleta (le settimane allineate per data)
+// Ultime 6 settimane (42 giorni, come il resto della pagina): ore o TSS di ogni settimana, una linea per atleta (le settimane allineate per data)
 function weeksSvg(people, key) {
   const W = 340, H = 130, L = 26, B = 16, mon = new Date(mondayIso() + 'T12:00'), D7 = 7 * 864e5;
-  const weeks = Array.from({ length: 12 }, (_, i) => mon.getTime() - (11 - i) * D7);
+  const N = 6, weeks = Array.from({ length: N }, (_, i) => mon.getTime() - (N - 1 - i) * D7);
   const series = people.map(p => {
     const w = p.s?.wks; if (!w?.from || !Array.isArray(w[key])) return null;
     const f = new Date(w.from + 'T12:00').getTime();
@@ -117,19 +117,19 @@ function weeksSvg(people, key) {
   }).filter(Boolean);
   if (!series.length) return '<p class="hint">Ancora nessun dato: arriva quando gli amici aprono KAIROS.</p>';
   const all = series.flatMap(x => x.pts.filter(v => v != null)), step = key === 'h' ? 2 : 100, hi = Math.max(step, Math.ceil(Math.max(...all) / step) * step);
-  const X = i => L + i / 11 * (W - L - 6), Y = v => 6 + (1 - v / hi) * (H - B - 10);
+  const X = i => L + i / (N - 1) * (W - L - 16), Y = v => 6 + (1 - v / hi) * (H - B - 10);
   const fmt = v => (key === 'h' ? fmtH(v * 3600) : n0(v));
   const grid = [0, hi / 2, hi].map(v => `<line x1="${L}" x2="${W}" y1="${Y(v)}" y2="${Y(v)}"/><text x="0" y="${Y(v) + 3}">${key === 'h' ? `${Math.round(v)}h` : Math.round(v)}</text>`).join('');
-  const lab = weeks.map((t, i) => (i % 3 === 0 ? `<text x="${X(i) - 8}" y="${H - 2}">${new Date(t).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' }).replace('.', '')}</text>` : '')).join('');
+  const lab = weeks.map((t, i) => `<text x="${i < N - 1 ? X(i) - 8 : X(i) + 4}" y="${H - 2}"${i < N - 1 ? '' : ' text-anchor="end"'}>${new Date(t).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' }).replace('.', '')}</text>`).join('');
   const lines = series.map(({ p, pts }) => {
     let d = '', pen = false; pts.forEach((v, i) => { if (v == null) { pen = false; return; } d += `${pen ? 'L' : 'M'}${X(i).toFixed(1)} ${Y(v).toFixed(1)}`; pen = true; });
     return `<path d="${d}" fill="none" stroke="${frColor(p)}" stroke-width="${p.me ? 2.8 : 2.4}" stroke-linejoin="round"/>${pts.map((v, i) => (v == null ? '' : `<circle cx="${X(i).toFixed(1)}" cy="${Y(v).toFixed(1)}" r="2.2" fill="${frColor(p)}"/>`)).join('')}`;
   }).join('');
-  const leg = series.map(({ p, pts }) => { const ok = pts.slice(0, 11).filter(v => v != null), last = pts[11];
+  const leg = series.map(({ p, pts }) => { const ok = pts.slice(0, N - 1).filter(v => v != null), last = pts[N - 1];
     return `<span><b style="color:${frColor(p)}">━</b> ${esc(shortName(p))} <i class="fr-v">${last == null ? '–' : fmt(last)}</i> ${ok.length ? `· media ${fmt(ok.reduce((a, b) => a + b, 0) / ok.length)}` : ''}</span>`; }).join('');
-  const meta = { W, top: 11, bot: H - B, x: weeks.map((t, i) => +X(i).toFixed(1)), d: weeks.map((t, i) => (i === 11 ? 'questa settimana' : `sett. del ${new Date(t).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' }).replace('.', '')}`)),
+  const meta = { W, top: 11, bot: H - B, x: weeks.map((t, i) => +X(i).toFixed(1)), d: weeks.map((t, i) => (i === N - 1 ? 'questa settimana' : `sett. del ${new Date(t).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' }).replace('.', '')}`)),
     y: series.map(({ pts }) => pts.map(v => (v == null ? null : +Y(v).toFixed(1)))), s: series.map(({ pts }) => pts.map(v => (v == null ? '–' : fmt(v)))) };
-  return chartBox(meta, `<svg class="fr-fit" viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Ultime 12 settimane"><g class="fr-grid">${grid}${lab}</g>${lines}${scrubSvg(series)}</svg><div class="fr-leg">${leg}</div>`) + '<p class="hint">Primo valore: questa settimana, in corso · media: le 11 settimane concluse.</p>';
+  return chartBox(meta, `<svg class="fr-fit" viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Ultime 6 settimane"><g class="fr-grid">${grid}${lab}</g>${lines}${scrubSvg(series)}</svg><div class="fr-leg">${leg}</div>`) + '<p class="hint">Primo valore: settimana in corso · media delle 5 concluse.</p>';
 }
 // W/kg delle ultime 6 settimane: tutti (il migliore in verde) o tu e un amico, con la differenza
 function wkgHtml(people) {
@@ -208,9 +208,9 @@ export function friendsPageHtml({ me, code, friends, incoming, outgoing, metric 
   const bar = `<div class="card fr-bar fr-wide"><span class="fr-dt">Confronta</span>${pickHtml(friends, pick)}</div>`;
   const fit = `<div class="card"><div class="fr-head"><h3>${ico('trend')} Fitness · 42 gg</h3></div>
     ${fitSvg(chosen)}${fitLock.length ? `<p class="hint">${ico('lucchetto')} Non condividono la fitness: ${fitLock.map(p => esc(shortName(p))).join(', ')}</p>` : ''}</div>`;
-  // ultime 12 settimane (tutti o tu e un amico) e potenza delle ultime 6 settimane
+  // ultime 6 settimane (le persone scelte) e potenza delle ultime 6 settimane
   const wpeople = chosen;
-  const weeks = `<div class="card"><div class="fr-head"><h3>${ico('barre')} Ultime 12 settimane</h3><div class="seg mini"><button type="button" data-fr-wkm="h" class="${wkm === 'h' ? 'on' : ''}">Ore</button><button type="button" data-fr-wkm="t" class="${wkm === 't' ? 'on' : ''}">TSS</button></div></div>
+  const weeks = `<div class="card"><div class="fr-head"><h3>${ico('barre')} Settimane · 42 gg</h3><div class="seg mini"><button type="button" data-fr-wkm="h" class="${wkm === 'h' ? 'on' : ''}">Ore</button><button type="button" data-fr-wkm="t" class="${wkm === 't' ? 'on' : ''}">TSS</button></div></div>
     ${weeksSvg(wpeople, wkm)}${wpeople.some(p => hid(p, 'week')) ? `<p class="hint">${ico('lucchetto')} Non condividono le settimane: ${wpeople.filter(p => hid(p, 'week')).map(p => esc(shortName(p))).join(', ')}</p>` : ''}</div>`;
   const kgOk = me.s?.kg > 0 && friends.some(f => f.s?.kg > 0 && f.s?.pw && !hid(f, 'pw')), unit = kgOk && pwu === 'kg' ? 'kg' : 'w';
   const best = Object.fromEntries(PW.map(([s]) => [s, Math.max(...chosen.map(p => (hid(p, 'pw') ? 0 : p.s?.pw?.[s] ?? 0)))]));
@@ -233,7 +233,7 @@ export function friendsPageHtml({ me, code, friends, incoming, outgoing, metric 
   const rpeople = chosen.filter(p => !p.me); // solo le uscite degli amici: le tue sono già in Attività
   const rl = rpeople.flatMap(p => (p.s?.rides || []).map(r => ({ p, r }))).sort((a, b) => b.r.d.localeCompare(a.r.d)).slice(0, 15);
   const rlock = rpeople.filter(p => hid(p, 'rides'));
-  const rides = `<div class="card fr-wide"><div class="fr-head"><h3>${ico('bici')} Le uscite dei tuoi amici</h3></div><div class="fr-rides">
+  const rides = `<div class="card"><div class="fr-head"><h3>${ico('bici')} Le uscite dei tuoi amici</h3></div><div class="fr-rides">
     ${rl.length ? rl.map(({ p, r }) => { const key = `${p.id}|${r.d}|${r.s}`, more = hasMore(r), open = more && ride === key;
       return `<div class="fr-ride${more ? ' more' : ''}${open ? ' open' : ''}"${more ? ` data-fr-ride="${esc(key)}" role="button" tabindex="0" aria-expanded="${open}"` : ''}>${av(p)}<div class="fr-nm"><div class="fr-rl"><b>${esc(r.n || (r.o ? 'All\'aperto' : 'Rulli'))}${more ? '<i class="fr-chev"></i>' : ''}</b><em>${fmtH(r.s)}</em></div>
       <small>${p.me ? 'Tu' : esc(shortName(p))} · ${new Date(r.d + 'T12:00').toLocaleDateString('it-IT', { weekday: 'short', day: 'numeric', month: 'short' }).replace('.', '')} · ${ico(r.o ? 'albero' : 'casa')}</small>
@@ -241,7 +241,25 @@ export function friendsPageHtml({ me, code, friends, incoming, outgoing, metric 
       : !rpeople.length ? '<p class="hint">Scegli almeno un amico in Confronta.</p>' : rlock.length === rpeople.length ? '' : '<p class="hint">Nessuna uscita negli ultimi 14 giorni.</p>'}</div>
     ${rlock.length ? `<p class="hint">${ico('lucchetto')} Non condividono le uscite: ${rlock.map(p => esc(shortName(p))).join(', ')}</p>` : ''}</div>`;
   // ordine: chi sei e chi inviti, cosa confronti, poi a coppie dalla settimana alle uscite
-  return inbox + top + bar + week + health + fit + weeks + pw + gl + rides + list + shareHtml(share);
+  return inbox + top + bar + week + health + fit + weeks + pw + gl + totHtml(chosen) + rides + list + shareHtml(share);
+}
+
+// Statistiche a confronto: una colonna per persona (tu e gli amici scelti), solo bici
+const tH = s => { const m = Math.round((s || 0) / 60); return `${n0(Math.floor(m / 60))}h${String(m % 60).padStart(2, '0')}`; };
+const tKm = v => `${v >= 1000 ? n0(v) : it1(v)} km`;
+function totHtml(people) {
+  const yr = new Date().getFullYear(), T = p => (hid(p, 'tot') ? 'lock' : p.s?.tot || null);
+  const avg = v => { const x = Math.round(v / 6 * 10) / 10; return Number.isInteger(x) ? String(x) : it1(x); };
+  const row = (l, f) => `<tr><td>${l}</td>${people.map(p => { const t = T(p); return `<td>${t === 'lock' ? ico('lucchetto') : t ? f(t) ?? '–' : '–'}</td>`; }).join('')}</tr>`;
+  const sec = l => `<tr class="sec"><td colspan="${people.length + 1}">${l}</td></tr>`;
+  // l'anno: se i dati dell'amico sono ancora dell'anno scorso non valgono per quest'anno
+  const per = (k, l) => { const g = t => (k === 'y' && t.yr !== yr ? null : t[k]);
+    return sec(l) + row('Uscite', t => (g(t) ? n0(g(t).n) : null)) + row('Distanza', t => (g(t) ? tKm(g(t).km) : null)) + row('Dislivello', t => (g(t) ? `${n0(g(t).up)} m` : null)) + row('Tempo', t => (g(t) ? tH(g(t).s) : null)); };
+  return `<div class="card"><h3>${ico('lista')} Statistiche a confronto</h3><div class="fr-totw"><table class="fr-tot"><tr><th></th>${people.map(p => `<th>${av(p)}<span style="color:${frColor(p)}">${esc(shortName(p))}</span></th>`).join('')}</tr>
+    ${sec('42 gg · a settimana')}${row('Uscite', t => (t.w6 ? avg(t.w6.n) : null))}${row('Distanza', t => (t.w6 ? `${it1(t.w6.km / 6)} km` : null))}${row('Dislivello', t => (t.w6 ? `${n0(t.w6.up / 6)} m` : null))}${row('Tempo', t => (t.w6 ? fmtH(t.w6.s / 6) : null))}
+    ${sec('Record · in un\'uscita')}${row('Distanza', t => (t.rec ? tKm(t.rec.km) : null))}${row('Dislivello', t => (t.rec ? `${n0(t.rec.up)} m` : null))}${row('Tempo', t => (t.rec ? fmtH(t.rec.s) : null))}
+    ${per('y', String(yr))}${per('all', 'Da sempre')}</table></div>
+    <p class="hint">Solo bici · dislivello all'aperto. «–»: l'amico deve ancora aggiornare KAIROS.</p></div>`;
 }
 
 // Uscita aperta: numeri, tempo nelle zone di potenza e sforzi migliori a confronto con i tuoi (ultime 6 settimane)
@@ -262,7 +280,7 @@ function rideDet(p, r, me) {
 
 // Privacy: le scelte stanno in Kloud → Condivisione
 function shareHtml(share) {
-  const on = ['week', 'fit', 'pw', 'goal', 'health', 'kg', 'rides'].filter(k => share?.[k]).length;
+  const on = ['week', 'tot', 'fit', 'pw', 'goal', 'health', 'kg', 'rides'].filter(k => share?.[k]).length;
   return `<div class="card"><h3>${ico('occhio')} Cosa vedono gli amici</h3>
-    <div class="cm-act"><div class="cm-nm"><b>${on} voci su 7 condivise</b><small>Scegli cosa e guarda l'anteprima</small></div><button type="button" class="cm-btn" data-fr-goshare>Gestisci ›</button></div></div>`;
+    <div class="cm-act"><div class="cm-nm"><b>${on} voci su 8 condivise</b><small>Scegli cosa e guarda l'anteprima</small></div><button type="button" class="cm-btn" data-fr-goshare>Gestisci ›</button></div></div>`;
 }

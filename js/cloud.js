@@ -143,7 +143,7 @@ export async function cloudFindable(on) {
 export const cloudFriendRemove = id => api('/v1/friends/remove', { method: 'POST', token: read().token, body: { id } });
 // Cosa vedono gli amici (pagina Condivisione): settimana, fitness e forma, potenza, gara (predefinito sì);
 // come stai (Readiness, HRV, FC a riposo) e peso per i W/kg (predefinito no)
-const SHARE_DEF = { week: true, fit: true, pw: true, goal: true, health: true, kg: true, rides: true, rname: true };
+const SHARE_DEF = { week: true, tot: true, fit: true, pw: true, goal: true, health: true, kg: true, rides: true, rname: true };
 export const frShare = () => { try { return { ...SHARE_DEF, ...JSON.parse(localStorage.getItem('frShare')) }; } catch { return { ...SHARE_DEF }; } };
 export const setFrShare = o => { try { localStorage.setItem('frShare', JSON.stringify({ ...frShare(), ...o })); } catch { /* ok */ } save({ ...read(), ss: null }); };
 // I miei valori riassunti per gli amici: si mandano solo se cambiati (o una volta al giorno)

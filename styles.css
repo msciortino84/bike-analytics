@@ -1642,7 +1642,7 @@ body.nav-mini #mainNav button { position: relative; }
 .fr-sw { color: var(--text); display: flex; flex-direction: row; align-items: center; justify-content: flex-start; gap: 8px; margin: 8px 0 0; font-size: 14px; text-align: left; }
 .fr-sw input { flex: none; width: 18px; height: 18px; margin: 0; }
 @media (min-width: 900px) { #friendsPage { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; align-items: stretch; } #friendsPage > .card { margin-bottom: 14px; } #friendsPage > .fr-wide { grid-column: 1 / -1; }
-  .fr-rides { display: grid; grid-template-columns: 1fr 1fr; column-gap: 28px; } .fr-rides > .fr-ride:nth-child(2) { border-top: 0; } }
+ }
 /* Amici: una sola scelta di chi confrontare, in alto */
 .fr-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding-top: 10px; padding-bottom: 10px; }
 .fr-bar .fr-dt { margin: 0; }
@@ -1801,3 +1801,12 @@ h2 .ki, h3 .ki, h4 .ki, .adv-group > summary .ki, .pp-t .ki { width: 1.45em; hei
 .bar-rd .bar-day b { color: var(--text); }
 .bar-rd .pmc-leg { margin: 3px 0 8px; }
 .bar-rd .pmc-box b { white-space: nowrap; }
+/* Amici: statistiche a confronto (una colonna per persona) */
+.fr-totw { overflow-x: auto; }
+.fr-tot { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+.fr-tot th { font-weight: 600; font-size: 12px; text-align: right; padding: 2px 4px 4px; vertical-align: bottom; }
+.fr-tot th .fr-av { display: block; margin: 0 0 3px auto; width: 26px; height: 26px; line-height: 26px; font-size: 11px; }
+.fr-tot th span:last-child { white-space: nowrap; }
+.fr-tot td { text-align: right; padding: 6px 4px; border-top: 1px solid var(--line); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.fr-tot td:first-child { text-align: left; color: var(--muted); }
+.fr-tot tr.sec td { border-top: 0; padding: 12px 4px 3px; font-size: 11.5px; font-weight: 650; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }

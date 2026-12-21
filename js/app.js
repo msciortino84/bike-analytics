@@ -25,7 +25,7 @@ import { barretta } from './barretta.js';
 import { habits, renderHabits, buildPlan, tssRate, setRoad, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange, blockWindow } from './plan.js';
 import { ico } from './icons.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v389';
+const APP_VERSION = 'v390';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -408,22 +408,28 @@ async function myFriendStats({ p, wellRaw, rd, acts }) {
   const week = { from: mon, n: wk.length, h: wk.reduce((x, a) => x + (a.movingTime || 0), 0), km: Math.round(wk.reduce((x, a) => x + (a.distance || 0), 0) / 100) / 10,
     up: Math.round(wk.reduce((x, a) => x + upOut(a), 0)), load: Math.round(wk.reduce((x, a) => x + (a.tss || 0), 0)) };
   const today = sod(Date.now()), pt = p.filter(x => x.date <= today), last = pt[pt.length - 1] || {};
-  const fit = pt.slice(-91).map(x => (x.ctl == null ? null : Math.round(x.ctl * 10) / 10));
+  const fit = pt.slice(-43).map(x => (x.ctl == null ? null : Math.round(x.ctl * 10) / 10));
   let goal = null; try { const g = JSON.parse(localStorage.getItem('goal')); const x = g?.season === 'year' ? g.yGoal : g; if (x?.date) goal = { name: String(x.name || '').slice(0, 60), date: x.date }; } catch { /* nessuno */ }
   const c = (await kvGet('curve42')) || {}, pw = {}; // ultime 6 settimane (42 giorni)
   for (const sec of [5, 60, 300, 1200]) if (c[sec] > 0) pw[sec] = Math.round(c[sec]);
-  // ultime 12 settimane: ore (secondi) e TSS di ogni settimana, dalla più vecchia a questa
-  const w0 = new Date(mon + 'T00:00'); w0.setDate(w0.getDate() - 77);
-  const wks = { from: dayKey(w0.getTime()), h: Array(12).fill(0), t: Array(12).fill(0) };
-  for (const a of acts) { const i = Math.floor((a.date - w0.getTime()) / (7 * 864e5)); if (i >= 0 && i < 12 && a.date <= Date.now()) { wks.h[i] += a.movingTime || 0; wks.t[i] += a.tss || 0; } }
+  // ultime 6 settimane (42 giorni, come il resto di Amici): ore (secondi) e TSS di ogni settimana, dalla più vecchia a questa
+  const w0 = new Date(mon + 'T00:00'); w0.setDate(w0.getDate() - 35);
+  const wks = { from: dayKey(w0.getTime()), h: Array(6).fill(0), t: Array(6).fill(0) };
+  for (const a of acts) { const i = Math.floor((a.date - w0.getTime()) / (7 * 864e5)); if (i >= 0 && i < 6 && a.date <= Date.now()) { wks.h[i] += a.movingTime || 0; wks.t[i] += a.tss || 0; } }
   wks.h = wks.h.map(x => Math.round(x / 60) * 60); wks.t = wks.t.map(Math.round);
   // ultime uscite (14 giorni, al massimo 10): solo i valori riassunti, mai mappa né percorso
   const r0 = today - 13 * 864e5;
   const rides = acts.filter(a => a.date >= r0 && a.date <= Date.now()).sort((a, b) => b.date - a.date).slice(0, 10)
     .map(a => ({ d: dayKey(a.date), n: cleanName(a.name).slice(0, 40), o: a.indoor ? 0 : 1, s: Math.round((a.movingTime || 0) / 60) * 60,
       km: Math.round((a.distance || 0) / 100) / 10, up: Math.round(upOut(a)), tss: Math.round(a.tss || 0), np: a.np ? Math.round(a.np) : null, ...rideMore(a) }));
+  // totali e record, solo bici (dislivello all'aperto): ultimi 42 giorni, anno in corso, da sempre
+  const bk = acts.filter(a => !a.sport && !a.dupOf && a.date <= Date.now()), y0 = new Date(new Date().getFullYear(), 0, 1).getTime();
+  const agg = l => ({ n: l.length, km: Math.round(l.reduce((x, a) => x + (a.distance || 0), 0) / 100) / 10, up: Math.round(l.reduce((x, a) => x + upOut(a), 0)), s: Math.round(l.reduce((x, a) => x + (a.movingTime || 0), 0) / 60) * 60 });
+  const mx = f => bk.reduce((x, a) => Math.max(x, f(a) || 0), 0);
+  const tot = { w6: agg(bk.filter(a => a.date >= today - 41 * 864e5)), yr: new Date().getFullYear(), y: agg(bk.filter(a => a.date >= y0)), all: agg(bk),
+    rec: { km: Math.round(mx(a => a.distance) / 100) / 10, up: Math.round(mx(upOut)), s: Math.round(mx(a => a.movingTime) / 60) * 60 } };
   const k = dayKey(today), w = wellRaw.find(x => dayKey(x.date) === k) || {};
-  return { v: 1, week, wks, rides, ctl: last.ctl != null ? Math.round(last.ctl) : null, atl: last.atl != null ? Math.round(last.atl) : null,
+  return { v: 1, week, wks, rides, tot, ctl: last.ctl != null ? Math.round(last.ctl) : null, atl: last.atl != null ? Math.round(last.atl) : null,
     form: last.ctl != null && last.atl != null ? Math.round(last.ctl - last.atl) : null, fit, fitTo: pt.length ? dayKey(pt[pt.length - 1].date) : null, goal, pw,
     ready: rd.get(k) ?? null, hrv: w.hrv ?? null, rhr: w.restingHR ?? null, kg: settings.weight || null };
 }
@@ -444,6 +450,7 @@ const frSend = s => { if (!s) return s; const sh = frShare(), o = { ...s }, hide
   if (!sh.week) { delete o.week; delete o.wks; hide.push('week'); }
   if (!sh.fit) { ['ctl', 'atl', 'form', 'fit', 'fitTo'].forEach(k => delete o[k]); hide.push('fit'); }
   if (!sh.pw) { delete o.pw; hide.push('pw'); }
+  if (!sh.tot) { delete o.tot; hide.push('tot'); }
   if (!sh.goal) { delete o.goal; hide.push('goal'); }
   if (!sh.health) { delete o.ready; delete o.hrv; delete o.rhr; hide.push('health'); }
   if (!sh.kg || !o.kg) delete o.kg;

@@ -96,7 +96,8 @@ export function syncMeHtml(d) {
 // preview: i valori che partono davvero verso gli amici (o null finché l'app non li ha calcolati)
 const SHARE = [
   ['week', `${ico('coppa')} Le mie settimane`, 'Ore, km, dislivello e TSS'],
-  ['fit', `${ico('trend')} Fitness e Forma`, 'Oggi e ultimi 90 giorni'],
+  ['tot', `${ico('lista')} Totali e record`, 'Ultimi 42 giorni, anno e da sempre'],
+  ['fit', `${ico('trend')} Fitness e Forma`, 'Oggi e ultimi 42 giorni'],
   ['pw', `${ico('fulmine')} Potenza migliore`, '5″, 1′, 5′ e 20′ · ultime 6 settimane'],
   ['goal', `${ico('bersaglio')} Gara obiettivo`, 'Nome e data'],
   ['health', `${ico('cuore')} Come sto oggi`, 'Readiness, HRV e FC a riposo'],
@@ -112,7 +113,8 @@ function friendViewHtml(o) {
   const lock = `<span class="cs-lock">${ico('lucchetto')} non visibile</span>`;
   const rows = [
     ['Settimana', o.week ? `${hm(o.week.h)} · ${it0(o.week.km)} km · ${it0(o.week.up)} m D+ · carico ${it0(o.week.load)}` : lock],
-    ['12 settimane', o.wks ? `media ${hm(o.wks.h.reduce((a, b) => a + b, 0) / o.wks.h.length)} · TSS ${it0(o.wks.t.reduce((a, b) => a + b, 0) / o.wks.t.length)} a settimana` : lock],
+    ['6 settimane', o.wks ? `media ${hm(o.wks.h.reduce((a, b) => a + b, 0) / o.wks.h.length)} · TSS ${it0(o.wks.t.reduce((a, b) => a + b, 0) / o.wks.t.length)} a settimana` : lock],
+    ['Totali', o.tot ? `${it0(o.tot.y.km)} km nel ${o.tot.yr} · ${it0(o.tot.all.km)} km da sempre · uscita più lunga ${String(o.tot.rec.km).replace('.', ',')} km` : lock],
     ['Fitness e Forma', o.ctl != null ? `Fitness ${Math.round(o.ctl)} · Forma ${sg(o.form ?? (o.ctl - (o.atl ?? o.ctl)))}` : lock],
     ['Potenza · 42 gg', o.pw ? [[5, '5″'], [60, '1′'], [300, '5′'], [1200, '20′']].filter(([s]) => o.pw[s]).map(([s, l]) => `${l} ${o.kg ? (o.pw[s] / o.kg).toFixed(1).replace('.', ',') + ' W/kg' : Math.round(o.pw[s]) + ' W'}`).join(' · ') || '–' : lock],
     ['Gara', o.goal ? (o.goal.date ? `${esc(o.goal.name || 'Gara')} · ${new Date(o.goal.date + 'T12:00').toLocaleDateString('it-IT', { day: 'numeric', month: 'short', year: 'numeric' })}` : 'nessuna') : lock],
