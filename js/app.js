@@ -23,7 +23,7 @@ import { devicesHtml, bugHtml, reportsHtml } from './cloudme.js';
 import { initGuide, guideGo } from './guide.js';
 import { habits, renderHabits, buildPlan, tssRate, setRoad, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange, blockWindow } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v377.01';
+const APP_VERSION = 'v377.02';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -491,19 +491,24 @@ $('navCloud').onclick = () => {
 };
 function drawCloud() {
   drawNavCloud();
-  const card = $('cloudCard');
-  card.hidden = !cloudReady() || !loggedIn();
-  if (card.hidden) return;
-  const u = cloudUser(), on = cloudOn();
-  $('cloudState').innerHTML = !on ? 'Scollegato: su questo dispositivo il cloud non registra nulla.'
-    : u ? `Collegato come <b>${esc(u.name || u.id)}</b>${u.admin ? ' · amministratore' : ''}. Amici e confronti: menu 👥 Amici. Cosa vede l'amministratore: <a href="privacy.html" target="_blank" rel="noopener">privacy</a>.`
-      : 'Collegamento in corso…';
-  $('cloudToggle').textContent = on ? 'Scollega questo dispositivo' : 'Collega al cloud';
-  const hz = cloudHealth() === '1';
-  $('cloudHealth').hidden = !(on && u);
-  $('cloudHealth').innerHTML = `${hz ? '❤️ L\'amministratore vede <b>come stai</b> (Readiness, sonno, HRV, FC a riposo).' : '🔒 <b>Come stai</b> (Readiness, sonno, HRV, FC a riposo) resta privato.'} <button type="button" class="linkbtn" id="cloudHz">${hz ? 'Rendilo privato' : 'Fallo vedere'}</button>`;
-  $('cloudDel').hidden = !u;
-  if (on && u?.admin && document.querySelector('#tab-cusers.active')) drawCloudUsers();
+  const card = $('cloudCard'), show = cloudReady() && loggedIn();
+  card.hidden = $('cmDevCard').hidden = !show;
+  if (!show) { $('cmShare').hidden = true; return; }
+  const u = cloudUser(), on = cloudOn(), con = on && !!u;
+  const ini = String(u?.name || '').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase();
+  $('cmAv').textContent = con && ini ? ini : '☁️'; $('cmAv').classList.toggle('on', con);
+  $('cmName').textContent = con ? (u.name || u.id) : 'KAIROS Cloud';
+  $('cloudState').textContent = !on ? 'Su questo dispositivo il cloud non registra nulla.' : u ? (u.admin ? 'Amministratore' : 'Utente KAIROS') : 'Collegamento in corso…';
+  $('cmPill').textContent = con ? 'Collegato' : on ? '…' : 'Scollegato'; $('cmPill').classList.toggle('on', con);
+  // «come sto» all'amministratore: non serve all'amministratore stesso
+  $('cmShare').hidden = !con || !!u.admin;
+  $('cloudHz').checked = cloudHealth() === '1';
+  $('cmDev').textContent = cloudDevice();
+  $('cmDevSub').textContent = on ? 'Registra accessi, impostazioni e sincronizzazione' : 'Scollegato dal cloud';
+  $('cloudToggle').textContent = on ? 'Scollega' : 'Collega';
+  $('cloudToggle').classList.toggle('primary', !on);
+  $('cmDelRow').hidden = !u;
+  if (con && u.admin && document.querySelector('#tab-cusers.active')) drawCloudUsers();
 }
 async function drawCloudUsers() {
   const box = $('cloudUsers');
@@ -525,9 +530,9 @@ $('cloudUsers').onclick = e => {
   if (!was) { b.classList.add('on'); openCloudUser(id); }
 };
 $('cloudReload').onclick = () => drawCloudUsers();
-$('cloudHealth').onclick = async e => {
-  if (!e.target.closest('#cloudHz')) return;
-  setCloudHealth(cloudHealth() !== '1'); drawCloud(); drawCloudAsk();
+$('cloudHz').onchange = async () => {
+  setCloudHealth($('cloudHz').checked); drawCloud(); drawCloudAsk();
+  status($('cloudHz').checked ? 'L\'amministratore vedrà come stai.' : 'Come stai resta privato.');
   if (cloudLast) try { await cloudDaily(cloudLast); } catch { /* ok */ }
 };
 $('cloudToggle').onclick = async () => {

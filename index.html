@@ -167,11 +167,18 @@
 
     <section id="tab-friends" class="tab"><div id="friendsPage"></div></section>
     <section id="tab-cme" class="tab">
-      <div class="card" id="cloudCard" hidden>
-        <h2>☁️ Collegamento</h2>
-        <p class="hint" id="cloudState"></p>
-        <p class="hint" id="cloudHealth" hidden></p>
-        <div class="cloud-btns"><button type="button" id="cloudToggle"></button><button type="button" id="cloudDel" class="linkbtn danger-link">Elimina i miei dati dal cloud</button></div>
+      <div class="card cm-acc" id="cloudCard" hidden>
+        <div class="cm-who"><span class="cm-av" id="cmAv">☁️</span><div class="cm-nm"><b id="cmName"></b><small id="cloudState"></small></div><span class="cm-pill" id="cmPill"></span></div>
+      </div>
+      <div class="card" id="cmShare" hidden>
+        <h3>Con l'amministratore</h3>
+        <label class="fr-sw"><input type="checkbox" id="cloudHz"><span>Mostra come sto<small>Readiness, sonno, HRV e FC a riposo degli ultimi 28 giorni</small></span></label>
+        <a class="fr-priv" href="privacy.html" target="_blank" rel="noopener">Cosa vede l'amministratore ›</a>
+      </div>
+      <div class="card" id="cmDevCard" hidden>
+        <h3>Questo dispositivo</h3>
+        <div class="cm-act"><div class="cm-nm"><b id="cmDev"></b><small id="cmDevSub"></small></div><button type="button" id="cloudToggle" class="cm-btn"></button></div>
+        <div class="cm-act cm-danger" id="cmDelRow"><div class="cm-nm"><b>Elimina i miei dati</b><small>Cancella dal cloud accessi, impostazioni, amicizie e segnalazioni.</small></div><button type="button" id="cloudDel" class="cm-btn cm-del">Elimina</button></div>
       </div>
     </section>
     <section id="tab-cdev" class="tab"><div class="card">

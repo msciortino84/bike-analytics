@@ -1678,3 +1678,18 @@ body.nav-mini #mainNav button { position: relative; }
 .cm-ans input { flex: 1; min-width: 0; font-size: 16px; padding: 6px 9px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--text); }
 .cm-ans button { margin: 0; padding: 6px 10px; font-size: 13px; }
 #mainNav .nav-sub .nav-bdg { margin-left: auto; }
+/* Il mio cloud */
+.cm-who { display: flex; align-items: center; gap: 12px; }
+.cm-av { flex: none; width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: 17px; background: color-mix(in srgb, var(--text) 8%, transparent); color: var(--muted); }
+.cm-av.on { background: color-mix(in srgb, var(--accent) 15%, transparent); color: var(--accent); }
+.cm-who .cm-nm b { font-size: 16.5px; }
+.cm-pill { flex: none; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; background: color-mix(in srgb, var(--text) 8%, transparent); color: var(--muted); }
+.cm-pill.on { background: color-mix(in srgb, #1f9d55 14%, transparent); color: #1f9d55; }
+.cm-act { display: flex; align-items: center; gap: 12px; padding: 10px 0; }
+.cm-act + .cm-act { border-top: 1px solid var(--line); }
+.cm-act .cm-btn { flex: none; }
+.cm-btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.cm-del { color: #d64545; border-color: color-mix(in srgb, #d64545 40%, transparent); }
+#cmShare .fr-priv { display: inline-block; margin-top: 10px; }
+.cm-act[hidden] { display: none; }
+#tab-cme .card > h3 { margin: 0 0 6px; font-size: 15px; }

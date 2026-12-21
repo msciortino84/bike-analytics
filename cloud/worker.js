@@ -423,7 +423,7 @@ const routes = {
     if (!/^[0-9a-f]{16}$/.test(id)) return [400, { error: 'dispositivo non valido' }];
     const r = await env.DB.prepare('SELECT hash FROM sessions WHERE user_id = ? AND substr(hash, 1, 16) = ?').bind(s.id, id).first();
     if (!r) return [404, { error: 'dispositivo non trovato' }];
-    if (r.hash === s.hash) return [400, { error: 'è questo dispositivo: per uscire usa «Scollega questo dispositivo»' }];
+    if (r.hash === s.hash) return [400, { error: 'è questo dispositivo: per uscire usa «Scollega» in Il mio cloud' }];
     await dropSession(env, r.hash);
     return [200, { ok: true }];
   },
