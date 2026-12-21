@@ -1813,7 +1813,10 @@ h2 .ki, h3 .ki, h4 .ki, .adv-group > summary .ki, .pp-t .ki { width: 1.45em; hei
 .fr-tot th span:last-child { white-space: nowrap; }
 .fr-tot td { text-align: right; padding: 6px 4px; border-top: 1px solid var(--line); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .fr-tot td:first-child { text-align: left; color: var(--muted); }
-.fr-tot tr.sec td { border-top: 0; padding: 12px 4px 3px; font-size: 11.5px; font-weight: 650; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+.fr-tot tr.sec td { border-top: 0; padding: 20px 8px 6px; font-size: 11.5px; font-weight: 700; color: var(--accent); text-transform: uppercase; letter-spacing: .05em;
+  background: color-mix(in srgb, var(--accent) 9%, transparent); box-shadow: inset 0 12px 0 var(--card); border-radius: 0; }
+.fr-tot tr.sec + tr td { border-top: 0; }
+.fr-tot tr:nth-child(2).sec td { box-shadow: none; padding-top: 6px; }
 /* Amici: legenda dei grafici in tabellina */
 .fr-lg { width: 100%; border-collapse: collapse; font-size: 13.5px; margin-top: 6px; font-variant-numeric: tabular-nums; }
 .fr-lg th { font-size: 11.5px; font-weight: 600; color: var(--muted); text-align: right; padding: 2px 4px; white-space: nowrap; }
