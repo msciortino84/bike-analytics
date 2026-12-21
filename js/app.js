@@ -23,7 +23,7 @@ import { devicesHtml, bugHtml, reportsHtml } from './cloudme.js';
 import { initGuide, guideGo } from './guide.js';
 import { habits, renderHabits, buildPlan, tssRate, setRoad, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange, blockWindow } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v377';
+const APP_VERSION = 'v377.01';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -2015,7 +2015,7 @@ async function render() {
         { label: 'Fascia normale', data: wl.map(() => +wstat.hrvBand[1].toFixed(1)), borderColor: '#1f9d5533', borderDash: [4, 4], pointRadius: 0, pointHoverRadius: 0, borderWidth: 1, fill: '+1', backgroundColor: '#1f9d5514' },
         { label: '', data: wl.map(() => +wstat.hrvBand[0].toFixed(1)), borderColor: '#1f9d5533', borderDash: [4, 4], pointRadius: 0, pointHoverRadius: 0, borderWidth: 1 },
       ] : []),
-      { label: 'Sonno (h)', type: 'bar', data: wl.map(w => w.sleepSecs ? +(w.sleepSecs / 3600).toFixed(1) : null), backgroundColor: '#5b8ff055', yAxisID: 'y2' },
+      { label: 'Sonno (h)', type: 'bar', data: wl.map(w => w.sleepSecs ? +(w.sleepSecs / 3600).toFixed(1) : null), backgroundColor: '#5b8ff055', yAxisID: 'y2', order: 1 },
       { label: 'FC riposo', data: rhr, borderColor: '#d64545', spanGaps: true, pointRadius: 0, pointHoverRadius: 4, pointHoverBackgroundColor: '#d64545', tension: .3, borderWidth: 1.5 },
       { label: 'FC anomala', data: odd, borderColor: '#d64545', backgroundColor: 'transparent', showLine: false, pointRadius: 3.5, pointHoverRadius: 5, borderWidth: 1.5 }, // lettura sbagliata: un cerchio vuoto, fuori dai calcoli
     ];
@@ -2196,10 +2196,10 @@ async function render() {
   chart('weekChart', {
     type: 'bar',
     data: { labels: weeks.map(w => w.label), datasets: [
-      { label: 'TSS', data: weeks.map(w => Math.round(w.tss)), backgroundColor: '#2f6fde' },
-      { label: 'Ore', type: 'line', data: weeks.map(w => +w.h.toFixed(1)), borderColor: '#d98a00', yAxisID: 'y2' },
+      { label: 'TSS', data: weeks.map(w => Math.round(w.tss)), backgroundColor: '#2f6fde', order: 2 },
+      { label: 'Ore', type: 'line', data: weeks.map(w => +w.h.toFixed(1)), borderColor: '#d98a00', yAxisID: 'y2', order: 1 },
     ] },
-    options: { scales: { y2: { position: 'right', grid: { display: false } } } },
+    options: { scales: { y2: { position: 'right', grid: { display: false } } }, plugins: { legend: { labels: { sort: (a, b) => a.datasetIndex - b.datasetIndex } }, tooltip: { itemSort: (a, b) => a.datasetIndex - b.datasetIndex } } }, // la linea sopra le barre, ma TSS resta prima
   });
 
   // Mensile: ogni mese dell'anno dell'Al confrontato con lo stesso mese dell'anno prima (barre sovrapposte)
