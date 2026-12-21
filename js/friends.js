@@ -182,9 +182,11 @@ function weeksSvg(people, key, per) {
   return lineSvg({ series: ser, d: weeks.map((t, i) => (i === N - 1 ? 'questa settimana' : `sett. del ${sLbl(t)}`)), labs, zero: true, fmt, yfmt, aria: `Settimane · ${PER[per]}`, leg, partial: true });
 }
 // W/kg delle ultime 6 settimane: tutti (il migliore in verde) o tu e un amico, con la differenza
+// Il più forte in alto: prima i 20′, a pari merito i 5′, poi 1′ e 5″; chi non ha valori va in fondo
+const byStrong = (list, v) => [...list].sort((a, b) => { for (const s of [1200, 300, 60, 5]) { const d = (v(b, s) ?? -1) - (v(a, s) ?? -1); if (d) return d; } return 0; });
 function wkgHtml(people, pk = 'pw') {
-  const ok = people.filter(p => p.s?.kg > 0 && p.s?.[pk] && !hid(p, 'pw'));
   const v = (p, s) => (p.s[pk][s] ? p.s[pk][s] / p.s.kg : null);
+  const ok = byStrong(people.filter(p => p.s?.kg > 0 && p.s?.[pk] && !hid(p, 'pw')), v);
   const fr = ok.filter(p => !p.me), other = fr.length === 1 && fr[0], me = ok.find(p => p.me);
   if (other && me) {
     return `<table class="fr-pw fr-wkg"><tr><th></th><th>Tu</th><th>${esc(shortName(other))}</th><th>Differenza</th></tr>
@@ -268,9 +270,9 @@ export function friendsPageHtml({ me, code, friends, incoming, outgoing, metric 
   const kgOk = me.s?.kg > 0 && friends.some(f => f.s?.kg > 0 && f.s?.[pk] && !hid(f, 'pw')), unit = kgOk && pwu === 'kg' ? 'kg' : 'w';
   const best = Object.fromEntries(PW.map(([s]) => [s, Math.max(...chosen.map(p => (hid(p, 'pw') ? 0 : p.s?.[pk]?.[s] ?? 0)))]));
   const wTab = `<table class="fr-pw"><tr><th></th>${PW.map(([, l]) => `<th>${l}</th>`).join('')}</tr>
-    ${chosen.map(p => `<tr><td>${p.me ? '<b>Tu</b>' : esc(shortName(p))}</td>${PW.map(([s]) => { if (hid(p, 'pw')) return `<td>${ico('lucchetto')}</td>`; const v = p.s?.[pk]?.[s]; return `<td${v && v === best[s] && chosen.length > 1 ? ' class="fr-best"' : ''}>${v ? Math.round(v) : '–'}</td>`; }).join('')}</tr>`).join('')}</table>`;
+    ${byStrong(chosen, (p, s) => (hid(p, 'pw') ? null : p.s?.[pk]?.[s] || null)).map(p => `<tr><td>${p.me ? '<b>Tu</b>' : esc(shortName(p))}</td>${PW.map(([s]) => { if (hid(p, 'pw')) return `<td>${ico('lucchetto')}</td>`; const v = p.s?.[pk]?.[s]; return `<td${v && v === best[s] && chosen.length > 1 ? ' class="fr-best"' : ''}>${v ? Math.round(v) : '–'}</td>`; }).join('')}</tr>`).join('')}</table>`;
   const pw = `<div class="card"><div class="fr-head"><h3>${ico('fulmine')} Potenza migliore · ${PER[per]}</h3>${kgOk ? `<div class="seg mini"><button type="button" data-fr-pwu="w" class="${unit === 'w' ? 'on' : ''}">W</button><button type="button" data-fr-pwu="kg" class="${unit === 'kg' ? 'on' : ''}">W/kg</button></div>` : ''}</div>
-    ${unit === 'kg' ? wkgHtml(chosen, pk) : wTab}<p class="hint">Migliori ${{ 42: 'delle ultime 6 settimane', '6m': 'degli ultimi 6 mesi', all: 'di sempre' }[per]} · in verde il più alto${unit === 'kg' && per !== '42' ? ' · W/kg col peso di oggi' : ''}.</p></div>`;
+    ${unit === 'kg' ? wkgHtml(chosen, pk) : wTab}<p class="hint">Migliori ${{ 42: 'delle ultime 6 settimane', '6m': 'degli ultimi 6 mesi', all: 'di sempre' }[per]} · in alto il più forte sui 20′ · in verde il più alto${unit === 'kg' && per !== '42' ? ' · W/kg col peso di oggi' : ''}.</p></div>`;
   const hs = people.filter(p => p.s?.ready != null || p.s?.hrv != null || p.s?.rhr != null), locked = people.filter(p => !hs.includes(p));
   const health = `<div class="card"><h3>${ico('cuore')} Come stanno oggi</h3>
     ${hs.map(p => `<div class="fr-row">${av(p)}<div class="fr-nm"><b>${esc(shortName(p))}</b><small>${[p.s.hrv ? `HRV ${Math.round(p.s.hrv)} ms` : '', p.s.rhr ? `FC a riposo ${Math.round(p.s.rhr)}` : ''].filter(Boolean).join(' · ') || '–'}</small></div>${pill(p)}</div>`).join('')}
