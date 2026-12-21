@@ -76,30 +76,45 @@ function monthLabs(keys) {
 // arrotonda in su a 1, 2, 2,5 o 5 per una potenza di 10
 const nice = v => { const e = 10 ** Math.floor(Math.log10(Math.max(v, 1e-9))); return [1, 2, 2.5, 5, 10].map(x => x * e).find(x => x >= v); };
 // Grafico a linee degli Amici: un punto per giorno, settimana o mese; una linea per persona, con la barretta
-// Larghezza del grafico in unità SVG: segue la scheda, così sul PC linee e scritte non diventano enormi (al massimo ×1,25)
+// Il grafico si disegna alla larghezza vera della scheda (1 unità = 1 pixel), come quelli della Dashboard
 let chartW = 340;
-export const setFrChartW = px => { chartW = Math.max(340, Math.round((px || 0) / 1.25)); };
+export const setFrChartW = px => { chartW = Math.max(300, Math.round(px || 0)); };
+// Curva morbida che passa per i punti senza «sforare» (monotona, come cubicInterpolationMode della Dashboard)
+function smooth(pts) {
+  const n = pts.length; if (n < 3) return pts.map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(1)} ${y.toFixed(1)}`).join('');
+  const dx = [], m = [], t = [];
+  for (let i = 0; i < n - 1; i++) { dx[i] = pts[i + 1][0] - pts[i][0]; m[i] = (pts[i + 1][1] - pts[i][1]) / (dx[i] || 1); }
+  t[0] = m[0]; t[n - 1] = m[n - 2];
+  for (let i = 1; i < n - 1; i++) t[i] = m[i - 1] * m[i] <= 0 ? 0 : (3 * (dx[i - 1] + dx[i])) / ((2 * dx[i] + dx[i - 1]) / m[i - 1] + (dx[i] + 2 * dx[i - 1]) / m[i]);
+  let d = `M${pts[0][0].toFixed(1)} ${pts[0][1].toFixed(1)}`;
+  for (let i = 0; i < n - 1; i++) { const h = dx[i] / 3, [x0, y0] = pts[i], [x1, y1] = pts[i + 1];
+    d += `C${(x0 + h).toFixed(1)} ${(y0 + t[i] * h).toFixed(1)} ${(x1 - h).toFixed(1)} ${(y1 - t[i + 1] * h).toFixed(1)} ${x1.toFixed(1)} ${y1.toFixed(1)}`; }
+  return d;
+}
 function lineSvg({ series, d, labs, zero, fmt, yfmt, aria, leg, partial }) {
-  const W = chartW, H = Math.round(125 + (W - 340) * 0.2), L = 26, B = 16, n = d.length;
+  const W = chartW, H = W < 500 ? 170 : 200, L = 32, R = 8, B = 22, T = 8, n = d.length;
   const all = series.flatMap(x => x.v.filter(v => v != null));
   if (!all.length) return '<p class="hint">Ancora nessun dato: arriva quando gli amici aprono KAIROS.</p>';
   let lo = 0, hi;
   if (zero) hi = nice(Math.max(...all) || 1);
   else { lo = Math.max(0, Math.floor((Math.min(...all) - 5) / 10) * 10); hi = Math.ceil((Math.max(...all) + 5) / 10) * 10; }
-  const X = i => L + (n > 1 ? i / (n - 1) : 0) * (W - L - 16), Y = v => 6 + (hi - v) / (hi - lo || 1) * (H - B - 10);
-  const grid = [lo, (lo + hi) / 2, hi].map(v => `<line x1="${L}" x2="${W}" y1="${Y(v)}" y2="${Y(v)}"/><text x="0" y="${Y(v) + 3}">${yfmt(v)}</text>`).join('');
-  const lab = labs.map(({ i, t }) => `<text x="${X(i)}" y="${H - 2}" text-anchor="${i === 0 ? 'start' : i === n - 1 ? 'end' : 'middle'}">${t}</text>`).join('');
+  const X = i => L + (n > 1 ? i / (n - 1) : 0) * (W - L - R), Y = v => T + (hi - v) / (hi - lo || 1) * (H - B - T);
+  const ticks = [0, 1, 2, 3, 4].map(k => lo + (hi - lo) * k / 4);
+  const grid = ticks.map(v => `<line x1="${L}" x2="${W - R}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}"/><text x="${L - 6}" y="${(Y(v) + 4).toFixed(1)}" text-anchor="end">${yfmt(v)}</text>`).join('')
+    + labs.map(({ i }) => `<line x1="${X(i).toFixed(1)}" x2="${X(i).toFixed(1)}" y1="${T}" y2="${H - B}"/>`).join('');
+  const lab = labs.map(({ i, t }) => `<text x="${X(i).toFixed(1)}" y="${H - 5}" text-anchor="${i === 0 && n > 1 ? 'start' : i === n - 1 ? 'end' : 'middle'}">${t}</text>`).join('');
   // partial: l'ultimo punto (settimana o mese in corso) è a metà, tratteggiato e con il pallino vuoto
   const lines = series.map(({ p, v }) => {
-    const c = frColor(p), end = partial ? n - 1 : n, P = i => `${X(i).toFixed(1)} ${Y(v[i]).toFixed(1)}`;
-    let path = '', pen = false; v.slice(0, end).forEach((y, i) => { if (y == null) { pen = false; return; } path += `${pen ? 'L' : 'M'}${P(i)}`; pen = true; });
-    const tail = partial && v[n - 1] != null && v[n - 2] != null ? `<path d="M${P(n - 2)}L${P(n - 1)}" fill="none" stroke="${c}" stroke-width="2" stroke-dasharray="3 3" opacity=".7"/>` : '';
+    const c = frColor(p), end = partial ? n - 1 : n, pt = i => [X(i), Y(v[i])];
+    let path = '', run = [];
+    const flush = () => { if (run.length) path += smooth(run); run = []; };
+    v.slice(0, end).forEach((y, i) => { if (y == null) flush(); else run.push(pt(i)); }); flush();
+    const tail = partial && v[n - 1] != null && v[n - 2] != null ? `<path d="M${pt(n - 2).map(z => z.toFixed(1)).join(' ')}L${pt(n - 1).map(z => z.toFixed(1)).join(' ')}" fill="none" stroke="${c}" stroke-width="2" stroke-dasharray="4 4" opacity=".7"/>` : '';
     const li = v.map((y, i) => (y == null ? -1 : i)).filter(i => i >= 0).pop();
-    const dot = i => (partial && i === n - 1 ? `<circle cx="${X(i).toFixed(1)}" cy="${Y(v[i]).toFixed(1)}" r="2.8" fill="var(--card)" stroke="${c}" stroke-width="1.6"/>` : `<circle cx="${X(i).toFixed(1)}" cy="${Y(v[i]).toFixed(1)}" r="${n <= 30 ? 2.2 : 3}" fill="${c}"/>`);
-    const dots = n <= 30 ? v.map((y, i) => (y == null ? '' : dot(i))).join('') : li != null ? dot(li) : '';
-    return `<path d="${path}" fill="none" stroke="${c}" stroke-width="${p.me ? 2.8 : 2.4}" stroke-linejoin="round" stroke-linecap="round"/>${tail}${dots}`;
+    const dot = li == null ? '' : partial && li === n - 1 ? `<circle cx="${X(li).toFixed(1)}" cy="${Y(v[li]).toFixed(1)}" r="3.5" fill="var(--card)" stroke="${c}" stroke-width="2"/>` : `<circle cx="${X(li).toFixed(1)}" cy="${Y(v[li]).toFixed(1)}" r="3.5" fill="${c}"/>`;
+    return `<path d="${path}" fill="none" stroke="${c}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>${tail}${dot}`;
   }).join('');
-  const meta = { W, top: 11, bot: H - B, x: d.map((_, i) => +X(i).toFixed(1)), d,
+  const meta = { W, top: T, bot: H - B, x: d.map((_, i) => +X(i).toFixed(1)), d,
     y: series.map(({ v }) => v.map(y => (y == null ? null : +Y(y).toFixed(1)))), s: series.map(({ v }) => v.map(y => (y == null ? '–' : fmt(y)))) };
   return chartBox(meta, `<svg class="fr-fit" viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="${aria}"><g class="fr-grid">${grid}${lab}</g>${lines}${scrubSvg(series)}</svg><div class="fr-leg">${leg(series)}</div>`);
 }
