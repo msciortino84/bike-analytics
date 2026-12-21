@@ -94,13 +94,13 @@ export function syncMeHtml(d) {
 // Condivisione: cosa vedono gli amici (voce per voce), farsi trovare per nome, come stai all'amministratore.
 // preview: i valori che partono davvero verso gli amici (o null finché l'app non li ha calcolati)
 const SHARE = [
-  ['week', '🏆 Le mie settimane', 'Ore, km, dislivello e carico di questa settimana; ore e TSS delle ultime 12'],
-  ['fit', '📈 Fitness e Forma', 'Valori di oggi e il grafico degli ultimi 90 giorni'],
-  ['pw', '⚡ Potenza migliore', 'Watt a 5″, 1′, 5′ e 20′ delle ultime 6 settimane'],
-  ['goal', '🎯 Gara obiettivo', 'Nome, data e giorni che mancano'],
+  ['week', '🏆 Le mie settimane', 'Ore, km, dislivello e TSS'],
+  ['fit', '📈 Fitness e Forma', 'Oggi e ultimi 90 giorni'],
+  ['pw', '⚡ Potenza migliore', '5″, 1′, 5′ e 20′ · ultime 6 settimane'],
+  ['goal', '🎯 Gara obiettivo', 'Nome e data'],
   ['health', '❤️ Come sto oggi', 'Readiness, HRV e FC a riposo'],
   ['kg', '⚖️ Peso', 'Per il confronto in W/kg'],
-  ['rides', '🚴 Le mie uscite', 'Ultimi 14 giorni: nome, data, durata, km, dislivello, TSS e NP. Mai mappa né percorso.'],
+  ['rides', '🚴 Le mie uscite', 'Ultimi 14 giorni, senza mappa'],
 ];
 const sw = (attr, on, t, sm) => `<label class="fr-sw"><input type="checkbox" ${attr}${on ? ' checked' : ''}><span>${t}<small>${sm}</small></span></label>`;
 const hm = s => { const m = Math.round((s || 0) / 60); return `${Math.floor(m / 60)}h${String(m % 60).padStart(2, '0')}`; };
@@ -122,12 +122,12 @@ function friendViewHtml(o) {
   return `<dl class="ca-dl cs-view">${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>`;
 }
 export function sharePageHtml({ share, findable, admin = false, hz = false, preview = null, open = false }) {
-  return `<div class="card"><h3>👥 Con gli amici</h3><p class="hint cs-intro">Vale per tutti gli amici che hai accettato. Il tuo nome lo vedono sempre.</p>
+  return `<div class="card"><h3>👥 Con gli amici</h3><p class="hint cs-intro">Vale per tutti i tuoi amici.</p>
       ${SHARE.map(([k, t, sm]) => sw(`data-sh="${k}"`, share[k], t, sm) + (k === 'rides' && share.rides ? `<div class="cs-sub">${sw('data-sh="rname"', share.rname, 'Mostra il nome delle uscite', 'Spento: «Uscita all\'aperto» o «Rulli»')}</div>` : '')).join('')}
       <button type="button" class="linkbtn cs-prev" data-sh-prev aria-expanded="${open}">${open ? 'Chiudi l\'anteprima' : 'Vedi come ti vede un amico ›'}</button>
       ${open ? `<div class="cs-box">${friendViewHtml(preview)}<p class="hint">Si aggiorna su ogni dispositivo dei tuoi amici alla loro prossima apertura di KAIROS.</p></div>` : ''}</div>
-    <div class="card"><h3>🔎 Farsi trovare</h3>${sw('data-sh-find', findable, 'Fammi trovare per nome', 'Chi usa KAIROS ti trova cercandoti; spento, solo con il tuo codice amico')}</div>
-    ${admin ? '' : `<div class="card"><h3>${kloudIco('kl-ico kl-in')} Con l'amministratore</h3>${sw('data-sh-hz', hz, 'Mostra come sto', 'Readiness, sonno, HRV e FC a riposo degli ultimi 28 giorni')}
+    <div class="card"><h3>🔎 Farsi trovare</h3>${sw('data-sh-find', findable, 'Fammi trovare per nome', 'Spento: solo con il tuo codice amico')}</div>
+    ${admin ? '' : `<div class="card"><h3>${kloudIco('kl-ico kl-in')} Con l'amministratore</h3>${sw('data-sh-hz', hz, 'Mostra come sto', 'Readiness, sonno, HRV e FC · 28 giorni')}
       <a class="fr-priv" href="privacy.html" target="_blank" rel="noopener">Cosa vede l'amministratore ›</a></div>`}
     <a class="fr-priv cs-priv" href="privacy.html" target="_blank" rel="noopener">Privacy: tutto quello che il cloud registra ›</a>`;
 }
