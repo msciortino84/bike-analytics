@@ -421,7 +421,10 @@ const routes = {
     const { results } = await env.DB.prepare(`SELECT x.hash, x.device, x.created, x.last_seen, (SELECT COUNT(*) FROM pushs p JOIN push q ON q.endpoint = p.endpoint WHERE p.hash = x.hash) AS push,
         (SELECT version FROM access a WHERE a.session = x.hash ORDER BY at DESC LIMIT 1) AS version
       FROM sessions x WHERE x.user_id = ? ORDER BY x.last_seen DESC`).bind(s.id).all();
-    return [200, { devices: results.map(r => ({ id: r.hash.slice(0, 16), device: r.device, created: r.created, last_seen: r.last_seen, push: !!r.push, version: r.version, me: r.hash === s.hash })) }];
+    // i miei ultimi 5 accessi (quando, da quale dispositivo, versione e paese)
+    const acc = (await env.DB.prepare('SELECT at, device, version, country, kind, session FROM access WHERE user_id = ? ORDER BY at DESC LIMIT 5').bind(s.id).all()).results;
+    return [200, { devices: results.map(r => ({ id: r.hash.slice(0, 16), device: r.device, created: r.created, last_seen: r.last_seen, push: !!r.push, version: r.version, me: r.hash === s.hash })),
+      access: acc.map(a => ({ at: a.at, device: a.device, version: a.version, country: a.country, login: a.kind === 'login', me: a.session === s.hash })) }];
   },
   // Toglie un mio dispositivo: { id } (le prime cifre della sessione). Smette di ricevere notifiche; se lo riapri si ricollega da solo
   'POST /v1/me/devices/remove': async (req, env, s) => {

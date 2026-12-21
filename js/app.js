@@ -19,11 +19,11 @@ import { cloudDevice, cloudCountMany, cloudReady, cloudOn, cloudUser, cloudHello
   cloudDevices, cloudDeviceRemove, cloudReport, cloudMyReports, cloudAdminReports, cloudAdminReport } from './cloud.js';
 import { friendsCardHtml, friendsPageHtml, findResHtml, mondayIso, frCodeFormat } from './friends.js';
 import { usersHtml, userHtml } from './cloudadmin.js';
-import { devicesHtml, bugHtml, reportsHtml, pushHtml, syncMeHtml } from './cloudme.js';
+import { devicesHtml, accessHtml, bugHtml, reportsHtml, pushHtml, syncMeHtml } from './cloudme.js';
 import { initGuide, guideGo } from './guide.js';
 import { habits, renderHabits, buildPlan, tssRate, setRoad, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange, blockWindow } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v379';
+const APP_VERSION = 'v380';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -444,7 +444,7 @@ async function refreshRepBadge(list = null) {
 }
 // I miei dispositivi
 async function drawDevs() {
-  try { $('cDevs').innerHTML = devicesHtml(await cloudDevices()); } catch (e) { $('cDevs').innerHTML = `<p class="fr-err">${esc(e.message)}</p>`; }
+  try { const r = await cloudDevices(); $('cDevs').innerHTML = devicesHtml(r.devices); $('cAcc').innerHTML = accessHtml(r.access); } catch (e) { $('cDevs').innerHTML = `<p class="fr-err">${esc(e.message)}</p>`; $('cAcc').innerHTML = ''; }
 }
 $('cDevs').onclick = async e => {
   const b = e.target.closest('[data-cm-drop]'); if (!b) return;

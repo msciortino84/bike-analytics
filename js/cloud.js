@@ -95,7 +95,7 @@ export async function cloudDeleteMe() {
 export const cloudAdminUsers = () => api('/v1/admin/users', { token: read().token }).then(r => r.users || []);
 export const cloudAdminUser = id => api(`/v1/admin/user?id=${encodeURIComponent(id)}`, { token: read().token });
 // KAIROS Cloud per ogni utente: i miei dispositivi, segnala un problema
-export const cloudDevices = () => api('/v1/me/devices', { token: read().token }).then(r => r.devices || []);
+export const cloudDevices = () => api('/v1/me/devices', { token: read().token }).then(r => ({ devices: r.devices || [], access: r.access || [] }));
 export const cloudDeviceRemove = id => api('/v1/me/devices/remove', { method: 'POST', token: read().token, body: { id } });
 export const cloudReport = (text, version) => api('/v1/report', { method: 'POST', token: read().token, body: { text, version, device: cloudDevice() } });
 export const cloudMyReports = () => api('/v1/me/reports', { token: read().token }).then(r => r.reports || []);

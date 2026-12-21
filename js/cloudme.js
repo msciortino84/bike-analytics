@@ -15,6 +15,16 @@ export function devicesHtml(list) {
   return rows;
 }
 
+// I miei ultimi accessi: quando, da dove (dispositivo, versione, paese)
+const country = c => { try { return new Intl.DisplayNames(['it'], { type: 'region' }).of(c); } catch { return c; } };
+export function accessHtml(list) {
+  if (!list?.length) return '<p class="hint">Nessun accesso registrato.</p>';
+  return list.map(a => `<div class="cm-row"><span class="cm-ic">${devIcon(a.device)}</span>
+    <div class="cm-nm"><b>${when(a.at)}${a.me ? ' <span class="cm-tag">questo</span>' : ''}</b>
+      <small>${[esc(a.device || 'Dispositivo'), a.version && esc(a.version), a.country && esc(country(a.country)), a.login && 'primo accesso'].filter(Boolean).join(' · ')}</small></div></div>`).join('')
+    + '<p class="hint" style="margin-top:8px">Un accesso che non riconosci? Disconnetti quel dispositivo qui sopra.</p>';
+}
+
 // Segnala un problema: il modulo e le mie segnalazioni con la risposta
 export function bugHtml({ reports = null, err = '', sent = false } = {}) {
   const st = r => (r.done ? '<span class="cm-st ok">Risolta</span>' : '<span class="cm-st">Aperta</span>');
