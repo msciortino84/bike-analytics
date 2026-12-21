@@ -25,7 +25,7 @@ import { barretta } from './barretta.js';
 import { habits, renderHabits, buildPlan, tssRate, setRoad, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange, blockWindow } from './plan.js';
 import { ico } from './icons.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v392.06';
+const APP_VERSION = 'v392.07';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -3641,7 +3641,7 @@ addEventListener('popstate', () => {
 
 // Scorri col dito da sinistra verso destra (telefono e tablet stretto), con la pagina che segue il dito:
 // dettaglio uscita → scorre via e torni dove eri; Calendario → ‹ mese precedente e Piano → settimana precedente, ma
-// partendo dal bordo sinistro esce il menu; tutte le altre pagine → il menu esce col dito. Col menu aperto, trascinandolo
+// partendo dal bordo sinistro esce il menu; tutte le altre pagine → il menu esce col dito, partendo dalla parte sinistra (al massimo 110 px). Col menu aperto, trascinandolo
 // verso sinistra si chiude. Basta oltre un terzo, o un gesto veloce.
 // Su grafici, mappa e zone che si toccano/scorrono vale solo partendo dal bordo sinistro dello schermo.
 (function backSwipe() {
@@ -3677,6 +3677,7 @@ addEventListener('popstate', () => {
     if (document.body.classList.contains('nav-open')) { g = { ...base, kind: 'shut', w: nav.getBoundingClientRect().width }; return; }
     const act = action(edge);
     if (!act || (!edge && (e.target.closest?.(NO) || hScroll(e.target)))) return;
+    if (act.kind === 'menu' && t.clientX > Math.min(110, innerWidth * 0.3)) return; // il menu esce solo partendo dalla parte sinistra dello schermo
     g = { ...base, ...act, w: act.kind === 'menu' ? nav.getBoundingClientRect().width : innerWidth };
   }, { passive: true });
   addEventListener('touchmove', e => {
