@@ -13,7 +13,7 @@ import { fuelPlan, fuelHtml, setStartHabits } from './fuel.js';
 import { renderAnalysis, goalCard, powerCurveCard, fitCP } from './analysis.js';
 import { drawRideAnalysis } from './rideana.js';
 import { roadFactor } from './road.js';
-import { cloudDevice, cloudReady, cloudOn, cloudUser, cloudHello, cloudForget, cloudSetOff, cloudDeleteMe, cloudCount, cloudAdminUsers, cloudAdminUser, cloudDaily, cloudHealth, setCloudHealth,
+import { cloudDevice, cloudCountMany, cloudReady, cloudOn, cloudUser, cloudHello, cloudForget, cloudSetOff, cloudDeleteMe, cloudCount, cloudAdminUsers, cloudAdminUser, cloudDaily, cloudHealth, setCloudHealth,
   friendsCached, cloudFriends, cloudFriendAdd, cloudFriendAddId, cloudPeople, cloudFindable, cloudFriendAccept, cloudFriendRemove, frShare, setFrShare, cloudStats,
   pushSupported, pushOn, cloudPushOn, cloudPushOff, cloudPushTest, cloudPushCheck,
   cloudDevices, cloudDeviceRemove, cloudReport, cloudMyReports, cloudAdminReports, cloudAdminReport } from './cloud.js';
@@ -23,7 +23,7 @@ import { devicesHtml, bugHtml, reportsHtml, pushHtml, syncMeHtml } from './cloud
 import { initGuide, guideGo } from './guide.js';
 import { habits, renderHabits, buildPlan, tssRate, setRoad, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange, blockWindow } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v378';
+const APP_VERSION = 'v379';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -541,7 +541,7 @@ async function openCloudUser(id) {
   const det = $('cloudUsers').querySelector(`[data-cd="${CSS.escape(id)}"]`);
   if (!det) return;
   det.hidden = false; det.innerHTML = '<p class="hint">Caricamento…</p>';
-  try { det.innerHTML = userHtml(await cloudAdminUser(id)); } catch (e) { det.innerHTML = `<p class="hint">Errore: ${esc(e.message)}</p>`; }
+  try { det.innerHTML = userHtml(await cloudAdminUser(id), cardNames()); } catch (e) { det.innerHTML = `<p class="hint">Errore: ${esc(e.message)}</p>`; }
 }
 $('cloudUsers').onclick = e => {
   const b = e.target.closest('[data-cu]'); if (!b) return;
@@ -1060,6 +1060,34 @@ drop.ondragleave = () => drop.classList.remove('over');
 drop.ondrop = e => { e.preventDefault(); drop.classList.remove('over'); importFiles([...e.dataTransfer.files]); };
 
 // ---------- Schede richiudibili (stato ricordato tra un'apertura e l'altra) ----------
+// Statistiche d'uso delle schede (Dashboard, Analisi, dettaglio uscita), solo numeri, per l'amministratore:
+// aperture, tocchi (al massimo uno ogni 10 secondi per scheda) e secondi a schermo (visibile almeno per metà, app in primo piano)
+const CARD_SEL = '[data-card], [data-dk]';
+const cardId = c => (c?.dataset.card ? c.dataset.card : c?.dataset.dk ? 'd-' + c.dataset.dk : '');
+const cardSeen = new WeakSet(), cardVis = new Set(), cardTap = new Map();
+const cardIO = 'IntersectionObserver' in window ? new IntersectionObserver(es => es.forEach(e => {
+  const on = e.isIntersecting && (e.intersectionRatio >= 0.5 || e.intersectionRect.height >= innerHeight * 0.4);
+  on ? cardVis.add(e.target) : cardVis.delete(e.target);
+}), { threshold: [0, 0.25, 0.5, 0.75, 1] }) : null;
+setInterval(() => {
+  if (!cardIO) return;
+  document.querySelectorAll(CARD_SEL).forEach(c => { if (!cardSeen.has(c)) { cardSeen.add(c); cardIO.observe(c); } });
+  if (document.visibilityState !== 'visible' || !cloudOn()) return;
+  const add = {};
+  for (const c of cardVis) if (c.isConnected && !c.hidden && !c.classList.contains('collapsed') && c.offsetParent && cardId(c)) add['cs_' + cardId(c)] = 5;
+  cloudCountMany(add);
+}, 5000);
+document.addEventListener('pointerdown', e => {
+  const c = e.target.closest?.(CARD_SEL); if (!c || e.target.closest('.card-toggle')) return;
+  const id = cardId(c), now = Date.now(); if (!id || now - (cardTap.get(id) || 0) < 10e3) return;
+  cardTap.set(id, now); cloudCount('ct_' + id);
+}, { capture: true, passive: true });
+// nomi delle schede per l'amministratore (dal titolo che hanno nell'app)
+function cardNames() {
+  const n = {};
+  document.querySelectorAll(CARD_SEL).forEach(c => { const id = cardId(c); if (id) n[id] = (c.dataset.title || c.querySelector('h2')?.textContent || id).replace(/^[^\p{L}\p{N}]+/u, '').trim(); });
+  return n;
+}
 const collapsedSet = new Set((() => { try { return JSON.parse(localStorage.getItem('collapsed')) || []; } catch { return []; } })());
 function cardKey(card, head) {
   return card.id || card.querySelector('canvas')?.id || card.querySelector('[id]')?.id
@@ -1090,6 +1118,7 @@ function setupCollapsibles() {
       e.stopPropagation();
       card.classList.toggle('collapsed');
       card.classList.contains('collapsed') ? collapsedSet.add(key) : collapsedSet.delete(key);
+      if (!card.classList.contains('collapsed') && cardId(card)) cloudCount('co_' + cardId(card)); // aperture (statistiche d'uso)
       try { localStorage.setItem('collapsed', JSON.stringify([...collapsedSet])); } catch {}
       sync();
       if (!card.classList.contains('collapsed')) card.querySelectorAll('canvas').forEach(cv => Chart.getChart(cv)?.resize());

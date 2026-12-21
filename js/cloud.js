@@ -41,6 +41,11 @@ export function cloudCount(k, n = 1) {
   if (!cloudOn()) return;
   try { const u = JSON.parse(localStorage.getItem(USE)) || { since: Date.now() }; u[k] = (u[k] || 0) + n; localStorage.setItem(USE, JSON.stringify(u)); } catch { /* ok */ }
 }
+// più contatori insieme (tempo a schermo delle schede): una sola scrittura
+export function cloudCountMany(o) {
+  if (!cloudOn() || !Object.keys(o).length) return;
+  try { const u = JSON.parse(localStorage.getItem(USE)) || { since: Date.now() }; for (const [k, n] of Object.entries(o)) u[k] = (u[k] || 0) + n; localStorage.setItem(USE, JSON.stringify(u)); } catch { /* ok */ }
+}
 const usage = () => { try { return JSON.parse(localStorage.getItem(USE)) || null; } catch { return null; } };
 // impronta delle impostazioni: si mandano solo se cambiate (o una volta al giorno)
 const sig = o => { const t = JSON.stringify(o ?? null); let h = 0; for (let i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) | 0; return String(h); };

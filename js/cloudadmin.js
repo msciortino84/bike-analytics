@@ -142,7 +142,18 @@ function goalHtml(g) {
 }
 
 // Uso dell'app: somma dei dispositivi (contatori dall'inizio di ognuno)
-function usageHtml(list) {
+const secs = s => (s < 60 ? `${s}″` : s < 3600 ? `${Math.round(s / 60)}′` : `${Math.floor(s / 3600)}h${String(Math.round(s % 3600 / 60)).padStart(2, '0')}′`);
+// Schede più usate: per tempo a schermo, con tocchi e aperture (somma dei dispositivi)
+function cardsHtml(tot, names = {}) {
+  const c = {};
+  for (const [k, v] of Object.entries(tot)) { const m = k.match(/^c([sto])_(.+)$/); if (m) (c[m[2]] ||= { s: 0, t: 0, o: 0 })[m[1]] += v; }
+  const l = Object.entries(c).sort((a, b) => b[1].s - a[1].s || b[1].t - a[1].t).slice(0, 12);
+  if (!l.length) return '<p class="hint">Schede: ancora nessun dato (dalla v379).</p>';
+  const max = Math.max(1, ...l.map(([, x]) => x.s));
+  return `<div class="ca-bars ca-cards">${l.map(([id, x]) => `<div class="ca-bar"><span>${esc(names[id] || id)}${id.startsWith('d-') ? ' <small>uscita</small>' : ''}</span><i style="width:${Math.max(3, Math.round(x.s / max * 100))}%"></i><b>${secs(x.s)}</b>
+    <small class="ca-cx">${[x.t && `${x.t} ${x.t === 1 ? 'tocco' : 'tocchi'}`, x.o && `${x.o} ${x.o === 1 ? 'apertura' : 'aperture'}`].filter(Boolean).join(' · ')}</small></div>`).join('')}</div>`;
+}
+function usageHtml(list, names) {
   if (!list?.length) return '<p class="hint">Nessun dato d\'uso.</p>';
   const tot = {};
   for (const u of list) for (const [k, v] of Object.entries(u.data || {})) if (k !== 'since' && typeof v === 'number') tot[k] = (tot[k] || 0) + v;
@@ -154,11 +165,12 @@ function usageHtml(list) {
     ['Workout in calendario modificati', tot.wkedit], ['🏠/🌳 scelti', tot.io], ['Scarichi anticipati', tot.deload]].filter(([, n]) => n > 0);
   return `<p class="hint">Dal ${when(since)} · ${list.length === 1 ? '1 dispositivo' : `${list.length} dispositivi`}: ${list.map(u => esc(u.device || '?')).join(', ')}</p>
     ${bars ? `<div class="ca-bars">${bars}</div>` : ''}
-    ${acts.length ? `<dl class="ca-dl">${acts.map(([k, n]) => `<dt>${k}</dt><dd>${n}</dd>`).join('')}</dl>` : '<p class="hint">Nessuna azione nel Piano.</p>'}`;
+    ${acts.length ? `<dl class="ca-dl">${acts.map(([k, n]) => `<dt>${k}</dt><dd>${n}</dd>`).join('')}</dl>` : '<p class="hint">Nessuna azione nel Piano.</p>'}
+    <h5 class="ca-h5">Schede più usate</h5>${cardsHtml(tot, names)}`;
 }
 
 // Dettaglio di un utente: obiettivo, Piano, uso, schede, ultimi accessi
-export function userHtml(r) {
+export function userHtml(r, names = {}) {
   const p = r.prefs?.data || {};
   const pl = p.plan || {};
   const planRows = [['Settimana: giorni modificati', pl.mod], ['Confermati (OK)', pl.ok], ['Già caricati', pl.sent], ['«Non posso»', pl.skip], ['🏠/🌳 scelti', pl.io],
@@ -168,7 +180,7 @@ export function userHtml(r) {
     <div class="ca-sec"><h4>❤️ Come sta · 28 giorni</h4>${healthHtml(r.days)}</div>
     <div class="ca-sec"><h4>🎯 Obiettivo</h4>${goalHtml(p.goal)}</div>
     <div class="ca-sec"><h4>📅 Piano</h4>${planRows.length ? `<dl class="ca-dl">${planRows.map(([k, n]) => `<dt>${k}</dt><dd>${n}</dd>`).join('')}</dl>` : '<p class="hint">Nessuna modifica da oggi in poi.</p>'}</div>
-    <div class="ca-sec"><h4>📊 Uso dell'app</h4>${usageHtml(r.usage)}</div>
+    <div class="ca-sec"><h4>📊 Uso dell'app</h4>${usageHtml(r.usage, names)}</div>
     <div class="ca-sec"><h4>⚙️ Altro</h4><dl class="ca-dl">
       <dt>FTP</dt><dd>${p.ftp ? `${p.ftp} W` : '–'}</dd>
       <dt>Accesso a intervals</dt><dd>${p.login === 'oauth' ? 'Accedi con intervals' : p.login === 'chiave' ? 'chiave API' : '–'}</dd>
