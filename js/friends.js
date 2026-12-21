@@ -105,7 +105,7 @@ export function findResHtml({ q = '', res = null, icu = null, err = '', icuErr =
   if (err) msg.push(`<p class="fr-err">${esc(err)}</p>`);
   if (icu === null && !icuErr) msg.push('<p class="hint">Carico gli atleti che segui su intervals…</p>');
   if (icuErr) msg.push(`<p class="hint">${esc(icuErr)}</p>`);
-  if (Array.isArray(icu) && !icu.length && !icuErr) msg.push('<p class="hint">intervals non mi passa nessun atleta che segui (lo fa solo per chi l\'ha permesso). Cercalo per nome o mandagli il link.</p>');
+  if (Array.isArray(icu) && !icu.length && !icuErr) msg.push('<p class="hint">Nessun atleta arrivato da intervals: cercalo per nome qui sopra.</p>');
   if (!all.length && ql) msg.push(`<p class="hint">${letters < 3 ? 'Nessuno tra chi segui: scrivi almeno 3 lettere per cercare tra chi usa KAIROS.' : 'Nessuno con questo nome. Mandagli il link con WhatsApp qui sotto.'}</p>`);
   const head = all.length && !ql ? '<div class="fr-sub">Atleti che segui su intervals</div>' : '';
   const more = all.length > FIND_MAX ? `<p class="hint">…e altri ${all.length - FIND_MAX}: scrivi il nome.</p>` : '';

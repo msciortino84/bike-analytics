@@ -21,7 +21,7 @@ import { usersHtml, userHtml } from './cloudadmin.js';
 import { initGuide, guideGo } from './guide.js';
 import { habits, renderHabits, buildPlan, tssRate, setRoad, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange, blockWindow } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v376.01';
+const APP_VERSION = 'v376.02';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -3335,7 +3335,7 @@ function terrainStats(s) {
 }
 
 // Mappa Leaflet con il percorso colorato per intensità, partenza/arrivo e momenti chiave.
-let map = null;
+let map = null, mapRO = null;
 function drawMap(s, keys, startTime) {
   mapScrub = () => {};
   const card = $('dMapCard');
@@ -3364,8 +3364,19 @@ function drawMap(s, keys, startTime) {
     L.marker([p[0], p[1]], { icon: L.divIcon({ className: 'map-pin', html: `<span>${k.n}</span>`, iconSize: [22, 22] }) })
       .bindTooltip(`${k.title} · ${k.value}`).addTo(map);
   }
-  map.fitBounds(L.latLngBounds(line), { padding: [20, 20] });
+  const fit = L.latLngBounds(line);
+  map.fitBounds(fit, { padding: [20, 20] });
   setTimeout(() => map && map.invalidateSize(), 50);
+  // Se la scheda era chiusa la mappa nasce a dimensione zero: quando si apre (o cambia larghezza) si ridimensiona e si ricentra
+  mapRO?.disconnect();
+  let wasZero = !$('dMap').offsetWidth;
+  mapRO = new ResizeObserver(() => {
+    const el = $('dMap'), z = !el.offsetWidth || !el.offsetHeight;
+    if (!map || z) { wasZero = wasZero || z; return; }
+    map.invalidateSize();
+    if (wasZero) { map.fitBounds(fit, { padding: [20, 20] }); wasZero = false; }
+  });
+  mapRO.observe($('dMap'));
 
   // Pallino che segue il cursore sul grafico potenza/battito
   const runner = L.circleMarker(pts[0], { radius: 8, color: '#fff', weight: 3, fillColor: '#2bb5c4', fillOpacity: 1, interactive: false });
