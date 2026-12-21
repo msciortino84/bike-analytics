@@ -21,7 +21,7 @@ import { usersHtml, userHtml } from './cloudadmin.js';
 import { initGuide, guideGo } from './guide.js';
 import { habits, renderHabits, buildPlan, tssRate, setRoad, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange, blockWindow } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v376.05';
+const APP_VERSION = 'v376.06';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -535,14 +535,17 @@ async function pushDiag() {
     const reg = await navigator.serviceWorker?.getRegistration();
     const sub = await reg?.pushManager?.getSubscription();
     const ver = await new Promise(ok => { const c = new MessageChannel(); c.port1.onmessage = e => ok(e.data?.version || '?'); reg?.active?.postMessage({ ask: 'version' }, [c.port2]); setTimeout(() => ok('?'), 1500); });
-    return [`permesso ${Notification.permission === 'granted' ? 'sì' : Notification.permission === 'denied' ? 'bloccato' : 'da chiedere'}`,
-      reg?.active ? `servizio ${ver}` : 'servizio non attivo', sub ? `iscritto (${/apple/.test(sub.endpoint) ? 'Apple' : /google/.test(sub.endpoint) ? 'Google' : new URL(sub.endpoint).hostname})` : 'non iscritto',
-      IOS ? (navigator.standalone ? 'aperta dalla Home' : 'aperta da Safari') : ''].filter(Boolean).join(' · ');
-  } catch (e) { return `controllo non riuscito: ${e.message}`; }
+    const perm = Notification.permission, home = !IOS || !!navigator.standalone;
+    const svc = sub ? (/apple/.test(sub.endpoint) ? 'Apple' : /google/.test(sub.endpoint) ? 'Google' : new URL(sub.endpoint).hostname) : '';
+    // il primo problema che trova, in parole semplici (vuoto = tutto a posto)
+    const issue = perm === 'denied' ? 'notifiche bloccate nelle impostazioni del telefono' : perm !== 'granted' ? 'manca il permesso: spegni e riaccendi'
+      : !home ? 'apri KAIROS dalla schermata Home' : !reg?.active ? 'app non pronta: chiudila e riaprila' : !sub ? 'dispositivo non iscritto: spegni e riaccendi' : '';
+    return { issue, text: [`Permesso ${perm === 'granted' ? 'sì' : perm === 'denied' ? 'bloccato' : 'da chiedere'}`, reg?.active ? `servizio ${ver}` : 'servizio non attivo', svc ? `iscritto (${svc})` : 'non iscritto', IOS ? (navigator.standalone ? 'aperta dalla Home' : 'aperta da Safari') : ''].filter(Boolean).join(' · ') };
+  } catch (e) { return { issue: 'controllo non riuscito', text: e.message }; }
 }
 function frPushState() {
   const supported = pushSupported();
-  return { supported, ios: IOS, on: supported && pushOn(), busy: frUi.pushBusy, denied: supported && Notification.permission === 'denied', test: frUi.ptest || '', diag: frUi.pdiag || '' };
+  return { supported, ios: IOS, on: supported && pushOn(), busy: frUi.pushBusy, denied: supported && Notification.permission === 'denied', test: frUi.ptest || null, diag: frUi.pdiag || null };
 }
 async function frAct(fn, okMsg) {
   try { await fn(); frUi.err = ''; if (okMsg) status(okMsg); } catch (e) { frUi.err = e.message; }
@@ -570,10 +573,12 @@ $('friendsPage').onclick = async e => {
     t.disabled = true;
     try {
       const r = await cloudPushTest();
-      frUi.ptest = !r.devices ? 'Il cloud non ha nessun tuo dispositivo: spegni e riaccendi l\'interruttore.'
-        : (r.results || []).map(x => `${x.svc}${x.device ? ` (${x.device})` : ''}: ${x.status >= 200 && x.status < 300 ? 'consegnata ✓' : `rifiutata ${x.status || ''} ${x.reason || ''}`.trim()}`).join(' · ')
-          || (r.sent ? 'Prova mandata ✓' : 'Nessun dispositivo raggiungibile');
-    } catch (er) { frUi.ptest = `Prova non riuscita: ${er.message}`; }
+      const res = r.results || [], bad = res.filter(x => !(x.status >= 200 && x.status < 300));
+      frUi.ptest = !r.devices ? { ok: false, t: 'Nessun dispositivo registrato: spegni e riaccendi l\'interruttore.' }
+        : res.length && !bad.length ? { ok: true, t: res.length > 1 ? `Notifica test consegnata a ${res.length} dispositivi` : 'Notifica test consegnata' }
+          : res.length ? { ok: false, t: `Non consegnata a ${bad.map(x => `${x.svc}${x.device ? ` (${x.device})` : ''}: ${`${x.status || ''} ${x.reason || ''}`.trim()}`).join(' · ')}` }
+            : { ok: !!r.sent, t: r.sent ? 'Notifica test inviata' : 'Nessun dispositivo raggiungibile' };
+    } catch (er) { frUi.ptest = { ok: false, t: `Invio non riuscito: ${er.message}` }; }
     frUi.pdiag = await pushDiag();
     return drawFriends();
   }

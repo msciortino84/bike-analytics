@@ -86,7 +86,7 @@ export function findResHtml({ q = '', res = null, err = '' } = {}) {
   const row = p => `<div class="fr-row">${av(p)}<div class="fr-nm"><b>${esc(p.name || p.id)}</b></div>${btn(p)}</div>`;
   if (err) return `<p class="fr-err">${esc(err)}</p>`;
   if (letters < 3) return '';
-  if (res && !all.length) return '<p class="hint">Nessuno con questo nome su KAIROS: mandagli il link con WhatsApp qui sotto.</p>';
+  if (res && !all.length) return '<p class="hint">Nessun utente KAIROS con questo nome.</p>';
   return all.map(row).join('');
 }
 function findHtml(find) {
@@ -94,8 +94,7 @@ function findHtml(find) {
   return `<div class="fr-find">
     <input id="frFindQ" type="search" placeholder="Nome e cognome, es. Luca Rossi" autocomplete="off" spellcheck="false" enterkeyhint="search" value="${esc(find.q || '')}">
     <div id="frFindRes">${findResHtml(find)}</div>
-    <button type="button" class="fr-wa" data-fr-invite>Non lo trovi? Invia con WhatsApp 📲</button>
-    <p class="hint">Trovi chi usa KAIROS (tranne chi ha spento «Fammi trovare per nome»).</p></div>`;
+    <button type="button" class="fr-wa" data-fr-invite>Non lo trovi? Invia con WhatsApp 📲</button></div>`;
 }
 export function friendsPageHtml({ me, code, friends, incoming, outgoing, metric = 'h', cmp, unit = 'w', share, err, push, find, findable }) {
   const people = [me, ...friends];
@@ -147,11 +146,12 @@ function pushHtml(p) {
   const body = !p.supported
     ? (p.ios ? '<p class="hint">Su iPhone e iPad arrivano solo con KAIROS sulla schermata Home: in Safari tocca Condividi → Aggiungi alla schermata Home, poi apri KAIROS da lì.</p>'
       : '<p class="hint">Questo browser non riceve notifiche.</p>')
-    : `<label class="fr-sw"><input type="checkbox" data-fr-push${p.on ? ' checked' : ''}${p.busy ? ' disabled' : ''}> Avvisami quando qualcuno mi chiede l'amicizia o accetta la mia</label>
-      ${p.denied ? '<p class="hint">Notifiche bloccate per KAIROS: riattivale nelle impostazioni del telefono o del browser.</p>' : ''}
-      ${p.on ? '<button type="button" class="linkbtn" data-fr-ptest>Manda una prova</button>' : ''}
-      ${p.test ? `<p class="fr-ptest"><b>Prova</b>: ${esc(p.test)}</p>` : ''}${p.diag ? `<p class="hint">Questo dispositivo: ${esc(p.diag)}</p>` : ''}
-      <p class="hint">Vale per questo dispositivo: accendile su ognuno dove le vuoi.</p>`;
+    : `<label class="fr-sw"><input type="checkbox" data-fr-push${p.on ? ' checked' : ''}${p.busy ? ' disabled' : ''}><span>Richieste di amicizia e amicizie accettate<small>Solo su questo dispositivo</small></span></label>
+      ${p.denied && !p.on ? '<p class="hint">Notifiche bloccate per KAIROS: riattivale nelle impostazioni del telefono o del browser.</p>' : ''}
+      ${p.on ? `<div class="pu-row">${!p.diag ? '<span class="pu-st">Controllo…</span>' : p.diag.issue ? `<span class="pu-st warn">${esc(p.diag.issue)}</span>` : '<span class="pu-st ok">Attive</span>'}
+        <button type="button" class="pu-test" data-fr-ptest>Invia notifica test</button></div>
+      ${p.test ? `<p class="pu-res ${p.test.ok ? 'ok' : 'warn'}">${p.test.ok ? '✓' : '✕'} ${esc(p.test.t)}</p>` : ''}
+      ${p.diag ? `<details class="pu-diag"><summary>Dettagli</summary>${esc(p.diag.text)}</details>` : ''}` : ''}`;
   return `<div class="card"><h3>🔔 Notifiche</h3>${body}</div>`;
 }
 
