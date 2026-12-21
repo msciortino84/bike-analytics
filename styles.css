@@ -1613,14 +1613,7 @@ body.nav-mini #mainNav button { position: relative; }
 .wo-rest .wo-go { margin-left: auto; font-size: 22px; line-height: 1; color: var(--muted); }
 .wo-rest:hover .wo-go { color: var(--accent); }
 .wo-body [data-wo-plan] { display: block; margin-top: 8px; }
-/* Amici: cosa vedono gli amici, a righe (sempre / mai / a scelta) */
-.fr-see { display: grid; grid-template-columns: 86px 1fr; gap: 8px; align-items: start; padding: 8px 0; border-top: 1px solid var(--line); }
-.fr-see:first-of-type { border-top: 0; }
-.fr-see-k { font-size: 13px; font-weight: 700; color: var(--muted); padding-top: 3px; }
-.fr-see-k.ok { color: #1f9d55; } .fr-see-k.no { color: #d64545; }
-.fr-see > div { display: flex; flex-wrap: wrap; gap: 6px; }
-.fr-see .fr-sw { width: 100%; margin: 0; }
-.fr-chip { font-size: 13px; padding: 3px 9px; border-radius: 999px; background: color-mix(in srgb, var(--text) 6%, transparent); }
+.fr-priv { display: inline-block; margin-top: 10px; font-size: 13.5px; color: var(--accent); text-decoration: none; }
 .fr-ptest { font-size: 13.5px; margin: 8px 0 0; overflow-wrap: anywhere; }
 /* Amici: Invita → cerca per nome, poi WhatsApp */
 .fr-find { margin-top: 12px; padding: 10px 12px; border-radius: 10px; background: color-mix(in srgb, var(--accent) 6%, var(--bg)); }

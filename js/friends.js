@@ -151,13 +151,10 @@ function pushHtml(p) {
 }
 
 function shareHtml(share, findable) {
-  const sw = (k, on, l) => `<label class="fr-sw"><input type="checkbox" data-fr-share="${k}"${on ? ' checked' : ''}> ${l}</label>`;
-  const chips = a => a.map(t => `<span class="fr-chip">${t}</span>`).join('');
-  return `<div class="card"><h3>🔐 Cosa vedono i tuoi amici</h3>
-    <div class="fr-see"><span class="fr-see-k ok">✓ Sempre</span><div>${chips(['Settimana: ore, km, D+, carico', 'Fitness e forma', 'Gara obiettivo', 'Potenza migliore'])}</div></div>
-    <div class="fr-see"><span class="fr-see-k no">✕ Mai</span><div>${chips(['Singole uscite', 'Mappe', 'Orari'])}</div></div>
-    <div class="fr-see"><span class="fr-see-k">⚙ A scelta</span><div>
-      ${sw('health', share.health, 'Come sto oggi: Readiness, HRV, FC a riposo')}
-      ${sw('kg', share.kg, 'Peso, per i W/kg')}
-      <label class="fr-sw"><input type="checkbox" data-fr-findable${findable ? ' checked' : ''}> Fammi trovare per nome da chi usa KAIROS</label></div></div></div>`;
+  const sw = (attr, on, l) => `<label class="fr-sw"><input type="checkbox" ${attr}${on ? ' checked' : ''}> ${l}</label>`;
+  return `<div class="card"><h3>🔐 Privacy</h3>
+    ${sw('data-fr-share="health"', share.health, 'Mostra come sto oggi (Readiness, HRV, FC)')}
+    ${sw('data-fr-share="kg"', share.kg, 'Mostra il peso (W/kg)')}
+    ${sw('data-fr-findable', findable, 'Fammi trovare per nome')}
+    <a class="fr-priv" href="privacy.html" target="_blank" rel="noopener">Cosa vedono gli amici ›</a></div>`;
 }
