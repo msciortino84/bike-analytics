@@ -23,7 +23,7 @@ import { devicesHtml, accessHtml, sharePageHtml, bugHtml, reportsHtml, pushHtml,
 import { initGuide, guideGo } from './guide.js';
 import { habits, renderHabits, buildPlan, tssRate, setRoad, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange, blockWindow } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v384.01';
+const APP_VERSION = 'v384.02';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -1476,7 +1476,7 @@ function drawReadiness(r, hist) {
   card.innerHTML = `
     <h2><span class="ready-mark">✦</span> Readiness</h2>
     <div class="ready-body">
-      <div class="ready-ring" style="--lc:${r.level.color}">${rb ? rb.left : ''}
+      <div class="ready-ring" style="--lc:${r.level.color}"><div class="ready-day" aria-live="polite"></div>${rb ? rb.left : ''}
         <svg viewBox="0 0 230 230" aria-label="Readiness ${r.score} su 100">
           <defs>${tdefs}<filter id="rglow"><feGaussianBlur stdDeviation="3.5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>
           ${segs}
@@ -1538,7 +1538,13 @@ function drawReadiness(r, hist) {
       // solo la linea della Readiness, colorata come il livello di ogni giorno (come la linea della Forma)
       { label: 'Readiness', data: hist.map(h => h.score), borderColor: readyStroke, fill: false,
         pointRadius: 0, borderWidth: 2, tension: .35 }] },
-    options: { plugins: { legend: { display: false }, tooltip: { displayColors: false } }, interaction: { mode: 'index', intersect: false },
+    // scorrendo: una linea verticale sola, senza fumetto (il giorno compare sopra l'anello)
+    plugins: [{ id: 'rLine', afterDatasetsDraw(c) {
+      const act = c.getActiveElements(); if (!act.length) return;
+      const x = act[0].element.x, { top, bottom } = c.chartArea, ctx = c.ctx;
+      ctx.save(); ctx.strokeStyle = css('--muted'); ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(x, top); ctx.lineTo(x, bottom); ctx.stroke(); ctx.restore();
+    } }],
+    options: { plugins: { legend: { display: false }, tooltip: { enabled: false } }, interaction: { mode: 'index', intersect: false },
       scales: { x: { grid: { display: false }, border: { display: false },
           // qualche data sotto la linea come riferimento del periodo
           ticks: { maxRotation: 0, autoSkip: true, maxTicksLimit: 5, padding: 2, font: { size: 10 } } },
@@ -1547,12 +1553,13 @@ function drawReadiness(r, hist) {
   });
   // Scorrendo la linea l'anello mostra quel giorno, con il numero di ogni pilastro lungo l'arco; lasciando torna a oggi
   const svg = card.querySelector('.ready-ring svg'), segEls = [...svg.querySelectorAll('.rp-seg')], nums = [...svg.querySelectorAll('.ready-pnum textPath')];
-  const rNum = svg.querySelector('.ready-num'), rProg = svg.querySelector('.ready-prog'), rLvl = svg.querySelector('.ready-lvl');
+  const dayEl = card.querySelector('.ready-day'), rNum = svg.querySelector('.ready-num'), rProg = svg.querySelector('.ready-prog'), rLvl = svg.querySelector('.ready-lvl');
   function readyDay(h) {
     const today = !h || h.date === r.date;
     readyScrub = !today;
     const sc = today ? r.score : h.score, lv = today ? r.level : h.level, ps = today ? r.pillars.map(p => p.score) : h.pl;
     rNum.textContent = sc;
+    dayEl.textContent = today ? '' : new Date(h.date).toLocaleDateString('it-IT', { weekday: 'short', day: 'numeric', month: 'short' }).replace(/\./g, '');
     rProg.setAttribute('stroke-dasharray', `${sc / 100 * C} ${C}`); rProg.setAttribute('stroke', lv.color);
     rLvl.textContent = lv.name.toUpperCase(); rLvl.setAttribute('fill', lv.color);
     segEls.forEach((el, i) => el.setAttribute('stroke', pcol(ps?.[i] ?? null)));
@@ -1566,7 +1573,10 @@ function drawReadiness(r, hist) {
       card.querySelector('.ready-past')?.remove();
       if (msg) {
         msg.style.visibility = today ? '' : 'hidden';
-        if (!today) msg.insertAdjacentHTML('afterend', `<div class="ready-past" style="top:${msg.offsetTop}px">${readyMsg(rr)}</div>`);
+        if (!today) {
+          msg.insertAdjacentHTML('afterend', `<div class="ready-past" style="top:${msg.offsetTop}px">${readyMsg(rr)}</div>`);
+          const pe = msg.nextElementSibling; pe.classList.toggle('tall', pe.offsetHeight > msg.offsetHeight + 2); // copre quello che c'è sotto solo se serve
+        }
       }
       const bb = resaBars(rr, !today), ring = card.querySelector('.ready-ring');
       if (bb) { ring.querySelector('.rb-l')?.remove(); ring.querySelector('.rb-r')?.remove(); ring.insertAdjacentHTML('afterbegin', bb.left); ring.insertAdjacentHTML('beforeend', bb.right); }
