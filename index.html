@@ -170,6 +170,12 @@
       <div class="card cm-acc" id="cloudCard" hidden>
         <div class="cm-who"><span class="cm-av" id="cmAv">☁️</span><div class="cm-nm"><b id="cmName"></b><small id="cloudState"></small></div><span class="cm-pill" id="cmPill"></span></div>
       </div>
+      <div class="card" id="cmIcu" hidden>
+        <h3>intervals.icu</h3>
+        <div class="cm-act"><div class="cm-nm"><b id="cmIcuName"></b><small id="cmIcuHow"></small></div><button type="button" id="oauthLogout" class="cm-btn">Esci</button></div>
+        <div class="cm-act"><div class="cm-nm"><b>Impostazioni su tutti i dispositivi</b><small id="prefSyncState"></small></div></div>
+        <div class="cm-act"><div class="cm-nm"><b>Storico completo</b><small>Scaricato tutto, anche gli anni vecchi; poi solo le novità</small></div><button type="button" id="reloadHistory" class="cm-btn">Riscarica</button></div>
+      </div>
       <div class="card" id="cmSync" hidden>
         <h3>Sincronizzazione</h3>
         <div id="cmSyncBody"></div>
@@ -212,13 +218,9 @@
             <p class="hint" id="oauthOld" hidden>Stai usando la vecchia chiave API: accedi qui per passare al nuovo collegamento.</p>
           </div>
           <div id="oauthIn" hidden>
-            <p class="oauth-on">✓ Collegato come <b id="oauthName"></b></p>
-            <button type="button" id="oauthLogout" class="linkbtn">Esci da questo dispositivo</button>
+            <div class="cm-act"><div class="cm-nm"><b>✓ Collegato come <span id="oauthName"></span></b><small>Account, impostazioni e storico sono in Kloud → Il mio cloud</small></div><button type="button" id="setToCloud" class="cm-btn">Apri ›</button></div>
           </div>
         </div>
-        <p class="hint" id="prefSyncState"></p>
-        <p class="hint" style="margin-top:10px">Alla prima sincronizzazione KAIROS scarica tutto il tuo storico (anche gli anni vecchi), poi solo le novità.
-          <button type="button" id="reloadHistory" class="linkbtn">Riscarica tutto lo storico</button></p>
       </div>
       <div class="card">
         <h2>Aspetto</h2>

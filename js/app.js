@@ -23,7 +23,7 @@ import { devicesHtml, accessHtml, bugHtml, reportsHtml, pushHtml, syncMeHtml } f
 import { initGuide, guideGo } from './guide.js';
 import { habits, renderHabits, buildPlan, tssRate, setRoad, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange, blockWindow } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v380';
+const APP_VERSION = 'v380.01';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -301,7 +301,13 @@ function drawLogin() {
   $('oauthOut').hidden = tok; $('oauthIn').hidden = !tok;
   $('oauthOld').hidden = tok || !settings.apiKey;
   $('oauthName').textContent = settings.athleteName || 'il tuo account';
+  // in Il mio cloud: come sei collegato a intervals; «Esci» solo con l'accesso nuovo (la vecchia chiave si cambia in Impostazioni)
+  $('cmIcu').hidden = !loggedIn();
+  $('cmIcuName').textContent = tok ? `✓ Collegato come ${settings.athleteName || 'il tuo account'}` : '✓ Collegato con la chiave API';
+  $('cmIcuHow').textContent = tok ? 'Accedi con intervals · su questo dispositivo' : 'Vecchio collegamento: passa al nuovo accesso in Impostazioni';
+  $('oauthLogout').hidden = !tok;
 }
+$('setToCloud').onclick = () => document.querySelector('#mainNav [data-tab="cme"]')?.click();
 $('oauthLogin').onclick = async () => {
   const o = await oauthUrl({ clientId: OAUTH_ID, redirect: OAUTH_BACK, scope: OAUTH_SCOPE });
   try { localStorage.setItem('oauthPending', JSON.stringify({ verifier: o.verifier, state: o.state, at: Date.now() })); } catch { /* ok */ }
@@ -798,9 +804,9 @@ let prefState = null;
 function drawPrefState() {
   const el = $('prefSyncState');
   if (!loggedIn()) { el.textContent = ''; return; }
-  el.textContent = !prefState ? 'Le personalizzazioni (schede, obiettivo, sensazioni, tema…) si sincronizzano con il tuo account intervals: le ritrovi uguali su tutti i dispositivi.'
-    : prefState.ok ? `Personalizzazioni sincronizzate con intervals alle ${new Date(prefState.at).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })}: uguali su tutti i dispositivi.`
-    : `Personalizzazioni non sincronizzate: ${prefState.error}`;
+  el.textContent = !prefState ? 'Schede, obiettivo, sensazioni e tema, salvati in intervals'
+    : prefState.ok ? `Salvate in intervals · aggiornate alle ${new Date(prefState.at).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })}`
+    : `Non sincronizzate: ${prefState.error}`;
 }
 const prefs = initPrefSync({
   getSettings: () => settings,
