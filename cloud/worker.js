@@ -302,6 +302,20 @@ const routes = {
     const results = rows.filter(r => nameMatch(r.name, q)).slice(0, 10);
     return [200, { people: results.map(r => ({ id: r.id, name: r.name, state: !r.status ? null : r.status === 'ok' ? 'ok' : r.a === s.id ? 'out' : 'in' })) }];
   },
+  // Elenco (dopo «Invita»): chi si fa trovare, 10 alla volta (?off=0, 10, 20…), prima chi ha usato KAIROS più di
+  // recente; senza me, i miei amici e chi ha già una richiesta con me. Solo id e nome, mai quando era attivo.
+  'GET /v1/people/list': async (req, env, s) => {
+    const off = Math.max(0, Math.min(200, Math.floor(+new URL(req.url).searchParams.get('off') || 0)));
+    const now = Date.now();
+    const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM seeks WHERE user_id = ? AND at > ?').bind(s.id, now - 600e3).first();
+    if (n.n >= MAX_SEEKS) return [429, { error: 'troppe ricerche: riprova tra qualche minuto' }];
+    await env.DB.batch([env.DB.prepare('INSERT INTO seeks (user_id, at) VALUES (?, ?)').bind(s.id, now), env.DB.prepare('DELETE FROM seeks WHERE at < ?').bind(now - 600e3)]);
+    const { results: rows } = await env.DB.prepare(`SELECT u.id, u.name FROM users u
+      WHERE u.id != ? AND u.id NOT IN (SELECT user_id FROM hide) AND COALESCE(u.name, '') != ''
+        AND NOT EXISTS (SELECT 1 FROM friends f WHERE (f.a = ? AND f.b = u.id) OR (f.b = ? AND f.a = u.id))
+      ORDER BY COALESCE(u.last_seen, u.created) DESC, u.id LIMIT 11 OFFSET ?`).bind(s.id, s.id, s.id, off).all();
+    return [200, { people: rows.slice(0, 10).map(r => ({ id: r.id, name: r.name, state: null })), more: rows.length > 10 && off + 10 <= 200 }];
+  },
   // Richiesta di amicizia col codice dell'altro: { code }. Se l'altro aveva già chiesto a me, diventiamo amici subito.
   'POST /v1/friends/add': async (req, env, s, ctx) => {
     const b = await body(req), now = Date.now(), code = cleanCode(b.code);

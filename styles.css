@@ -1663,6 +1663,7 @@ body.nav-mini #mainNav button { position: relative; }
 .fr-find #frFindRes { margin-top: 6px; }
 .fr-find #frFindRes:empty { display: none; }
 .fr-find .fr-row button { margin: 0; padding: 6px 12px; }
+.fr-more { display: block; width: 100%; margin: 8px 0 0; background: transparent; border: 1px solid var(--line); color: var(--accent, #2f6fde); font-weight: 600; }
 .fr-st { font-size: 13px; color: var(--muted); white-space: nowrap; }
 .fr-wa { display: block; width: 100%; margin: 10px 0 0; }
 .fr-find .hint { margin: 6px 0 0; }

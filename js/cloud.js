@@ -134,6 +134,7 @@ export const cloudFriendAdd = code => api('/v1/friends/add', { method: 'POST', t
 export const cloudFriendAccept = id => api('/v1/friends/accept', { method: 'POST', token: read().token, body: { id } });
 export const cloudFriendAddId = id => api('/v1/friends/add', { method: 'POST', token: read().token, body: { id } });
 // Cerca per nome tra chi usa KAIROS e si fa trovare; «Fammi trovare» (sì / no)
+export const cloudPeopleList = (off = 0) => api(`/v1/people/list?off=${off}`, { token: read().token }).then(r => ({ people: r.people || [], more: !!r.more }));
 export const cloudPeople = q => api(`/v1/people?q=${encodeURIComponent(q)}`, { token: read().token }).then(r => r.people || []);
 export async function cloudFindable(on) {
   await api('/v1/findable', { method: 'POST', token: read().token, body: { on: !!on } });

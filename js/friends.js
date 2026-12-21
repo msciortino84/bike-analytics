@@ -121,7 +121,7 @@ export function frCodeFormat(v, { typing = true } = {}) {
 }
 // «Invita»: ricerca per nome tra chi usa KAIROS e si fa trovare.
 // Chi usa KAIROS: Invita (o Accetta / già amici); gli altri: il link con WhatsApp.
-export function findResHtml({ q = '', res = null, err = '' } = {}) {
+export function findResHtml({ q = '', res = null, err = '', list = null, more = false, busy = false } = {}) {
   const letters = q.replace(/[^\p{L}\p{N}]/gu, '').length, all = res || [];
   const btn = p => p.state === 'ok' ? '<span class="fr-st">Già amici</span>'
     : p.state === 'out' ? '<span class="fr-st">Richiesta inviata</span>'
@@ -129,7 +129,11 @@ export function findResHtml({ q = '', res = null, err = '' } = {}) {
         : `<button type="button" class="primary" data-fr-ask="${esc(p.id)}">Invita</button>`;
   const row = p => `<div class="fr-row">${av(p)}<div class="fr-nm"><b>${esc(p.name || p.id)}</b></div>${btn(p)}</div>`;
   if (err) return `<p class="fr-err">${esc(err)}</p>`;
-  if (letters < 3) return '';
+  if (letters < 3) {
+    if (!list) return busy ? '<p class="hint">Carico gli utenti KAIROS…</p>' : '';
+    if (!list.length) return '<p class="hint">Nessun altro utente KAIROS da invitare.</p>';
+    return `<div class="fr-sub">Su KAIROS</div>${list.map(row).join('')}${more ? `<button type="button" class="fr-more" data-fr-more${busy ? ' disabled' : ''}>Mostra altri 10 ›</button>` : ''}`;
+  }
   if (res && !all.length) return '<p class="hint">Nessun utente KAIROS con questo nome.</p>';
   return all.map(row).join('');
 }

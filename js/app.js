@@ -14,7 +14,7 @@ import { renderAnalysis, goalCard, powerCurveCard, fitCP } from './analysis.js';
 import { drawRideAnalysis } from './rideana.js';
 import { roadFactor } from './road.js';
 import { cloudDevice, cloudCountMany, cloudReady, cloudOn, cloudUser, cloudHello, cloudForget, cloudSetOff, cloudDeleteMe, cloudCount, cloudAdminUsers, cloudAdminUser, cloudDaily, cloudHealth, setCloudHealth,
-  friendsCached, cloudFriends, cloudFriendAdd, cloudFriendAddId, cloudPeople, cloudFindable, cloudFriendAccept, cloudFriendRemove, frShare, setFrShare, cloudStats,
+  friendsCached, cloudFriends, cloudFriendAdd, cloudFriendAddId, cloudPeople, cloudPeopleList, cloudFindable, cloudFriendAccept, cloudFriendRemove, frShare, setFrShare, cloudStats,
   pushSupported, pushOn, cloudPushOn, cloudPushOff, cloudPushTest, cloudPushCheck,
   cloudDevices, cloudDeviceRemove, cloudReport, cloudMyReports, cloudAdminReports, cloudAdminReport } from './cloud.js';
 import { friendsCardHtml, friendsPageHtml, findResHtml, mondayIso, frCodeFormat } from './friends.js';
@@ -23,7 +23,7 @@ import { devicesHtml, accessHtml, sharePageHtml, bugHtml, reportsHtml, pushHtml,
 import { initGuide, guideGo } from './guide.js';
 import { habits, renderHabits, buildPlan, tssRate, setRoad, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange, blockWindow } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v384.04';
+const APP_VERSION = 'v385';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -668,7 +668,7 @@ function openPlanDay(key) {
 // ---------- Amici ----------
 // La pagina e la scheda si disegnano subito con l'ultima risposta salvata; poi si chiede al cloud (al massimo ogni 2 minuti,
 // subito aprendo la pagina). Se il cloud non conosce ancora gli amici (Worker da aggiornare) la pagina lo dice.
-const frUi = { metric: 'h', cmp: null, wkm: 'h', wkp: 'all', wkg: 'all', rdp: 'all', err: '', at: 0, busy: false, pushBusy: false, ptest: '', pdiag: '', find: { open: false, q: '', res: null, err: '' } };
+const frUi = { metric: 'h', cmp: null, wkm: 'h', wkp: 'all', wkg: 'all', rdp: 'all', err: '', at: 0, busy: false, pushBusy: false, ptest: '', pdiag: '', find: { open: false, q: '', res: null, err: '', list: null, more: false, busy: false } };
 function frPeople() {
   const c = friendsCached();
   const fr = c?.friends || [];
@@ -738,11 +738,20 @@ $('friendsPage').onclick = async e => {
   const t = e.target.closest('button'); if (!t) return;
   if (t.matches('[data-fr-invite]')) return frInvite();
   if (t.matches('[data-fr-goshare]')) return document.querySelector('#mainNav [data-tab="cshare"]')?.click();
-  if (t.matches('[data-fr-find]')) { frUi.find.open = !frUi.find.open; drawFriends(); if (frUi.find.open) $('frFindQ')?.focus(); return; }
+  if (t.matches('[data-fr-find]')) {
+    const f = frUi.find; f.open = !f.open;
+    if (f.open) { f.list = null; f.more = false; }
+    drawFriends(); if (!f.open) return;
+    if (matchMedia('(hover: hover)').matches) $('frFindQ')?.focus();
+    return frListMore();
+  }
+  if (t.matches('[data-fr-more]')) return frListMore();
   if (t.dataset.frAsk) {
     t.disabled = true;
-    try { const r = await cloudFriendAddId(t.dataset.frAsk); frUi.err = ''; status(r.state === 'ok' ? `Ora tu e ${r.friend?.name || 'il tuo amico'} siete amici.` : `Richiesta inviata a ${r.friend?.name || 'il tuo amico'}: quando accetta, lo vedi qui.`); }
-    catch (er) { frUi.find.err = er.message; }
+    try {
+      const r = await cloudFriendAddId(t.dataset.frAsk); frUi.err = '';
+      const p = frUi.find.list?.find(x => x.id === t.dataset.frAsk); if (p) p.state = r.state === 'ok' ? 'ok' : 'out'; status(r.state === 'ok' ? `Ora tu e ${r.friend?.name || 'il tuo amico'} siete amici.` : `Richiesta inviata a ${r.friend?.name || 'il tuo amico'}: quando accetta, lo vedi qui.`);
+    } catch (er) { frUi.find.err = er.message; }
     await frFindRun(); return refreshFriends(true);
   }
   if (t.dataset.frMetric) { frUi.metric = t.dataset.frMetric; return drawFriends(); }
@@ -793,6 +802,14 @@ async function frFindRun() {
   if (q.replace(/[^\p{L}\p{N}]/gu, '').length < 3) f.res = null;
   else try { const r = await cloudPeople(q); if (q === f.q.trim()) f.res = r; } catch (e) { f.err = e.message; f.res = null; }
   frFindDraw();
+}
+// Elenco degli utenti KAIROS che si fanno trovare: 10 alla volta, prima chi ha usato l'app più di recente
+async function frListMore() {
+  const f = frUi.find; if (f.busy) return;
+  f.busy = true; frFindDraw();
+  try { const r = await cloudPeopleList(f.list?.length || 0); f.list = [...(f.list || []), ...r.people.filter(p => !f.list?.some(x => x.id === p.id))]; f.more = r.more; }
+  catch (e) { if (!f.list) f.err = e.message; f.more = false; }
+  f.busy = false; frFindDraw();
 }
 const frFindDraw = () => { if ($('frFindRes')) $('frFindRes').innerHTML = findResHtml(frUi.find); };
 $('friendsPage').addEventListener('input', e => {
