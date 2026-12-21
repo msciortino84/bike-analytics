@@ -47,11 +47,19 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS hide (user_id TEXT PRIMARY KEY, created INTEGER NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS seek (user_id TEXT PRIMARY KEY, created INTEGER NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS seeks (user_id TEXT NOT NULL, at INTEGER NOT NULL)`,
+  // a quale sessione (dispositivo) appartiene un'iscrizione alle notifiche: togliendo il dispositivo smette di ricevere
+  `CREATE TABLE IF NOT EXISTS pushs (endpoint TEXT PRIMARY KEY, hash TEXT NOT NULL)`,
+  `CREATE INDEX IF NOT EXISTS pushs_hash ON pushs (hash)`,
+  // Segnala un problema: il testo dell'utente, dispositivo e versione; l'amministratore lo segna risolto e può rispondere
+  `CREATE TABLE IF NOT EXISTS reports (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id TEXT NOT NULL, created INTEGER NOT NULL, text TEXT NOT NULL, device TEXT, version TEXT, done INTEGER NOT NULL DEFAULT 0, reply TEXT, replied INTEGER)`,
+  `CREATE INDEX IF NOT EXISTS reports_user ON reports (user_id, created)`,
 ];
 const CODE_ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // senza 0/O, 1/I/L: si leggono e si dettano senza errori
 const MAX_STATS = 8e3; // valori riassunti per gli amici: al massimo 8 kB
 const MAX_FRIENDS = 50;
 const MAX_SEEKS = 40; // ricerche per nome ogni 10 minuti
+const MAX_REPORTS = 5; // segnalazioni al giorno per utente
+const adminIds = env => String(env.ADMIN_IDS || '').split(',').map(s => s.trim()).filter(Boolean);
 const newCode = () => [...crypto.getRandomValues(new Uint8Array(6))].map(b => CODE_ABC[b % CODE_ABC.length]).join('');
 const cleanCode = c => String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12);
 // Il codice amico dell'utente (si crea la prima volta)
@@ -359,6 +367,7 @@ const routes = {
     const now = Date.now();
     await env.DB.prepare('INSERT INTO push (endpoint, user_id, p256dh, auth, device, created) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(endpoint) DO UPDATE SET user_id = excluded.user_id, p256dh = excluded.p256dh, auth = excluded.auth, device = excluded.device')
       .bind(ep, s.id, String(k.p256dh), String(k.auth), clip(b.device, 60), now).run();
+    await env.DB.prepare('INSERT INTO pushs (endpoint, hash) VALUES (?, ?) ON CONFLICT(endpoint) DO UPDATE SET hash = excluded.hash').bind(ep, s.hash).run();
     await env.DB.prepare('DELETE FROM push WHERE user_id = ? AND endpoint NOT IN (SELECT endpoint FROM push WHERE user_id = ? ORDER BY created DESC LIMIT ?)').bind(s.id, s.id, MAX_PUSH).run();
     return [200, { ok: true }];
   },
@@ -371,12 +380,12 @@ const routes = {
   // Notifica di prova ai miei dispositivi
   'POST /v1/push/test': async (req, env, s) => [200, await pushTo(env, s.id, { title: 'KAIROS', body: 'Le notifiche funzionano 👍', tag: 'test', url: './?apri=amici' })],
   'POST /v1/logout': async (req, env, s) => {
-    await env.DB.prepare('DELETE FROM sessions WHERE hash = ?').bind(s.hash).run();
+    await dropSession(env, s.hash); // anche le notifiche di questo dispositivo
     return [200, { ok: true }];
   },
   // Cancella tutto di sé: utente, sessioni, accessi, amicizie e valori per gli amici
   'DELETE /v1/me': async (req, env, s) => {
-    await env.DB.batch(['access', 'sessions', 'usage', 'profile', 'diag', 'days', 'codes', 'tries', 'stats', 'push', 'seek', 'seeks', 'hide'].map(t => env.DB.prepare(`DELETE FROM ${t} WHERE user_id = ?`).bind(s.id))
+    await env.DB.batch([env.DB.prepare('DELETE FROM pushs WHERE hash IN (SELECT hash FROM sessions WHERE user_id = ?)').bind(s.id)].concat(['access', 'sessions', 'usage', 'profile', 'diag', 'days', 'codes', 'tries', 'stats', 'push', 'seek', 'seeks', 'hide', 'reports'].map(t => env.DB.prepare(`DELETE FROM ${t} WHERE user_id = ?`).bind(s.id)))
       .concat(env.DB.prepare('DELETE FROM friends WHERE a = ? OR b = ?').bind(s.id, s.id), env.DB.prepare('DELETE FROM users WHERE id = ?').bind(s.id)));
     return [200, { ok: true }];
   },
@@ -399,7 +408,64 @@ const routes = {
   // Admin: un utente nel dettaglio: impostazioni di KAIROS, uso per dispositivo, ultimi accessi
   'GET /v1/admin/user': async (req, env, s) => {
     if (!isAdmin(env, s.id)) return [403, { error: 'solo amministratori' }];
-    const id = new URL(req.url).searchParams.get('id');
+    return userDetail(env, new URL(req.url).searchParams.get('id'));
+  },
+  // I miei dispositivi (una sessione ciascuno): ultimo uso, se ricevono notifiche, quale è questo
+  'GET /v1/me/devices': async (req, env, s) => {
+    const { results } = await env.DB.prepare(`SELECT x.hash, x.device, x.created, x.last_seen, (SELECT COUNT(*) FROM pushs p JOIN push q ON q.endpoint = p.endpoint WHERE p.hash = x.hash) AS push,
+        (SELECT version FROM access a WHERE a.session = x.hash ORDER BY at DESC LIMIT 1) AS version
+      FROM sessions x WHERE x.user_id = ? ORDER BY x.last_seen DESC`).bind(s.id).all();
+    return [200, { devices: results.map(r => ({ id: r.hash.slice(0, 16), device: r.device, created: r.created, last_seen: r.last_seen, push: !!r.push, version: r.version, me: r.hash === s.hash })) }];
+  },
+  // Toglie un mio dispositivo: { id } (le prime cifre della sessione). Smette di ricevere notifiche; se lo riapri si ricollega da solo
+  'POST /v1/me/devices/remove': async (req, env, s) => {
+    const id = String((await body(req)).id || '');
+    if (!/^[0-9a-f]{16}$/.test(id)) return [400, { error: 'dispositivo non valido' }];
+    const r = await env.DB.prepare('SELECT hash FROM sessions WHERE user_id = ? AND substr(hash, 1, 16) = ?').bind(s.id, id).first();
+    if (!r) return [404, { error: 'dispositivo non trovato' }];
+    if (r.hash === s.hash) return [400, { error: 'è questo dispositivo: per uscire usa «Scollega questo dispositivo»' }];
+    await dropSession(env, r.hash);
+    return [200, { ok: true }];
+  },
+  // Segnala un problema: { text, device, version }
+  'POST /v1/report': async (req, env, s, ctx) => {
+    const b = await body(req), text = String(b.text || '').trim().slice(0, 1000), now = Date.now();
+    if (text.length < 3) return [400, { error: 'scrivi cosa succede' }];
+    const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM reports WHERE user_id = ? AND created > ?').bind(s.id, now - DAY).first();
+    if (n.n >= MAX_REPORTS) return [429, { error: `al massimo ${MAX_REPORTS} segnalazioni al giorno` }];
+    await env.DB.prepare('INSERT INTO reports (user_id, created, text, device, version) VALUES (?, ?, ?, ?, ?)').bind(s.id, now, text, clip(b.device, 60), clip(b.version, 20)).run();
+    for (const a of adminIds(env)) if (a !== s.id) later(ctx, pushTo(env, a, { title: 'KAIROS · Segnalazione', body: `${nameOf(s)}: ${text.slice(0, 90)}`, tag: 'report', url: './?apri=segnalazioni' }));
+    return [200, { ok: true }];
+  },
+  // Le mie segnalazioni, con la risposta dell'amministratore
+  'GET /v1/me/reports': async (req, env, s) => {
+    const { results } = await env.DB.prepare('SELECT id, created, text, done, reply, replied FROM reports WHERE user_id = ? ORDER BY created DESC LIMIT 20').bind(s.id).all();
+    return [200, { reports: results }];
+  },
+  // Admin: tutte le segnalazioni (prima quelle aperte)
+  'GET /v1/admin/reports': async (req, env, s) => {
+    if (!isAdmin(env, s.id)) return [403, { error: 'solo amministratori' }];
+    const { results } = await env.DB.prepare(`SELECT r.id, r.user_id, u.name, r.created, r.text, r.device, r.version, r.done, r.reply, r.replied FROM reports r LEFT JOIN users u ON u.id = r.user_id
+      ORDER BY r.done, r.created DESC LIMIT 100`).all();
+    return [200, { reports: results }];
+  },
+  // Admin: { id, done?, reply? } — segna risolta / riapre, risponde (all'utente arriva una notifica)
+  'POST /v1/admin/report': async (req, env, s, ctx) => {
+    if (!isAdmin(env, s.id)) return [403, { error: 'solo amministratori' }];
+    const b = await body(req), id = Math.trunc(+b.id);
+    const r = await env.DB.prepare('SELECT user_id FROM reports WHERE id = ?').bind(id).first();
+    if (!r) return [404, { error: 'segnalazione non trovata' }];
+    const reply = b.reply == null ? null : String(b.reply).trim().slice(0, 1000);
+    if (b.done != null) await env.DB.prepare('UPDATE reports SET done = ? WHERE id = ?').bind(b.done ? 1 : 0, id).run();
+    if (reply != null) {
+      await env.DB.prepare('UPDATE reports SET reply = ?, replied = ? WHERE id = ?').bind(reply || null, reply ? Date.now() : null, id).run();
+      if (reply) later(ctx, pushTo(env, r.user_id, { title: 'KAIROS · Risposta', body: reply.slice(0, 120), tag: 'reply', url: './?apri=segnala' }));
+    }
+    return [200, { ok: true }];
+  },
+};
+async function userDetail(env, id) {
+  {
     const user = await env.DB.prepare('SELECT id, name, created, last_seen FROM users WHERE id = ?').bind(id).first();
     if (!user) return [404, { error: 'utente non trovato' }];
     const p = await env.DB.prepare('SELECT updated, prefs FROM profile WHERE user_id = ?').bind(id).first();
@@ -410,7 +476,17 @@ const routes = {
     const parse = t => { try { return JSON.parse(t); } catch { return null; } };
     return [200, { user, prefs: p ? { updated: p.updated, data: parse(p.prefs) } : null, usage: u.map(x => ({ device: x.device, since: x.since, updated: x.updated, data: parse(x.data) })), access: a,
       diag: dg ? { updated: dg.updated, data: parse(dg.data) } : null, days }];
-  },
+  }
+}
+// Toglie una sessione con le sue notifiche
+async function dropSession(env, hash) {
+  await env.DB.batch([
+    env.DB.prepare('DELETE FROM push WHERE endpoint IN (SELECT endpoint FROM pushs WHERE hash = ?)').bind(hash),
+    env.DB.prepare('DELETE FROM pushs WHERE hash = ?').bind(hash),
+    env.DB.prepare('DELETE FROM sessions WHERE hash = ?').bind(hash),
+  ]);
+}
+const routes2 = {
   // Admin: gli ultimi accessi di un utente (o di tutti)
   'GET /v1/admin/access': async (req, env, s) => {
     if (!isAdmin(env, s.id)) return [403, { error: 'solo amministratori' }];
@@ -421,6 +497,7 @@ const routes = {
     return [200, { access: (await st.all()).results }];
   },
 };
+Object.assign(routes, routes2);
 const PUBLIC = new Set(['POST /v1/login']);
 
 export default {

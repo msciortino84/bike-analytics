@@ -86,6 +86,13 @@ export async function cloudDeleteMe() {
 }
 export const cloudAdminUsers = () => api('/v1/admin/users', { token: read().token }).then(r => r.users || []);
 export const cloudAdminUser = id => api(`/v1/admin/user?id=${encodeURIComponent(id)}`, { token: read().token });
+// KAIROS Cloud per ogni utente: i miei dispositivi, segnala un problema
+export const cloudDevices = () => api('/v1/me/devices', { token: read().token }).then(r => r.devices || []);
+export const cloudDeviceRemove = id => api('/v1/me/devices/remove', { method: 'POST', token: read().token, body: { id } });
+export const cloudReport = (text, version) => api('/v1/report', { method: 'POST', token: read().token, body: { text, version, device: cloudDevice() } });
+export const cloudMyReports = () => api('/v1/me/reports', { token: read().token }).then(r => r.reports || []);
+export const cloudAdminReports = () => api('/v1/admin/reports', { token: read().token }).then(r => r.reports || []);
+export const cloudAdminReport = (id, o) => api('/v1/admin/report', { method: 'POST', token: read().token, body: { id, ...o } });
 export const cloudAdminAccess = user => api(`/v1/admin/access?limit=30${user ? `&user=${encodeURIComponent(user)}` : ''}`, { token: read().token }).then(r => r.access || []);
 
 // Come stai (Readiness, HRV, FC a riposo, sonno) visibile all'amministratore: solo se dici sì ('1'); null = non ancora chiesto
@@ -147,7 +154,7 @@ const b64 = buf => btoa(String.fromCharCode(...new Uint8Array(buf || []))).repla
 const unb64 = t => { const s = t.replace(/-/g, '+').replace(/_/g, '/'); return Uint8Array.from(atob(s + '==='.slice((s.length + 3) % 4)), c => c.charCodeAt(0)); };
 async function pushSend(sub) {
   await api('/v1/push/sub', { method: 'POST', token: read().token, body: { sub: sub.toJSON(), device: cloudDevice() } });
-  try { localStorage.setItem('frPush', sub.endpoint); } catch { /* ok */ }
+  try { localStorage.setItem('frPush', sub.endpoint); localStorage.setItem('frPushS', read().token.slice(-8)); } catch { /* ok */ }
 }
 async function pushSub(reg) {
   const { key } = await api('/v1/push/key', { token: read().token });
@@ -175,5 +182,7 @@ export async function cloudPushCheck() {
   if (!saved || !pushSupported() || !read().token) return;
   if (Notification.permission !== 'granted') { try { localStorage.removeItem('frPush'); } catch { /* ok */ } return; }
   const reg = await swReady(), had = await reg.pushManager.getSubscription(), sub = await pushSub(reg);
-  if (!had || sub.endpoint !== saved) await pushSend(sub);
+  // si rimanda anche quando il dispositivo è rientrato nel cloud (sessione nuova): così si sa a quale dispositivo arrivano
+  let ses = null; try { ses = localStorage.getItem('frPushS'); } catch { /* ok */ }
+  if (!had || sub.endpoint !== saved || ses !== read().token.slice(-8)) await pushSend(sub);
 }

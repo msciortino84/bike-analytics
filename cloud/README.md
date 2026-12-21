@@ -53,6 +53,8 @@ Il database, `ADMIN_IDS` e `ORIGINS` restano come sono.
 - `tries`: i codici amico sbagliati dell'ultima ora (oltre 10 si aspetta un'ora: niente tentativi a caso).
 - `stats`: i valori riassunti che vedono gli amici (settimana, fitness, gara, potenza migliore; come sta e peso solo se l'atleta li condivide).
 - `push`: gli indirizzi di notifica dei dispositivi che hanno acceso le notifiche (richieste di amicizia).
+- `pushs`: a quale sessione (dispositivo) appartiene ogni indirizzo di notifica, per toglierlo insieme al dispositivo.
+- `reports`: le segnalazioni («Segnala un problema») con stato e risposta dell'amministratore.
 - `hide`: chi ha spento «Fammi trovare per nome» (acceso per tutti di partenza); `seeks`: le ricerche fatte, per il limite. (`seek` non è più usata.)
 - `meta`: le chiavi delle notifiche (VAPID), create dal Worker alla prima richiesta.
 
