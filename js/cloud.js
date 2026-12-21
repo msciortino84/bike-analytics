@@ -50,7 +50,7 @@ const sig = o => { const t = JSON.stringify(o ?? null); let h = 0; for (let i = 
 export async function cloudHello({ icuAuth, athleteId, version, prefs = null, force = false, again = false }) {
   if (!cloudOn() || !icuAuth) return null;
   let st = read();
-  if (!force && st.token && st.at && Date.now() - st.at < 30 * 60e3) return st.user; // già registrato da poco
+  if (!force && st.token && st.at && Date.now() - st.at < 30 * 60e3 && st.user && 'since' in st.user) return st.user; // già registrato da poco (e con «utente dal»)
   const device = cloudDevice();
   if (st.token) {
     let p = null, ps = null;
