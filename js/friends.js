@@ -335,8 +335,8 @@ export function friendsPageHtml({ me, code, friends, incoming, outgoing, metric 
     .sort((a, b) => a.g.date.localeCompare(b.g.date));
   const gl = `<div class="card"><h3>${ico('bersaglio')} Obiettivi</h3>${goals.length ? goals.map(({ p, g }) => `<div class="fr-row${p.me ? ' me' : ''}">${av(p)}<div class="fr-nm"><b>${esc(g.name || 'Gara')}</b><small>${esc(shortName(p))} · ${new Date(g.date + 'T12:00').toLocaleDateString('it-IT', { day: 'numeric', month: 'short', year: 'numeric' })}</small></div>
       <span class="fr-num">${Math.round((new Date(g.date + 'T12:00').getTime() - today) / 864e5)} gg</span></div>`).join('') : '<p class="hint">Nessuna gara obiettivo in arrivo.</p>'}${friends.some(f => hid(f, 'goal')) ? `<p class="hint">${ico('lucchetto')} Non condividono la gara: ${friends.filter(f => hid(f, 'goal')).map(f => esc(shortName(f))).join(', ')}</p>` : ''}</div>`;
-  const list = `<div class="card"><h3>${ico('amici')} I tuoi amici</h3>${inv}${friends.map(f => `<div class="fr-row">${av(f)}<div class="fr-nm"><b>${esc(f.name || f.id)}</b><small>${f.updated ? `dati del ${new Date(f.updated).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' })}` : 'nessun dato ancora'}</small></div>
-      <button type="button" class="linkbtn danger-link" data-fr-del="${esc(f.id)}" data-fr-what="dagli amici">Togli</button></div>`).join('')}</div>`;
+  const list = `<div class="card fr-wide fr-list"><h3>${ico('amici')} I tuoi amici · ${friends.length}</h3>${inv}${friends.map(f => `<div class="fr-row">${av(f)}<div class="fr-nm"><b>${esc(f.name || f.id)}</b><small>${f.updated ? `dati del ${new Date(f.updated).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' })}` : 'nessun dato ancora'}</small></div>
+      <button type="button" class="fr-ban" data-fr-del="${esc(f.id)}" data-fr-what="dagli amici" aria-label="Togli ${esc(f.name || f.id)} dagli amici" title="Togli dagli amici">${ico('divieto')}</button></div>`).join('')}</div>`;
   // ultime uscite di tutti (o di uno solo), dalla più recente: niente mappa né percorso
   const rpeople = chosen.filter(p => !p.me); // solo le uscite degli amici: le tue sono già in Attività
   const rl = rpeople.flatMap(p => (p.s?.rides || []).map(r => ({ p, r }))).sort((a, b) => b.r.d.localeCompare(a.r.d)).slice(0, 15);
@@ -356,14 +356,23 @@ export function friendsPageHtml({ me, code, friends, incoming, outgoing, metric 
 }
 
 // Schede di Amici: ordine e schede chiuse, salvati sul dispositivo
-export const FR_ORDER = ['week', 'health', 'fit', 'weeks', 'yr', 'pw', 'gl', 'tot', 'rides', 'list', 'share'];
+export const FR_ORDER = ['list', 'week', 'health', 'fit', 'weeks', 'yr', 'pw', 'gl', 'tot', 'rides', 'share'];
+// una volta: «I tuoi amici» sale sotto Confronta e parte chiusa (resta visibile la riga del codice con Invita)
+function frMoveList() {
+  try {
+    if (localStorage.getItem('frList1')) return; localStorage.setItem('frList1', '1');
+    const o = JSON.parse(localStorage.getItem('frOrder') || 'null'); if (Array.isArray(o)) localStorage.setItem('frOrder', JSON.stringify(['list', ...o.filter(k => k !== 'list')]));
+    const f = JSON.parse(localStorage.getItem('frFold') || '[]'); if (!f.includes('list')) localStorage.setItem('frFold', JSON.stringify([...f, 'list']));
+  } catch { /* ok */ }
+}
 export function frOrder() {
+  frMoveList();
   let o = []; try { o = JSON.parse(localStorage.getItem('frOrder')) || []; } catch { /* ok */ }
   o = o.filter((k, i) => FR_ORDER.includes(k) && o.indexOf(k) === i);
   FR_ORDER.forEach((k, i) => { if (o.includes(k)) return; const p = FR_ORDER.slice(0, i).reverse().find(x => o.includes(x)); o.splice(p ? o.indexOf(p) + 1 : 0, 0, k); });
   return o;
 }
-export const frFolded = () => { try { return new Set(JSON.parse(localStorage.getItem('frFold')) || []); } catch { return new Set(); } };
+export const frFolded = () => { frMoveList(); try { return new Set(JSON.parse(localStorage.getItem('frFold')) || []); } catch { return new Set(); } };
 // la scheda con il pulsante − / + in alto a destra (come nel resto di KAIROS); il titolo è la maniglia per spostarla
 function foldCard(k, html, shut) {
   if (!html) return '';
