@@ -1740,10 +1740,9 @@ body.nav-mini #mainNav .nav-new { position: absolute; margin: 0; transform: tran
 .fr-chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
 .fr-chips span { font-size: 12px; background: color-mix(in srgb, var(--text) 7%, transparent); border-radius: 6px; padding: 1px 6px; font-variant-numeric: tabular-nums; }
 .cs-sub { margin-left: 26px; }
-/* Readiness: frase del giorno scelto nello storico, sopra quella di oggi (non sposta il grafico) */
 .ready-side { position: relative; }
-.ready-past { position: absolute; left: 0; right: 0; z-index: 2; border-radius: 10px; }
-.ready-past.tall { background: var(--card); box-shadow: 0 6px 12px -8px #0003; }
+/* sotto le barre laterali una riga sola, sempre: cambiando giorno non salta niente */
+.rb small:last-child { white-space: nowrap; }
 /* giorno scelto scorrendo lo storico della Readiness: sopra l'anello, al posto del fumetto */
 .ready-ring { position: relative; }
 .ready-day { position: absolute; left: 0; right: 0; top: -20px; text-align: center; font-weight: 700; font-size: 15px; color: var(--text); pointer-events: none; }

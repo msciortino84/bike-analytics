@@ -23,7 +23,7 @@ import { devicesHtml, accessHtml, sharePageHtml, bugHtml, reportsHtml, pushHtml,
 import { initGuide, guideGo } from './guide.js';
 import { habits, renderHabits, buildPlan, tssRate, setRoad, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange, blockWindow } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v384.02';
+const APP_VERSION = 'v384.03';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -1433,9 +1433,9 @@ function resaBars(r, past = false) {
   const bar = (side, val, lbl, color, num, cap, mark, max = lbl) => `<div class="rb rb-${side}" title="${cap}: ${num}">
       <small class="rb-max">${lbl}</small>
       <span class="rb-track">${mark != null ? `<i class="rb-mark" style="bottom:${Math.min(100, mark / max * 100)}%"></i>` : ''}<i class="rb-fill" style="height:${Math.min(100, val / max * 100)}%"></i></span>
-      <b style="color:${color}">${num}</b><small>${cap.replace(' facili ', ' facili<br>')}</small></div>`;
+      <b style="color:${color}">${num}</b><small>${cap}</small></div>`;
   return {
-    left: bar('l', tss, tssTop, heat(tss / tssTop), tss, past ? (easy ? 'TSS facili quel giorno' : 'TSS quel giorno') : easy ? 'TSS facili oggi' : 'TSS oggi', f < 1 ? full : null),
+    left: bar('l', tss, tssTop, heat(tss / tssTop), tss, past ? (easy ? 'TSS facili' : 'TSS') : easy ? 'TSS facili' : 'TSS oggi', f < 1 ? full : null),
     right: bar('r', ctl, Math.round(top), '#2f6fde', Math.round(ctl), 'fitness'),
   };
 }
@@ -1488,7 +1488,7 @@ function drawReadiness(r, hist) {
         </svg>${rb ? rb.right : ''}
       </div>
       <div class="ready-side">
-        ${readyMsg(r)}
+        <div class="ready-msgbox">${readyMsg(r)}</div>
         ${FEEL_BETA ? `<div class="feel-row"><span>Come ti senti oggi?</span><div class="feel-btns">${[1, 2, 3, 4, 5].map(l => `<button data-feel="${l}" class="${feelToday() === l ? 'on' : ''}" title="${l} · ${FEEL[l].t}" aria-label="${FEEL[l].t}">${FEEL[l].f}</button>`).join('')}</div></div>` : ''}
         <details class="ready-det" id="readyDet"${readyDetOpen() ? ' open' : ''}><summary>Dettagli dei pilastri <span class="rd-dots">${r.pillars.filter(pl => pl.score != null).map(pl => `<i style="background:${pcol(pl.score)}" title="${esc(pl.name)} ${pl.score}"></i>`).join('')}</span></summary>
         <div class="ready-pillars">${r.pillars.map(pl => { const ed = ['sleep', 'body'].includes(pl.key); return `
@@ -1568,21 +1568,24 @@ function drawReadiness(r, hist) {
     const rr = today ? r : h.full, key = today ? 'oggi' : h.date;
     if (rr && card.dataset.rday !== String(key)) {
       card.dataset.rday = key;
-      // la frase di quel giorno si appoggia sopra quella di oggi, senza spostare il grafico sotto il dito
-      const msg = card.querySelector('.ready-side > .ready-msg, .ready-side > .ready-sentence');
-      card.querySelector('.ready-past')?.remove();
-      if (msg) {
-        msg.style.visibility = today ? '' : 'hidden';
-        if (!today) {
-          msg.insertAdjacentHTML('afterend', `<div class="ready-past" style="top:${msg.offsetTop}px">${readyMsg(rr)}</div>`);
-          const pe = msg.nextElementSibling; pe.classList.toggle('tall', pe.offsetHeight > msg.offsetHeight + 2); // copre quello che c'è sotto solo se serve
-        }
-      }
+      if (msgBox) msgBox.innerHTML = readyMsg(rr); // il riquadro ha già l'altezza della frase più lunga: niente salti
       const bb = resaBars(rr, !today), ring = card.querySelector('.ready-ring');
       if (bb) { ring.querySelector('.rb-l')?.remove(); ring.querySelector('.rb-r')?.remove(); ring.insertAdjacentHTML('afterbegin', bb.left); ring.insertAdjacentHTML('beforeend', bb.right); }
     }
   }
   scrubOut($('readySpark'), 'readySpark', () => readyDay(null));
+  // La frase cambia da un giorno all'altro (una o due righe, con o senza dettaglio): il riquadro tiene
+  // l'altezza della più lunga degli ultimi 30 giorni, così scorrendo non si sposta niente
+  const msgBox = card.querySelector('.ready-msgbox');
+  if (msgBox && hist.length) {
+    const m = document.createElement('div');
+    m.style.cssText = `position:absolute;visibility:hidden;left:0;top:0;width:${msgBox.clientWidth}px`;
+    msgBox.parentNode.append(m);
+    let hi = msgBox.offsetHeight;
+    for (const h of hist) if (h.full) { m.innerHTML = readyMsg(h.full); hi = Math.max(hi, m.offsetHeight); }
+    m.remove();
+    msgBox.style.minHeight = hi + 'px';
+  }
 }
 
 // ---------- Tema chiaro / scuro / automatico ----------
