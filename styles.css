@@ -1837,3 +1837,20 @@ h2 .ki, h3 .ki, h4 .ki, .adv-group > summary .ki, .pp-t .ki { width: 1.45em; hei
 .fr-bar .fr-chip { flex: none; white-space: nowrap; }
 /* Menu laterale: le voci restano su una riga anche se lunghe */
 #mainNav .nav-l { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Segnala un problema: immagine allegata */
+#cmBugFile { display: none !important; }
+.cm-att { display: flex; align-items: center; gap: 12px; margin-top: 10px; }
+.cm-pick { display: inline-flex; align-items: center; gap: 8px; padding: 8px 12px; font-size: 14px; }
+.cm-pick .ki { width: 20px; height: 20px; }
+.cm-prev { position: relative; flex: none; }
+.cm-prev img { display: block; width: 64px; height: 84px; object-fit: cover; border-radius: 8px; border: 1px solid var(--line); }
+.cm-x { position: absolute; top: -8px; right: -8px; width: 24px; height: 24px; min-height: 0; margin: 0; padding: 0; border-radius: 50%; display: grid; place-items: center; font-size: 12px; line-height: 1;
+  background: var(--card); color: var(--muted); border: 1px solid var(--line); }
+.cm-rb { display: flex; gap: 10px; align-items: flex-start; }
+.cm-rb p { flex: 1; min-width: 0; }
+.cm-thumb { flex: none; width: 56px; height: 72px; margin: 4px 0 0; padding: 0; border-radius: 8px; overflow: hidden; border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--text) 6%, transparent); cursor: zoom-in; }
+.cm-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.img-ov { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom));
+  background: #000d; cursor: zoom-out; }
+.img-ov img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 6px; }

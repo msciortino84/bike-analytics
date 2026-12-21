@@ -16,7 +16,7 @@ import { roadFactor } from './road.js';
 import { cloudDevice, cloudCountMany, cloudReady, cloudOn, cloudUser, cloudHello, cloudForget, cloudSetOff, cloudDeleteMe, cloudCount, cloudAdminUsers, cloudAdminUser, cloudDaily, cloudHealth, setCloudHealth,
   friendsCached, cloudFriends, cloudFriendAdd, cloudFriendAddId, cloudPeople, cloudPeopleList, cloudFindable, cloudFriendAccept, cloudFriendRemove, frShare, setFrShare, cloudStats,
   pushSupported, pushOn, cloudPushOn, cloudPushOff, cloudPushTest, cloudPushCheck,
-  cloudDevices, cloudDeviceRemove, cloudReport, cloudMyReports, cloudAdminReports, cloudAdminReport } from './cloud.js';
+  cloudDevices, cloudDeviceRemove, cloudReport, cloudReportImg, cloudMyReports, cloudAdminReports, cloudAdminReport } from './cloud.js';
 import { friendsCardHtml, friendsPageHtml, findResHtml, mondayIso, frCodeFormat, bindFrCharts, frOrder, frFolded } from './friends.js';
 import { usersHtml, userHtml } from './cloudadmin.js';
 import { devicesHtml, accessHtml, sharePageHtml, bugHtml, reportsHtml, pushHtml, syncMeHtml, kloudIco } from './cloudme.js';
@@ -25,7 +25,7 @@ import { barretta } from './barretta.js';
 import { habits, renderHabits, buildPlan, tssRate, setRoad, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange, blockWindow } from './plan.js';
 import { ico } from './icons.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v391.01';
+const APP_VERSION = 'v392';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -550,10 +550,11 @@ $('cDevs').onclick = async e => {
   drawDevs();
 };
 // Segnala un problema
-const bugUi = { reports: null, err: '', sent: false };
+const bugUi = { reports: null, err: '', sent: false, img: '', busy: false };
 async function drawBug(load = true) {
   const keep = $('cmBugText')?.value || '';
   $('cBug').innerHTML = bugHtml(bugUi); if (keep && !bugUi.sent) $('cmBugText').value = keep;
+  fillThumbs($('cBug'));
   if (!load) return;
   try { bugUi.reports = await cloudMyReports(); } catch (e) { bugUi.reports = []; bugUi.err = e.message; }
   drawBug(false);
@@ -564,8 +565,59 @@ $('cBug').addEventListener('submit', async e => {
   const t = $('cmBugText').value.trim(); if (!t) return;
   const btn = e.target.querySelector('button[type=submit]'); btn.disabled = true;
   bugUi.err = ''; bugUi.sent = false;
-  try { await cloudReport(t, APP_VERSION); bugUi.sent = true; $('cmBugText').value = ''; } catch (er) { bugUi.err = er.message; }
+  try { await cloudReport(t, APP_VERSION, bugUi.img); bugUi.sent = true; bugUi.img = ''; $('cmBugText').value = ''; } catch (er) { bugUi.err = er.message; }
   drawBug();
+});
+// Immagine allegata: il telefono la rimpicciolisce (lato lungo 1600 px, JPEG) prima di inviarla
+function shrinkImg(file) {
+  return new Promise((ok, ko) => {
+    const url = URL.createObjectURL(file), im = new Image();
+    im.onerror = () => { URL.revokeObjectURL(url); ko(new Error('Immagine non leggibile: prova con uno screenshot o una foto JPEG.')); };
+    im.onload = () => {
+      URL.revokeObjectURL(url);
+      let side = 1600, q = 0.82, out = '';
+      for (let k = 0; k < 6; k++) {
+        const r = Math.min(1, side / Math.max(im.naturalWidth, im.naturalHeight));
+        const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(im.naturalWidth * r)); c.height = Math.max(1, Math.round(im.naturalHeight * r));
+        const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(im, 0, 0, c.width, c.height);
+        out = c.toDataURL('image/jpeg', q);
+        if (out.length < 600e3) break;
+        side = Math.round(side * 0.8); q = Math.max(0.6, q - 0.06);
+      }
+      ok(out);
+    };
+    im.src = url;
+  });
+}
+$('cBug').addEventListener('click', e => {
+  if (e.target.closest('[data-cm-imgpick]')) $('cmBugFile').click();
+  else if (e.target.closest('[data-cm-imgdel]')) { bugUi.img = ''; drawBug(false); }
+});
+$('cBug').addEventListener('change', async e => {
+  if (e.target.id !== 'cmBugFile' || !e.target.files[0]) return;
+  bugUi.busy = true; bugUi.err = ''; bugUi.sent = false; drawBug(false);
+  try { bugUi.img = await shrinkImg(e.target.files[0]); } catch (er) { bugUi.err = er.message; }
+  bugUi.busy = false; drawBug(false);
+});
+// Miniature delle immagini allegate (scaricate una volta) e immagine a tutto schermo al tocco
+const repImgs = new Map();
+function fillThumbs(root) {
+  root.querySelectorAll('[data-cm-img]').forEach(b => {
+    const id = b.dataset.cmImg;
+    if (!repImgs.has(id)) repImgs.set(id, cloudReportImg(id).catch(() => { repImgs.delete(id); return ''; }));
+    repImgs.get(id).then(src => { if (src && !b.firstChild) { const im = new Image(); im.alt = ''; im.src = src; b.append(im); } });
+  });
+}
+function showImg(src) {
+  const ov = document.createElement('div'); ov.className = 'img-ov'; ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-label', 'Immagine');
+  const im = new Image(); im.src = src; im.alt = 'Immagine allegata'; ov.append(im);
+  const close = () => { ov.remove(); removeEventListener('keydown', esc); };
+  const esc = e => { if (e.key === 'Escape') close(); };
+  ov.onclick = close; addEventListener('keydown', esc); document.body.append(ov);
+}
+for (const box of ['cBug', 'cReports']) $(box).addEventListener('click', e => {
+  const b = e.target.closest('[data-cm-img]'); if (!b) return;
+  const src = b.querySelector('img')?.src; if (src) showImg(src);
 });
 // Amministratore: segnalazioni
 let repList = null, repErr = '';
@@ -573,7 +625,7 @@ async function drawReports(load = true) {
   $('cReports').innerHTML = reportsHtml(repList, repErr);
   if (!load) return;
   try { repList = await cloudAdminReports(); repErr = ''; } catch (e) { repErr = e.message; }
-  $('cReports').innerHTML = reportsHtml(repList, repErr); refreshRepBadge(repList);
+  $('cReports').innerHTML = reportsHtml(repList, repErr); refreshRepBadge(repList); fillThumbs($('cReports'));
 }
 $('cReports').addEventListener('submit', async e => {
   const f = e.target.closest('[data-cm-ans]'); if (!f) return;

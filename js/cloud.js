@@ -97,7 +97,8 @@ export const cloudAdminUser = id => api(`/v1/admin/user?id=${encodeURIComponent(
 // KAIROS Cloud per ogni utente: i miei dispositivi, segnala un problema
 export const cloudDevices = () => api('/v1/me/devices', { token: read().token }).then(r => ({ devices: r.devices || [], access: r.access || [] }));
 export const cloudDeviceRemove = id => api('/v1/me/devices/remove', { method: 'POST', token: read().token, body: { id } });
-export const cloudReport = (text, version) => api('/v1/report', { method: 'POST', token: read().token, body: { text, version, device: cloudDevice() } });
+export const cloudReport = (text, version, img) => api('/v1/report', { method: 'POST', token: read().token, body: { text, version, device: cloudDevice(), ...(img ? { img } : {}) } });
+export const cloudReportImg = id => api('/v1/report/img?id=' + encodeURIComponent(id), { token: read().token }).then(r => r.img);
 export const cloudMyReports = () => api('/v1/me/reports', { token: read().token }).then(r => r.reports || []);
 export const cloudAdminReports = () => api('/v1/admin/reports', { token: read().token }).then(r => r.reports || []);
 export const cloudAdminReport = (id, o) => api('/v1/admin/report', { method: 'POST', token: read().token, body: { id, ...o } });
