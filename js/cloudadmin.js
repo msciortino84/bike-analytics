@@ -140,6 +140,7 @@ export function userHtml(r) {
       <dt>Tema</dt><dd>${esc({ auto: 'automatico', light: 'chiaro', dark: 'scuro' }[p.theme] || 'automatico')}</dd>
       <dt>Schede in Dashboard</dt><dd>${Array.isArray(p.dashCards) ? p.dashCards.length : 'predefinite'}</dd>
       <dt>Impostazioni inviate</dt><dd>${when(r.prefs?.updated)}</dd>
-      <dt>Primo accesso</dt><dd>${when(r.user?.created)}</dd></dl></div>
+      ${r.user?.first && r.user.first < r.user.created ? `<dt>Usa KAIROS da</dt><dd>${new Date(r.user.first).toLocaleDateString('it-IT', { day: 'numeric', month: 'short', year: 'numeric' })} (stima)</dd>` : ''}
+      <dt>Primo accesso a Kloud</dt><dd>${when(r.user?.created)}</dd></dl></div>
     <div class="ca-sec"><h4>🕑 Ultimi accessi</h4>${acc ? `<ul class="ca-acc">${acc}</ul>` : '<p class="hint">Nessuno.</p>'}</div>`;
 }

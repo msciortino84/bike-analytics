@@ -23,7 +23,7 @@ import { devicesHtml, bugHtml, reportsHtml, pushHtml, syncMeHtml } from './cloud
 import { initGuide, guideGo } from './guide.js';
 import { habits, renderHabits, buildPlan, tssRate, setRoad, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange, blockWindow } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v377.08';
+const APP_VERSION = 'v377.09';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -345,6 +345,14 @@ function cloudPrefs() {
 // Valori degli ultimi 28 giorni (fitness e fatica; Readiness, HRV, FC a riposo e sonno li tiene il cloud solo con il
 // consenso) e lo stato della sincronizzazione: quando è riuscita, l'ultimo errore, quanti giorni hanno HRV/FC/sonno
 let cloudLast = null;
+// Da quando usi KAIROS (stima): la data più lontana tra le sensazioni indicate e le impostazioni cambiate
+// (anche quelle arrivate da intervals dagli altri dispositivi)
+function firstUse() {
+  const ts = Object.keys(localFeel()).map(d => new Date(d + 'T12:00').getTime());
+  try { ts.push(...Object.values(JSON.parse(localStorage.getItem('syncMeta'))?.t || {})); } catch { /* ok */ }
+  const ok = ts.filter(t => t > Date.UTC(2026, 10, 1) && t <= Date.now());
+  return ok.length ? Math.min(...ok) : null;
+}
 async function cloudData({ p, wellRaw, rHist, acts }) {
   if (!cloudReady()) return;
   const k = t => dayKey(t), from = sod(Date.now()) - 27 * 864e5;
@@ -405,7 +413,7 @@ $('cloudAsk').onclick = async e => {
 };
 async function cloudGo(force = false) {
   if (cloudReady() && loggedIn()) {
-    try { await cloudHello({ icuAuth: icuAuth(settings), athleteId: settings.athleteId, version: APP_VERSION, prefs: cloudPrefs, force }); }
+    try { await cloudHello({ icuAuth: icuAuth(settings), athleteId: settings.athleteId, version: APP_VERSION, prefs: cloudPrefs, first: firstUse, force }); }
     catch (e) { console.warn('cloud', e.message); }
     if (cloudLast) try { await cloudDaily(cloudLast); } catch { /* ok */ }
     if (frMe && cloudUser()) try { await cloudStats(frSend(frMe)); } catch { /* ok */ }

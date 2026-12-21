@@ -19,6 +19,8 @@ const SESSION_DAYS = 180; // una sessione non usata per 6 mesi scade
 const ACCESS_GAP = 30 * 60e3; // aperture ravvicinate dallo stesso dispositivo contano come un accesso solo
 const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, name TEXT, created INTEGER NOT NULL, last_seen INTEGER)`,
+  // da quando usa KAIROS, stimato da ogni dispositivo (impostazioni e sensazioni più vecchie): si tiene la data più lontana
+  `CREATE TABLE IF NOT EXISTS firstuse (user_id TEXT PRIMARY KEY, at INTEGER NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS sessions (hash TEXT PRIMARY KEY, user_id TEXT NOT NULL, device TEXT, created INTEGER NOT NULL, last_seen INTEGER NOT NULL)`,
   `CREATE INDEX IF NOT EXISTS sessions_user ON sessions(user_id)`,
   `CREATE TABLE IF NOT EXISTS access (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id TEXT NOT NULL, session TEXT, at INTEGER NOT NULL, device TEXT, version TEXT, country TEXT, kind TEXT)`,
@@ -238,9 +240,11 @@ const routes = {
     const uj = b.usage && typeof b.usage === 'object' ? JSON.stringify(b.usage) : null;
     if (uj && uj.length <= MAX_JSON) st.push(env.DB.prepare('INSERT INTO usage (session, user_id, device, since, updated, data) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(session) DO UPDATE SET device = excluded.device, since = excluded.since, updated = excluded.updated, data = excluded.data')
       .bind(s.hash, s.id, device, +b.usage.since || null, now, uj));
+    const first = Number(b.first); // KAIROS esiste da dicembre 2026: date prima o nel futuro si ignorano
+    if (first >= Date.UTC(2026, 10, 1) && first <= now) st.push(env.DB.prepare('INSERT INTO firstuse (user_id, at) VALUES (?, ?) ON CONFLICT(user_id) DO UPDATE SET at = MIN(at, excluded.at)').bind(s.id, first));
     if (st.length) await env.DB.batch(st);
     // da quando usa KAIROS e quante volte l'ha aperta (per «Il mio cloud»)
-    const me = await env.DB.prepare('SELECT u.created AS since, (SELECT COUNT(*) FROM access WHERE user_id = u.id) AS n FROM users u WHERE u.id = ?').bind(s.id).first();
+    const me = await env.DB.prepare('SELECT MIN(u.created, COALESCE((SELECT at FROM firstuse WHERE user_id = u.id), u.created)) AS since, (SELECT COUNT(*) FROM access WHERE user_id = u.id) AS n FROM users u WHERE u.id = ?').bind(s.id).first();
     return [200, { user: { id: s.id, name: s.name, admin: isAdmin(env, s.id), since: me?.since || null, n: me?.n || 0 } }];
   },
   // Valori del giorno e stato della sincronizzazione: { days: [{ day, ctl, atl, ready, hrv, rhr, sleep }], health, diag }
@@ -387,7 +391,7 @@ const routes = {
   },
   // Cancella tutto di sé: utente, sessioni, accessi, amicizie e valori per gli amici
   'DELETE /v1/me': async (req, env, s) => {
-    await env.DB.batch([env.DB.prepare('DELETE FROM pushs WHERE hash IN (SELECT hash FROM sessions WHERE user_id = ?)').bind(s.id)].concat(['access', 'sessions', 'usage', 'profile', 'diag', 'days', 'codes', 'tries', 'stats', 'push', 'seek', 'seeks', 'hide', 'reports'].map(t => env.DB.prepare(`DELETE FROM ${t} WHERE user_id = ?`).bind(s.id)))
+    await env.DB.batch([env.DB.prepare('DELETE FROM pushs WHERE hash IN (SELECT hash FROM sessions WHERE user_id = ?)').bind(s.id)].concat(['access', 'sessions', 'usage', 'profile', 'diag', 'days', 'codes', 'tries', 'stats', 'push', 'seek', 'seeks', 'hide', 'reports', 'firstuse'].map(t => env.DB.prepare(`DELETE FROM ${t} WHERE user_id = ?`).bind(s.id)))
       .concat(env.DB.prepare('DELETE FROM friends WHERE a = ? OR b = ?').bind(s.id, s.id), env.DB.prepare('DELETE FROM users WHERE id = ?').bind(s.id)));
     return [200, { ok: true }];
   },
@@ -468,7 +472,7 @@ const routes = {
 };
 async function userDetail(env, id) {
   {
-    const user = await env.DB.prepare('SELECT id, name, created, last_seen FROM users WHERE id = ?').bind(id).first();
+    const user = await env.DB.prepare('SELECT id, name, created, last_seen, (SELECT at FROM firstuse WHERE user_id = users.id) AS first FROM users WHERE id = ?').bind(id).first();
     if (!user) return [404, { error: 'utente non trovato' }];
     const p = await env.DB.prepare('SELECT updated, prefs FROM profile WHERE user_id = ?').bind(id).first();
     const u = (await env.DB.prepare('SELECT device, since, updated, data FROM usage WHERE user_id = ? ORDER BY updated DESC').bind(id).all()).results;

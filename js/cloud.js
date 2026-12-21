@@ -36,7 +36,7 @@ async function api(path, { method = 'GET', token, icu, body } = {}) {
 }
 
 // Uso dell'app su questo dispositivo: contatori dall'inizio (pagine aperte, dettagli uscita, allenamenti confermati…)
-const USE = 'cloudUse';
+const USE = 'cloudUse', FIRST = 'cloudFirst';
 export function cloudCount(k, n = 1) {
   if (!cloudOn()) return;
   try { const u = JSON.parse(localStorage.getItem(USE)) || { since: Date.now() }; u[k] = (u[k] || 0) + n; localStorage.setItem(USE, JSON.stringify(u)); } catch { /* ok */ }
@@ -47,31 +47,34 @@ const sig = o => { const t = JSON.stringify(o ?? null); let h = 0; for (let i = 
 
 // All'apertura (e quando torni sull'app dopo un po'): registra l'accesso, le impostazioni se cambiate e l'uso;
 // la prima volta entra con l'accesso a intervals. prefs: funzione che dà le impostazioni di KAIROS
-export async function cloudHello({ icuAuth, athleteId, version, prefs = null, force = false, again = false }) {
+export async function cloudHello({ icuAuth, athleteId, version, prefs = null, first = null, force = false, again = false }) {
   if (!cloudOn() || !icuAuth) return null;
   let st = read();
-  if (!force && st.token && st.at && Date.now() - st.at < 30 * 60e3 && st.user && 'since' in st.user) return st.user; // già registrato da poco (e con «utente dal»)
+  if (!force && st.token && st.at && Date.now() - st.at < 30 * 60e3 && st.user && 'since' in st.user && localStorage.getItem(FIRST)) return st.user; // già registrato da poco (e con «utente dal»)
   const device = cloudDevice();
   if (st.token) {
     let p = null, ps = null;
     try { p = prefs?.() ?? null; ps = sig(p); } catch { /* le impostazioni non bloccano l'accesso */ }
     const send = p && (ps !== st.ps || Date.now() - (st.pat || 0) > 864e5);
     try {
-      const r = await api('/v1/hello', { method: 'POST', token: st.token, body: { device, version, ...(send ? { prefs: p } : {}), usage: usage() } });
+      // da quando usi KAIROS: la data più lontana trovata su questo dispositivo, mandata una volta sola
+      let fs = null; if (!localStorage.getItem(FIRST)) try { fs = first?.() || null; } catch { /* ok */ }
+      const r = await api('/v1/hello', { method: 'POST', token: st.token, body: { device, version, ...(send ? { prefs: p } : {}), ...(fs ? { first: fs } : {}), usage: usage() } });
+      try { localStorage.setItem(FIRST, '1'); } catch { /* ok */ }
       save({ ...st, user: r.user, at: Date.now(), ...(send ? { ps, pat: Date.now() } : {}) }); return r.user;
     }
     catch (e) { if (e.status !== 401 || again) throw e; st = {}; } // sessione scaduta o tolta: si rientra
   }
   const r = await api('/v1/login', { method: 'POST', icu: icuAuth, body: { athleteId, device, version } });
   save({ token: r.token, user: r.user, at: 0 });
-  return cloudHello({ icuAuth, athleteId, version, prefs, again: true }); // subito anche impostazioni e uso
+  return cloudHello({ icuAuth, athleteId, version, prefs, first, again: true }); // subito anche impostazioni e uso
 }
 // Esci da intervals su questo dispositivo: anche il cloud dimentica questo dispositivo
 export async function cloudForget() {
   const st = read();
   if (st.token) api('/v1/logout', { method: 'POST', token: st.token }).catch(() => {});
   save(st.off ? { off: true } : {});
-  try { localStorage.removeItem('friendsCache'); localStorage.removeItem('frPush'); } catch { /* ok */ }
+  try { localStorage.removeItem('friendsCache'); localStorage.removeItem('frPush'); localStorage.removeItem(FIRST); } catch { /* ok */ }
 }
 // Interruttore: spento, il dispositivo esce dal cloud e non registra più nulla
 export async function cloudSetOff(off) {
@@ -82,7 +85,7 @@ export async function cloudDeleteMe() {
   const st = read();
   if (st.token) await api('/v1/me', { method: 'DELETE', token: st.token });
   save({ off: true });
-  try { localStorage.removeItem('friendsCache'); localStorage.removeItem('frPush'); } catch { /* ok */ }
+  try { localStorage.removeItem('friendsCache'); localStorage.removeItem('frPush'); localStorage.removeItem(FIRST); } catch { /* ok */ }
 }
 export const cloudAdminUsers = () => api('/v1/admin/users', { token: read().token }).then(r => r.users || []);
 export const cloudAdminUser = id => api(`/v1/admin/user?id=${encodeURIComponent(id)}`, { token: read().token });
