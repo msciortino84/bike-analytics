@@ -1509,7 +1509,7 @@ button.ra-vr.me { font-weight: 700; background: color-mix(in srgb, #2f6fde 9%, t
 .ca-bar i { display: block; height: 8px; border-radius: 4px; background: var(--accent); }
 .ca-bar b { text-align: right; font-variant-numeric: tabular-nums; }
 .ca-h5 { margin: 12px 0 2px; font-size: 12.5px; color: var(--muted); font-weight: 600; }
-.ca-cards .ca-bar { grid-template-columns: 124px 1fr 44px; row-gap: 0; }
+.ca-cards .ca-bar { grid-template-columns: 140px 1fr 44px; row-gap: 0; }
 .ca-cards .ca-bar span small { color: var(--muted); font-size: 10.5px; }
 .ca-cx { grid-column: 2 / -1; color: var(--muted); font-size: 11px; margin: -1px 0 3px; }
 .ca-acc { margin: 0; padding-left: 16px; font-size: 12.5px; }

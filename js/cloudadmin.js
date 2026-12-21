@@ -150,7 +150,7 @@ function cardsHtml(tot, names = {}) {
   const l = Object.entries(c).sort((a, b) => b[1].s - a[1].s || b[1].t - a[1].t).slice(0, 12);
   if (!l.length) return '<p class="hint">Schede: ancora nessun dato (dalla v379).</p>';
   const max = Math.max(1, ...l.map(([, x]) => x.s));
-  return `<div class="ca-bars ca-cards">${l.map(([id, x]) => `<div class="ca-bar"><span>${esc(names[id] || id)}${id.startsWith('d-') ? ' <small>uscita</small>' : ''}</span><i style="width:${Math.max(3, Math.round(x.s / max * 100))}%"></i><b>${secs(x.s)}</b>
+  return `<div class="ca-bars ca-cards">${l.map(([id, x]) => `<div class="ca-bar"><span>${esc(names[id] || id)}${id.startsWith('d-') ? ' <small>uscita</small>' : ''}</span><i style="width:${Math.max(3, Math.round(x.s / max * 100))}%"></i><b>${x.s ? secs(x.s) : "–"}</b>
     <small class="ca-cx">${[x.t && `${x.t} ${x.t === 1 ? 'tocco' : 'tocchi'}`, x.o && `${x.o} ${x.o === 1 ? 'apertura' : 'aperture'}`].filter(Boolean).join(' · ')}</small></div>`).join('')}</div>`;
 }
 function usageHtml(list, names) {
