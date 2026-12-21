@@ -23,7 +23,7 @@ import { devicesHtml, bugHtml, reportsHtml } from './cloudme.js';
 import { initGuide, guideGo } from './guide.js';
 import { habits, renderHabits, buildPlan, tssRate, setRoad, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange, blockWindow } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v377.02';
+const APP_VERSION = 'v377.03';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -393,7 +393,7 @@ function drawCloudAsk() {
   const box = $('cloudAsk');
   box.hidden = !(cloudOn() && cloudUser() && cloudHealth() == null);
   if (box.hidden) return;
-  box.innerHTML = `<p><b>☁️ Come stai, visibile all'amministratore?</b> Readiness, sonno, HRV e FC a riposo degli ultimi 28 giorni: servono a capire se i dati arrivano e a darti una mano. Puoi cambiare idea in ☁️ KAIROS Cloud → Il mio cloud.</p>
+  box.innerHTML = `<p><b>☁️ Come stai, visibile all'amministratore?</b> Readiness, sonno, HRV e FC a riposo degli ultimi 28 giorni: servono a capire se i dati arrivano e a darti una mano. Puoi cambiare idea in ☁️ Kloud → Il mio cloud.</p>
     <div class="cloud-btns"><button type="button" class="primary" data-ch="1">Sì</button><button type="button" data-ch="0">No</button></div>`;
 }
 $('cloudAsk').onclick = async e => {
@@ -497,7 +497,7 @@ function drawCloud() {
   const u = cloudUser(), on = cloudOn(), con = on && !!u;
   const ini = String(u?.name || '').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase();
   $('cmAv').textContent = con && ini ? ini : '☁️'; $('cmAv').classList.toggle('on', con);
-  $('cmName').textContent = con ? (u.name || u.id) : 'KAIROS Cloud';
+  $('cmName').textContent = con ? (u.name || u.id) : 'Kloud';
   $('cloudState').textContent = !on ? 'Su questo dispositivo il cloud non registra nulla.' : u ? (u.admin ? 'Amministratore' : 'Utente KAIROS') : 'Collegamento in corso…';
   $('cmPill').textContent = con ? 'Collegato' : on ? '…' : 'Scollegato'; $('cmPill').classList.toggle('on', con);
   // «come sto» all'amministratore: non serve all'amministratore stesso
