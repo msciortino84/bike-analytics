@@ -50,6 +50,8 @@
     .guide .gc { background: var(--bg); border-radius: 12px; padding: 12px 14px; margin: 12px 0; }
     .guide .gc > h3 { margin: 0 0 6px; font-size: 16px; }
     .guide ul.pts { margin: 0; padding-left: 18px; font-size: 14.5px; line-height: 1.5; }
+    /* telefono: titoli un po' più piccoli per stare su una riga */
+    @media (max-width: 600px) { .guide .g-hero h1 { font-size: 23px; } .guide section.g > h2 { font-size: 16.5px; } .guide h3 { font-size: 14px; } .guide .gc > h3 { font-size: 14px; } .guide ul.pts { font-size: 14px; } }
     .guide ul.pts > li { margin: 5px 0; }
     .guide ul.pts ul { margin: 3px 0 4px; padding-left: 18px; }
     .guide ul.pts ul > li { margin: 3px 0; }
@@ -405,7 +407,7 @@
       </ul>
     </div>
 
-    <div class="gc"><h3>✍️ Inserire a mano sonno, HRV e FC a riposo</h3>
+    <div class="gc"><h3>✍️ Sonno, HRV e FC a riposo a mano</h3>
       <ul class="pts">
         <li><b>A cosa serve</b>: completare i dati quando l'orologio non li ha registrati.</li>
         <li><b>Come si apre</b>: nei dettagli tocca <b>😴 Sonno</b> o <b>❤️ Recupero</b>. Accanto al nome c'è:
@@ -1892,7 +1894,7 @@
       </ul>
     </div>
 
-    <div class="gc"><h3>🏷️ Tipo e TSS di un allenamento modificato</h3>
+    <div class="gc"><h3>🏷️ Tipo e TSS dopo una modifica</h3>
       <ul class="pts">
         <li><b>A cosa serve</b>: quando salvi un allenamento modificato o scritto da te, KAIROS gli dà l'etichetta giusta e stima i TSS.</li>
         <li><b>Il tipo, dai blocchi</b>, nell'ordine:
@@ -2801,7 +2803,7 @@
       </ul>
     </div>
 
-    <div class="gc"><h3>⌚ HRV, sonno e FC a riposo dall'Apple Watch</h3>
+    <div class="gc"><h3>⌚ Recupero dall'Apple Watch</h3>
       <ul class="pts">
         <li><b>A cosa serve</b>: portare su intervals (e quindi nella Readiness) i dati di Salute di iPhone.</li>
         <li><b>Ogni giorno</b>: un comando rapido di iPhone (automazione del mattino) legge da Salute l'HRV della notte, il battito a riposo e le ore di sonno e aggiunge una riga al file <code>salute.csv</code> in iCloud Drive → Comandi.</li>
