@@ -17,7 +17,7 @@ import { cloudDevice, cloudCountMany, cloudReady, cloudOn, cloudUser, cloudHello
   friendsCached, cloudFriends, cloudFriendAdd, cloudFriendAddId, cloudPeople, cloudPeopleList, cloudFindable, cloudFriendAccept, cloudFriendRemove, frShare, setFrShare, cloudStats,
   pushSupported, pushOn, cloudPushOn, cloudPushOff, cloudPushTest, cloudPushCheck,
   cloudDevices, cloudDeviceRemove, cloudReport, cloudReportImg, cloudMyReports, cloudAdminReports, cloudAdminReport } from './cloud.js';
-import { friendsCardHtml, friendsPageHtml, findResHtml, mondayIso, frCodeFormat, bindFrCharts, frOrder, frFolded } from './friends.js';
+import { setFrChartW, friendsCardHtml, friendsPageHtml, findResHtml, mondayIso, frCodeFormat, bindFrCharts, frOrder, frFolded } from './friends.js';
 import { usersHtml, userHtml } from './cloudadmin.js';
 import { devicesHtml, accessHtml, sharePageHtml, bugHtml, reportsHtml, pushHtml, syncMeHtml, kloudIco } from './cloudme.js';
 import { initGuide, guideGo } from './guide.js';
@@ -25,7 +25,7 @@ import { barretta } from './barretta.js';
 import { habits, renderHabits, buildPlan, tssRate, setRoad, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange, blockWindow } from './plan.js';
 import { ico } from './icons.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v392';
+const APP_VERSION = 'v392.01';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -758,6 +758,7 @@ function frPeople() {
   const ok = fr.filter(f => f.state === 'ok').map(f => ({ id: f.id, name: f.name, s: f.stats?.data || null, updated: f.stats?.updated || null }));
   return { code: c?.code || null, ok, incoming: fr.filter(f => f.state === 'in'), outgoing: fr.filter(f => f.state === 'out'), me: { id: 'me', me: true, name: 'Tu', s: frMe } };
 }
+let frChartPx = 0, frChartBox = 0; // larghezza della pagina e del grafico Amici all'ultimo disegno
 function drawFriends() {
   const on = cloudReady() && loggedIn() && cloudOn() && !!cloudUser();
   $('navFriends').hidden = !on;
@@ -774,6 +775,7 @@ function drawFriends() {
   $('friendsMini').innerHTML = friendsCardHtml({ me: P.me, friends: P.ok, incoming: P.incoming.length });
   if (document.querySelector('#tab-friends.active') && !$('friendsPage').contains(document.activeElement?.closest?.('input:not([type=checkbox]), select') || null)) {
     const keep = $('frCode')?.value || '', pickX = $('friendsPage').querySelector('.fr-bar .fr-pick')?.scrollLeft || 0;
+    { const pg = $('friendsPage').clientWidth || innerWidth, two = matchMedia('(min-width: 900px)').matches; setFrChartW(frChartBox || (two ? (pg - 14) / 2 : pg) - 30); frChartPx = pg; }
     $('friendsPage').innerHTML = friendsPageHtml({ me: P.me, code: P.code, friends: P.ok, incoming: P.incoming, outgoing: P.outgoing, metric: frUi.metric, sel: frUi.sel, wkm: frUi.wkm, pwu: frUi.pwu, per: frUi.per, ride: frUi.ride, share: frShare(), err: frUi.err, push: frPushState(), find: frUi.find, findable: !!friendsCached()?.findable });
     if (keep && $('frCode')) $('frCode').value = keep;
     const pick = $('friendsPage').querySelector('.fr-bar .fr-pick'); if (pick) { // la fila degli amici resta dov'era; sfuma a destra solo se ce ne sono altri da scorrere
@@ -783,8 +785,14 @@ function drawFriends() {
     }
     bindFrCharts($('friendsPage'));
     frStick();
+    // la prima volta la larghezza è stimata: se il grafico vero è diverso, si ridisegna una volta con quella giusta
+    const box = $('friendsPage').querySelector('.fr-ch')?.clientWidth || 0;
+    if (box && Math.abs(box - frChartBox) > 8) { frChartBox = box; drawFriends(); }
   }
 }
+// Se la pagina cambia larghezza (finestra del PC, iPad girato) i grafici degli amici si ridisegnano
+let frRsz = 0;
+addEventListener('resize', () => { clearTimeout(frRsz); frRsz = setTimeout(() => { if (document.querySelector('#tab-friends.active') && Math.abs(($('friendsPage').clientWidth || 0) - frChartPx) > 40) { frChartBox = 0; drawFriends(); } }, 250); });
 // La barra Confronta/Periodo resta ferma sotto l'intestazione: quando è attaccata prende l'ombra
 function frStick() {
   const bar = document.querySelector('#tab-friends.active .fr-bar');

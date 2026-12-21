@@ -76,8 +76,11 @@ function monthLabs(keys) {
 // arrotonda in su a 1, 2, 2,5 o 5 per una potenza di 10
 const nice = v => { const e = 10 ** Math.floor(Math.log10(Math.max(v, 1e-9))); return [1, 2, 2.5, 5, 10].map(x => x * e).find(x => x >= v); };
 // Grafico a linee degli Amici: un punto per giorno, settimana o mese; una linea per persona, con la barretta
+// Larghezza del grafico in unità SVG: segue la scheda, così sul PC linee e scritte non diventano enormi (al massimo ×1,25)
+let chartW = 340;
+export const setFrChartW = px => { chartW = Math.max(340, Math.round((px || 0) / 1.25)); };
 function lineSvg({ series, d, labs, zero, fmt, yfmt, aria, leg, partial }) {
-  const W = 340, H = 125, L = 26, B = 16, n = d.length;
+  const W = chartW, H = Math.round(125 + (W - 340) * 0.2), L = 26, B = 16, n = d.length;
   const all = series.flatMap(x => x.v.filter(v => v != null));
   if (!all.length) return '<p class="hint">Ancora nessun dato: arriva quando gli amici aprono KAIROS.</p>';
   let lo = 0, hi;
