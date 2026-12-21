@@ -23,7 +23,7 @@ import { devicesHtml, accessHtml, sharePageHtml, bugHtml, reportsHtml, pushHtml,
 import { initGuide, guideGo } from './guide.js';
 import { habits, renderHabits, buildPlan, tssRate, setRoad, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange, blockWindow } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v384';
+const APP_VERSION = 'v384.01';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -1221,6 +1221,16 @@ async function setFeel(level) {
 let readyAnim = null;
 let wellCache = []; // benessere salvato (per precompilare l'inserimento a mano)
 let wellOpen = null; // pilastro con il pannello di inserimento aperto ('sleep' | 'body')
+// Grafici da scorrere col dito: lasciando tornano a oggi. Su iPhone, dopo il dito arrivano anche mouse e clic
+// simulati che riattiverebbero il giorno toccato: per un attimo si ignorano.
+let touchAt = 0;
+const fakeMouse = e => /^(mouse|click)/.test(e?.native?.type || e?.type || '') && Date.now() - touchAt < 800;
+function scrubOut(cv, id, back) {
+  const out = () => { const c = charts[id]; if (c) { c.setActiveElements([]); c.tooltip?.setActiveElements([], { x: 0, y: 0 }); c.update('none'); } back(); };
+  cv.onmouseleave = () => { if (!fakeMouse({ type: 'mouseleave' })) out(); };
+  cv.ontouchstart = () => { touchAt = Date.now(); };
+  cv.ontouchend = cv.ontouchcancel = () => { touchAt = Date.now(); out(); setTimeout(() => { if (Date.now() - touchAt >= 300) out(); }, 350); };
+}
 let readyScrub = false;
 function animateReadiness(card, target, C) {
   const DUR = 1800;
@@ -1405,12 +1415,14 @@ function weightFormWire(wf) {
 // Barre ai lati dell'anello. Sinistra: il TSS che puoi fare oggi (giornata piena ≈ 3,5 × fitness, usata in base
 // alla Readiness), su una scala che arriva alla giornata piena alla fitness voluta. Destra: la fitness raggiunta
 // sulla scala dell'obiettivo. Così due "Pronto" con fitness diverse si vedono diversi.
-function resaBars(r) {
-  const ctl = aiCtx?.p?.[aiCtx.p.length - 1]?.ctl;
-  if (!(ctl > 0)) return null;
+// past: un giorno passato (scorrendo lo storico): fitness e TSS di quel giorno, sulla stessa scala di oggi
+function resaBars(r, past = false) {
+  const now = aiCtx?.p?.[aiCtx.p.length - 1]?.ctl;
+  const ctl = past ? aiCtx?.p?.find(x => dayKey(x.date) === dayKey(r.date))?.ctl : now;
+  if (!(ctl > 0) || !(now > 0)) return null;
   let goalCtl = null;
   try { goalCtl = JSON.parse(localStorage.getItem('goal'))?.ctl || null; } catch { /* nessun obiettivo */ }
-  const top = Math.max(goalCtl || 0, ctl * 1.25);
+  const top = Math.max(goalCtl || 0, now * 1.25);
   const { tss, full, f, easy } = todayTss(r.score, r.layoff, ctl);
   const tssTop = Math.round(Math.max(60, 3.5 * top) / 5) * 5;
   // scala di calore del TSS: chiaro con poco carico, sempre più intenso salendo (come il gradiente della barra)
@@ -1423,7 +1435,7 @@ function resaBars(r) {
       <span class="rb-track">${mark != null ? `<i class="rb-mark" style="bottom:${Math.min(100, mark / max * 100)}%"></i>` : ''}<i class="rb-fill" style="height:${Math.min(100, val / max * 100)}%"></i></span>
       <b style="color:${color}">${num}</b><small>${cap.replace(' facili ', ' facili<br>')}</small></div>`;
   return {
-    left: bar('l', tss, tssTop, heat(tss / tssTop), tss, easy ? 'TSS facili oggi' : 'TSS oggi', f < 1 ? full : null),
+    left: bar('l', tss, tssTop, heat(tss / tssTop), tss, past ? (easy ? 'TSS facili quel giorno' : 'TSS quel giorno') : easy ? 'TSS facili oggi' : 'TSS oggi', f < 1 ? full : null),
     right: bar('r', ctl, Math.round(top), '#2f6fde', Math.round(ctl), 'fitness'),
   };
 }
@@ -1434,6 +1446,7 @@ function drawReadiness(r, hist) {
   const card = $('readyCard');
   card.hidden = !r;
   if (!r) return;
+  card.dataset.rday = 'oggi'; readyScrub = false;
   const R = 62, C = 2 * Math.PI * R, gap = 4;
   // Anello esterno: un arco per pilastro, lungo quanto il suo peso, colorato in base al suo punteggio
   const tot = r.pillars.reduce((s, x) => s + x.weight, 0);
@@ -1530,7 +1543,7 @@ function drawReadiness(r, hist) {
           // qualche data sotto la linea come riferimento del periodo
           ticks: { maxRotation: 0, autoSkip: true, maxTicksLimit: 5, padding: 2, font: { size: 10 } } },
         y: { min: 0, max: 100, ticks: { stepSize: 20, font: { size: 10 } }, grid: { color: css('--line') } } },
-      onHover: (e, els) => { if (els.length) readyDay(hist[els[0].index]); } },
+      onHover: (e, els) => { if (els.length && !fakeMouse(e)) readyDay(hist[els[0].index]); } },
   });
   // Scorrendo la linea l'anello mostra quel giorno, con il numero di ogni pilastro lungo l'arco; lasciando torna a oggi
   const svg = card.querySelector('.ready-ring svg'), segEls = [...svg.querySelectorAll('.rp-seg')], nums = [...svg.querySelectorAll('.ready-pnum textPath')];
@@ -1544,10 +1557,22 @@ function drawReadiness(r, hist) {
     rLvl.textContent = lv.name.toUpperCase(); rLvl.setAttribute('fill', lv.color);
     segEls.forEach((el, i) => el.setAttribute('stroke', pcol(ps?.[i] ?? null)));
     nums.forEach((t, i) => { t.textContent = today || ps?.[i] == null ? '' : ps[i]; });
+    // frase e barre laterali di quel giorno
+    const rr = today ? r : h.full, key = today ? 'oggi' : h.date;
+    if (rr && card.dataset.rday !== String(key)) {
+      card.dataset.rday = key;
+      // la frase di quel giorno si appoggia sopra quella di oggi, senza spostare il grafico sotto il dito
+      const msg = card.querySelector('.ready-side > .ready-msg, .ready-side > .ready-sentence');
+      card.querySelector('.ready-past')?.remove();
+      if (msg) {
+        msg.style.visibility = today ? '' : 'hidden';
+        if (!today) msg.insertAdjacentHTML('afterend', `<div class="ready-past" style="top:${msg.offsetTop}px">${readyMsg(rr)}</div>`);
+      }
+      const bb = resaBars(rr, !today), ring = card.querySelector('.ready-ring');
+      if (bb) { ring.querySelector('.rb-l')?.remove(); ring.querySelector('.rb-r')?.remove(); ring.insertAdjacentHTML('afterbegin', bb.left); ring.insertAdjacentHTML('beforeend', bb.right); }
+    }
   }
-  const cv = $('readySpark');
-  const out = () => { const c = charts.readySpark; if (c) { c.setActiveElements([]); c.tooltip?.setActiveElements([], { x: 0, y: 0 }); c.update('none'); } readyDay(null); };
-  cv.onmouseleave = out; cv.ontouchend = out; cv.ontouchcancel = out;
+  scrubOut($('readySpark'), 'readySpark', () => readyDay(null));
 }
 
 // ---------- Tema chiaro / scuro / automatico ----------
@@ -1935,14 +1960,12 @@ function yearProgress(acts) {
     ] },
     plugins: [vLinePlugin],
     options: { layout: { padding: { top: 22 } }, interaction: { mode: 'index', intersect: false }, scales: { x: { ticks: { maxTicksLimit: 12 } } },
-      onHover: (e, els) => { if (els.length) yShow(els[0].index); },
+      onHover: (e, els) => { if (els.length && !fakeMouse(e)) yShow(els[0].index); },
       plugins: { legend: { display: false }, tooltip: { enabled: false } } },
   };
   wireBoxes($('ypLeg'), 'ypChart', cfg, YB.map((_, k) => [k]), 'ypHide')();
   chart('ypChart', cfg);
-  const cv = $('ypChart');
-  const out = () => { const c = charts.ypChart; if (c) { c.setActiveElements([]); c.update('none'); } yShow(today); };
-  cv.onmouseleave = out; cv.ontouchend = out; cv.ontouchcancel = out;
+  scrubOut($('ypChart'), 'ypChart', () => yShow(today));
 }
 
 // ---------- Intervallo di date della dashboard ----------

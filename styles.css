@@ -1740,3 +1740,6 @@ body.nav-mini #mainNav .nav-new { position: absolute; margin: 0; transform: tran
 .fr-chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
 .fr-chips span { font-size: 12px; background: color-mix(in srgb, var(--text) 7%, transparent); border-radius: 6px; padding: 1px 6px; font-variant-numeric: tabular-nums; }
 .cs-sub { margin-left: 26px; }
+/* Readiness: frase del giorno scelto nello storico, sopra quella di oggi (non sposta il grafico) */
+.ready-side { position: relative; }
+.ready-past { position: absolute; left: 0; right: 0; z-index: 2; background: var(--card); border-radius: 10px; }
