@@ -11,7 +11,7 @@ export function devicesHtml(list) {
     <span class="cm-ic">${devIcon(d.device)}</span>
     <div class="cm-nm"><b>${esc(d.device || 'Dispositivo')}${d.me ? ' <span class="cm-tag">questo</span>' : ''}</b>
       <small>Ultimo uso ${when(d.last_seen)}${d.version ? ` · ${esc(d.version)}` : ''}${d.push ? ' · 🔔 notifiche' : ''}</small></div>
-    ${d.me ? '' : `<button type="button" class="cm-btn" data-cm-drop="${esc(d.id)}">Togli</button>`}</div>`).join('');
+    ${d.me ? '' : `<button type="button" class="cm-btn" data-cm-drop="${esc(d.id)}">Disconnetti</button>`}</div>`).join('');
   return rows;
 }
 

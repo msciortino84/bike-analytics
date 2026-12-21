@@ -23,7 +23,7 @@ import { devicesHtml, bugHtml, reportsHtml } from './cloudme.js';
 import { initGuide, guideGo } from './guide.js';
 import { habits, renderHabits, buildPlan, tssRate, setRoad, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange, blockWindow } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v377.03';
+const APP_VERSION = 'v377.04';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -439,9 +439,9 @@ async function drawDevs() {
 }
 $('cDevs').onclick = async e => {
   const b = e.target.closest('[data-cm-drop]'); if (!b) return;
-  if (!confirm('Togliere questo dispositivo? Smette di ricevere le notifiche; se lo riapri si ricollega da solo.')) return;
+  if (!confirm('Disconnettere questo dispositivo? Smette di ricevere le notifiche; se lo riapri si ricollega da solo.')) return;
   b.disabled = true;
-  try { await cloudDeviceRemove(b.dataset.cmDrop); status('Dispositivo tolto.'); } catch (er) { status(er.message); }
+  try { await cloudDeviceRemove(b.dataset.cmDrop); status('Dispositivo disconnesso.'); } catch (er) { status(er.message); }
   drawDevs();
 };
 // Segnala un problema
