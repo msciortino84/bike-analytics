@@ -69,6 +69,40 @@ function spark(vals, col, fmt) {
   const [li, lv] = pts[pts.length - 1];
   return `<svg class="ca-sp" viewBox="-2 0 ${W + 4} ${H}" preserveAspectRatio="none" aria-hidden="true"><path d="${path}" fill="none" stroke="${col}" stroke-width="1.6" vector-effect="non-scaling-stroke"/><path d="M${x(li)} ${y(lv)}h0" stroke="${col}" stroke-width="5" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg><b>${fmt(lv)}</b>`;
 }
+// Andamento: Sonno, HRV, FC a riposo e Forma, ognuno confrontato con la norma dell'atleta (media dei 28 giorni,
+// in unità della sua variabilità abituale), verso «su = meglio» (FC a riposo capovolta), pesi uguali.
+// Un giorno vale se ha almeno 2 valori; la Readiness resta fuori (li contiene già), la Fitness pure (trend lento).
+export function andamentoSeries(days) {
+  const tsb = days.map(d => (d.ctl != null && d.atl != null ? d.ctl - d.atl : null));
+  const z = (vals, sg) => {
+    const ok = vals.filter(v => v != null); if (ok.length < 7) return vals.map(() => null);
+    const m = ok.reduce((a, b) => a + b, 0) / ok.length, sd = Math.sqrt(ok.reduce((a, v) => a + (v - m) ** 2, 0) / ok.length);
+    return sd > 0 ? vals.map(v => (v == null ? null : sg * (v - m) / sd)) : vals.map(() => null);
+  };
+  const zs = [z(days.map(d => d.sleep), 1), z(days.map(d => d.hrv), 1), z(days.map(d => d.rhr), -1), z(tsb, 1)];
+  return days.map((_, i) => { const v = zs.map(x => x[i]).filter(x => x != null); return v.length >= 2 ? v.reduce((a, b) => a + b, 0) / v.length : null; });
+}
+let andId = 0;
+function andamentoHtml(days) {
+  const A = andamentoSeries(days), pts = A.map((v, i) => [i, v]).filter(([, v]) => v != null);
+  if (pts.length < 2) return '';
+  const W = 300, H = 64, n = Math.max(1, A.length - 1), m = Math.max(1.2, ...pts.map(([, v]) => Math.abs(v)));
+  const x = i => (i / n * W).toFixed(1), y = v => (H / 2 - v / m * (H / 2 - 4)).toFixed(1);
+  // tratti continui (un giorno senza dati interrompe la linea)
+  const segs = []; let prev = -2;
+  for (const p of pts) { if (p[0] !== prev + 1) segs.push([]); segs[segs.length - 1].push(p); prev = p[0]; }
+  const line = segs.map(s => s.map(([i, v], k) => `${k ? 'L' : 'M'}${x(i)} ${y(v)}`).join('')).join('');
+  const area = segs.filter(s => s.length > 1).map(s => `${s.map(([i, v], k) => `${k ? 'L' : 'M'}${x(i)} ${y(v)}`).join('')}L${x(s[s.length - 1][0])} ${H / 2}L${x(s[0][0])} ${H / 2}Z`).join('');
+  const [li, lv] = pts[pts.length - 1], c = lv >= 0.25 ? '#1f9d55' : lv <= -0.25 ? '#d64545' : '#d98a00', id = `and${++andId}`;
+  const num = `${lv > 0.05 ? '+' : lv < -0.05 ? '−' : ''}${Math.abs(lv).toFixed(1).replace('.', ',')}`;
+  return `<div class="ca-and"><div class="ca-andh"><span>Andamento</span><b style="color:${c}">${num}</b></div>
+    <svg class="ca-asv" viewBox="-5 0 ${W + 10} ${H}" preserveAspectRatio="none" aria-hidden="true"><defs><clipPath id="${id}u"><rect width="${W}" height="${H / 2}"/></clipPath><clipPath id="${id}d"><rect y="${H / 2}" width="${W}" height="${H / 2}"/></clipPath></defs>
+      <path d="${area}" fill="#1f9d55" opacity=".16" clip-path="url(#${id}u)"/><path d="${area}" fill="#d64545" opacity=".16" clip-path="url(#${id}d)"/>
+      <line x1="0" x2="${W}" y1="${H / 2}" y2="${H / 2}" style="stroke:var(--muted)" stroke-opacity=".5" stroke-dasharray="3 3" vector-effect="non-scaling-stroke"/>
+      <path d="${line}" fill="none" style="stroke:var(--text)" stroke-width="2" vector-effect="non-scaling-stroke"/>
+      <path d="M${x(li)} ${y(lv)}h0" stroke="${c}" stroke-width="7" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg>
+    <p class="hint">Sonno, HRV, FC a riposo e Forma, a pesi uguali, rispetto alla sua media di 28 giorni · 0 = nella norma</p></div>`;
+}
 // Come sta: ultimi 28 giorni di Readiness, sonno, HRV, FC a riposo (con il consenso) e Forma
 function healthHtml(days) {
   const l = (days || []).slice(-28);
@@ -76,7 +110,7 @@ function healthHtml(days) {
   const col = k => l.map(d => d[k]), shared = l.some(d => d.ready != null || d.hrv != null || d.rhr != null || d.sleep != null);
   const tsb = l.map(d => (d.ctl != null && d.atl != null ? d.ctl - d.atl : null));
   const row = (lbl, vals, c, f) => `<div class="ca-hr"><span>${lbl}</span>${spark(vals, c, f)}</div>`;
-  return (shared ? row('Readiness', col('ready'), '#2f6fde', v => Math.round(v)) + row('Sonno', col('sleep'), '#7a5cc7', v => `${Math.floor(v)}h${String(Math.round(v % 1 * 60)).padStart(2, '0')}`)
+  return (shared ? andamentoHtml(l) : '') + (shared ? row('Readiness', col('ready'), '#2f6fde', v => Math.round(v)) + row('Sonno', col('sleep'), '#7a5cc7', v => `${Math.floor(v)}h${String(Math.round(v % 1 * 60)).padStart(2, '0')}`)
       + row('HRV', col('hrv'), '#1f9d55', v => `${Math.round(v)} ms`) + row('FC a riposo', col('rhr'), '#d64545', v => `${Math.round(v)} bpm`)
     : '<p class="hint">🔒 Readiness, sonno, HRV e FC a riposo: l\'atleta non li condivide.</p>')
     + row('Fitness', col('ctl'), '#2f6fde', v => Math.round(v)) + row('Forma', tsb, '#d98a00', v => Math.round(v));

@@ -1517,6 +1517,10 @@ button.ra-vr.me { font-weight: 700; background: color-mix(in srgb, #2f6fde 9%, t
 .ca-hr > span:first-child { color: var(--muted); }
 .ca-hr b { text-align: right; font-variant-numeric: tabular-nums; }
 .ca-sp { width: 100%; height: 26px; }
+.ca-and { margin: 2px 0 10px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+.ca-andh { display: flex; justify-content: space-between; align-items: baseline; font-size: 13px; font-weight: 600; }
+.ca-andh b { font-size: 19px; font-variant-numeric: tabular-nums; }
+.ca-asv { display: block; width: 100%; height: 64px; margin-top: 4px; }
 .cloud-ask p { margin: 0 0 8px; font-size: 13.5px; line-height: 1.4; }
 
 /* ---------- Intestazione e menu laterale ---------- */
