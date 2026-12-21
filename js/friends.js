@@ -26,7 +26,7 @@ export const mondayIso = (now = Date.now()) => { const d = new Date(now); d.setH
 // la settimana di qualcuno vale solo se è quella in corso (chi non apre l'app da giorni ha ancora quella vecchia)
 const weekOf = p => (p.s?.week?.from === mondayIso() ? p.s.week : null);
 const fmtH = s => { const m = Math.round((s || 0) / 60); return `${Math.floor(m / 60)}h${String(m % 60).padStart(2, '0')}`; };
-const n0 = v => Math.round(v || 0).toLocaleString('it-IT');
+const n0 = v => String(Math.round(v || 0)).replace(/\B(?=(\d{3})+$)/g, '.'); // 9.233 anche con 4 cifre
 const sgn = v => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(Math.round(v));
 const readyCol = v => (v >= 70 ? '#1f9d55' : v >= 50 ? '#d98a00' : '#d64545');
 const pill = p => (p.s?.ready != null ? `<span class="fr-pill" style="--c:${readyCol(p.s.ready)}" title="Readiness">${Math.round(p.s.ready)}</span>` : `<span class="fr-lock" title="Non condivide come sta">${ico('lucchetto')}</span>`);
@@ -196,6 +196,39 @@ function weeksSvg(people, key, per) {
   const st = N > 6 ? 5 : 1, labs = weeks.map((t, i) => ({ i, t: sLbl(t) })).filter(x => (N - 1 - x.i) % st === 0);
   return lineSvg({ series: ser, d: weeks.map((t, i) => (i === N - 1 ? 'questa settimana' : `sett. del ${sLbl(t)}`)), labs, zero: true, fmt, yfmt, aria: `Settimane · ${PER[per]}`, leg, partial: true });
 }
+// Mesi dell'anno: km, ore o dislivello di ogni mese, una barra per atleta affiancata alle altre; ‹ anno › per gli anni passati
+const MESI = ['Gen', 'Feb', 'Mar', 'Apr', 'Mag', 'Giu', 'Lug', 'Ago', 'Set', 'Ott', 'Nov', 'Dic'];
+function yearHtml(people, key, yr) {
+  const now = new Date(), thisYr = now.getFullYear(), nowM = now.getMonth();
+  const ok = people.filter(p => !hid(p, 'week') && p.s?.mon?.from && Array.isArray(p.s.mon[key]));
+  const y0 = ok.length ? Math.min(...ok.map(p => +p.s.mon.from.slice(0, 4))) : thisYr;
+  yr = Math.max(y0, Math.min(thisYr, yr || thisYr));
+  const val = (p, m) => { const f = p.s.mon.from, i = (yr - +f.slice(0, 4)) * 12 + m - (+f.slice(5, 7) - 1), x = i >= 0 ? p.s.mon[key][i] : null;
+    return x == null ? (i >= 0 && (yr < thisYr || m <= nowM) && i < p.s.mon[key].length ? 0 : null) : key === 'h' ? x / 10 : x; };
+  const ser = ok.map(p => ({ p, v: MESI.map((_, m) => (yr === thisYr && m > nowM ? null : val(p, m))) })).filter(x => x.v.some(v => v));
+  const unit = { km: v => `${n0(v)} km`, h: v => fmtH(v * 3600), up: v => `${n0(v)} m` }[key];
+  const head = `<div class="fr-head"><h3>${ico('barre')} Mesi · anno</h3><div class="seg mini">${[['km', 'Km'], ['h', 'Ore'], ['up', 'D+']].map(([k, l]) => `<button type="button" data-fr-ykm="${k}" class="${k === key ? 'on' : ''}">${l}</button>`).join('')}</div></div>
+    <div class="fr-yr"><button type="button" class="linkbtn" data-fr-yr="${yr - 1}"${yr <= y0 ? ' disabled' : ''} aria-label="Anno precedente">‹</button><b>${yr}</b><button type="button" class="linkbtn" data-fr-yr="${yr + 1}"${yr >= thisYr ? ' disabled' : ''} aria-label="Anno seguente">›</button></div>`;
+  const lock = people.filter(p => hid(p, 'week')), miss = people.filter(p => !hid(p, 'week') && !ok.includes(p));
+  const foot = (lock.length ? `<p class="hint">${ico('lucchetto')} Non condividono i mesi: ${lock.map(p => esc(shortName(p))).join(', ')}</p>` : '')
+    + (miss.length ? `<p class="hint">«–» ${miss.map(p => esc(shortName(p))).join(', ')}: arriva quando aggiorna KAIROS.</p>` : '');
+  if (!ser.length) return `<div class="card">${head}<p class="hint">Nessun dato per il ${yr}.</p>${foot}</div>`;
+  const W = chartW, H = W < 500 ? 170 : 200, L = 38, R = 6, B = 22, T = 8;
+  const mx = Math.max(1, ...ser.flatMap(x => x.v.filter(v => v != null))), e10 = 10 ** Math.floor(Math.log10(mx));
+  const hi = [1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10].map(x => x * e10).find(x => x >= mx), dv = [4, 5, 3, 2].find(k => Number.isInteger(hi / k)) || 4, Y = v => T + (hi - v) / hi * (H - B - T);
+  const cw = (W - L - R) / 12, n = ser.length, gap = n > 1 ? 2 : 0, bw = Math.max(2, Math.min(22, (cw - 6 - gap * (n - 1)) / n));
+  const ax = v => (key === 'h' ? `${Math.round(v)}h` : n0(v));
+  const grid = Array.from({ length: dv + 1 }, (_, k) => hi * k / dv).map(v => `<line x1="${L}" x2="${W - R}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}"/><text x="${L - 6}" y="${(Y(v) + 4).toFixed(1)}" text-anchor="end">${ax(v)}</text>`).join('')
+    + MESI.map((l, m) => `<text x="${(L + m * cw + cw / 2).toFixed(1)}" y="${H - 5}" text-anchor="middle">${W < 400 ? l[0] : l}</text>`).join('');
+  const bars = ser.map(({ p, v }, k) => v.map((y, m) => { if (!y) return ''; const x = L + m * cw + (cw - bw * n - gap * (n - 1)) / 2 + k * (bw + gap);
+    return `<rect x="${x.toFixed(1)}" y="${Y(y).toFixed(1)}" width="${bw.toFixed(1)}" height="${(Y(0) - Y(y)).toFixed(1)}" rx="2" fill="${frColor(p)}"${yr === thisYr && m === nowM ? ' opacity=".5"' : ''}/>`; }).join('')).join('');
+  const meta = { W, top: T, bot: H - B, x: MESI.map((_, m) => +(L + m * cw + cw / 2).toFixed(1)), d: MESI.map((_, m) => new Date(yr, m, 15).toLocaleDateString('it-IT', { month: 'long', year: 'numeric' })),
+    y: ser.map(() => MESI.map(() => null)), s: ser.map(({ v }) => v.map(y => (y == null ? '–' : unit(y)))) };
+  const nm = yr === thisYr ? nowM + 1 : 12;
+  const leg = legTab(['Anno', 'Media mese'], ser.map(({ p, v }) => { const t = v.reduce((a, b) => a + (b || 0), 0), k = Math.max(1, nm - v.slice(0, nm).findIndex(x => x != null)); return [p, [unit(t), unit(t / k)]]; }));
+  return `<div class="card">${head}${chartBox(meta, `<svg class="fr-fit fr-bars" viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Mesi del ${yr}"><g class="fr-grid">${grid}</g>${bars}${scrubSvg(ser)}</svg><div class="fr-leg">${leg}</div>`)}
+    <p class="hint">Km e D+ solo bici${yr === thisYr ? ' · mese in corso più chiaro' : ''}.</p>${foot}</div>`;
+}
 // W/kg delle ultime 6 settimane: tutti (il migliore in verde) o tu e un amico, con la differenza
 // Il più forte in alto: prima i 20′, a pari merito i 5′, poi 1′ e 5″; chi non ha valori va in fondo
 const byStrong = (list, v) => [...list].sort((a, b) => { for (const s of [1200, 300, 60, 5]) { const d = (v(b, s) ?? -1) - (v(a, s) ?? -1); if (d) return d; } return 0; });
@@ -250,7 +283,7 @@ function findHtml(find) {
     <div id="frFindRes">${findResHtml(find)}</div>
     <button type="button" class="fr-wa" data-fr-invite>Non lo trovi? Invia con WhatsApp ${ico('telefono')}</button></div>`;
 }
-export function friendsPageHtml({ me, code, friends, incoming, outgoing, metric = 'h', sel = null, wkm = 'h', pwu = 'w', per = '42', ride = null, share, err, push, find, findable }) {
+export function friendsPageHtml({ me, code, friends, incoming, outgoing, metric = 'h', sel = null, wkm = 'h', pwu = 'w', ykm = 'km', yr = new Date().getFullYear(), per = '42', ride = null, share, err, push, find, findable }) {
   setCols(friends);
   const people = [me, ...friends];
   const pick = sel ? friends.filter(f => sel.includes(f.id)).map(f => f.id) : friends.map(f => f.id), chosen = [me, ...friends.filter(f => pick.includes(f.id))];
@@ -311,14 +344,14 @@ export function friendsPageHtml({ me, code, friends, incoming, outgoing, metric 
       : !rpeople.length ? '<p class="hint">Scegli almeno un amico in Confronta.</p>' : rlock.length === rpeople.length ? '' : '<p class="hint">Nessuna uscita negli ultimi 14 giorni.</p>'}</div>
     ${rlock.length ? `<p class="hint">${ico('lucchetto')} Non condividono le uscite: ${rlock.map(p => esc(shortName(p))).join(', ')}</p>` : ''}</div>`;
   // in cima chi sei e chi inviti, cosa e quando confronti; poi le schede nell'ordine scelto (richiudibili, si spostano dal titolo)
-  const cards = { week, health, fit, weeks, pw, gl, tot: totHtml(chosen, per), rides, list, share: shareHtml(share) }, fold = frFolded(), ord = frOrder();
+  const cards = { week, health, fit, weeks, yr: yearHtml(chosen, ykm, yr), pw, gl, tot: totHtml(chosen, per), rides, list, share: shareHtml(share) }, fold = frFolded(), ord = frOrder();
   const moved = ord.join() !== FR_ORDER.join();
   return inbox + top + bar + ord.map(k => foldCard(k, cards[k], fold.has(k))).join('')
     + `<p class="hint fr-ordhint fr-wide">Tieni premuto il titolo di una scheda per spostarla${moved ? ' · <button type="button" class="linkbtn" data-fr-ordreset>Ripristina l\'ordine</button>' : ''}.</p>`;
 }
 
 // Schede di Amici: ordine e schede chiuse, salvati sul dispositivo
-export const FR_ORDER = ['week', 'health', 'fit', 'weeks', 'pw', 'gl', 'tot', 'rides', 'list', 'share'];
+export const FR_ORDER = ['week', 'health', 'fit', 'weeks', 'yr', 'pw', 'gl', 'tot', 'rides', 'list', 'share'];
 export function frOrder() {
   let o = []; try { o = JSON.parse(localStorage.getItem('frOrder')) || []; } catch { /* ok */ }
   o = o.filter((k, i) => FR_ORDER.includes(k) && o.indexOf(k) === i);

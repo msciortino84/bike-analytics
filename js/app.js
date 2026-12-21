@@ -25,7 +25,7 @@ import { barretta } from './barretta.js';
 import { habits, renderHabits, buildPlan, tssRate, setRoad, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange, blockWindow } from './plan.js';
 import { ico } from './icons.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v392.07';
+const APP_VERSION = 'v393';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -420,9 +420,10 @@ async function myFriendStats({ p, wellRaw, rd, acts }) {
   const fitM = f0 == null ? null : { from: mIso(f0), v: Array.from({ length: nowM - f0 + 1 }, (_, i) => fm.get(f0 + i) ?? null) };
   const past = acts.filter(a => a.date <= Date.now()), m0 = past.length ? Math.min(...past.map(a => mk(a.date))) : null;
   let mtot = null;
-  if (m0 != null) { mtot = { from: mIso(m0), h: Array(nowM - m0 + 1).fill(0), t: Array(nowM - m0 + 1).fill(0) };
-    for (const a of past) { const i = mk(a.date) - m0; mtot.h[i] += (a.movingTime || 0) / 360; mtot.t[i] += a.tss || 0; }
-    mtot.h = mtot.h.map(x => Math.round(x)); mtot.t = mtot.t.map(Math.round); } // h in decimi d'ora
+  if (m0 != null) { const z = () => Array(nowM - m0 + 1).fill(0); mtot = { from: mIso(m0), h: z(), t: z(), km: z(), up: z() };
+    for (const a of past) { const i = mk(a.date) - m0; mtot.h[i] += (a.movingTime || 0) / 360; mtot.t[i] += a.tss || 0;
+      if (!a.sport && !a.dupOf) { mtot.km[i] += (a.distance || 0) / 1000; mtot.up[i] += upOut(a); } } // km e dislivello: solo bici
+    for (const k of ['h', 't', 'km', 'up']) mtot[k] = mtot[k].map(Math.round); } // h in decimi d'ora
   // ultime 26 settimane (6 mesi; 42 gg = le ultime 6): ore (secondi) e TSS di ogni settimana, dalla più vecchia a questa
   const w0 = new Date(mon + 'T00:00'); w0.setDate(w0.getDate() - 175);
   const wks = { from: dayKey(w0.getTime()), h: Array(26).fill(0), t: Array(26).fill(0) };
@@ -753,7 +754,7 @@ function openPlanDay(key) {
 // ---------- Amici ----------
 // La pagina e la scheda si disegnano subito con l'ultima risposta salvata; poi si chiede al cloud (al massimo ogni 2 minuti,
 // subito aprendo la pagina). Se il cloud non conosce ancora gli amici (Worker da aggiornare) la pagina lo dice.
-const frUi = { metric: 'h', sel: null, wkm: 'h', pwu: 'w', per: (() => { try { return localStorage.getItem('frPer') || '42'; } catch { return '42'; } })(), err: '', at: 0, busy: false, pushBusy: false, ptest: '', pdiag: '', find: { open: false, q: '', res: null, err: '', list: null, more: false, busy: false } };
+const frUi = { metric: 'h', sel: null, wkm: 'h', pwu: 'w', ykm: 'km', yr: new Date().getFullYear(), per: (() => { try { return localStorage.getItem('frPer') || '42'; } catch { return '42'; } })(), err: '', at: 0, busy: false, pushBusy: false, ptest: '', pdiag: '', find: { open: false, q: '', res: null, err: '', list: null, more: false, busy: false } };
 function frPeople() {
   const c = friendsCached();
   const fr = c?.friends || [];
@@ -778,7 +779,7 @@ function drawFriends() {
   if (document.querySelector('#tab-friends.active') && !$('friendsPage').contains(document.activeElement?.closest?.('input:not([type=checkbox]), select') || null)) {
     const keep = $('frCode')?.value || '', pickX = $('friendsPage').querySelector('.fr-bar .fr-pick')?.scrollLeft || 0;
     { const pg = $('friendsPage').clientWidth || innerWidth, two = matchMedia('(min-width: 900px)').matches; setFrChartW(frChartBox || (two ? (pg - 14) / 2 : pg) - 30); frChartPx = pg; }
-    $('friendsPage').innerHTML = friendsPageHtml({ me: P.me, code: P.code, friends: P.ok, incoming: P.incoming, outgoing: P.outgoing, metric: frUi.metric, sel: frUi.sel, wkm: frUi.wkm, pwu: frUi.pwu, per: frUi.per, ride: frUi.ride, share: frShare(), err: frUi.err, push: frPushState(), find: frUi.find, findable: !!friendsCached()?.findable });
+    $('friendsPage').innerHTML = friendsPageHtml({ me: P.me, code: P.code, friends: P.ok, incoming: P.incoming, outgoing: P.outgoing, metric: frUi.metric, sel: frUi.sel, wkm: frUi.wkm, pwu: frUi.pwu, ykm: frUi.ykm, yr: frUi.yr, per: frUi.per, ride: frUi.ride, share: frShare(), err: frUi.err, push: frPushState(), find: frUi.find, findable: !!friendsCached()?.findable });
     if (keep && $('frCode')) $('frCode').value = keep;
     const pick = $('friendsPage').querySelector('.fr-bar .fr-pick'); if (pick) { // la fila degli amici resta dov'era; sfuma a destra solo se ce ne sono altri da scorrere
       pick.scrollLeft = pickX;
@@ -876,6 +877,8 @@ $('friendsPage').onclick = async e => {
   }
   if (t.dataset.frMetric) { frUi.metric = t.dataset.frMetric; return drawFriends(); }
   if (t.dataset.frWkm) { frUi.wkm = t.dataset.frWkm; return drawFriends(); }
+  if (t.dataset.frYkm) { frUi.ykm = t.dataset.frYkm; return drawFriends(); }
+  if (t.dataset.frYr) { frUi.yr = +t.dataset.frYr; return drawFriends(); }
   if (t.dataset.frPwu) { frUi.pwu = t.dataset.frPwu; return drawFriends(); }
   if (t.dataset.frPer) { frUi.per = t.dataset.frPer; try { localStorage.setItem('frPer', frUi.per); } catch { /* ok */ } return drawFriends(); }
   if (t.dataset.frAcc) return frAct(() => cloudFriendAccept(t.dataset.frAcc), 'Amicizia accettata.');
