@@ -23,7 +23,7 @@ import { devicesHtml, accessHtml, sharePageHtml, bugHtml, reportsHtml, pushHtml,
 import { initGuide, guideGo } from './guide.js';
 import { habits, renderHabits, buildPlan, tssRate, setRoad, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange, blockWindow } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v381';
+const APP_VERSION = 'v381.01';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -244,7 +244,8 @@ document.querySelectorAll(TAB_BTNS).forEach(b => b.onclick = () => {
   if (b.dataset.tab === 'cshare') { shUi.open = false; drawShare(); }
   if (b.dataset.tab === 'cbug') { bugUi.sent = false; bugUi.err = ''; drawBug(); }
   if (b.dataset.tab === 'creports') drawReports();
-  if (b.dataset.tab === 'friends') { drawFriends(); refreshFriends(true); }
+  if (b.dataset.tab === 'friends') { markSeen('fr'); drawFriends(); refreshFriends(true); }
+  if (/^c(me|share|dev|bug|reports|users)$/.test(b.dataset.tab)) markSeen('kl');
 });
 // Guida dentro l'app (resta il menu laterale): si carica la prima volta che la apri, con i gruppi chiusi.
 // Ogni link a guida.html nell'app (il «?» del Piano, Apri la guida) apre questa pagina al punto giusto.
@@ -530,7 +531,15 @@ $('cReports').addEventListener('click', async e => {
   try { await cloudAdminReport(+b.dataset.cmDone, { done: b.dataset.v === '1' }); } catch (er) { status(er.message); }
   drawReports();
 });
+// «NEW» su Amici e Kloud nel menu finché non li apri (su questo dispositivo; chi li aveva già usati non lo vede)
+const NEW_K = { fr: 'seenFriends', kl: 'seenKloud' };
+const isSeen = k => { try { if (localStorage.getItem(NEW_K[k])) return true; const u = JSON.parse(localStorage.getItem('cloudUse')) || {};
+  return k === 'fr' ? u.tab_friends > 0 : Object.keys(u).some(x => /^tab_c(me|share|dev|bug|reports|users)$/.test(x)); } catch { return false; } };
+const markSeen = k => { try { localStorage.setItem(NEW_K[k], '1'); } catch { /* ok */ } drawNew(); };
+function drawNew() { $('newFr').hidden = isSeen('fr'); $('newKl').hidden = isSeen('kl'); }
+drawNew();
 $('navCloud').onclick = () => {
+  markSeen('kl');
   const open = $('navCloudSub').hidden;
   try { localStorage.setItem('navCloud', open ? '1' : '0'); } catch { /* ok */ }
   $('navCloudSub').hidden = !open; $('navCloud').setAttribute('aria-expanded', String(open));

@@ -1712,3 +1712,8 @@ body.nav-mini #mainNav button { position: relative; }
 .cs-lock { color: var(--muted); font-weight: 400; }
 .cs-priv { display: block; margin: 4px 4px 0; font-size: 13px; }
 .cs-box .hint { margin: 8px 0 0; }
+/* «NEW» nel menu (Amici, Kloud) finché non li apri */
+#mainNav .nav-new { margin-left: auto; padding: 0 6px; border-radius: 6px; background: linear-gradient(135deg, #2f6fde, #7b3fbf); color: #fff; font: 800 9.5px/17px system-ui, sans-serif; letter-spacing: .4px; }
+#mainNav .nav-new[hidden] { display: none; }
+#mainNav .nav-new:not([hidden]) ~ .nav-bdg, #mainNav .nav-new:not([hidden]) ~ .nav-car { margin-left: 6px; }
+body.nav-mini #mainNav .nav-new { position: absolute; margin: 0; transform: translate(10px, -11px); padding: 0 3px; font-size: 8px; line-height: 13px; }
