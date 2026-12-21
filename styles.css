@@ -1732,7 +1732,7 @@ body.nav-mini #mainNav button { position: relative; }
 body.nav-mini #mainNav .nav-new { position: absolute; margin: 0; transform: translate(10px, -11px); padding: 0 3px; font-size: 8px; line-height: 13px; }
 /* Amici: 12 settimane e W/kg */
 .fr-sel { display: block; margin: 0 0 6px; font-size: 13px; }
-.fr-wkg td.fr-up { color: #1f9d55; font-weight: 600; } .fr-wkg td.fr-down { color: #d64545; font-weight: 600; }
+.fr-wkg td.fr-up, .fr-rb td.fr-up { color: #1f9d55; font-weight: 600; } .fr-wkg td.fr-down, .fr-rb td.fr-down { color: #d64545; font-weight: 600; }
 .fr-wkg tr.fr-kg td { color: var(--muted); font-size: 12.5px; }
 /* Amici: ultime uscite (senza mappa) */
 .fr-ride { display: flex; gap: 10px; align-items: center; padding: 9px 0; border-top: 1px solid var(--line); }
@@ -1775,3 +1775,18 @@ h2 .ki, h3 .ki, h4 .ki, .adv-group > summary .ki, .pp-t .ki { width: 1.45em; hei
 .fr-scrub .fr-vt { fill: var(--text); font-size: 8.5px; font-weight: 700; }
 .fr-scrub .fr-vd { stroke: var(--card); stroke-width: 1.5; }
 .fr-leg .fr-v { font-style: normal; font-weight: 700; font-variant-numeric: tabular-nums; }
+/* Amici: uscita che si apre toccandola */
+.fr-ride.more { cursor: pointer; }
+.fr-ride.open { align-items: flex-start; }
+.fr-chev { display: inline-block; width: 7px; height: 7px; margin: 0 0 2px 7px; border-right: 2px solid var(--accent); border-bottom: 2px solid var(--accent); transform: rotate(-45deg); transition: transform .15s; }
+.fr-ride.open .fr-chev { transform: rotate(45deg); margin-bottom: 4px; }
+.fr-det { margin-top: 8px; padding: 10px; border-radius: 10px; background: color-mix(in srgb, var(--text) 4%, var(--card)); cursor: default; }
+.fr-kv { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 6px; }
+.fr-kv > div { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 5px 8px; }
+.fr-kv small { display: block; font-size: 11px; color: var(--muted); white-space: nowrap; }
+.fr-kv b { font-size: 14.5px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.fr-dt { font-size: 11.5px; font-weight: 650; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; margin: 10px 0 4px; }
+.fr-zb { display: flex; height: 12px; border-radius: 5px; overflow: hidden; }
+.fr-zl { display: flex; flex-wrap: wrap; gap: 2px 10px; font-size: 11.5px; color: var(--muted); margin-top: 4px; }
+.fr-zl span { white-space: nowrap; } .fr-zl b { font-size: 9px; }
+.fr-rb td:first-child { white-space: nowrap; }

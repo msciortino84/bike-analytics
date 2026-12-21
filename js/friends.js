@@ -183,7 +183,7 @@ function findHtml(find) {
     <div id="frFindRes">${findResHtml(find)}</div>
     <button type="button" class="fr-wa" data-fr-invite>Non lo trovi? Invia con WhatsApp ${ico('telefono')}</button></div>`;
 }
-export function friendsPageHtml({ me, code, friends, incoming, outgoing, metric = 'h', sel = null, wkm = 'h', rdp = 'all', share, err, push, find, findable }) {
+export function friendsPageHtml({ me, code, friends, incoming, outgoing, metric = 'h', sel = null, wkm = 'h', rdp = 'all', ride = null, share, err, push, find, findable }) {
   setCols(friends);
   const people = [me, ...friends];
   const pick = sel ? friends.filter(f => sel.includes(f.id)).map(f => f.id) : friends.map(f => f.id), chosen = [me, ...friends.filter(f => pick.includes(f.id))];
@@ -236,12 +236,29 @@ export function friendsPageHtml({ me, code, friends, incoming, outgoing, metric 
   const rl = rpeople.flatMap(p => (p.s?.rides || []).map(r => ({ p, r }))).sort((a, b) => b.r.d.localeCompare(a.r.d)).slice(0, 15);
   const rlock = rpeople.filter(p => hid(p, 'rides'));
   const rides = `<div class="card"><div class="fr-head"><h3>${ico('bici')} Ultime uscite</h3><select data-fr-rdp aria-label="Uscite di"><option value="all">Tutti</option>${friends.map(f => `<option value="${esc(f.id)}"${f === rsel ? ' selected' : ''}>${esc(shortName(f))}</option>`).join('')}</select></div>
-    ${rl.length ? rl.map(({ p, r }) => `<div class="fr-ride">${av(p)}<div class="fr-nm"><div class="fr-rl"><b>${esc(r.n || (r.o ? 'All\'aperto' : 'Rulli'))}</b><em>${fmtH(r.s)}</em></div>
+    ${rl.length ? rl.map(({ p, r }) => { const key = `${p.id}|${r.d}|${r.s}`, more = hasMore(r), open = more && ride === key;
+      return `<div class="fr-ride${more ? ' more' : ''}${open ? ' open' : ''}"${more ? ` data-fr-ride="${esc(key)}" role="button" tabindex="0" aria-expanded="${open}"` : ''}>${av(p)}<div class="fr-nm"><div class="fr-rl"><b>${esc(r.n || (r.o ? 'All\'aperto' : 'Rulli'))}${more ? '<i class="fr-chev"></i>' : ''}</b><em>${fmtH(r.s)}</em></div>
       <small>${p.me ? 'Tu' : esc(shortName(p))} · ${new Date(r.d + 'T12:00').toLocaleDateString('it-IT', { weekday: 'short', day: 'numeric', month: 'short' }).replace('.', '')} · ${ico(r.o ? 'albero' : 'casa')}</small>
-      <div class="fr-chips">${[r.km ? `${String(r.km).replace('.', ',')} km` : '', r.o && r.up ? `${String(r.up).replace(/\B(?=(\d{3})+$)/g, '.')} m` : '', r.tss ? `TSS ${r.tss}` : '', r.np ? `NP ${r.np} W` : ''].filter(Boolean).map(c => `<span>${c}</span>`).join('')}</div></div></div>`).join('')
+      <div class="fr-chips">${[r.km ? `${String(r.km).replace('.', ',')} km` : '', r.o && r.up ? `${String(r.up).replace(/\B(?=(\d{3})+$)/g, '.')} m` : '', r.tss ? `TSS ${r.tss}` : '', r.np ? `NP ${r.np} W` : ''].filter(Boolean).map(c => `<span>${c}</span>`).join('')}</div>${open ? rideDet(p, r, me) : ''}</div></div>`; }).join('')
       : rlock.length === rpeople.length ? '' : '<p class="hint">Nessuna uscita negli ultimi 14 giorni.</p>'}
     ${rlock.length ? `<p class="hint">${ico('lucchetto')} Non condividono le uscite: ${rlock.map(p => esc(shortName(p))).join(', ')}</p>` : ''}</div>`;
   return inbox + top + week + rides + weeks + fit + pw + wk + health + gl + list + shareHtml(share);
+}
+
+// Uscita aperta: numeri, tempo nelle zone di potenza e sforzi migliori a confronto con i tuoi (ultime 6 settimane)
+const hasMore = r => !!(r.ap || r.hr || r.z || r.b);
+const ZCOL = ['#9aa3ad', '#2f6fde', '#1f9d55', '#d4a017', '#e0703a', '#d64545', '#7b3fbf'];
+function rideDet(p, r, me) {
+  const kmh = r.km && r.s ? r.km / (r.s / 3600) : null;
+  const k = [r.ap && ['Potenza media', `${r.ap} W`], r.np && ['NP', `${r.np} W`], r.if && ['IF', String(r.if.toFixed(2)).replace('.', ',')],
+    kmh && ['Velocità', `${it1(kmh)} km/h`], r.hr && ['FC media', `${r.hr} bpm`], r.cad && ['Cadenza', `${r.cad} rpm`], r.kj && ['Lavoro', `${n0(r.kj)} kJ`]].filter(Boolean);
+  const z = Array.isArray(r.z) && r.z.some(x => x > 0) ? `<div class="fr-dt">Tempo nelle zone</div><div class="fr-zb">${r.z.map((v, i) => (v > 0 ? `<i style="flex:${v};background:${ZCOL[i]}"></i>` : '')).join('')}</div>
+    <div class="fr-zl">${r.z.map((v, i) => (v > 0 ? `<span><b style="color:${ZCOL[i]}">●</b> Z${i + 1} ${v}%</span>` : '')).join('')}</div>` : '';
+  const mine = !hid(me, 'pw') && me.s?.pw ? me.s.pw : null;
+  const b = r.b && Object.keys(r.b).length ? `<div class="fr-dt">Sforzi migliori${p.me ? '' : ' · confronto con te'}</div><table class="fr-pw fr-rb"><tr><th></th>${PW.map(([, l]) => `<th>${l}</th>`).join('')}</tr>
+    <tr><td>${p.me ? 'Questa uscita' : esc(shortName(p))}</td>${PW.map(([s]) => `<td>${r.b[s] ?? '–'}</td>`).join('')}</tr>
+    ${mine ? `<tr><td><b>Tu</b> · 42 gg</td>${PW.map(([s]) => { const a = mine[s], o = r.b[s]; return `<td${!p.me && a && o ? ` class="${a >= o ? 'fr-up' : 'fr-down'}"` : ''}>${a ?? '–'}</td>`; }).join('')}</tr>` : ''}</table>` : '';
+  return `<div class="fr-det">${k.length ? `<div class="fr-kv">${k.map(([l, v]) => `<div><small>${l}</small><b>${v}</b></div>`).join('')}</div>` : ''}${z}${b}</div>`;
 }
 
 // Privacy: le scelte stanno in Kloud → Condivisione

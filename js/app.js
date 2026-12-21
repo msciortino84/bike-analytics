@@ -24,7 +24,7 @@ import { initGuide, guideGo } from './guide.js';
 import { habits, renderHabits, buildPlan, tssRate, setRoad, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange, blockWindow } from './plan.js';
 import { ico } from './icons.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v386.04';
+const APP_VERSION = 'v387';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -420,11 +420,22 @@ async function myFriendStats({ p, wellRaw, rd, acts }) {
   const r0 = today - 13 * 864e5;
   const rides = acts.filter(a => a.date >= r0 && a.date <= Date.now()).sort((a, b) => b.date - a.date).slice(0, 10)
     .map(a => ({ d: dayKey(a.date), n: cleanName(a.name).slice(0, 40), o: a.indoor ? 0 : 1, s: Math.round((a.movingTime || 0) / 60) * 60,
-      km: Math.round((a.distance || 0) / 100) / 10, up: Math.round(upOut(a)), tss: Math.round(a.tss || 0), np: a.np ? Math.round(a.np) : null }));
+      km: Math.round((a.distance || 0) / 100) / 10, up: Math.round(upOut(a)), tss: Math.round(a.tss || 0), np: a.np ? Math.round(a.np) : null, ...rideMore(a) }));
   const k = dayKey(today), w = wellRaw.find(x => dayKey(x.date) === k) || {};
   return { v: 1, week, wks, rides, ctl: last.ctl != null ? Math.round(last.ctl) : null, atl: last.atl != null ? Math.round(last.atl) : null,
     form: last.ctl != null && last.atl != null ? Math.round(last.ctl - last.atl) : null, fit, fitTo: pt.length ? dayKey(pt[pt.length - 1].date) : null, goal, pw,
     ready: rd.get(k) ?? null, hrv: w.hrv ?? null, rhr: w.restingHR ?? null, kg: settings.weight || null };
+}
+// Uscita aperta dagli amici: potenza media, IF, FC, cadenza, lavoro, % nelle zone di potenza e sforzi migliori (solo numeri)
+function rideMore(a) {
+  const o = {}, t = (a.zones || []).reduce((x, y) => x + y, 0), r = Math.round;
+  if (a.avgPower > 0) { o.ap = r(a.avgPower); o.kj = r(a.avgPower * (a.movingTime || 0) / 1000); }
+  const IF = a.ifactor || (a.np && settings.ftp ? a.np / settings.ftp : null); if (IF) o.if = +IF.toFixed(2);
+  if (a.avgHr > 0) o.hr = r(a.avgHr);
+  if (a.be?.cad) o.cad = a.be.cad;
+  if (t > 0) o.z = a.zones.map(s => r(s / t * 100));
+  if (a.be && [5, 60, 300, 1200].some(s => a.be[s])) o.b = Object.fromEntries([5, 60, 300, 1200].filter(s => a.be[s]).map(s => [s, a.be[s]]));
+  return o;
 }
 // agli amici solo quello che scelgo di condividere (io nella mia app vedo sempre tutto)
 // Ogni voce spenta in Condivisione non parte; «hide» dice agli amici cosa non condividi (lì compare 🔒)
@@ -692,7 +703,7 @@ function drawFriends() {
   $('friendsMini').innerHTML = friendsCardHtml({ me: P.me, friends: P.ok, incoming: P.incoming.length });
   if (document.querySelector('#tab-friends.active') && !$('friendsPage').contains(document.activeElement?.closest?.('input:not([type=checkbox]), select') || null)) {
     const keep = $('frCode')?.value || '';
-    $('friendsPage').innerHTML = friendsPageHtml({ me: P.me, code: P.code, friends: P.ok, incoming: P.incoming, outgoing: P.outgoing, metric: frUi.metric, sel: frUi.sel, wkm: frUi.wkm, rdp: frUi.rdp, share: frShare(), err: frUi.err, push: frPushState(), find: frUi.find, findable: !!friendsCached()?.findable });
+    $('friendsPage').innerHTML = friendsPageHtml({ me: P.me, code: P.code, friends: P.ok, incoming: P.incoming, outgoing: P.outgoing, metric: frUi.metric, sel: frUi.sel, wkm: frUi.wkm, rdp: frUi.rdp, ride: frUi.ride, share: frShare(), err: frUi.err, push: frPushState(), find: frUi.find, findable: !!friendsCached()?.findable });
     if (keep && $('frCode')) $('frCode').value = keep;
     bindFrCharts($('friendsPage'));
   }
@@ -737,6 +748,8 @@ async function frInvite() {
   try { await navigator.clipboard.writeText(`${text}: ${url}`); status('Invito copiato: incollalo in un messaggio.'); } catch { prompt('Copia l\'invito:', `${text}: ${url}`); }
 }
 $('friendsPage').onclick = async e => {
+  const rr = e.target.closest('[data-fr-ride]'); // uscita di un amico: si apre e si chiude toccandola
+  if (rr && !e.target.closest('button, a, select')) { frUi.ride = frUi.ride === rr.dataset.frRide ? null : rr.dataset.frRide; return drawFriends(); }
   const t = e.target.closest('button'); if (!t) return;
   if (t.matches('[data-fr-invite]')) return frInvite();
   if (t.matches('[data-fr-goshare]')) return document.querySelector('#mainNav [data-tab="cshare"]')?.click();
@@ -771,6 +784,7 @@ $('friendsPage').onclick = async e => {
     return frAct(() => cloudFriendRemove(t.dataset.frDel), t.dataset.frWhat === 'dagli amici' ? 'Amico tolto.' : 'Richiesta annullata.');
   }
 };
+$('friendsPage').addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches?.('[data-fr-ride]')) { e.preventDefault(); e.target.click(); } });
 // Notifiche in «Il mio cloud»: interruttore e notifica test
 $('cmPush').onclick = async e => {
   const t = e.target.closest('button'); if (!t) return;
@@ -1021,7 +1035,7 @@ async function sync({ auto = false } = {}) {
 }
 
 // L'uscita riscaricata da intervals tiene quello che c'era solo qui: gli stream del dettaglio, i blocchi, la FC per potenza
-const keepLocal = (a, p) => (p?.streams || p?.blk || p?.hrp ? { ...a, ...(p.streams ? { streams: p.streams } : {}), ...(p.blk ? { blk: p.blk } : {}), ...(p.hrp ? { hrp: p.hrp } : {}) } : a);
+const keepLocal = (a, p) => (p?.streams || p?.blk || p?.hrp || p?.be ? { ...a, ...(p.streams ? { streams: p.streams } : {}), ...(p.blk ? { blk: p.blk } : {}), ...(p.hrp ? { hrp: p.hrp } : {}), ...(p.be ? { be: p.be } : {}) } : a);
 // Blocchi (calendario, piano, dettaglio) e FC a potenza di riferimento (scheda Efficienza) delle uscite fatte, calcolati
 // una volta per uscita e salvati con l'uscita. Ultime 8 settimane: si scaricano subito (tempo e watt, più battito,
 // cadenza e temperatura se manca la FC). Fino a 12 mesi indietro: solo per la FC, al massimo 20 uscite per
@@ -1035,7 +1049,8 @@ async function fillBlocks() {
     const ftp = a.ftp || settings.ftp;
     const needB = !!ftp && a.blk?.v !== BLK_V;
     const needH = a.hrp?.v !== HRP_V && a.avgHr > 0 && a.avgPower > 0 && (a.movingTime || 0) >= 1500;
-    if (!needB && !needH) continue;
+    const needE = a.be?.v !== 1 && a.avgPower > 0 && a.date >= now - 14 * 864e5; // ultime 2 settimane: sforzi migliori e cadenza (per gli amici)
+    if (!needB && !needH && !needE) continue;
     const st = a.streams?.time?.length ? a.streams : null;
     const stH = !!st && (a.source !== 'intervals' || 'temp' in st); // stream salvati prima della temperatura: si riscaricano
     const icu = a.source === 'intervals' && a.avgPower > 0;
@@ -1043,13 +1058,15 @@ async function fillBlocks() {
     try {
       if (needH && !stH && icu && (a.date >= from || (a.date >= old && net < HRP_BATCH))) { net++; s = await fetchWatts(settings, a.id, true); withH = true; }
       else if (st) s = st;
-      else if (needB && icu && a.date >= from) s = await fetchWatts(settings, a.id);
+      else if ((needB || needE) && icu && a.date >= from) { s = await fetchWatts(settings, a.id, needE); withH = needE; }
     } catch (e) { if (e.status === 404) continue; break; } // rete o accesso: si riprova alla prossima sincronizzazione
     if (!s?.time) continue;
     const upd = {};
     if (needB) upd.blk = rideBlocks(movingWatts(s.time, s.power || []), ftp, !!a.indoor);
     if (needH && withH) upd.hrp = hrPowerBins(s);
-    if (!upd.blk && !upd.hrp) continue;
+    if (needE) { const b = bestEfforts(s.power || []), cads = (s.cad || []).filter(c => c > 0);
+      upd.be = { v: 1, 5: b[5] || null, 60: b[60] || null, 300: b[300] || null, 1200: b[1200] || null, cad: cads.length ? Math.round(cads.reduce((x, y) => x + y, 0) / cads.length) : null }; }
+    if (!upd.blk && !upd.hrp && !upd.be) continue;
     await putAct({ ...a, ...upd }); n++;
   }
   return n > 0;
@@ -3525,7 +3542,7 @@ addEventListener('popstate', () => {
     if (document.querySelector('#tab-plan.active') && !edge) return null; // nel Piano lo scorrimento cambia settimana: il menu solo dal bordo
     return navOk() ? { kind: 'menu' } : null;
   };
-  const NO = 'canvas, .chart, .leaflet-container, #dBlk, .ra-wh, input, select, textarea, [contenteditable], .wk-ed, .cal-inline, .pl-opts, .news, .lay-grip';
+  const NO = 'canvas, .chart, .fr-ch svg, .leaflet-container, #dBlk, .ra-wh, input, select, textarea, [contenteditable], .wk-ed, .cal-inline, .pl-opts, .news, .lay-grip';
   const hScroll = el => { for (; el && el !== document.body; el = el.parentElement) if (el.scrollWidth > el.clientWidth + 2 && /auto|scroll/.test(getComputedStyle(el).overflowX)) return true; return false; };
   const ind = document.createElement('div'); ind.className = 'sw-back'; ind.textContent = '‹'; ind.setAttribute('aria-hidden', 'true'); document.body.append(ind);
   let g = null; // gesto in corso: { kind, el, x, y, ms, on, w }
