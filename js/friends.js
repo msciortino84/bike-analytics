@@ -34,7 +34,7 @@ const ranked = (people, m) => [...people].sort((a, b) => METRICS[m].val(weekOf(b
 // Scheda della Dashboard: tu e gli amici per ore della settimana, con fitness, forma e Readiness
 export function friendsCardHtml({ me, friends, incoming = 0 }) {
   if (!friends.length) {
-    return `<p class="fr-empty">Aggiungi i tuoi amici di KAIROS: confrontate ore, fitness e potenza della settimana.</p>
+    return `<p class="fr-empty">Ancora nessun amico.</p>
       <button type="button" class="primary" data-fr-open>👥 Invita o aggiungi${incoming ? ` · ${incoming} richiest${incoming === 1 ? 'a' : 'e'}` : ''}</button>`;
   }
   const all = ranked([me, ...friends], 'h'), pos = all.indexOf(me) + 1;
@@ -106,7 +106,7 @@ export function friendsPageHtml({ me, code, friends, incoming, outgoing, metric 
     <form class="fr-add" data-fr-form><input id="frCode" placeholder="Codice amico, es. K7P-42X" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="7" inputmode="text" enterkeyhint="send"><button type="submit">Aggiungi</button></form>
     ${err ? `<p class="fr-err">${esc(err)}</p>` : ''}${reqs}${outs}</div>`;
   if (!friends.length) {
-    return `${top}<div class="card"><p class="hint">Ancora nessun amico. Tocca <b>Invita</b> per cercarlo per nome o mandargli il tuo codice, oppure scrivi il suo qui sopra: quando accetta, qui confrontate la settimana, la fitness, la potenza migliore e la gara obiettivo.</p></div>${pushHtml(push)}${shareHtml(share, findable)}`;
+    return `${top}<div class="card"><p class="hint">Ancora nessun amico: tocca <b>Invita</b> per trovarlo.</p></div>${pushHtml(push)}${shareHtml(share, findable)}`;
   }
   const M = METRICS[metric] || METRICS.h, rk = ranked(people, metric), max = Math.max(1, ...rk.map(p => M.val(weekOf(p))));
   const week = `<div class="card"><div class="fr-head"><h3>🏆 Settimana</h3><div class="seg mini">${Object.entries(METRICS).map(([k, x]) => `<button type="button" data-fr-metric="${k}" class="${k === metric ? 'on' : ''}">${x.lbl}</button>`).join('')}</div></div>
