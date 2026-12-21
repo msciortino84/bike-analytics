@@ -230,15 +230,15 @@ export function friendsPageHtml({ me, code, friends, incoming, outgoing, metric 
   const list = `<div class="card"><h3>${ico('amici')} I tuoi amici</h3>${friends.map(f => `<div class="fr-row">${av(f)}<div class="fr-nm"><b>${esc(f.name || f.id)}</b><small>${f.updated ? `dati del ${new Date(f.updated).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' })}` : 'nessun dato ancora'}</small></div>
       <button type="button" class="linkbtn danger-link" data-fr-del="${esc(f.id)}" data-fr-what="dagli amici">Togli</button></div>`).join('')}</div>`;
   // ultime uscite di tutti (o di uno solo), dalla più recente: niente mappa né percorso
-  const rpeople = chosen;
+  const rpeople = chosen.filter(p => !p.me); // solo le uscite degli amici: le tue sono già in Attività
   const rl = rpeople.flatMap(p => (p.s?.rides || []).map(r => ({ p, r }))).sort((a, b) => b.r.d.localeCompare(a.r.d)).slice(0, 15);
   const rlock = rpeople.filter(p => hid(p, 'rides'));
-  const rides = `<div class="card fr-wide"><div class="fr-head"><h3>${ico('bici')} Ultime uscite</h3></div><div class="fr-rides">
+  const rides = `<div class="card fr-wide"><div class="fr-head"><h3>${ico('bici')} Le uscite dei tuoi amici</h3></div><div class="fr-rides">
     ${rl.length ? rl.map(({ p, r }) => { const key = `${p.id}|${r.d}|${r.s}`, more = hasMore(r), open = more && ride === key;
       return `<div class="fr-ride${more ? ' more' : ''}${open ? ' open' : ''}"${more ? ` data-fr-ride="${esc(key)}" role="button" tabindex="0" aria-expanded="${open}"` : ''}>${av(p)}<div class="fr-nm"><div class="fr-rl"><b>${esc(r.n || (r.o ? 'All\'aperto' : 'Rulli'))}${more ? '<i class="fr-chev"></i>' : ''}</b><em>${fmtH(r.s)}</em></div>
       <small>${p.me ? 'Tu' : esc(shortName(p))} · ${new Date(r.d + 'T12:00').toLocaleDateString('it-IT', { weekday: 'short', day: 'numeric', month: 'short' }).replace('.', '')} · ${ico(r.o ? 'albero' : 'casa')}</small>
       <div class="fr-chips">${[r.km ? `${String(r.km).replace('.', ',')} km` : '', r.o && r.up ? `${String(r.up).replace(/\B(?=(\d{3})+$)/g, '.')} m` : '', r.tss ? `TSS ${r.tss}` : '', r.np ? `NP ${r.np} W` : ''].filter(Boolean).map(c => `<span>${c}</span>`).join('')}</div>${open ? rideDet(p, r, me) : ''}</div></div>`; }).join('')
-      : rlock.length === rpeople.length ? '' : '<p class="hint">Nessuna uscita negli ultimi 14 giorni.</p>'}</div>
+      : !rpeople.length ? '<p class="hint">Scegli almeno un amico in Confronta.</p>' : rlock.length === rpeople.length ? '' : '<p class="hint">Nessuna uscita negli ultimi 14 giorni.</p>'}</div>
     ${rlock.length ? `<p class="hint">${ico('lucchetto')} Non condividono le uscite: ${rlock.map(p => esc(shortName(p))).join(', ')}</p>` : ''}</div>`;
   // ordine: chi sei e chi inviti, cosa confronti, poi a coppie dalla settimana alle uscite
   return inbox + top + bar + week + health + fit + weeks + pw + gl + rides + list + shareHtml(share);
