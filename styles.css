@@ -1633,7 +1633,7 @@ body.nav-mini #mainNav button { position: relative; }
 .fr-bw i { display: block; height: 8px; min-width: 2px; border-radius: 4px; background: var(--c); }
 .fr-fit .fr-grid line { stroke: var(--line); }
 .fr-fit .fr-grid text { fill: var(--muted); font-size: 9px; }
-.fr-leg { display: flex; gap: 14px; flex-wrap: wrap; font-size: 13px; }
+.fr-leg { display: flex; gap: 3px 14px; flex-wrap: wrap; font-size: 13px; }
 .fr-pw { width: 100%; border-collapse: collapse; font-size: 13.5px; }
 .fr-pw th { color: var(--muted); font-weight: 500; font-size: 12px; text-align: right; padding: 3px 4px; }
 .fr-pw td { text-align: right; padding: 6px 4px; border-top: 1px solid var(--line); font-variant-numeric: tabular-nums; }
@@ -1764,3 +1764,14 @@ h2 .ki, h3 .ki, h4 .ki, .adv-group > summary .ki, .pp-t .ki { width: 1.45em; hei
 .card-head, .yp-head { flex-wrap: wrap; row-gap: 8px; }
 .card-head > h2, .yp-head > h2 { white-space: nowrap; }
 .yp-goal { white-space: nowrap; }
+/* Amici: scelta di chi confrontare (tu sempre, più uno o più amici) */
+.fr-pick { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
+.fr-chip { margin: 0; padding: 4px 11px; border-radius: 999px; font-size: 13px; font-weight: 600; line-height: 1.3; background: transparent; color: var(--muted); border: 1.5px solid var(--line); }
+.fr-chip.on { color: var(--c); border-color: var(--c); background: color-mix(in srgb, var(--c) 10%, var(--card)); }
+.fr-chip.me { cursor: default; }
+/* barretta sui grafici degli amici */
+.fr-ch svg { touch-action: pan-y; cursor: crosshair; }
+.fr-scrub .fr-vl { stroke: var(--text); stroke-width: 1; opacity: .55; }
+.fr-scrub .fr-vt { fill: var(--text); font-size: 8.5px; font-weight: 700; }
+.fr-scrub .fr-vd { stroke: var(--card); stroke-width: 1.5; }
+.fr-leg .fr-v { font-style: normal; font-weight: 700; font-variant-numeric: tabular-nums; }

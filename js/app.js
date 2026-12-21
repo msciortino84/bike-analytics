@@ -17,14 +17,14 @@ import { cloudDevice, cloudCountMany, cloudReady, cloudOn, cloudUser, cloudHello
   friendsCached, cloudFriends, cloudFriendAdd, cloudFriendAddId, cloudPeople, cloudPeopleList, cloudFindable, cloudFriendAccept, cloudFriendRemove, frShare, setFrShare, cloudStats,
   pushSupported, pushOn, cloudPushOn, cloudPushOff, cloudPushTest, cloudPushCheck,
   cloudDevices, cloudDeviceRemove, cloudReport, cloudMyReports, cloudAdminReports, cloudAdminReport } from './cloud.js';
-import { friendsCardHtml, friendsPageHtml, findResHtml, mondayIso, frCodeFormat } from './friends.js';
+import { friendsCardHtml, friendsPageHtml, findResHtml, mondayIso, frCodeFormat, bindFrCharts } from './friends.js';
 import { usersHtml, userHtml } from './cloudadmin.js';
 import { devicesHtml, accessHtml, sharePageHtml, bugHtml, reportsHtml, pushHtml, syncMeHtml, kloudIco } from './cloudme.js';
 import { initGuide, guideGo } from './guide.js';
 import { habits, renderHabits, buildPlan, tssRate, setRoad, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange, blockWindow } from './plan.js';
 import { ico } from './icons.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v386.03';
+const APP_VERSION = 'v386.04';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -669,7 +669,7 @@ function openPlanDay(key) {
 // ---------- Amici ----------
 // La pagina e la scheda si disegnano subito con l'ultima risposta salvata; poi si chiede al cloud (al massimo ogni 2 minuti,
 // subito aprendo la pagina). Se il cloud non conosce ancora gli amici (Worker da aggiornare) la pagina lo dice.
-const frUi = { metric: 'h', cmp: null, wkm: 'h', wkp: 'all', wkg: 'all', rdp: 'all', err: '', at: 0, busy: false, pushBusy: false, ptest: '', pdiag: '', find: { open: false, q: '', res: null, err: '', list: null, more: false, busy: false } };
+const frUi = { metric: 'h', sel: null, wkm: 'h', rdp: 'all', err: '', at: 0, busy: false, pushBusy: false, ptest: '', pdiag: '', find: { open: false, q: '', res: null, err: '', list: null, more: false, busy: false } };
 function frPeople() {
   const c = friendsCached();
   const fr = c?.friends || [];
@@ -688,12 +688,13 @@ function drawFriends() {
   $('frBadge').hidden = !nIn; $('frBadge').textContent = nIn; dot.fr = nIn; drawDot();
   // numero anche sull'icona di KAIROS (dove il telefono lo permette)
   try { if (nIn) navigator.setAppBadge?.(nIn)?.catch?.(() => {}); else navigator.clearAppBadge?.()?.catch?.(() => {}); } catch { }
-  card.querySelector('.fr-sub').hidden = !P.ok.length; // «settimana · ore» solo se c'è una classifica
+  card.querySelector('.fr-sub').hidden = !P.ok.length; // «ore della settimana» solo se c'è una classifica
   $('friendsMini').innerHTML = friendsCardHtml({ me: P.me, friends: P.ok, incoming: P.incoming.length });
   if (document.querySelector('#tab-friends.active') && !$('friendsPage').contains(document.activeElement?.closest?.('input:not([type=checkbox]), select') || null)) {
     const keep = $('frCode')?.value || '';
-    $('friendsPage').innerHTML = friendsPageHtml({ me: P.me, code: P.code, friends: P.ok, incoming: P.incoming, outgoing: P.outgoing, metric: frUi.metric, cmp: frUi.cmp, wkm: frUi.wkm, wkp: frUi.wkp, wkg: frUi.wkg, rdp: frUi.rdp, share: frShare(), err: frUi.err, push: frPushState(), find: frUi.find, findable: !!friendsCached()?.findable });
+    $('friendsPage').innerHTML = friendsPageHtml({ me: P.me, code: P.code, friends: P.ok, incoming: P.incoming, outgoing: P.outgoing, metric: frUi.metric, sel: frUi.sel, wkm: frUi.wkm, rdp: frUi.rdp, share: frShare(), err: frUi.err, push: frPushState(), find: frUi.find, findable: !!friendsCached()?.findable });
     if (keep && $('frCode')) $('frCode').value = keep;
+    bindFrCharts($('friendsPage'));
   }
 }
 async function refreshFriends(force = false) {
@@ -754,6 +755,11 @@ $('friendsPage').onclick = async e => {
       const p = frUi.find.list?.find(x => x.id === t.dataset.frAsk); if (p) p.state = r.state === 'ok' ? 'ok' : 'out'; status(r.state === 'ok' ? `Ora tu e ${r.friend?.name || 'il tuo amico'} siete amici.` : `Richiesta inviata a ${r.friend?.name || 'il tuo amico'}: quando accetta, lo vedi qui.`);
     } catch (er) { frUi.find.err = er.message; }
     await frFindRun(); return refreshFriends(true);
+  }
+  if (t.dataset.frPick) { // confronto: tu più gli amici scelti, uguale in tutte le schede
+    const all = (friendsCached()?.friends || []).filter(f => f.state === 'ok').map(f => f.id), cur = frUi.sel || all, id = t.dataset.frPick;
+    frUi.sel = cur.includes(id) ? cur.filter(x => x !== id) : [...cur, id];
+    return drawFriends();
   }
   if (t.dataset.frMetric) { frUi.metric = t.dataset.frMetric; return drawFriends(); }
   if (t.dataset.frWkm) { frUi.wkm = t.dataset.frWkm; return drawFriends(); }
@@ -840,10 +846,7 @@ $('friendsPage').addEventListener('submit', e => {
   });
 });
 $('friendsPage').addEventListener('change', async e => {
-  if (e.target.matches('[data-fr-cmp]')) { frUi.cmp = e.target.value; e.target.blur(); return drawFriends(); }
-  if (e.target.matches('[data-fr-wkp]')) { frUi.wkp = e.target.value; e.target.blur(); return drawFriends(); }
   if (e.target.matches('[data-fr-rdp]')) { frUi.rdp = e.target.value; e.target.blur(); return drawFriends(); }
-  if (e.target.matches('[data-fr-wkg]')) { frUi.wkg = e.target.value; e.target.blur(); return drawFriends(); }
 });
 $('friendsMini').onclick = e => { if (e.target.closest('[data-fr-open]')) document.querySelector('#mainNav [data-tab=friends]')?.click(); };
 // link d'invito (?amico=CODICE): il codice va nella pagina Amici appena il cloud è collegato

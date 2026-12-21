@@ -7,10 +7,16 @@ import { ico } from './icons.js';
 //   hide: le voci che la persona ha spento in Condivisione (week, fit, pw, goal, health): lì si mostra 🔒.
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-const COLS = ['#7b61c9', '#e0703a', '#2a9d8f', '#c2416b', '#3a86c8', '#8a6d1f', '#5f8f2f', '#b5487d'];
+// colori ben distinti dal tuo blu e tra loro, assegnati agli amici in ordine (mai due uguali finché bastano)
+const COLS = ['#e0703a', '#1f9d55', '#c2416b', '#8e44ad', '#c99a06', '#17a2b8', '#7a5230', '#e84393'];
 const ME_COL = '#2f6fde';
 const hash = t => { let h = 0; for (const ch of String(t)) h = (h * 31 + ch.charCodeAt(0)) | 0; return Math.abs(h); };
-export const frColor = p => (p.me ? ME_COL : COLS[hash(p.id) % COLS.length]);
+let colOf = new Map();
+const setCols = friends => { colOf = new Map(friends.map(f => f.id).sort().map((id, i) => [id, COLS[i % COLS.length]])); };
+export const frColor = p => (p.me ? ME_COL : colOf.get(p.id) || COLS[hash(p.id) % COLS.length]);
+// Confronto: tu sempre, più gli amici scelti (uno o più); senza scelta, tutti
+const pickHtml = (friends, sel) => `<div class="fr-pick"><span class="fr-chip me on" style="--c:${ME_COL}">Tu</span>${friends.map(f => { const on = sel.includes(f.id);
+  return `<button type="button" class="fr-chip${on ? ' on' : ''}" data-fr-pick="${esc(f.id)}" aria-pressed="${on}" style="--c:${frColor(f)}">${esc(shortName(f))}</button>`; }).join('')}</div>`;
 // «Luca Amico» → «Luca A.»
 export const shortName = p => { if (p.me) return 'Tu'; const w = String(p.name || p.id).trim().split(/\s+/); return w.length > 1 ? `${w[0]} ${w[w.length - 1][0].toUpperCase()}.` : w[0]; };
 const initials = p => (p.me ? 'Tu' : String(p.name || p.id).trim().split(/\s+/).slice(0, 2).map(w => w[0]?.toUpperCase() || '').join(''));
@@ -36,6 +42,7 @@ const ranked = (people, m) => [...people].sort((a, b) => METRICS[m].val(weekOf(b
 
 // Scheda della Dashboard: tu e gli amici per ore della settimana, con fitness, forma e Readiness
 export function friendsCardHtml({ me, friends, incoming = 0 }) {
+  setCols(friends);
   if (!friends.length) {
     return `<p class="fr-empty">Ancora nessun amico.</p>
       <button type="button" class="primary" data-fr-open>${ico('amici')} Invita o aggiungi${incoming ? ` · ${incoming} richiest${incoming === 1 ? 'a' : 'e'}` : ''}</button>`;
@@ -60,10 +67,39 @@ function fitSvg(people) {
   const grid = [lo, (lo + hi) / 2, hi].map(v => `<line x1="${L}" x2="${W}" y1="${Y(v)}" y2="${Y(v)}"/><text x="0" y="${Y(v) + 3}">${Math.round(v)}</text>`).join('');
   const months = []; for (let d = new Date(from); d.getTime() <= now; d.setDate(d.getDate() + 1)) if (d.getDate() === 1) months.push(d.getTime());
   const mlab = months.map(t => `<text x="${X(t)}" y="${H - 2}">${new Date(t).toLocaleDateString('it-IT', { month: 'short' })}</text>`).join('');
-  const lines = series.map(({ p, pts }) => `<polyline fill="none" stroke="${frColor(p)}" stroke-width="${p.me ? 2.5 : 2}" points="${pts.map(([t, v]) => `${X(t).toFixed(1)},${Y(v).toFixed(1)}`).join(' ')}"/>
+  const lines = series.map(({ p, pts }) => `<polyline fill="none" stroke="${frColor(p)}" stroke-width="${p.me ? 2.8 : 2.4}" stroke-linejoin="round" points="${pts.map(([t, v]) => `${X(t).toFixed(1)},${Y(v).toFixed(1)}`).join(' ')}"/>
     <circle cx="${X(pts[pts.length - 1][0])}" cy="${Y(pts[pts.length - 1][1])}" r="3" fill="${frColor(p)}"/>`).join('');
-  return `<svg class="fr-fit" viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Fitness degli ultimi 90 giorni"><g class="fr-grid">${grid}${mlab}</g>${lines}</svg>
-    <div class="fr-leg">${series.map(({ p, pts }) => `<span><b style="color:${frColor(p)}">━</b> ${esc(shortName(p))} ${Math.round(pts[pts.length - 1][1])}</span>`).join('')}</div>`;
+  // un punto al giorno per la barretta: data e valore di ognuno
+  const days = []; for (let t = from; t <= now + 1; t += 864e5) days.push(t);
+  const byDay = series.map(({ pts }) => { const m = new Map(pts.map(([t, v]) => [isoDay(t), v])); return days.map(t => m.get(isoDay(t)) ?? null); });
+  const meta = { W, top: 11, bot: H - B, x: days.map(t => +X(t).toFixed(1)), d: days.map(t => new Date(t).toLocaleDateString('it-IT', { weekday: 'short', day: 'numeric', month: 'short' }).replace(/\./g, '')),
+    y: byDay.map(a => a.map(v => (v == null ? null : +Y(v).toFixed(1)))), s: byDay.map(a => a.map(v => (v == null ? '–' : String(Math.round(v))))) };
+  return chartBox(meta, `<svg class="fr-fit" viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Fitness degli ultimi 90 giorni"><g class="fr-grid">${grid}${mlab}</g>${lines}${scrubSvg(series)}</svg>
+    <div class="fr-leg">${series.map(({ p, pts }) => `<span><b style="color:${frColor(p)}">━</b> ${esc(shortName(p))} <i class="fr-v">${Math.round(pts[pts.length - 1][1])}</i></span>`).join('')}</div>`);
+}
+
+// Barretta: tieni premuto (o passa col mouse) sul grafico per leggere data e valori di tutti; lasciando torna a oggi
+const scrubSvg = series => `<g class="fr-scrub" style="display:none"><line class="fr-vl"/><text class="fr-vt" y="8"></text>${series.map(({ p }) => `<circle class="fr-vd" r="4" fill="${frColor(p)}"/>`).join('')}</g>`;
+const chartBox = (meta, html) => `<div class="fr-ch" data-ch="${esc(JSON.stringify(meta))}">${html}</div>`;
+export function bindFrCharts(root) {
+  root.querySelectorAll('.fr-ch').forEach(box => {
+    const m = JSON.parse(box.dataset.ch), svg = box.querySelector('svg'), g = svg.querySelector('.fr-scrub');
+    const vl = g.querySelector('.fr-vl'), vt = g.querySelector('.fr-vt'), dots = [...g.querySelectorAll('.fr-vd')], vs = [...box.querySelectorAll('.fr-v')], def = vs.map(v => v.textContent);
+    vl.setAttribute('y1', m.top); vl.setAttribute('y2', m.bot);
+    const show = i => {
+      if (i == null) { g.style.display = 'none'; vs.forEach((v, k) => { v.textContent = def[k]; }); return; }
+      const x = m.x[i]; g.style.display = ''; vl.setAttribute('x1', x); vl.setAttribute('x2', x);
+      vt.textContent = m.d[i]; vt.setAttribute('x', x); vt.setAttribute('text-anchor', x < m.W * 0.2 ? 'start' : x > m.W * 0.8 ? 'end' : 'middle');
+      dots.forEach((c, k) => { const y = m.y[k]?.[i]; c.style.display = y == null ? 'none' : ''; if (y != null) { c.setAttribute('cx', x); c.setAttribute('cy', y); } });
+      vs.forEach((v, k) => { v.textContent = m.s[k]?.[i] ?? '–'; });
+    };
+    const at = e => { const r = svg.getBoundingClientRect(), vx = (e.clientX - r.left) / r.width * m.W; let b = 0; m.x.forEach((x, i) => { if (Math.abs(x - vx) < Math.abs(m.x[b] - vx)) b = i; }); return b; };
+    svg.addEventListener('pointerdown', e => show(at(e)));
+    svg.addEventListener('pointermove', e => { if (e.pointerType === 'mouse' || e.buttons) show(at(e)); });
+    svg.addEventListener('pointerleave', () => show(null));
+    svg.addEventListener('pointercancel', () => show(null));
+    svg.addEventListener('pointerup', e => { if (e.pointerType !== 'mouse') show(null); });
+  });
 }
 
 const PW = [[5, '5″'], [60, '1′'], [300, '5′'], [1200, '20′']];
@@ -87,17 +123,19 @@ function weeksSvg(people, key) {
   const lab = weeks.map((t, i) => (i % 3 === 0 ? `<text x="${X(i) - 8}" y="${H - 2}">${new Date(t).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' }).replace('.', '')}</text>` : '')).join('');
   const lines = series.map(({ p, pts }) => {
     let d = '', pen = false; pts.forEach((v, i) => { if (v == null) { pen = false; return; } d += `${pen ? 'L' : 'M'}${X(i).toFixed(1)} ${Y(v).toFixed(1)}`; pen = true; });
-    return `<path d="${d}" fill="none" stroke="${frColor(p)}" stroke-width="${p.me ? 2.5 : 2}"/>${pts.map((v, i) => (v == null ? '' : `<circle cx="${X(i).toFixed(1)}" cy="${Y(v).toFixed(1)}" r="2.2" fill="${frColor(p)}"/>`)).join('')}`;
+    return `<path d="${d}" fill="none" stroke="${frColor(p)}" stroke-width="${p.me ? 2.8 : 2.4}" stroke-linejoin="round"/>${pts.map((v, i) => (v == null ? '' : `<circle cx="${X(i).toFixed(1)}" cy="${Y(v).toFixed(1)}" r="2.2" fill="${frColor(p)}"/>`)).join('')}`;
   }).join('');
   const leg = series.map(({ p, pts }) => { const ok = pts.slice(0, 11).filter(v => v != null), last = pts[11];
-    return `<span><b style="color:${frColor(p)}">━</b> ${esc(shortName(p))} ${last == null ? '–' : fmt(last)} ${ok.length ? `· media ${fmt(ok.reduce((a, b) => a + b, 0) / ok.length)}` : ''}</span>`; }).join('');
-  return `<svg class="fr-fit" viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Ultime 12 settimane"><g class="fr-grid">${grid}${lab}</g>${lines}</svg><div class="fr-leg">${leg}</div><p class="hint">Primo valore: questa settimana, in corso · media: le 11 settimane concluse.</p>`;
+    return `<span><b style="color:${frColor(p)}">━</b> ${esc(shortName(p))} <i class="fr-v">${last == null ? '–' : fmt(last)}</i> ${ok.length ? `· media ${fmt(ok.reduce((a, b) => a + b, 0) / ok.length)}` : ''}</span>`; }).join('');
+  const meta = { W, top: 11, bot: H - B, x: weeks.map((t, i) => +X(i).toFixed(1)), d: weeks.map((t, i) => (i === 11 ? 'questa settimana' : `sett. del ${new Date(t).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' }).replace('.', '')}`)),
+    y: series.map(({ pts }) => pts.map(v => (v == null ? null : +Y(v).toFixed(1)))), s: series.map(({ pts }) => pts.map(v => (v == null ? '–' : fmt(v)))) };
+  return chartBox(meta, `<svg class="fr-fit" viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Ultime 12 settimane"><g class="fr-grid">${grid}${lab}</g>${lines}${scrubSvg(series)}</svg><div class="fr-leg">${leg}</div>`) + '<p class="hint">Primo valore: questa settimana, in corso · media: le 11 settimane concluse.</p>';
 }
 // W/kg delle ultime 6 settimane: tutti (il migliore in verde) o tu e un amico, con la differenza
-function wkgHtml(people, sel) {
+function wkgHtml(people) {
   const ok = people.filter(p => p.s?.kg > 0 && p.s?.pw && !hid(p, 'pw'));
   const v = (p, s) => (p.s.pw[s] ? p.s.pw[s] / p.s.kg : null);
-  const other = sel !== 'all' && ok.find(p => p.id === sel && !p.me), me = ok.find(p => p.me);
+  const fr = ok.filter(p => !p.me), other = fr.length === 1 && fr[0], me = ok.find(p => p.me);
   if (other && me) {
     return `<table class="fr-pw fr-wkg"><tr><th></th><th>Tu</th><th>${esc(shortName(other))}</th><th>Differenza</th></tr>
       ${PW.map(([s, l]) => { const a = v(me, s), b = v(other, s), d = a != null && b != null ? a - b : null;
@@ -107,7 +145,7 @@ function wkgHtml(people, sel) {
   }
   const best = Object.fromEntries(PW.map(([s]) => [s, Math.max(...ok.map(p => v(p, s) ?? 0))]));
   return `<table class="fr-pw"><tr><th></th>${PW.map(([, l]) => `<th>${l}</th>`).join('')}</tr>
-    ${ok.map(p => `<tr><td>${p.me ? '<b>Tu</b>' : esc(shortName(p))}</td>${PW.map(([s]) => { const x = v(p, s); return `<td${x && x === best[s] ? ' class="fr-best"' : ''}>${x == null ? '–' : it1(x)}</td>`; }).join('')}</tr>`).join('')}</table>`;
+    ${ok.map(p => `<tr><td>${p.me ? '<b>Tu</b>' : esc(shortName(p))}</td>${PW.map(([s]) => { const x = v(p, s); return `<td${x && x === best[s] && ok.length > 1 ? ' class="fr-best"' : ''}>${x == null ? '–' : it1(x)}</td>`; }).join('')}</tr>`).join('')}</table>`;
 }
 
 // Pagina Amici
@@ -145,8 +183,10 @@ function findHtml(find) {
     <div id="frFindRes">${findResHtml(find)}</div>
     <button type="button" class="fr-wa" data-fr-invite>Non lo trovi? Invia con WhatsApp ${ico('telefono')}</button></div>`;
 }
-export function friendsPageHtml({ me, code, friends, incoming, outgoing, metric = 'h', cmp, wkm = 'h', wkp = 'all', wkg = 'all', rdp = 'all', share, err, push, find, findable }) {
+export function friendsPageHtml({ me, code, friends, incoming, outgoing, metric = 'h', sel = null, wkm = 'h', rdp = 'all', share, err, push, find, findable }) {
+  setCols(friends);
   const people = [me, ...friends];
+  const pick = sel ? friends.filter(f => sel.includes(f.id)).map(f => f.id) : friends.map(f => f.id), chosen = [me, ...friends.filter(f => pick.includes(f.id))];
   const reqs = incoming.map(p => `<div class="fr-req">${av(p)}<div class="fr-nm"><b>${esc(p.name || p.id)}</b><small>vuole essere tuo amico</small></div>
       <button type="button" data-fr-rej="${esc(p.id)}">Rifiuta</button><button type="button" class="primary" data-fr-acc="${esc(p.id)}">Accetta</button></div>`).join('');
   const outs = outgoing.length ? `<p class="hint">In attesa che accettino: ${outgoing.map(p => `${esc(p.name || p.id)} <button type="button" class="linkbtn" data-fr-del="${esc(p.id)}" data-fr-what="la richiesta a">annulla</button>`).join(' · ')}</p>` : '';
@@ -164,13 +204,13 @@ export function friendsPageHtml({ me, code, friends, incoming, outgoing, metric 
   const week = `<div class="card"><div class="fr-head"><h3>${ico('coppa')} Settimana</h3><div class="seg mini">${Object.entries(METRICS).map(([k, x]) => `<button type="button" data-fr-metric="${k}" class="${k === metric ? 'on' : ''}">${x.lbl}</button>`).join('')}</div></div>
     ${rk.map((p, i) => { const w = weekOf(p), v = M.val(w); return `<div class="fr-lb${p.me ? ' me' : ''}"><b>${i + 1}</b>${av(p)}<div class="fr-bw"><span>${esc(shortName(p))}</span><i style="width:${Math.round(v / max * 100)}%;--c:${frColor(p)}"></i></div><span class="fr-num">${w ? M.fmt(v) : hid(p, 'week') ? ico('lucchetto') : '–'}</span></div>`; }).join('')}
     <p class="hint">Da lunedì a oggi. «–»: non ha ancora aperto KAIROS questa settimana${rk.some(p => hid(p, 'week')) ? `; ${ico('lucchetto')}: non la condivide` : ''}.</p></div>`;
-  const other = friends.find(f => f.id === cmp) || friends[0];
-  const fit = `<div class="card"><div class="fr-head"><h3>${ico('trend')} Fitness · 90 giorni</h3><select data-fr-cmp aria-label="Confronta con">${friends.map(f => `<option value="${esc(f.id)}"${f === other ? ' selected' : ''}>Tu e ${esc(shortName(f))}</option>`).join('')}</select></div>
-    ${fitSvg([me, other])}${hid(other, 'fit') ? `<p class="hint">${ico('lucchetto')} ${esc(shortName(other))} non condivide la fitness.</p>` : ''}</div>`;
+  const fitLock = chosen.filter(p => hid(p, 'fit'));
+  const fit = `<div class="card"><div class="fr-head"><h3>${ico('trend')} Fitness · 90 giorni</h3></div>${pickHtml(friends, pick)}
+    ${fitSvg(chosen)}${fitLock.length ? `<p class="hint">${ico('lucchetto')} Non condividono la fitness: ${fitLock.map(p => esc(shortName(p))).join(', ')}</p>` : ''}</div>`;
   // ultime 12 settimane (tutti o tu e un amico) e potenza delle ultime 6 settimane
-  const wsel = friends.find(f => f.id === wkp), wpeople = wsel ? [me, wsel] : people;
+  const wpeople = chosen;
   const weeks = `<div class="card"><div class="fr-head"><h3>${ico('barre')} Ultime 12 settimane</h3><div class="seg mini"><button type="button" data-fr-wkm="h" class="${wkm === 'h' ? 'on' : ''}">Ore</button><button type="button" data-fr-wkm="t" class="${wkm === 't' ? 'on' : ''}">TSS</button></div></div>
-    <select class="fr-sel" data-fr-wkp aria-label="Confronta con"><option value="all">Tutti</option>${friends.map(f => `<option value="${esc(f.id)}"${f === wsel ? ' selected' : ''}>Tu e ${esc(shortName(f))}</option>`).join('')}</select>
+    ${pickHtml(friends, pick)}
     ${weeksSvg(wpeople, wkm)}${wpeople.some(p => hid(p, 'week')) ? `<p class="hint">${ico('lucchetto')} Non condividono le settimane: ${wpeople.filter(p => hid(p, 'week')).map(p => esc(shortName(p))).join(', ')}</p>` : ''}</div>`;
   const best = Object.fromEntries(PW.map(([s]) => [s, Math.max(...people.map(p => p.s?.pw?.[s] ?? 0))]));
   const pw = `<div class="card"><h3>${ico('fulmine')} Potenza migliore · 42 gg</h3>
@@ -178,8 +218,8 @@ export function friendsPageHtml({ me, code, friends, incoming, outgoing, metric 
     ${people.map(p => `<tr><td>${p.me ? '<b>Tu</b>' : esc(shortName(p))}</td>${PW.map(([s]) => { if (hid(p, 'pw')) return `<td>${ico('lucchetto')}</td>`; const v = p.s?.pw?.[s]; return `<td${v && v === best[s] && people.length > 1 ? ' class="fr-best"' : ''}>${v ? Math.round(v) : '–'}</td>`; }).join('')}</tr>`).join('')}</table>
     <p class="hint">Watt migliori delle ultime 6 settimane. In verde il migliore di ogni durata.</p></div>`;
   const kgFr = friends.filter(f => f.s?.kg > 0 && f.s?.pw && !hid(f, 'pw'));
-  const wk = kgFr.length && me.s?.kg > 0 ? `<div class="card"><div class="fr-head"><h3>${ico('bilancia')} W/kg · 42 gg</h3><select data-fr-wkg aria-label="Confronta W/kg"><option value="all">Tutti</option>${kgFr.map(f => `<option value="${esc(f.id)}"${f.id === wkg ? ' selected' : ''}>Tu e ${esc(shortName(f))}</option>`).join('')}</select></div>
-    ${wkgHtml(people, kgFr.some(f => f.id === wkg) ? wkg : 'all')}<p class="hint">Solo chi condivide il peso${friends.length > kgFr.length ? ` (${friends.length - kgFr.length} amic${friends.length - kgFr.length === 1 ? 'o non lo condivide' : 'i non lo condividono'})` : ''}. In verde il migliore.</p></div>` : '';
+  const wk = kgFr.length && me.s?.kg > 0 ? `<div class="card"><div class="fr-head"><h3>${ico('bilancia')} W/kg · 42 gg</h3></div>${pickHtml(kgFr, pick)}
+    ${wkgHtml([me, ...kgFr.filter(f => pick.includes(f.id))])}</div>` : '';
   const hs = people.filter(p => p.s?.ready != null || p.s?.hrv != null || p.s?.rhr != null), locked = people.filter(p => !hs.includes(p));
   const health = `<div class="card"><h3>${ico('cuore')} Come stanno oggi</h3>
     ${hs.map(p => `<div class="fr-row">${av(p)}<div class="fr-nm"><b>${esc(shortName(p))}</b><small>${[p.s.hrv ? `HRV ${Math.round(p.s.hrv)} ms` : '', p.s.rhr ? `FC a riposo ${Math.round(p.s.rhr)}` : ''].filter(Boolean).join(' · ') || '–'}</small></div>${pill(p)}</div>`).join('')}
