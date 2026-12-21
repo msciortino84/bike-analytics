@@ -23,7 +23,7 @@ import { devicesHtml, accessHtml, sharePageHtml, bugHtml, reportsHtml, pushHtml,
 import { initGuide, guideGo } from './guide.js';
 import { habits, renderHabits, buildPlan, tssRate, setRoad, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange, blockWindow } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v381.01';
+const APP_VERSION = 'v382';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -393,17 +393,22 @@ async function myFriendStats({ p, wellRaw, rd, acts }) {
   const today = sod(Date.now()), pt = p.filter(x => x.date <= today), last = pt[pt.length - 1] || {};
   const fit = pt.slice(-91).map(x => (x.ctl == null ? null : Math.round(x.ctl * 10) / 10));
   let goal = null; try { const g = JSON.parse(localStorage.getItem('goal')); const x = g?.season === 'year' ? g.yGoal : g; if (x?.date) goal = { name: String(x.name || '').slice(0, 60), date: x.date }; } catch { /* nessuno */ }
-  const c = (await kvGet('curve')) || {}, pw = {};
+  const c = (await kvGet('curve42')) || {}, pw = {}; // ultime 6 settimane (42 giorni)
   for (const sec of [5, 60, 300, 1200]) if (c[sec] > 0) pw[sec] = Math.round(c[sec]);
+  // ultime 12 settimane: ore (secondi) e TSS di ogni settimana, dalla più vecchia a questa
+  const w0 = new Date(mon + 'T00:00'); w0.setDate(w0.getDate() - 77);
+  const wks = { from: dayKey(w0.getTime()), h: Array(12).fill(0), t: Array(12).fill(0) };
+  for (const a of acts) { const i = Math.floor((a.date - w0.getTime()) / (7 * 864e5)); if (i >= 0 && i < 12 && a.date <= Date.now()) { wks.h[i] += a.movingTime || 0; wks.t[i] += a.tss || 0; } }
+  wks.h = wks.h.map(x => Math.round(x / 60) * 60); wks.t = wks.t.map(Math.round);
   const k = dayKey(today), w = wellRaw.find(x => dayKey(x.date) === k) || {};
-  return { v: 1, week, ctl: last.ctl != null ? Math.round(last.ctl) : null, atl: last.atl != null ? Math.round(last.atl) : null,
+  return { v: 1, week, wks, ctl: last.ctl != null ? Math.round(last.ctl) : null, atl: last.atl != null ? Math.round(last.atl) : null,
     form: last.ctl != null && last.atl != null ? Math.round(last.ctl - last.atl) : null, fit, fitTo: pt.length ? dayKey(pt[pt.length - 1].date) : null, goal, pw,
     ready: rd.get(k) ?? null, hrv: w.hrv ?? null, rhr: w.restingHR ?? null, kg: settings.weight || null };
 }
 // agli amici solo quello che scelgo di condividere (io nella mia app vedo sempre tutto)
 // Ogni voce spenta in Condivisione non parte; «hide» dice agli amici cosa non condividi (lì compare 🔒)
 const frSend = s => { if (!s) return s; const sh = frShare(), o = { ...s }, hide = [];
-  if (!sh.week) { delete o.week; hide.push('week'); }
+  if (!sh.week) { delete o.week; delete o.wks; hide.push('week'); }
   if (!sh.fit) { ['ctl', 'atl', 'form', 'fit', 'fitTo'].forEach(k => delete o[k]); hide.push('fit'); }
   if (!sh.pw) { delete o.pw; hide.push('pw'); }
   if (!sh.goal) { delete o.goal; hide.push('goal'); }
@@ -641,7 +646,7 @@ function openPlanDay(key) {
 // ---------- Amici ----------
 // La pagina e la scheda si disegnano subito con l'ultima risposta salvata; poi si chiede al cloud (al massimo ogni 2 minuti,
 // subito aprendo la pagina). Se il cloud non conosce ancora gli amici (Worker da aggiornare) la pagina lo dice.
-const frUi = { metric: 'h', cmp: null, unit: 'w', err: '', at: 0, busy: false, pushBusy: false, ptest: '', pdiag: '', find: { open: false, q: '', res: null, err: '' } };
+const frUi = { metric: 'h', cmp: null, wkm: 'h', wkp: 'all', wkg: 'all', err: '', at: 0, busy: false, pushBusy: false, ptest: '', pdiag: '', find: { open: false, q: '', res: null, err: '' } };
 function frPeople() {
   const c = friendsCached();
   const fr = c?.friends || [];
@@ -664,7 +669,7 @@ function drawFriends() {
   $('friendsMini').innerHTML = friendsCardHtml({ me: P.me, friends: P.ok, incoming: P.incoming.length });
   if (document.querySelector('#tab-friends.active') && !$('friendsPage').contains(document.activeElement?.closest?.('input:not([type=checkbox]), select') || null)) {
     const keep = $('frCode')?.value || '';
-    $('friendsPage').innerHTML = friendsPageHtml({ me: P.me, code: P.code, friends: P.ok, incoming: P.incoming, outgoing: P.outgoing, metric: frUi.metric, cmp: frUi.cmp, unit: frUi.unit, share: frShare(), err: frUi.err, push: frPushState(), find: frUi.find, findable: !!friendsCached()?.findable });
+    $('friendsPage').innerHTML = friendsPageHtml({ me: P.me, code: P.code, friends: P.ok, incoming: P.incoming, outgoing: P.outgoing, metric: frUi.metric, cmp: frUi.cmp, wkm: frUi.wkm, wkp: frUi.wkp, wkg: frUi.wkg, share: frShare(), err: frUi.err, push: frPushState(), find: frUi.find, findable: !!friendsCached()?.findable });
     if (keep && $('frCode')) $('frCode').value = keep;
   }
 }
@@ -719,7 +724,7 @@ $('friendsPage').onclick = async e => {
     await frFindRun(); return refreshFriends(true);
   }
   if (t.dataset.frMetric) { frUi.metric = t.dataset.frMetric; return drawFriends(); }
-  if (t.dataset.frUnit) { frUi.unit = t.dataset.frUnit; return drawFriends(); }
+  if (t.dataset.frWkm) { frUi.wkm = t.dataset.frWkm; return drawFriends(); }
   if (t.dataset.frAcc) return frAct(() => cloudFriendAccept(t.dataset.frAcc), 'Amicizia accettata.');
   if (t.dataset.frRej) return frAct(() => cloudFriendRemove(t.dataset.frRej), 'Richiesta rifiutata.');
   if (t.dataset.frDel) {
@@ -796,6 +801,8 @@ $('friendsPage').addEventListener('submit', e => {
 });
 $('friendsPage').addEventListener('change', async e => {
   if (e.target.matches('[data-fr-cmp]')) { frUi.cmp = e.target.value; e.target.blur(); return drawFriends(); }
+  if (e.target.matches('[data-fr-wkp]')) { frUi.wkp = e.target.value; e.target.blur(); return drawFriends(); }
+  if (e.target.matches('[data-fr-wkg]')) { frUi.wkg = e.target.value; e.target.blur(); return drawFriends(); }
 });
 $('friendsMini').onclick = e => { if (e.target.closest('[data-fr-open]')) document.querySelector('#mainNav [data-tab=friends]')?.click(); };
 // link d'invito (?amico=CODICE): il codice va nella pagina Amici appena il cloud è collegato
@@ -944,6 +951,10 @@ async function sync({ auto = false } = {}) {
     await kvSet('dayLoads', acts.dayLoads);
     await kvSet('others', acts.others || []);
     if (curve && Object.keys(curve).length) await kvSet('curve', curve); // se intervals non risponde si tiene quella salvata
+    { // watt migliori delle ultime 6 settimane, per il confronto con gli amici (se non risponde si tiene quella salvata)
+      const t = sod(Date.now()), c42 = await fetchPowerCurve(settings, `r.${dayKey(t - 41 * 864e5)}.${dayKey(t)}`).catch(() => null);
+      if (c42 && Object.keys(c42).length) await kvSet('curve42', c42);
+    }
     const well = await fetchWellness(settings, SYNC_DAYS).catch(() => null);
     if (well) await kvSet('wellness', well);
     await kvSet('lastSync', Date.now());
@@ -1553,7 +1564,7 @@ const actMonthOpen = m => actMonthChoice.get(m) ?? m === monthKey(Date.now());
 // migliaia sempre col punto (in italiano il browser non separa i numeri di 4 cifre: 8372 ma 11.112)
 const thous = v => String(Math.round(v)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
 // nome breve del periodo scelto in alto
-const perName = () => ({ mtd: new Date().toLocaleDateString('it-IT', { month: 'long' }), '4w': '4 sett', '3m': '3 mesi', '6m': '6 mesi', '1y': '12 mesi', ytd: String(new Date().getFullYear()), all: 'di sempre' }[range.preset] || 'periodo');
+const perName = () => ({ mtd: new Date().toLocaleDateString('it-IT', { month: 'long' }), '4w': '4 sett', '6w': '6 sett', '3m': '3 mesi', '6m': '6 mesi', '1y': '12 mesi', ytd: String(new Date().getFullYear()), all: 'di sempre' }[range.preset] || 'periodo');
 // Fonte dell'uscita su intervals: nome corto e colore («File» = caricata a mano su intervals, «KAIROS» = caricata solo in quest'app)
 const SRC_NAME = { GARMIN_CONNECT: 'Garmin', STRAVA: 'Strava', UPLOAD: 'File', MANUAL: 'A mano', ZWIFT: 'Zwift', WAHOO: 'Wahoo', POLAR: 'Polar', SUUNTO: 'Suunto', COROS: 'Coros', DROPBOX: 'Dropbox', ZEPP: 'Zepp', HUAWEI: 'Huawei', CONCEPT2: 'Concept2' };
 const SRC_COL = { Garmin: '#2f6fde', Strava: '#e0662b', File: '#8891a0', KAIROS: '#5a6372', Zwift: '#d98a00', MyWhoosh: '#1f9d55' };
@@ -1889,7 +1900,7 @@ function yearProgress(acts) {
 }
 
 // ---------- Intervallo di date della dashboard ----------
-const PRESETS = { mtd: 'mtd', '4w': 28, '3m': 91, '6m': 182, '1y': 365, ytd: 'ytd', all: 'all' }; // ytd: niente più pulsante, resta per chi l'aveva scelto
+const PRESETS = { mtd: 'mtd', '4w': 28, '6w': 42, '3m': 91, '6m': 182, '1y': 365, ytd: 'ytd', all: 'all' }; // ytd: niente più pulsante, resta per chi l'aveva scelto
 const isoDay = t => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 let range = (() => { try { return JSON.parse(localStorage.getItem('range')) || { preset: '3m' }; } catch { return { preset: '3m' }; } })();
 let firstActDate = null;

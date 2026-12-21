@@ -88,12 +88,12 @@ export function syncMeHtml(d) {
 // Condivisione: cosa vedono gli amici (voce per voce), farsi trovare per nome, come stai all'amministratore.
 // preview: i valori che partono davvero verso gli amici (o null finché l'app non li ha calcolati)
 const SHARE = [
-  ['week', '🏆 La mia settimana', 'Ore, km, dislivello e carico da lunedì: la classifica'],
+  ['week', '🏆 Le mie settimane', 'Ore, km, dislivello e carico di questa settimana; ore e TSS delle ultime 12'],
   ['fit', '📈 Fitness e Forma', 'Valori di oggi e il grafico degli ultimi 90 giorni'],
-  ['pw', '⚡ Potenza migliore', 'Watt a 5″, 1′, 5′ e 20′ degli ultimi 90 giorni'],
+  ['pw', '⚡ Potenza migliore', 'Watt a 5″, 1′, 5′ e 20′ delle ultime 6 settimane'],
   ['goal', '🎯 Gara obiettivo', 'Nome, data e giorni che mancano'],
   ['health', '❤️ Come sto oggi', 'Readiness, HRV e FC a riposo'],
-  ['kg', '⚖️ Peso', 'Per la potenza in W/kg'],
+  ['kg', '⚖️ Peso', 'Per il confronto in W/kg'],
 ];
 const sw = (attr, on, t, sm) => `<label class="fr-sw"><input type="checkbox" ${attr}${on ? ' checked' : ''}><span>${t}<small>${sm}</small></span></label>`;
 const hm = s => { const m = Math.round((s || 0) / 60); return `${Math.floor(m / 60)}h${String(m % 60).padStart(2, '0')}`; };
@@ -104,8 +104,9 @@ function friendViewHtml(o) {
   const lock = '<span class="cs-lock">🔒 non visibile</span>';
   const rows = [
     ['Settimana', o.week ? `${hm(o.week.h)} · ${it0(o.week.km)} km · ${it0(o.week.up)} m D+ · carico ${it0(o.week.load)}` : lock],
+    ['12 settimane', o.wks ? `media ${hm(o.wks.h.reduce((a, b) => a + b, 0) / o.wks.h.length)} · TSS ${it0(o.wks.t.reduce((a, b) => a + b, 0) / o.wks.t.length)} a settimana` : lock],
     ['Fitness e Forma', o.ctl != null ? `Fitness ${Math.round(o.ctl)} · Forma ${sg(o.form ?? (o.ctl - (o.atl ?? o.ctl)))}` : lock],
-    ['Potenza', o.pw ? [[5, '5″'], [60, '1′'], [300, '5′'], [1200, '20′']].filter(([s]) => o.pw[s]).map(([s, l]) => `${l} ${o.kg ? (o.pw[s] / o.kg).toFixed(1).replace('.', ',') + ' W/kg' : Math.round(o.pw[s]) + ' W'}`).join(' · ') || '–' : lock],
+    ['Potenza · 42 gg', o.pw ? [[5, '5″'], [60, '1′'], [300, '5′'], [1200, '20′']].filter(([s]) => o.pw[s]).map(([s, l]) => `${l} ${o.kg ? (o.pw[s] / o.kg).toFixed(1).replace('.', ',') + ' W/kg' : Math.round(o.pw[s]) + ' W'}`).join(' · ') || '–' : lock],
     ['Gara', o.goal ? (o.goal.date ? `${esc(o.goal.name || 'Gara')} · ${new Date(o.goal.date + 'T12:00').toLocaleDateString('it-IT', { day: 'numeric', month: 'short', year: 'numeric' })}` : 'nessuna') : lock],
     ['Come sto', o.ready != null || o.hrv != null || o.rhr != null ? [o.ready != null && `Readiness ${Math.round(o.ready)}`, o.hrv && `HRV ${Math.round(o.hrv)} ms`, o.rhr && `FC ${Math.round(o.rhr)}`].filter(Boolean).join(' · ') : lock],
     ['Peso', o.kg ? `${String(Math.round(o.kg * 10) / 10).replace('.', ',')} kg` : lock],

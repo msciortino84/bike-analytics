@@ -1,7 +1,7 @@
 // Amici: pagina e scheda della Dashboard. Solo disegno (HTML); dati e pulsanti li gestisce l'app.
 // Ogni persona: { id, name, me?, s: valori riassunti, updated }. I valori riassunti (s) li manda ognuno dalla sua app:
-//   week { from, h (secondi), km, up (m), load, n }, ctl, atl, form, fit [fitness degli ultimi 91 giorni], fitTo (giorno),
-//   goal { name, date }, pw { 5, 60, 300, 1200 } (watt migliori a 90 giorni);
+//   week { from, h (secondi), km, up (m), load, n }, wks { from (lunedì), h [secondi], t [TSS] } (ultime 12 settimane), ctl, atl, form, fit [fitness degli ultimi 91 giorni], fitTo (giorno),
+//   goal { name, date }, pw { 5, 60, 300, 1200 } (watt migliori delle ultime 6 settimane);
 //   solo se la persona lo condivide: ready, hrv, rhr (come sta oggi) e kg (peso, per i W/kg).
 //   hide: le voci che la persona ha spento in Condivisione (week, fit, pw, goal, health): lì si mostra 🔒.
 
@@ -66,6 +66,48 @@ function fitSvg(people) {
 }
 
 const PW = [[5, '5″'], [60, '1′'], [300, '5′'], [1200, '20′']];
+const it1 = v => v.toFixed(1).replace('.', ',');
+
+// Ultime 12 settimane: ore o TSS di ogni settimana, una linea per atleta (le settimane allineate per data)
+function weeksSvg(people, key) {
+  const W = 340, H = 130, L = 26, B = 16, mon = new Date(mondayIso() + 'T12:00'), D7 = 7 * 864e5;
+  const weeks = Array.from({ length: 12 }, (_, i) => mon.getTime() - (11 - i) * D7);
+  const series = people.map(p => {
+    const w = p.s?.wks; if (!w?.from || !Array.isArray(w[key])) return null;
+    const f = new Date(w.from + 'T12:00').getTime();
+    const pts = weeks.map(t => { const i = Math.round((t - f) / D7); const v = w[key][i]; return v == null || i < 0 ? null : key === 'h' ? v / 3600 : v; });
+    return pts.some(v => v != null) ? { p, pts } : null;
+  }).filter(Boolean);
+  if (!series.length) return '<p class="hint">Ancora nessun dato: arriva quando gli amici aprono KAIROS.</p>';
+  const all = series.flatMap(x => x.pts.filter(v => v != null)), step = key === 'h' ? 2 : 100, hi = Math.max(step, Math.ceil(Math.max(...all) / step) * step);
+  const X = i => L + i / 11 * (W - L - 6), Y = v => 6 + (1 - v / hi) * (H - B - 10);
+  const fmt = v => (key === 'h' ? fmtH(v * 3600) : n0(v));
+  const grid = [0, hi / 2, hi].map(v => `<line x1="${L}" x2="${W}" y1="${Y(v)}" y2="${Y(v)}"/><text x="0" y="${Y(v) + 3}">${key === 'h' ? `${Math.round(v)}h` : Math.round(v)}</text>`).join('');
+  const lab = weeks.map((t, i) => (i % 3 === 0 ? `<text x="${X(i) - 8}" y="${H - 2}">${new Date(t).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' }).replace('.', '')}</text>` : '')).join('');
+  const lines = series.map(({ p, pts }) => {
+    let d = '', pen = false; pts.forEach((v, i) => { if (v == null) { pen = false; return; } d += `${pen ? 'L' : 'M'}${X(i).toFixed(1)} ${Y(v).toFixed(1)}`; pen = true; });
+    return `<path d="${d}" fill="none" stroke="${frColor(p)}" stroke-width="${p.me ? 2.5 : 2}"/>${pts.map((v, i) => (v == null ? '' : `<circle cx="${X(i).toFixed(1)}" cy="${Y(v).toFixed(1)}" r="2.2" fill="${frColor(p)}"/>`)).join('')}`;
+  }).join('');
+  const leg = series.map(({ p, pts }) => { const ok = pts.slice(0, 11).filter(v => v != null), last = pts[11];
+    return `<span><b style="color:${frColor(p)}">━</b> ${esc(shortName(p))} ${last == null ? '–' : fmt(last)} ${ok.length ? `· media ${fmt(ok.reduce((a, b) => a + b, 0) / ok.length)}` : ''}</span>`; }).join('');
+  return `<svg class="fr-fit" viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Ultime 12 settimane"><g class="fr-grid">${grid}${lab}</g>${lines}</svg><div class="fr-leg">${leg}</div><p class="hint">Primo valore: questa settimana, in corso · media: le 11 settimane concluse.</p>`;
+}
+// W/kg delle ultime 6 settimane: tutti (il migliore in verde) o tu e un amico, con la differenza
+function wkgHtml(people, sel) {
+  const ok = people.filter(p => p.s?.kg > 0 && p.s?.pw && !hid(p, 'pw'));
+  const v = (p, s) => (p.s.pw[s] ? p.s.pw[s] / p.s.kg : null);
+  const other = sel !== 'all' && ok.find(p => p.id === sel && !p.me), me = ok.find(p => p.me);
+  if (other && me) {
+    return `<table class="fr-pw fr-wkg"><tr><th></th><th>Tu</th><th>${esc(shortName(other))}</th><th>Differenza</th></tr>
+      ${PW.map(([s, l]) => { const a = v(me, s), b = v(other, s), d = a != null && b != null ? a - b : null;
+        return `<tr><td><b>${l}</b></td><td${a != null && b != null && a >= b ? ' class="fr-best"' : ''}>${a == null ? '–' : it1(a)}</td><td${a != null && b != null && b > a ? ' class="fr-best"' : ''}>${b == null ? '–' : it1(b)}</td>
+          <td class="${d == null ? '' : d >= 0 ? 'fr-up' : 'fr-down'}">${d == null ? '–' : `${d >= 0 ? '+' : '−'}${it1(Math.abs(d))}`}</td></tr>`; }).join('')}
+      <tr class="fr-kg"><td>Peso</td><td>${it1(me.s.kg)} kg</td><td>${it1(other.s.kg)} kg</td><td></td></tr></table>`;
+  }
+  const best = Object.fromEntries(PW.map(([s]) => [s, Math.max(...ok.map(p => v(p, s) ?? 0))]));
+  return `<table class="fr-pw"><tr><th></th>${PW.map(([, l]) => `<th>${l}</th>`).join('')}</tr>
+    ${ok.map(p => `<tr><td>${p.me ? '<b>Tu</b>' : esc(shortName(p))}</td>${PW.map(([s]) => { const x = v(p, s); return `<td${x && x === best[s] ? ' class="fr-best"' : ''}>${x == null ? '–' : it1(x)}</td>`; }).join('')}</tr>`).join('')}</table>`;
+}
 
 // Pagina Amici
 // Codice amico come si scrive: XXX-XXX. Il trattino lo mette l'app dopo la terza lettera (e lo toglie se lo incolli);
@@ -98,7 +140,7 @@ function findHtml(find) {
     <div id="frFindRes">${findResHtml(find)}</div>
     <button type="button" class="fr-wa" data-fr-invite>Non lo trovi? Invia con WhatsApp 📲</button></div>`;
 }
-export function friendsPageHtml({ me, code, friends, incoming, outgoing, metric = 'h', cmp, unit = 'w', share, err, push, find, findable }) {
+export function friendsPageHtml({ me, code, friends, incoming, outgoing, metric = 'h', cmp, wkm = 'h', wkp = 'all', wkg = 'all', share, err, push, find, findable }) {
   const people = [me, ...friends];
   const reqs = incoming.map(p => `<div class="fr-req">${av(p)}<div class="fr-nm"><b>${esc(p.name || p.id)}</b><small>vuole essere tuo amico</small></div>
       <button type="button" data-fr-rej="${esc(p.id)}">Rifiuta</button><button type="button" class="primary" data-fr-acc="${esc(p.id)}">Accetta</button></div>`).join('');
@@ -120,13 +162,19 @@ export function friendsPageHtml({ me, code, friends, incoming, outgoing, metric 
   const other = friends.find(f => f.id === cmp) || friends[0];
   const fit = `<div class="card"><div class="fr-head"><h3>📈 Fitness · 90 giorni</h3><select data-fr-cmp aria-label="Confronta con">${friends.map(f => `<option value="${esc(f.id)}"${f === other ? ' selected' : ''}>Tu e ${esc(shortName(f))}</option>`).join('')}</select></div>
     ${fitSvg([me, other])}${hid(other, 'fit') ? `<p class="hint">🔒 ${esc(shortName(other))} non condivide la fitness.</p>` : ''}</div>`;
-  const wkg = unit === 'wkg';
-  const pv = (p, s) => { const w = p.s?.pw?.[s]; if (!w) return null; return wkg ? (p.s.kg ? w / p.s.kg : null) : w; };
-  const best = Object.fromEntries(PW.map(([s]) => [s, Math.max(...people.map(p => pv(p, s) ?? 0))]));
-  const pw = `<div class="card"><div class="fr-head"><h3>⚡ Potenza migliore · 90 gg</h3><div class="seg mini"><button type="button" data-fr-unit="w" class="${wkg ? '' : 'on'}">W</button><button type="button" data-fr-unit="wkg" class="${wkg ? 'on' : ''}">W/kg</button></div></div>
+  // ultime 12 settimane (tutti o tu e un amico) e potenza delle ultime 6 settimane
+  const wsel = friends.find(f => f.id === wkp), wpeople = wsel ? [me, wsel] : people;
+  const weeks = `<div class="card"><div class="fr-head"><h3>📊 Ultime 12 settimane</h3><div class="seg mini"><button type="button" data-fr-wkm="h" class="${wkm === 'h' ? 'on' : ''}">Ore</button><button type="button" data-fr-wkm="t" class="${wkm === 't' ? 'on' : ''}">TSS</button></div></div>
+    <select class="fr-sel" data-fr-wkp aria-label="Confronta con"><option value="all">Tutti</option>${friends.map(f => `<option value="${esc(f.id)}"${f === wsel ? ' selected' : ''}>Tu e ${esc(shortName(f))}</option>`).join('')}</select>
+    ${weeksSvg(wpeople, wkm)}${wpeople.some(p => hid(p, 'week')) ? `<p class="hint">🔒 Non condividono le settimane: ${wpeople.filter(p => hid(p, 'week')).map(p => esc(shortName(p))).join(', ')}</p>` : ''}</div>`;
+  const best = Object.fromEntries(PW.map(([s]) => [s, Math.max(...people.map(p => p.s?.pw?.[s] ?? 0))]));
+  const pw = `<div class="card"><h3>⚡ Potenza migliore · 42 gg</h3>
     <table class="fr-pw"><tr><th></th>${PW.map(([, l]) => `<th>${l}</th>`).join('')}</tr>
-    ${people.map(p => `<tr><td>${p.me ? '<b>Tu</b>' : esc(shortName(p))}</td>${PW.map(([s]) => { if (hid(p, 'pw')) return '<td>🔒</td>'; const v = pv(p, s); return `<td${v && v === best[s] && people.length > 1 ? ' class="fr-best"' : ''}>${v == null ? (wkg && p.s?.pw?.[s] ? '🔒' : '–') : wkg ? v.toFixed(1).replace('.', ',') : Math.round(v)}</td>`; }).join('')}</tr>`).join('')}</table>
-    <p class="hint">${wkg ? 'W/kg solo per chi condivide il peso (🔒 per gli altri).' : 'In verde il migliore di ogni durata.'}</p></div>`;
+    ${people.map(p => `<tr><td>${p.me ? '<b>Tu</b>' : esc(shortName(p))}</td>${PW.map(([s]) => { if (hid(p, 'pw')) return '<td>🔒</td>'; const v = p.s?.pw?.[s]; return `<td${v && v === best[s] && people.length > 1 ? ' class="fr-best"' : ''}>${v ? Math.round(v) : '–'}</td>`; }).join('')}</tr>`).join('')}</table>
+    <p class="hint">Watt migliori delle ultime 6 settimane. In verde il migliore di ogni durata.</p></div>`;
+  const kgFr = friends.filter(f => f.s?.kg > 0 && f.s?.pw && !hid(f, 'pw'));
+  const wk = kgFr.length && me.s?.kg > 0 ? `<div class="card"><div class="fr-head"><h3>⚖️ W/kg · 42 gg</h3><select data-fr-wkg aria-label="Confronta W/kg"><option value="all">Tutti</option>${kgFr.map(f => `<option value="${esc(f.id)}"${f.id === wkg ? ' selected' : ''}>Tu e ${esc(shortName(f))}</option>`).join('')}</select></div>
+    ${wkgHtml(people, kgFr.some(f => f.id === wkg) ? wkg : 'all')}<p class="hint">Solo chi condivide il peso${friends.length > kgFr.length ? ` (${friends.length - kgFr.length} amic${friends.length - kgFr.length === 1 ? 'o non lo condivide' : 'i non lo condividono'})` : ''}. In verde il migliore.</p></div>` : '';
   const hs = people.filter(p => p.s?.ready != null || p.s?.hrv != null || p.s?.rhr != null), locked = people.filter(p => !hs.includes(p));
   const health = `<div class="card"><h3>❤️ Come stanno oggi</h3>
     ${hs.map(p => `<div class="fr-row">${av(p)}<div class="fr-nm"><b>${esc(shortName(p))}</b><small>${[p.s.hrv ? `HRV ${Math.round(p.s.hrv)} ms` : '', p.s.rhr ? `FC a riposo ${Math.round(p.s.rhr)}` : ''].filter(Boolean).join(' · ') || '–'}</small></div>${pill(p)}</div>`).join('')}
@@ -138,7 +186,7 @@ export function friendsPageHtml({ me, code, friends, incoming, outgoing, metric 
       <span class="fr-num">${Math.round((new Date(g.date + 'T12:00').getTime() - today) / 864e5)} gg</span></div>`).join('') : '<p class="hint">Nessuna gara obiettivo in arrivo.</p>'}${friends.some(f => hid(f, 'goal')) ? `<p class="hint">🔒 Non condividono la gara: ${friends.filter(f => hid(f, 'goal')).map(f => esc(shortName(f))).join(', ')}</p>` : ''}</div>`;
   const list = `<div class="card"><h3>👥 I tuoi amici</h3>${friends.map(f => `<div class="fr-row">${av(f)}<div class="fr-nm"><b>${esc(f.name || f.id)}</b><small>${f.updated ? `dati del ${new Date(f.updated).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' })}` : 'nessun dato ancora'}</small></div>
       <button type="button" class="linkbtn danger-link" data-fr-del="${esc(f.id)}" data-fr-what="dagli amici">Togli</button></div>`).join('')}</div>`;
-  return inbox + top + week + fit + pw + health + gl + list + shareHtml(share);
+  return inbox + top + week + weeks + fit + pw + wk + health + gl + list + shareHtml(share);
 }
 
 // Privacy: le scelte stanno in Kloud → Condivisione
