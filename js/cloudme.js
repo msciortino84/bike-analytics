@@ -123,10 +123,10 @@ function friendViewHtml(o) {
 }
 export function sharePageHtml({ share, findable, admin = false, hz = false, preview = null, open = false }) {
   return `<div class="card"><h3>👥 Con gli amici</h3><p class="hint cs-intro">Vale per tutti i tuoi amici.</p>
-      ${SHARE.map(([k, t, sm]) => sw(`data-sh="${k}"`, share[k], t, sm) + (k === 'rides' && share.rides ? `<div class="cs-sub">${sw('data-sh="rname"', share.rname, 'Mostra il nome delle uscite', 'Spento: «Uscita all\'aperto» o «Rulli»')}</div>` : '')).join('')}
+      ${SHARE.map(([k, t, sm]) => sw(`data-sh="${k}"`, share[k], t, sm) + (k === 'rides' && share.rides ? `<div class="cs-sub">${sw('data-sh="rname"', share.rname, 'Mostra il nome delle uscite', 'Senza nome: «Uscita all\'aperto» o «Rulli»')}</div>` : '')).join('')}
       <button type="button" class="linkbtn cs-prev" data-sh-prev aria-expanded="${open}">${open ? 'Chiudi l\'anteprima' : 'Vedi come ti vede un amico ›'}</button>
       ${open ? `<div class="cs-box">${friendViewHtml(preview)}<p class="hint">Si aggiorna su ogni dispositivo dei tuoi amici alla loro prossima apertura di KAIROS.</p></div>` : ''}</div>
-    <div class="card"><h3>🔎 Farsi trovare</h3>${sw('data-sh-find', findable, 'Fammi trovare per nome', 'Spento: solo con il tuo codice amico')}</div>
+    <div class="card"><h3>🔎 Farsi trovare</h3>${sw('data-sh-find', findable, 'Fammi trovare per nome', 'Altrimenti solo con il tuo codice amico')}</div>
     ${admin ? '' : `<div class="card"><h3>${kloudIco('kl-ico kl-in')} Con l'amministratore</h3>${sw('data-sh-hz', hz, 'Mostra come sto', 'Readiness, sonno, HRV e FC · 28 giorni')}
       <a class="fr-priv" href="privacy.html" target="_blank" rel="noopener">Cosa vede l'amministratore ›</a></div>`}
     <a class="fr-priv cs-priv" href="privacy.html" target="_blank" rel="noopener">Privacy: tutto quello che il cloud registra ›</a>`;
