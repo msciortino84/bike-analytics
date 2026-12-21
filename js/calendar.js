@@ -1,6 +1,7 @@
 // Calendario mensile stile intervals: uscite fatte, allenamenti pianificati con mini schema, totali settimanali.
 import { startOfDay } from './metrics.js';
 import { fuelPlan, fuelHtml } from './fuel.js';
+import { ico } from './icons.js';
 
 // ---------- Struttura del workout ----------
 // Ritorna un elenco piatto di blocchi { secs, from, to } con intensità in % FTP.
@@ -651,18 +652,18 @@ export function renderCalendar(el, { month, acts, events, reverse = false, weeks
           if (d <= today) { pTssNow += e.load || 0; pTimeNow += secs || 0; }
           const done = e.category === 'WORKOUT' ? rides[wos.indexOf(e)] : null;
           html += `<div class="cal-ev ${isRace ? 'race' : 'plan'}${done ? ' done' : ''}" data-ev="${esc(e.id)}"${done ? ` data-act="${esc(done.id)}" title="Fatto"` : ''}>
-            ${done ? `<div class="cal-band">✓ ${fmtDur(done.movingTime)}${done.tss ? ` · ${Math.round(done.tss)} TSS` : ''}</div>` : ''}<div class="cal-ev-t">${isRace ? '🏁 ' : ''}${esc(clean(e.name))}</div>
+            ${done ? `<div class="cal-band">✓ ${fmtDur(done.movingTime)}${done.tss ? ` · ${Math.round(done.tss)} TSS` : ''}</div>` : ''}<div class="cal-ev-t">${isRace ? `${ico('bandiera')} ` : ''}${esc(clean(e.name))}</div>
             ${blocks.length ? workoutSvg(blocks) : done?.blk?.b ? workoutSvg(blkBlocks(done.blk)) : ''}
             <div class="cal-ev-s">${secs ? fmtDur(secs) : ''}${e.load ? ` · ${e.load} TSS` : ''}</div></div>`; // previsto; il fatto è nella fascia verde in alto
         } else if (e.category === 'NOTE') {
-          html += `<div class="cal-ev note" data-ev="${esc(e.id)}">📝 ${esc(clean(e.name))}</div>`;
+          html += `<div class="cal-ev note" data-ev="${esc(e.id)}">${ico('nota')} ${esc(clean(e.name))}</div>`;
         }
       }
       const paired = new Set(wos.map((e, k) => rides[k]?.id).filter(Boolean)); // già mostrate sull'allenamento
       for (const a of dayActs) {
         if (paired.has(a.id)) continue;
         if (a.sport) { // palestra, corsa, camminata: solo riepilogo
-          html += `<div class="cal-act other"><div class="cal-ev-t">${{ gym: '🏋️', run: '🏃', walk: '🚶' }[a.sport] || '✓'} ${esc(clean(a.name))}</div>
+          html += `<div class="cal-act other"><div class="cal-ev-t">${{ gym: ico('manubrio'), run: ico('corsa'), walk: ico('camminata') }[a.sport] || '✓'} ${esc(clean(a.name))}</div>
             <div class="cal-ev-s">${fmtDur(a.movingTime)}${a.distance >= 500 ? ` · ${(a.distance / 1000).toFixed(1)} km` : ''}${a.tss ? ` · ${Math.round(a.tss)} TSS` : ''}</div></div>`;
           continue;
         }
@@ -692,7 +693,7 @@ export function detailCols(e, athlete = {}) {
   const fuel = /WORKOUT|RACE/.test(e.category || '') && secs
     ? fuelPlan({ secs, ifactor: IF, weight: athlete.weight, kj: athlete.ftp && IF ? athlete.ftp * IF * secs / 1000 : null, date: e.date }) : null;
   return `<div class="cd-cols"><div class="cd-steps">${stepsBlock(e, athlete.ftp)}</div>
-    ${fuel ? `<details class="fuel-box" open><summary>🍌 Integrazione consigliata</summary>${fuelHtml(fuel, { planned: true })}</details>` : ''}</div>`;
+    ${fuel ? `<details class="fuel-box" open><summary>${ico('borraccia')} Integrazione consigliata</summary>${fuelHtml(fuel, { planned: true })}</details>` : ''}</div>`;
 }
 export function renderEventDetail(el, e, athlete = {}, { onDelete = null, actions = null } = {}) {
   const blocks = workoutBlocks(e);
@@ -702,7 +703,7 @@ export function renderEventDetail(el, e, athlete = {}, { onDelete = null, action
     ${blocks.length ? workoutSvg(blocks, 60).replace('wo-svg', 'wo-svg big') : ''}
     <div class="hint cd-sum">${e.duration || blocks.length ? fmtDur(e.duration || blocksDuration(blocks)) : ''}${e.load ? ` · ${e.load} TSS previsti` : ''}</div>
     ${detailCols(e, athlete)}
-    ${onDelete ? '<button class="cal-del" data-delev>🗑 Elimina dal calendario</button>' : ''}
+    ${onDelete ? `<button class="cal-del" data-delev>${ico('cestino')} Elimina dal calendario</button>` : ''}
   </div>`;
   if (actions) el.querySelector('.cd-act').append(actions); // es. ⬇ FIT accanto al nome
   linkSteps(el);

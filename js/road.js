@@ -6,6 +6,7 @@
 // Il tipo di ogni uscita: quello dell'allenamento in calendario quel giorno (il più preciso: c'erano anche i TSS previsti),
 // altrimenti dai numeri dell'uscita (tratti regolari sopra sweet spot, strappi, durata, zone).
 import { makeWorkout, fixedKind, isQuality } from './plan.js';
+import { ico } from './icons.js';
 
 const D = 864e5;
 const sod = t => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); };
@@ -117,7 +118,7 @@ export function roadCardHtml(road, roadFn) {
     const own = k !== 'mista' && st.n >= 3, cell = g => (g.n >= 3 ? `<b style="color:${fCol(g.f)}">×${dec(g.f)}</b>` : g.n ? `<i>${g.n}</i>` : '<i>–</i>');
     const list = R.rides.filter(r => r.type === k).sort((a, b) => b.date - a.date);
     html += `<details class="rf-d"><summary class="rf-r"><span>${lbl}</span><span>${st.n}</span><span>${cell(st.flat)}</span><span>${cell(st.hilly)}</span><span>${own ? `<b style="color:${fCol(st.f)}">×${dec(st.f)}</b>` : `<i>${k === 'mista' ? 'nel generale' : 'generale'}</i>`}</span></summary>
-      <div class="rf-l">${list.map(r => `<button type="button" class="rf-i" data-id="${esc(r.id)}"><span>${day(r.date)}${r.planned ? ' 📅' : ''}</span><span>${esc(cleanName(r.name))}</span><span>${r.hill === 'mosso' ? '⛰️' : ''}</span><b>${Math.round(r.tss)}<i>/${r.base}</i></b><em style="color:${fCol(r.tss / r.base)}">×${dec(r.tss / r.base)}</em></button>`).join('')}</div></details>`;
+      <div class="rf-l">${list.map(r => `<button type="button" class="rf-i" data-id="${esc(r.id)}"><span>${day(r.date)}${r.planned ? ` ${ico('calendario')}` : ''}</span><span>${esc(cleanName(r.name))}</span><span>${r.hill === 'mosso' ? ico('monte') : ''}</span><b>${Math.round(r.tss)}<i>/${r.base}</i></b><em style="color:${fCol(r.tss / r.base)}">×${dec(r.tss / r.base)}</em></button>`).join('')}</div></details>`;
   }
   html += '</div>';
   if (R.ok) {
@@ -130,6 +131,6 @@ export function roadCardHtml(road, roadFn) {
     }
     if (days.length) html += `<div class="ra-sub">Nel Piano, nei giorni in cui esci</div><div class="rf-days">${days.join('')}</div>`;
   }
-  html += `<div class="ra-note">TSS fatti / stimati dal Piano per la stessa durata · 📅 con l'allenamento in calendario (il confronto più preciso) · ⛰️ da ${HILLY} m di dislivello per km · con meno di 3 uscite vale il fattore generale · tra ×1,00 e ×1,50 · nel Piano pesa per quanto esci davvero quel giorno (fuori %)</div>`;
+  html += `<div class="ra-note">TSS fatti / stimati dal Piano per la stessa durata · ${ico('calendario')} con l'allenamento in calendario (il confronto più preciso) · ${ico('monte')} da ${HILLY} m di dislivello per km · con meno di 3 uscite vale il fattore generale · tra ×1,00 e ×1,50 · nel Piano pesa per quanto esci davvero quel giorno (fuori %)</div>`;
   return html;
 }

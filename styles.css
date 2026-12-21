@@ -480,7 +480,7 @@ svg.wo-svg { background: color-mix(in srgb, var(--muted) 10%, transparent); }
 }
 
 /* Badge record corti, con coppa davanti */
-.ac-badges::before { content: "🏆"; font-size: 13px; margin-right: 2px; }
+.ac-badges > .ki { font-size: 13px; margin-right: 2px; align-self: center; }
 .ac-badges span { cursor: help; }
 
 /* Intestazione scheda con interruttore (es. km / ore) */
@@ -1751,3 +1751,10 @@ body.nav-mini #mainNav .nav-new { position: absolute; margin: 0; transform: tran
 .ready-ring { position: relative; }
 .ready-day { position: absolute; left: 0; right: 0; top: -20px; text-align: center; font-weight: 700; font-size: 15px; color: var(--text); pointer-events: none; }
 .ready-day:empty { display: none; }
+/* Icone KAIROS (js/icons.js): contorno col gradiente dell'anello, grandi quanto il testo */
+.ki { display: inline-block; width: 1.15em; height: 1.15em; vertical-align: -.22em; flex: none; overflow: visible; }
+.vd { display: inline-block; width: .7em; height: .7em; border-radius: 50%; background: var(--c); margin-right: .35em; vertical-align: .02em; }
+/* su un bottone pieno (blu) l'icona diventa bianca, come il testo */
+button.primary .ki *, .seg button.on .ki *, .pl-iob.on.man .ki * { stroke: currentColor; }
+button.primary .ki circle[fill], .seg button.on .ki circle[fill], .pl-iob.on.man .ki circle[fill] { fill: currentColor; }
+.rec-i .ki { width: 1.35em; height: 1.35em; }

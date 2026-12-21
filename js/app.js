@@ -22,8 +22,9 @@ import { usersHtml, userHtml } from './cloudadmin.js';
 import { devicesHtml, accessHtml, sharePageHtml, bugHtml, reportsHtml, pushHtml, syncMeHtml, kloudIco } from './cloudme.js';
 import { initGuide, guideGo } from './guide.js';
 import { habits, renderHabits, buildPlan, tssRate, setRoad, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange, blockWindow } from './plan.js';
+import { ico } from './icons.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v385.03';
+const APP_VERSION = 'v386';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -467,7 +468,7 @@ function drawCloudAsk() {
   const box = $('cloudAsk');
   box.hidden = !(cloudOn() && cloudUser() && cloudHealth() == null);
   if (box.hidden) return;
-  box.innerHTML = `<p><b>${kloudIco('kl-ico kl-in')} Come stai, visibile all'amministratore?</b> Readiness, sonno, HRV e FC a riposo degli ultimi 28 giorni: servono a capire se i dati arrivano e a darti una mano. Puoi cambiare idea in ☁️ Kloud → Condivisione.</p>
+  box.innerHTML = `<p><b>${kloudIco('kl-ico kl-in')} Come stai, visibile all'amministratore?</b> Readiness, sonno, HRV e FC a riposo degli ultimi 28 giorni: servono a capire se i dati arrivano e a darti una mano. Puoi cambiare idea in ${kloudIco('kl-ico kl-in')} Kloud → Condivisione.</p>
     <div class="cloud-btns"><button type="button" class="primary" data-ch="1">Sì</button><button type="button" data-ch="0">No</button></div>`;
 }
 $('cloudAsk').onclick = async e => {
@@ -1694,11 +1695,11 @@ function activityCards(list, all, R) {
   const pool = all.filter(a => a.date >= R.from && a.date < R.to + 864e5);
   const per = perName();
   if (pool.length > 1) {
-    award(pool, 'distance', ['📏', 'km', `Uscita più lunga · ${per}`]);
-    award(pool.filter(a => !a.indoor), 'ascent', ['⛰️', 'D+', `Più dislivello · ${per}`]);
-    award(pool, 'movingTime', ['⏱️', 'ore', `Più tempo in sella · ${per}`]);
-    award(pool, 'tss', ['🔥', 'TSS', `Carico più alto · ${per}`]);
-    award(pool, 'np', ['⚡', 'NP', `NP più alta · ${per}`]);
+    award(pool, 'distance', ['distanza', 'km', `Uscita più lunga · ${per}`]);
+    award(pool.filter(a => !a.indoor), 'ascent', ['monte', 'D+', `Più dislivello · ${per}`]);
+    award(pool, 'movingTime', ['crono', 'ore', `Più tempo in sella · ${per}`]);
+    award(pool, 'tss', ['fiamma', 'TSS', `Carico più alto · ${per}`]);
+    award(pool, 'np', ['fulmine', 'NP', `NP più alta · ${per}`]);
   }
 
   const arrow = (v, b, unit = '') => {
@@ -1733,7 +1734,7 @@ function activityCards(list, all, R) {
       // l'anno va in un'intestazione a parte: così nome del mese e totali stanno su una riga sola
       if (yr !== curYear) { html += `<div class="act-year"><b>${yr}</b><span><i>uscite</i><i>km</i><i>m D+</i><i>ore</i></span></div>`; curYear = yr; }
       const recs = multi ? MK.filter(k => st[k] && st[k] === top[k]).length : 0; // quanti primati dell'anno ha il mese (sfondo graduale)
-      html += `<button type="button" class="act-month${open ? '' : ' closed'}${recs ? ` rec${recs}` : ''}" data-month="${m}" aria-expanded="${open}"><b>${new Date(a.date).toLocaleDateString('it-IT', { month: 'short' }).replace('.', '')}${multi && top.best === m ? '<em title="Mese migliore dell’anno">🏆</em>' : ''}</b><span class="${multi ? '' : 'one'}">${col('n', st.n)}${col('km', thous(st.km))}${col('up', st.up ? thous(st.up) : '–')}${col('h', fmtDur(st.h))}</span></button><div class="act-grid">`;
+      html += `<button type="button" class="act-month${open ? '' : ' closed'}${recs ? ` rec${recs}` : ''}" data-month="${m}" aria-expanded="${open}"><b>${new Date(a.date).toLocaleDateString('it-IT', { month: 'short' }).replace('.', '')}${multi && top.best === m ? `<em title="Mese migliore dell’anno">${ico('coppa')}</em>` : ''}</b><span class="${multi ? '' : 'one'}">${col('n', st.n)}${col('km', thous(st.km))}${col('up', st.up ? thous(st.up) : '–')}${col('h', fmtDur(st.h))}</span></button><div class="act-grid">`;
       curMonth = m;
     }
     const b = base.get(a.id) || {};
@@ -1748,7 +1749,7 @@ function activityCards(list, all, R) {
       <div class="ac-dcol"><div class="ac-date"><b>${d.getDate()}</b><span>${d.toLocaleDateString('it-IT', { weekday: 'short' })}</span></div>${src ? `<span class="ac-src" style="--c:${srcCol(src)}"${a.dev ? ` title="${esc(a.dev)}"` : ''}>${esc(src)}</span>` : ''}</div>
       <div class="ac-body">
         <div class="ac-title"><span>${esc(cleanName(a.name))}</span></div>
-        ${bd.length ? `<div class="ac-badges">${bd.map(([ic, w, t]) => `<span class="tip" data-tip="${t}">${ic} ${w}</span>`).join('')}</div>` : ''}
+        ${bd.length ? `<div class="ac-badges">${ico('coppa')}${bd.map(([ic, w, t]) => `<span class="tip" data-tip="${t}">${ico(ic)} ${w}</span>`).join('')}</div>` : ''}
         <div class="ac-metrics ac-main">
           ${big('durata', fmtDur(a.movingTime), 'movingTime')}
           ${big('km', (a.distance / 1000).toFixed(1).replace('.', ','), 'distance')}
@@ -1938,7 +1939,7 @@ function yearProgress(acts) {
   const fmtUp = v => `${Math.round(v).toLocaleString('it-IT')} m`;
   $('yearCard').innerHTML = `
     <div class="yp-head"><h2>Quest'anno · ${y}</h2>
-      <button class="yp-goal" id="ypGoal" title="Cambia obiettivo">🎯 obiettivo ${goal.toLocaleString('it-IT')} km</button></div>
+      <button class="yp-goal" id="ypGoal" title="Cambia obiettivo">${ico('bersaglio')} obiettivo ${goal.toLocaleString('it-IT')} km</button></div>
     <div class="yp-main"><b>${cur.km.toLocaleString('it-IT', { maximumFractionDigits: 1 })} km</b><span>/ ${goal.toLocaleString('it-IT')} km</span></div>
     <div class="yp-bar">
       <div class="yp-prev" style="width:${pct(prevYtd.km)}%" title="${y - 1} alla stessa data: ${fmtKm(prevYtd.km)}"></div>
@@ -2294,7 +2295,7 @@ async function render() {
     advFase = fase;
     const open = [...$('advice').querySelectorAll('details')].map(x => x.open); // gruppi aperti o chiusi restano come li hai lasciati
     $('advice').innerHTML = structuredAdvice(acts.length ? p : [], acts, events, wstat, fase).map((g, gi) => `
-    <details class="adv-group"${(open.length ? open[gi] : gi < 2) ? ' open' : ''}><summary>${g.icon || ''} ${g.title}
+    <details class="adv-group"${(open.length ? open[gi] : gi < 2) ? ' open' : ''}><summary>${ico(g.icon)} ${g.title}
       <span class="adv-dots">${g.items.map(t => `<i class="${t.level}"></i>`).join('')}</span></summary>
       <ul class="advice">${g.items.map(t => `<li class="${t.level}">${t.html || t.text}</li>`).join('')}</ul></details>`).join('');
   };
@@ -2464,14 +2465,14 @@ async function render() {
   // Storico
   let actKind = 'bike';
   try { actKind = localStorage.getItem('actKind') || 'bike'; } catch { /* ok */ }
-  const kindBar = others.length ? `<div class="seg mini act-kind">${[['bike', '🚴 Bici'], ['other', `🏋️ Altri sport (${others.length})`]].map(([k, l]) => `<button data-ak="${k}" class="${actKind === k ? 'on' : ''}">${l}</button>`).join('')}</div>` : '';
+  const kindBar = others.length ? `<div class="seg mini act-kind">${[['bike', `${ico('bici')} Bici`], ['other', `${ico('manubrio')} Altri sport (${others.length})`]].map(([k, l]) => `<button data-ak="${k}" class="${actKind === k ? 'on' : ''}">${l}</button>`).join('')}</div>` : '';
   if (actKind === 'other' && others.length) {
     const list = [...others].sort((a, b) => b.date - a.date).slice(0, actsShown);
     $('actList').innerHTML = kindBar + `<div class="act-grid">${list.map(a => { const d = new Date(a.date), sp = SPORT[a.sport] || { icon: '•' };
       // corsa o camminata oltre 20 km/h: quasi certamente un'uscita in bici salvata con il tipo sbagliato
       const kmh = a.movingTime && a.distance ? a.distance / a.movingTime * 3.6 : 0, wrong = (a.sport === 'run' || a.sport === 'walk') && kmh > 20;
       const icu = a.source === 'intervals' && /^icu-/.test(a.id) ? `https://intervals.icu/activities/${a.id.slice(4)}` : '';
-      return `<${icu ? `a href="${icu}" target="_blank" rel="noopener" title="Apri su intervals.icu"` : 'div'} class="act-card other${icu ? ' click' : ''}"><div class="ac-date"><b>${d.getDate()}</b><span>${d.toLocaleDateString('it-IT', { weekday: 'short', month: 'short' })}</span></div><div class="ac-body"><div class="ac-title">${sp.icon} ${esc(cleanName(a.name))}${a.type ? `<span class="ac-src" style="--c:#8891a0">${esc(a.type)}</span>` : ''}${icu ? '<span class="ac-ext">↗</span>' : ''}</div>${wrong ? `<div class="ac-warn">⚠︎ ${kmh.toFixed(1).replace('.', ',')} km/h: sembra un'uscita in bici salvata come ${a.sport === 'run' ? 'corsa' : 'camminata'}. Cambia il tipo su intervals (o su Garmin) e sincronizza: così conta come bici.</div>` : ''}<div class="ac-metrics">
+      return `<${icu ? `a href="${icu}" target="_blank" rel="noopener" title="Apri su intervals.icu"` : 'div'} class="act-card other${icu ? ' click' : ''}"><div class="ac-date"><b>${d.getDate()}</b><span>${d.toLocaleDateString('it-IT', { weekday: 'short', month: 'short' })}</span></div><div class="ac-body"><div class="ac-title">${(ico(sp.icon) || sp.icon)} ${esc(cleanName(a.name))}${a.type ? `<span class="ac-src" style="--c:#8891a0">${esc(a.type)}</span>` : ''}${icu ? '<span class="ac-ext">↗</span>' : ''}</div>${wrong ? `<div class="ac-warn">⚠︎ ${kmh.toFixed(1).replace('.', ',')} km/h: sembra un'uscita in bici salvata come ${a.sport === 'run' ? 'corsa' : 'camminata'}. Cambia il tipo su intervals (o su Garmin) e sincronizza: così conta come bici.</div>` : ''}<div class="ac-metrics">
         <div class="am c-time"><b>${fmtDur(a.movingTime)}</b><span>durata</span></div>${a.distance >= 500 ? `<div class="am c-time"><b>${(a.distance / 1000).toFixed(1)}</b><span>km</span></div>` : ''}${a.tss ? `<div class="am c-load"><b>${Math.round(a.tss)}</b><span>TSS</span></div>` : ''}${a.avgHr ? `<div class="am c-hr"><b>${Math.round(a.avgHr)} bpm</b><span>FC</span></div>` : ''}</div></div></${icu ? 'a' : 'div'}>`; }).join('')}</div>`
       + (others.length > actsShown ? `<button class="act-more" id="actMore">Mostra altre</button>` : '');
   } else {
@@ -3274,7 +3275,7 @@ function readyMsg(r) {
   const nums = t => esc(t).replace(/([+−-]?\d+[.,]\d+\s?(?:h|%|bpm|ms)?|[+−-]?\d+\s?(?:h|%|bpm|ms|giorni)(?![a-z]))/g, '<b>$1</b>'); // numeri con unità o decimali, non "3 notti"
   const x = m.extra;
   return `<div class="ready-msg"><div class="rm-h"><b style="color:${r.level.color}">${esc(m.name)}</b><span>${esc(m.advice)}</span></div>${x ? `
-    <div class="rm-x"><span class="rm-i">${x.icon}</span><span><small>${esc(x.label)}</small> <b>${esc(x.key)}</b>${x.text ? `<em>${nums(x.text)}</em>` : ''}</span></div>` : ''}</div>`;
+    <div class="rm-x"><span class="rm-i">${ico(x.icon)}</span><span><small>${esc(x.label)}</small> <b>${esc(x.key)}</b>${x.text ? `<em>${nums(x.text)}</em>` : ''}</span></div>` : ''}</div>`;
 }
 let wkRestore = null;
 // Finestra dell'app (non il confirm di sistema, che su iPhone dopo un ridisegno può non rispondere): allenamenti
@@ -4233,7 +4234,7 @@ async function openDetail(a) {
     const items = Object.entries(be).map(([d, w]) => {
       const rec = icuCurve[d], top = rec && w >= rec;
       const zi = settings.ftp ? POWER_ZONES.findIndex(z => w / settings.ftp <= z.max) : -1;
-      return { zi, html: `<div${top ? ' title="Record degli ultimi 90 giorni"' : ''}><span>${lbl(+d)}${top ? ' 🏆' : ''}</span><b>${w} W</b>${kgDay ? `<span>${(w / kgDay).toFixed(1)} W/kg</span>` : ''}</div>` };
+      return { zi, html: `<div${top ? ' title="Record degli ultimi 90 giorni"' : ''}><span>${lbl(+d)}${top ? ` ${ico('coppa')}` : ''}</span><b>${w} W</b>${kgDay ? `<span>${(w / kgDay).toFixed(1)} W/kg</span>` : ''}</div>` };
     });
     const groups = []; for (const it of items) { const g = groups[groups.length - 1]; if (g && g.zi === it.zi) g.list.push(it); else groups.push({ zi: it.zi, list: [it] }); }
     $('dBest').innerHTML = '<div class="best">' + groups.map(g => {

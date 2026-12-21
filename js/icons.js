@@ -2,6 +2,21 @@
 // ico('cuore') → <svg class="ki">…</svg>; misura 1em, quindi segue il testo in cui sta.
 // Ogni icona: d = tratto, p = punti pieni [cx, cy, r].
 const I = {
+  kloud: { d: 'M28 76H74A17 17 0 0 0 74 42A25 25 0 0 0 27 40A18 18 0 0 0 28 76Z' },
+  grafico: { d: 'M12 14V86H88M24 66L42 44L56 56L82 28' },
+  analisi: { d: 'M42 44m-28 0a28 28 0 1 0 56 0a28 28 0 1 0-56 0M24 50L34 40L44 48L58 32M62 64L86 88' },
+  griglia: { d: 'M16 16h28v28h-28zM56 16h28v28h-28zM16 56h28v28h-28zM56 56h28v28h-28z' },
+  tavolozza: { d: 'M50 12A38 38 0 1 0 50 88C58 88 61 81 57 75C53 69 57 62 65 62H74A14 14 0 0 0 88 48C88 28 70 12 50 12Z', p: [[32, 44, 6], [48, 28, 6], [68, 34, 6]] },
+  numeri: { d: 'M40 14L32 86M70 14L62 86M18 36H86M14 64H82' },
+  semaforo: { d: 'M38 8H62A8 8 0 0 1 70 16V84A8 8 0 0 1 62 92H38A8 8 0 0 1 30 84V16A8 8 0 0 1 38 8Z', p: [[50, 28, 7], [50, 50, 7], [50, 72, 7]] },
+  bussola: { d: 'M50 50m-38 0a38 38 0 1 0 76 0a38 38 0 1 0-76 0M64 36L56 56L36 64L44 44Z' },
+  tocco: { d: 'M50 50m-16 0a16 16 0 1 0 32 0a16 16 0 1 0-32 0M22 22A40 40 0 0 1 78 22M22 78A40 40 0 0 0 78 78', p: [[50, 50, 6]] },
+  blocchi: { d: 'M12 86V62H30V86ZM30 86V38H48V86ZM48 86V52H66V86ZM66 86V24H84V86Z' },
+  etichetta: { d: 'M14 14H50L88 52L52 88L14 50Z', p: [[34, 34, 6]] },
+  chiave: { d: 'M32 50m-18 0a18 18 0 1 0 36 0a18 18 0 1 0-36 0M50 50H88M76 50V64M88 50V62' },
+  luogo: { d: 'M50 90C30 66 20 52 20 38A30 30 0 0 1 80 38C80 52 70 66 50 90ZM50 38m-10 0a10 10 0 1 0 20 0a10 10 0 1 0-20 0' },
+  link: { d: 'M44 30L52 22A16 16 0 0 1 78 48L70 56M56 70L48 78A16 16 0 0 1 22 52L30 44M40 60L60 40' },
+  disco: { d: 'M18 14H70L86 30V86H18ZM32 14V34H62V14M32 86V60H68V86' },
   amici: { d: 'M38 40m-14 0a14 14 0 1 0 28 0a14 14 0 1 0-28 0M12 84a26 26 0 0 1 52 0M70 32m-11 0a11 11 0 1 0 22 0a11 11 0 1 0-22 0M68 56a22 22 0 0 1 24 22' },
   utente: { d: 'M50 36m-16 0a16 16 0 1 0 32 0a16 16 0 1 0-32 0M20 86a30 30 0 0 1 60 0' },
   monte: { d: 'M8 84L38 30L54 56L66 40L92 84ZM31 43L38 50L45 43' },
@@ -60,15 +75,16 @@ const I = {
   satellite: { d: 'M10 36H32V64H10ZM68 36H90V64H68ZM32 50H40M60 50H68M50 50m-10 0a10 10 0 1 0 20 0a10 10 0 1 0-20 0M50 40V28M40 18A14 14 0 0 1 60 18' },
   scatto: { d: 'M50 50m-38 0a38 38 0 1 0 76 0a38 38 0 1 0-76 0M44 32L62 50L44 68' },
 };
-let n = 0;
-const G = '<stop offset="0" stop-color="#1f9d55"/><stop offset=".25" stop-color="#2f6fde"/><stop offset=".5" stop-color="#7b3fbf"/><stop offset=".75" stop-color="#d64545"/><stop offset="1" stop-color="#d98a00"/>';
+// Il gradiente è uno solo per tutta la pagina (#kiG, in index.html): ogni icona lo richiama nelle proprie coordinate.
+export const KI_DEFS = '<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><defs><linearGradient id="kiG" gradientUnits="userSpaceOnUse" x1="10" y1="90" x2="90" y2="10"><stop offset="0" stop-color="#1f9d55"/><stop offset=".25" stop-color="#2f6fde"/><stop offset=".5" stop-color="#7b3fbf"/><stop offset=".75" stop-color="#d64545"/><stop offset="1" stop-color="#d98a00"/></linearGradient></defs></svg>';
+if (typeof document !== 'undefined' && !document.getElementById('kiG')) document.body?.insertAdjacentHTML('afterbegin', KI_DEFS);
+const U = 'url(#kiG)';
 export function ico(name, cls = '') {
   const x = I[name]; if (!x) return '';
-  const id = `ki${++n}`, u = `url(#${id})`;
-  return `<svg class="ki${cls ? ` ${cls}` : ''}" viewBox="0 0 100 100" aria-hidden="true"><defs><linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="10" y1="90" x2="90" y2="10">${G}</linearGradient></defs>`
-    + `<path d="${x.d}" fill="none" stroke="${u}" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>`
-    + (x.p ? x.p.map(([cx, cy, r]) => `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${u}"/>`).join('') : '')
-    + (x.c ? `<g style="fill:var(--card)" stroke="${u}" stroke-width="8">${x.c.map(([cx, cy]) => `<circle cx="${cx}" cy="${cy}" r="9"/>`).join('')}</g>` : '')
+  return `<svg class="ki${cls ? ` ${cls}` : ''}" viewBox="0 0 100 100" aria-hidden="true">`
+    + `<path d="${x.d}" fill="none" stroke="${U}" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>`
+    + (x.p ? x.p.map(([cx, cy, r]) => `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${U}"/>`).join('') : '')
+    + (x.c ? `<g style="fill:var(--card)" stroke="${U}" stroke-width="8">${x.c.map(([cx, cy]) => `<circle cx="${cx}" cy="${cy}" r="9"/>`).join('')}</g>` : '')
     + '</svg>';
 }
 export const ICON_NAMES = Object.keys(I);

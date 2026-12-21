@@ -39,12 +39,12 @@ const lerp = (x, pts) => {
 };
 
 export const PILLARS = [
-  { key: 'fresh', name: 'Freschezza', icon: '🔋', weight: 30, wFeel: 25, color: '#2f6fde' },
-  { key: 'body', name: 'Recupero', icon: '❤️', weight: 30, wFeel: 25, color: '#d64545' },
-  { key: 'sleep', name: 'Sonno', icon: '😴', weight: 20, wFeel: 15, color: '#7b3fbf' },
-  { key: 'feel', name: 'Sensazione', icon: '🙂', weight: 0, wFeel: 15, color: '#d4537e', feelOnly: true },
-  { key: 'load', name: 'Equilibrio carico', icon: '📊', weight: 10, wFeel: 10, color: '#d98a00' },
-  { key: 'quality', name: 'Qualità', icon: '🎯', weight: 10, wFeel: 10, color: '#1f9d55' },
+  { key: 'fresh', name: 'Freschezza', icon: 'batteria', weight: 30, wFeel: 25, color: '#2f6fde' },
+  { key: 'body', name: 'Recupero', icon: 'battito', weight: 30, wFeel: 25, color: '#d64545' },
+  { key: 'sleep', name: 'Sonno', icon: 'luna', weight: 20, wFeel: 15, color: '#7b3fbf' },
+  { key: 'feel', name: 'Sensazione', icon: 'faccia', weight: 0, wFeel: 15, color: '#d4537e', feelOnly: true },
+  { key: 'load', name: 'Equilibrio carico', icon: 'barre', weight: 10, wFeel: 10, color: '#d98a00' },
+  { key: 'quality', name: 'Qualità', icon: 'bersaglio', weight: 10, wFeel: 10, color: '#1f9d55' },
 ];
 // Pilastri attivi: con la Sensazione (anteprima) i pesi diventano 25/25/15/15/10/10, senza restano 30/30/20/10/10
 export const activePillars = feelOn => PILLARS.filter(p => feelOn || !p.feelOnly).map(p => ({ ...p, weight: feelOn ? p.wFeel : p.weight }));
@@ -252,8 +252,8 @@ export function computeReadiness({ pmc, wellness, activities, day, feel, goal })
   else if (weakest && weakest.score < 60) sentence += ` Punto debole: ${weakest.name.toLowerCase()} (${weakest.note}).`;
   // le stesse cose a pezzi, per mostrarle con le parole chiave in evidenza
   const msg = { name: lvl.name, advice: lvl.advice, extra: null };
-  if (layoff) { msg.advice = 'riposato ma fuori allenamento'; msg.extra = { icon: '⏸', label: 'Fermo da', key: `${layoff.days} giorni`, text: `${layoff.ctlDrop >= 2 ? `fitness −${Math.round(layoff.ctlDrop)} in una settimana · ` : ''}riparti con 1–2 uscite di fondo prima dei lavori intensi` }; }
-  else if (cap < raw) msg.extra = { icon: '⚠️', label: 'Limitato da', key: caps.find(c => c.cap === cap).why, text: '' };
+  if (layoff) { msg.advice = 'riposato ma fuori allenamento'; msg.extra = { icon: 'pausa', label: 'Fermo da', key: `${layoff.days} giorni`, text: `${layoff.ctlDrop >= 2 ? `fitness −${Math.round(layoff.ctlDrop)} in una settimana · ` : ''}riparti con 1–2 uscite di fondo prima dei lavori intensi` }; }
+  else if (cap < raw) msg.extra = { icon: 'avviso', label: 'Limitato da', key: caps.find(c => c.cap === cap).why, text: '' };
   else if (weakest && weakest.score < 60) msg.extra = { icon: weakest.icon, label: 'Punto debole', key: weakest.name, text: weakest.note.replace(/^./, c => c.toLowerCase()) };
 
   // Contributo di ogni pilastro al punteggio (pesi ridistribuiti): la somma fa il punteggio prima dei limiti

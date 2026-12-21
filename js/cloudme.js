@@ -1,5 +1,6 @@
 // KAIROS Cloud per ogni utente: i miei dispositivi, segnala un problema; per l'amministratore le segnalazioni di tutti.
 import { when } from './cloudadmin.js';
+import { ico } from './icons.js';
 
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 // Nuvola di Kloud a solo contorno, con il tratto e i colori dell'anello di KAIROS
@@ -8,7 +9,7 @@ export function kloudIco(cls = 'kl-ico') {
   const id = `kl${++klN}`;
   return `<svg class="${cls}" viewBox="0 0 100 100" aria-hidden="true"><defs><linearGradient id="${id}" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#1f9d55"/><stop offset=".25" stop-color="#2f6fde"/><stop offset=".5" stop-color="#7b3fbf"/><stop offset=".75" stop-color="#d64545"/><stop offset="1" stop-color="#d98a00"/></linearGradient></defs><path d="M28 76H74A17 17 0 0 0 74 42A25 25 0 0 0 27 40A18 18 0 0 0 28 76Z" fill="none" stroke="url(#${id})" stroke-width="9" stroke-linejoin="round"/></svg>`;
 }
-const devIcon = d => (/iPhone|Android/.test(d || '') ? '📱' : /iPad/.test(d || '') ? '📲' : '💻');
+const devIcon = d => ico(/iPhone|Android/.test(d || '') ? 'telefono' : /iPad/.test(d || '') ? 'tablet' : 'pc');
 
 // I miei dispositivi: questo in cima, poi dal più recente
 export function devicesHtml(list) {
@@ -16,7 +17,7 @@ export function devicesHtml(list) {
   const rows = [...list].sort((a, b) => (b.me - a.me) || (b.last_seen - a.last_seen)).map(d => `<div class="cm-row">
     <span class="cm-ic">${devIcon(d.device)}</span>
     <div class="cm-nm"><b>${esc(d.device || 'Dispositivo')}${d.me ? ' <span class="cm-tag">questo</span>' : ''}</b>
-      <small>Ultimo uso ${when(d.last_seen)}${d.version ? ` · ${esc(d.version)}` : ''}${d.push ? ' · 🔔 notifiche' : ''}</small></div>
+      <small>Ultimo uso ${when(d.last_seen)}${d.version ? ` · ${esc(d.version)}` : ''}${d.push ? ` · ${ico('campana')} notifiche` : ''}</small></div>
     ${d.me ? '' : `<button type="button" class="cm-btn" data-cm-drop="${esc(d.id)}">Disconnetti</button>`}</div>`).join('');
   return rows;
 }
@@ -37,7 +38,7 @@ export function bugHtml({ reports = null, err = '', sent = false } = {}) {
   const list = reports == null ? '<p class="hint">Caricamento…</p>' : !reports.length ? '' : `<h3 class="cm-h">Le tue segnalazioni</h3>${reports.map(r => `<div class="cm-rep${r.done ? ' done' : ''}">
       <div class="cm-rh"><small>${when(r.created)}</small>${st(r)}</div><p>${esc(r.text)}</p>
       ${r.reply ? `<div class="cm-reply"><small>Risposta · ${when(r.replied)}</small>${esc(r.reply)}</div>` : ''}</div>`).join('')}`;
-  return `<div class="card"><h3>💬 Segnala un problema</h3>
+  return `<div class="card"><h3>${ico('fumetto')} Segnala un problema</h3>
     <form class="cm-form" data-cm-bug><textarea id="cmBugText" rows="4" maxlength="1000" placeholder="Cosa non funziona? Es. «la sincronizzazione si ferma»"></textarea>
     <div class="cm-fr"><small class="hint">Arriva all'amministratore insieme al dispositivo e alla versione dell'app.</small><button type="submit" class="primary">Invia</button></div></form>
     ${err ? `<p class="fr-err">${esc(err)}</p>` : ''}${sent ? '<p class="cm-ok">✓ Inviata: riceverai una notifica quando c\'è una risposta.</p>' : ''}</div>
@@ -56,7 +57,7 @@ export function reportsHtml(reports, err = '') {
       ${r.reply ? `<div class="cm-reply"><small>Tua risposta · ${when(r.replied)}</small>${esc(r.reply)}</div>` : ''}
       <form class="cm-ans" data-cm-ans="${r.id}"><input type="text" maxlength="1000" placeholder="${r.reply ? 'Nuova risposta' : 'Rispondi'}…" aria-label="Risposta"><button type="submit">Invia</button>
         <button type="button" class="cm-btn" data-cm-done="${r.id}" data-v="${r.done ? 0 : 1}">${r.done ? 'Riapri' : '✓ Risolta'}</button></form></div>`;
-  return `${open.length ? `<div class="card"><h3>Aperte · ${open.length}</h3>${open.map(one).join('')}</div>` : '<div class="card"><p class="hint">Nessuna segnalazione aperta 👍</p></div>'}
+  return `${open.length ? `<div class="card"><h3>Aperte · ${open.length}</h3>${open.map(one).join('')}</div>` : `<div class="card"><p class="hint">${ico('spunta')} Nessuna segnalazione aperta</p></div>`}
     ${done.length ? `<div class="card"><h3>Risolte</h3>${done.map(one).join('')}</div>` : ''}`;
 }
 
@@ -94,13 +95,13 @@ export function syncMeHtml(d) {
 // Condivisione: cosa vedono gli amici (voce per voce), farsi trovare per nome, come stai all'amministratore.
 // preview: i valori che partono davvero verso gli amici (o null finché l'app non li ha calcolati)
 const SHARE = [
-  ['week', '🏆 Le mie settimane', 'Ore, km, dislivello e TSS'],
-  ['fit', '📈 Fitness e Forma', 'Oggi e ultimi 90 giorni'],
-  ['pw', '⚡ Potenza migliore', '5″, 1′, 5′ e 20′ · ultime 6 settimane'],
-  ['goal', '🎯 Gara obiettivo', 'Nome e data'],
-  ['health', '❤️ Come sto oggi', 'Readiness, HRV e FC a riposo'],
-  ['kg', '⚖️ Peso', 'Per il confronto in W/kg'],
-  ['rides', '🚴 Le mie uscite', 'Ultimi 14 giorni, senza mappa'],
+  ['week', `${ico('coppa')} Le mie settimane`, 'Ore, km, dislivello e TSS'],
+  ['fit', `${ico('trend')} Fitness e Forma`, 'Oggi e ultimi 90 giorni'],
+  ['pw', `${ico('fulmine')} Potenza migliore`, '5″, 1′, 5′ e 20′ · ultime 6 settimane'],
+  ['goal', `${ico('bersaglio')} Gara obiettivo`, 'Nome e data'],
+  ['health', `${ico('cuore')} Come sto oggi`, 'Readiness, HRV e FC a riposo'],
+  ['kg', `${ico('bilancia')} Peso`, 'Per il confronto in W/kg'],
+  ['rides', `${ico('bici')} Le mie uscite`, 'Ultimi 14 giorni, senza mappa'],
 ];
 const sw = (attr, on, t, sm) => `<label class="fr-sw"><input type="checkbox" ${attr}${on ? ' checked' : ''}><span>${t}<small>${sm}</small></span></label>`;
 const hm = s => { const m = Math.round((s || 0) / 60); return `${Math.floor(m / 60)}h${String(m % 60).padStart(2, '0')}`; };
@@ -108,7 +109,7 @@ const it0 = v => Math.round(v || 0).toLocaleString('it-IT');
 const sg = v => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(Math.round(v));
 function friendViewHtml(o) {
   if (!o) return '<p class="hint">Ancora niente da mostrare: arriva dopo la prima sincronizzazione.</p>';
-  const lock = '<span class="cs-lock">🔒 non visibile</span>';
+  const lock = `<span class="cs-lock">${ico('lucchetto')} non visibile</span>`;
   const rows = [
     ['Settimana', o.week ? `${hm(o.week.h)} · ${it0(o.week.km)} km · ${it0(o.week.up)} m D+ · carico ${it0(o.week.load)}` : lock],
     ['12 settimane', o.wks ? `media ${hm(o.wks.h.reduce((a, b) => a + b, 0) / o.wks.h.length)} · TSS ${it0(o.wks.t.reduce((a, b) => a + b, 0) / o.wks.t.length)} a settimana` : lock],
@@ -122,11 +123,11 @@ function friendViewHtml(o) {
   return `<dl class="ca-dl cs-view">${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>`;
 }
 export function sharePageHtml({ share, findable, admin = false, hz = false, preview = null, open = false }) {
-  return `<div class="card"><h3>👥 Con gli amici</h3><p class="hint cs-intro">Vale per tutti i tuoi amici.</p>
+  return `<div class="card"><h3>${ico('amici')} Con gli amici</h3><p class="hint cs-intro">Vale per tutti i tuoi amici.</p>
       ${SHARE.map(([k, t, sm]) => sw(`data-sh="${k}"`, share[k], t, sm) + (k === 'rides' && share.rides ? `<div class="cs-sub">${sw('data-sh="rname"', share.rname, 'Mostra il nome delle uscite', 'Senza nome: «All\'aperto» o «Rulli»')}</div>` : '')).join('')}
       <button type="button" class="linkbtn cs-prev" data-sh-prev aria-expanded="${open}">${open ? 'Chiudi l\'anteprima' : 'Vedi come ti vede un amico ›'}</button>
       ${open ? `<div class="cs-box">${friendViewHtml(preview)}<p class="hint">Si aggiorna su ogni dispositivo dei tuoi amici alla loro prossima apertura di KAIROS.</p></div>` : ''}</div>
-    <div class="card"><h3>🔎 Farsi trovare</h3>${sw('data-sh-find', findable, 'Fammi trovare per nome', 'Compari nell\'elenco degli utenti KAIROS')}</div>
+    <div class="card"><h3>${ico('lente')} Farsi trovare</h3>${sw('data-sh-find', findable, 'Fammi trovare per nome', 'Compari nell\'elenco degli utenti KAIROS')}</div>
     ${admin ? '' : `<div class="card"><h3>${kloudIco('kl-ico kl-in')} Con l'amministratore</h3>${sw('data-sh-hz', hz, 'Mostra come sto', 'Readiness, sonno, HRV e FC · 28 giorni')}
       <a class="fr-priv" href="privacy.html" target="_blank" rel="noopener">Cosa vede l'amministratore ›</a></div>`}
     <a class="fr-priv cs-priv" href="privacy.html" target="_blank" rel="noopener">Privacy: tutto quello che il cloud registra ›</a>`;

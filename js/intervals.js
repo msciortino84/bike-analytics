@@ -39,7 +39,7 @@ export async function fetchAthlete(settings) {
     hrZoneNames: ride.hr_zone_names || null, hrZones: ride.hr_zones || null };
 }
 
-export const SPORT = { gym: { icon: '🏋️', name: 'Palestra' }, run: { icon: '🏃', name: 'Corsa' }, walk: { icon: '🚶', name: 'Camminata' } };
+export const SPORT = { gym: { icon: 'manubrio', name: 'Palestra' }, run: { icon: 'corsa', name: 'Corsa' }, walk: { icon: 'camminata', name: 'Camminata' } };
 export const sportOf = t => (/WeightTraining|Workout|Crossfit|Yoga|Pilates|HighIntensityIntervalTraining|Elliptical|RockClimbing|StairStepper/i.test(t || '') ? 'gym'
   : /Run/i.test(t || '') ? 'run' : /Walk|Hike/i.test(t || '') ? 'walk' : null);
 

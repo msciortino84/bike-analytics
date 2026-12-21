@@ -1,6 +1,7 @@
 import { roadCardHtml } from './road.js';
 import { decEval, DEC_VI, DEC_COAST, hrAtPower, weightAt } from './metrics.js';
 import { GOAL_TYPES, GOAL_STYLES, goalCheck, goalRef, hoursLoad, lastYearRef, HOURS_RAMP, HOURS_FULL, SAFE_RAMP, EASY_RAMP, cycleAvgOf, autoCycleInfo, noteCycleChange, yearMode, yearRows, seasonYear, yearProjection, YEAR_P, YEAR_W, YEAR_PCT, YEAR_BASE, roadF } from './plan.js';
+import { ico } from './icons.js';
 // Analisi avanzate (scheda "Analisi"; ogni scheda si può portare in Dashboard dalle Impostazioni).
 // CP e W′, efficienza aerobica, durabilità, pianificatore obiettivo (mostrato nella pagina Piano), anno a quadretti, record.
 const D = 864e5;
@@ -95,7 +96,7 @@ async function hourMargin(ctx, act, p60, est, day) {
   const H = Math.round(hrAvg), bpm = `${H} bpm, soglia ${lthr}`, used = p60 >= est;
   // ⏱ = watt misurati nei 60′, ❤️ = quello che viene dal cuore
   const line = (t, c = '') => `<div class="cp-ln${c}">${t}</div>`;
-  if (hrAvg >= 0.97 * lthr) return used ? line(`⏱️ 60′ a tutta · ❤️ ${bpm}`) : line(`⏱️ 60′ ${p60} W${day} · ❤️ già in soglia: stima alta`, ' warn');
+  if (hrAvg >= 0.97 * lthr) return used ? line(`${ico('crono')} 60′ a tutta · ${ico('battito')} ${bpm}`) : line(`${ico('crono')} 60′ ${p60} W${day} · ${ico('battito')} già in soglia: stima alta`, ' warn');
   const since = Date.now() - 84 * D;
   const pts = ctx.acts.filter(a => a.date >= since && a.movingTime >= 2700 && (a.np || a.avgPower) > 0 && a.avgHr > 0).map(a => [a.avgHr, a.np || a.avgPower]);
   let slope = null;
@@ -105,10 +106,10 @@ async function hourMargin(ctx, act, p60, est, day) {
     const r = sxx && syy ? sxy / Math.sqrt(sxx * syy) : 0;
     if (r > 0.3 && sxy > 0) slope = sxy / sxx;
   }
-  if (!slope) return used ? line(`⏱️ 60′ · ❤️ sotto soglia (${bpm}): FTP forse più alta`, ' good') : '';
+  if (!slope) return used ? line(`${ico('crono')} 60′ · ${ico('battito')} sotto soglia (${bpm}): FTP forse più alta`, ' good') : '';
   const fHr = Math.round(Math.min(p60 * 1.1, p60 + slope * (lthr - hrAvg)));
-  if (used) return fHr > est + 2 ? line(`❤️ <b>Col cuore ~${fHr} W</b> (60′ a ${bpm})`, ' good') : '';
-  return fHr < est - 5 ? line(`⏱️ 60′ ${p60} W${day} · ❤️ ~${fHr} W: stima forse alta`, ' warn') : '';
+  if (used) return fHr > est + 2 ? line(`${ico('battito')} <b>Col cuore ~${fHr} W</b> (60′ a ${bpm})`, ' good') : '';
+  return fHr < est - 5 ? line(`${ico('crono')} 60′ ${p60} W${day} · ${ico('battito')} ~${fHr} W: stima forse alta`, ' warn') : '';
 }
 
 // Stima di CP, W′ e FTP di un periodo (scheda CP e curva di potenza): la coppia di sforzi a tutta con i due sforzi entro
@@ -163,7 +164,7 @@ async function cpCard(ctx) {
   const lastTest = () => {
     if (lastI < 0 || (cur && fits[lastI].cp < cur.cp * 1.03)) return '';
     const f = fits[lastI], m = months[lastI].d;
-    return `<div class="cp-ln">📈 Miglior mese recente: <b>${MONTHS_L[m.getMonth()]}${m.getFullYear() !== new Date().getFullYear() ? ' ' + m.getFullYear() : ''}</b> · FTP ≈ ${Math.round(f.cp * 0.95)} W</div>`;
+    return `<div class="cp-ln">${ico('trend')} Miglior mese recente: <b>${MONTHS_L[m.getMonth()]}${m.getFullYear() !== new Date().getFullYear() ? ' ' + m.getFullYear() : ''}</b> · FTP ≈ ${Math.round(f.cp * 0.95)} W</div>`;
   };
   const short = (R.to - R.from) / D < 42;
   // l'ora a tutta è la misura diretta dell'FTP: la stima non scende mai sotto la miglior potenza di 60′ del periodo
@@ -180,11 +181,11 @@ async function cpCard(ctx) {
     const estCp = cur ? Math.round(cur.cp * 0.95) : 0, hour = p60 && p60 > estCp;
     const est = Math.max(estCp, p60 || 0), gap = cur ? cpFromDays(cur, ctx.acts).gap : 0;
     const L = [];
-    if (hour) L.push(`<div class="cp-ln">⏱️ Dai 60′: <b>${p60} W</b>${dayOf(act60)}${cur ? ` · 95% CP ${estCp} W` : ''}</div>`);
+    if (hour) L.push(`<div class="cp-ln">${ico('crono')} Dai 60′: <b>${p60} W</b>${dayOf(act60)}${cur ? ` · 95% CP ${estCp} W` : ''}</div>`);
     const mName = i => MONTHS_L[months[i].d.getMonth()] + (months[i].d.getFullYear() !== new Date().getFullYear() ? ' ' + months[i].d.getFullYear() : '');
     // dal mese migliore: il mese dice già quando, le date dei due sforzi non servono (e la riga resta corta)
-    if (cur) L.push(`<div class="cp-ln">🔋 CP ${curM >= 0 ? `di <b>${mName(curM)}</b>: ${cpLbl(cur.s1)} ${cur.p1} W + ${cpLbl(cur.s2)} ${cur.p2} W` : `da ${pairTxt(cur)}`}</div>`);
-    if (nowI >= 0 && nowI !== curM && Math.abs(fits[nowI].cp - (cur?.cp || 0)) > (cur?.cp || 0) * 0.03) L.push(`<div class="cp-ln">📅 Ultimo mese (${MONTHS_L[months[nowI].d.getMonth()].slice(0, 3)}): FTP ≈ ${Math.round(fits[nowI].cp * 0.95)} W</div>`);
+    if (cur) L.push(`<div class="cp-ln">${ico('batteria')} CP ${curM >= 0 ? `di <b>${mName(curM)}</b>: ${cpLbl(cur.s1)} ${cur.p1} W + ${cpLbl(cur.s2)} ${cur.p2} W` : `da ${pairTxt(cur)}`}</div>`);
+    if (nowI >= 0 && nowI !== curM && Math.abs(fits[nowI].cp - (cur?.cp || 0)) > (cur?.cp || 0) * 0.03) L.push(`<div class="cp-ln">${ico('calendario')} Ultimo mese (${MONTHS_L[months[nowI].d.getMonth()].slice(0, 3)}): FTP ≈ ${Math.round(fits[nowI].cp * 0.95)} W</div>`);
     L.push('<div id="cpHr"></div>');
     if (gap > CP_GAP && curM < 0) L.push(`<div class="cp-ln warn">⚠ Sforzi a ${gap} giorni: stima poco affidabile</div>`);
     if (ftp && est > ftp * 1.03) L.push(`<div class="cp-ln good">↑ ${est - ftp} W sopra la tua FTP: aggiornala o fai un test</div>`);
@@ -208,7 +209,7 @@ async function cpCard(ctx) {
   }).catch(() => {});
   $('cpHelp').innerHTML = `<details class="ana-help"><summary>Come leggerla</summary>
     <p><b>CP</b> è la potenza che sostieni a lungo: il tuo motore aerobico, molto vicino all'FTP. <b>W′</b> è la riserva, in kJ, da spendere <i>sopra</i> la CP: scatti, strappi, cambi di ritmo. Esempio: con CP 250 W e W′ 20 kJ, a 300 W svuoti la riserva in circa 6–7 minuti, a 350 W in poco più di 3.</p>
-    <p><b>FTP stimata</b> ≈ 95% della CP, ma mai sotto i tuoi <b>migliori 60′</b> del periodo: un'ora tenuta è già una misura diretta dell'FTP. Se quei 60′ li hai fatti con il cuore sotto la tua soglia (FC di soglia nelle impostazioni), compare anche una stima <b>col cuore</b>: porta i 60′ fino alla soglia con i watt per battito delle tue uscite delle ultime 12 settimane, al massimo +10%. Se invece i tuoi migliori 60′, anche portati a soglia col cuore, restano sotto la stima, la riga ${cw('arancione', 'var(--ok)')} ti avvisa: «stima alta» se il cuore era già in soglia (60′ a tutta), «stima forse alta» se il valore viene dal cuore (quei 60′ potevano non essere a tutta): la CP viene da sforzi brevi che non reggi per un'ora. È indicativa: caldo, stanchezza e deriva cardiaca spostano il cuore.</p><p><b>Da un solo momento di forma</b>: per i numeri in alto KAIROS usa solo coppie di sforzi a non più di 3 settimane l'una dall'altra. Se nel periodo non ce ne sono prende il <b>mese migliore</b> del periodo («CP di luglio»). La riga <b>📅 Ultimo mese</b> compare quando come stai adesso è diverso di oltre il 3%. Senza le date degli sforzi resta la coppia migliore, con l'avviso <b>⚠ Sforzi a N giorni</b>. Se supera la FTP impostata di oltre il 3% (messaggio ${cw('verde', 'var(--good)')}) aggiornala o fai un test: le tue zone sono troppo basse.</p>
+    <p><b>FTP stimata</b> ≈ 95% della CP, ma mai sotto i tuoi <b>migliori 60′</b> del periodo: un'ora tenuta è già una misura diretta dell'FTP. Se quei 60′ li hai fatti con il cuore sotto la tua soglia (FC di soglia nelle impostazioni), compare anche una stima <b>col cuore</b>: porta i 60′ fino alla soglia con i watt per battito delle tue uscite delle ultime 12 settimane, al massimo +10%. Se invece i tuoi migliori 60′, anche portati a soglia col cuore, restano sotto la stima, la riga ${cw('arancione', 'var(--ok)')} ti avvisa: «stima alta» se il cuore era già in soglia (60′ a tutta), «stima forse alta» se il valore viene dal cuore (quei 60′ potevano non essere a tutta): la CP viene da sforzi brevi che non reggi per un'ora. È indicativa: caldo, stanchezza e deriva cardiaca spostano il cuore.</p><p><b>Da un solo momento di forma</b>: per i numeri in alto KAIROS usa solo coppie di sforzi a non più di 3 settimane l'una dall'altra. Se nel periodo non ce ne sono prende il <b>mese migliore</b> del periodo («CP di luglio»). La riga <b>${ico('calendario')} Ultimo mese</b> compare quando come stai adesso è diverso di oltre il 3%. Senza le date degli sforzi resta la coppia migliore, con l'avviso <b>⚠ Sforzi a N giorni</b>. Se supera la FTP impostata di oltre il 3% (messaggio ${cw('verde', 'var(--good)')}) aggiornala o fai un test: le tue zone sono troppo basse.</p>
     <p><b>Messaggio ${cw('arancione', 'var(--ok)')}</b>: quasi sempre significa che nel periodo <i>non hai fatto sforzi al massimo</i> tra 3 e 20 minuti, non che sei peggiorato. Senza uno sforzo vero la stima esce bassa.</p>
     <p><b>Grafico</b>: guarda i <b>picchi</b> della linea, che dicono quanto vali; le valli sono spesso mesi di solo fondo o di pausa. Le barre chiare sono la W′ del mese: alte = più esplosivo, basse con CP alta = passista.</p>
     <p><b>Per una stima affidabile</b> allarga il periodo a 3–6 mesi e ogni tanto fai uno sforzo al massimo di 3–5 minuti e uno di 12–20 minuti.</p>
@@ -673,10 +674,10 @@ const MOUNTAINS = [
 ];
 // Oltre l'Everest: traguardi verso il cielo
 const SKY = [
-  { name: "quota di volo di un aereo di linea", short: 'Aereo di linea', h: 11000, icon: '✈️' },
-  { name: 'lancio record di Felix Baumgartner', short: 'Baumgartner', h: 38969, icon: '🎈' },
-  { name: "linea di Kármán, dove inizia lo spazio", short: 'Inizio dello spazio', h: 100000, icon: '🚀' },
-  { name: 'Stazione Spaziale Internazionale', short: 'Stazione Spaziale', h: 408000, icon: '🛰️' },
+  { name: "quota di volo di un aereo di linea", short: 'Aereo di linea', h: 11000, icon: 'aereo' },
+  { name: 'lancio record di Felix Baumgartner', short: 'Baumgartner', h: 38969, icon: 'mongolfiera' },
+  { name: "linea di Kármán, dove inizia lo spazio", short: 'Inizio dello spazio', h: 100000, icon: 'razzo' },
+  { name: 'Stazione Spaziale Internazionale', short: 'Stazione Spaziale', h: 408000, icon: 'satellite' },
 ];
 function mountainSvg(frac, label) {
   // Sagoma stilizzata con cima innevata; il colore sale fino alla quota raggiunta
@@ -707,12 +708,12 @@ function climbCard(ctx) {
   const fmt = v => Math.round(v).toLocaleString('it-IT');
   const last = passed[passed.length - 1];
   const head = passed.length
-    ? `Quest'anno hai scalato <b>${fmt(up)} m</b>${times >= 1 ? `, cioè <b>${times.toLocaleString('it-IT', { maximumFractionDigits: 1 })} volte l'Everest</b>` : ''}: hai superato ${last.icon || ''} <b>${last.name}</b> (${fmt(last.h)} m).`
+    ? `Quest'anno hai scalato <b>${fmt(up)} m</b>${times >= 1 ? `, cioè <b>${times.toLocaleString('it-IT', { maximumFractionDigits: 1 })} volte l'Everest</b>` : ''}: hai superato ${ico(last.icon)} <b>${last.name}</b> (${fmt(last.h)} m).`
     : `Quest'anno hai scalato <b>${fmt(up)} m</b>: sei in cammino verso il <b>${MOUNTAINS[0].name}</b>.`;
   const isSky = !next || SKY.includes(next);
   // In montagna: la sagoma si riempie; oltre l'Everest: una barra verso il cielo
   const fig = isSky
-    ? `<div class="sky-fig"><div class="sky-bar"><i style="height:${Math.min(100, (up - prevH) / (nextH - prevH) * 100).toFixed(1)}%"></i></div><div class="sky-ic">${next?.icon || '🛰️'}</div></div>`
+    ? `<div class="sky-fig"><div class="sky-bar"><i style="height:${Math.min(100, (up - prevH) / (nextH - prevH) * 100).toFixed(1)}%"></i></div><div class="sky-ic">${ico(next?.icon || 'satellite')}</div></div>`
     : mountainSvg((up - prevH) / (nextH - prevH), nextName);
   $('climbBody').innerHTML = `<div class="mt-wrap">
       <div class="mt-fig">${fig}<div class="mt-cap">${nextName} · ${fmt(nextH)} m</div></div>
@@ -827,7 +828,7 @@ function tripCard(ctx) {
       L.circleMarker([B[1], B[2]], { radius: 6, color: '#d64545', fillOpacity: 1 }).bindTooltip(B[0]),
       // L'emoji del ciclista guarda a sinistra: lo giriamo se il viaggio va verso est
       L.marker(pos, { icon: L.divIcon({ className: 'trip-bike', iconSize: [26, 26], iconAnchor: [13, 13],
-        html: `<span style="display:inline-block;${gcPoint([A[1], A[2]], [B[1], B[2]], Math.min(1, f + 0.01))[1] > pos[1] ? 'transform:scaleX(-1)' : ''}">🚴</span>` }) }).bindTooltip(`${fmt(km)} km`),
+        html: `<span style="display:inline-block;${gcPoint([A[1], A[2]], [B[1], B[2]], Math.min(1, f + 0.01))[1] > pos[1] ? 'transform:scaleX(-1)' : ''}">${ico('bici')}</span>` }) }).bindTooltip(`${fmt(km)} km`),
     ]).addTo(tripMap);
     tripMap.fitBounds(L.latLngBounds(pts), { padding: [20, 20] });
   };
@@ -873,7 +874,7 @@ function yearTable(ctx, g, hours, rate, capH, redraw) {
   // fitness prevista sull'anno
   const pr = yearProjection(g, { pmc: ctx.p, rate, hours, capH, events: ctx.events });
   const pk = pr.out.reduce((b, x) => (!b || x.c > b.c ? x : b), null), atG = yg ? pr.out.find(x => x.t === yg.gd) : null;
-  const fitTxt = pk ? `<div class="hint">📈 Fitness prevista: oggi <b>${Math.round(ctx.p[ctx.p.length - 1]?.ctl || 0)}</b> → picco circa <b>${Math.round(pk.c)}</b> ${/^[AO]/.test(MESI_L[new Date(pk.t).getMonth()]) ? 'ad' : 'a'} ${MESI_L[new Date(pk.t).getMonth()].toLowerCase()}${atG ? ` · il giorno della gara circa <b>${Math.round(atG.c)}</b>` : ''} (seguendo il Piano${pr.races.length ? `, con ${pr.races.length === 1 ? 'la gara' : `le ${pr.races.length} gare`} in calendario` : ''}).</div>` : '';
+  const fitTxt = pk ? `<div class="hint">${ico('trend')} Fitness prevista: oggi <b>${Math.round(ctx.p[ctx.p.length - 1]?.ctl || 0)}</b> → picco circa <b>${Math.round(pk.c)}</b> ${/^[AO]/.test(MESI_L[new Date(pk.t).getMonth()]) ? 'ad' : 'a'} ${MESI_L[new Date(pk.t).getMonth()].toLowerCase()}${atG ? ` · il giorno della gara circa <b>${Math.round(atG.c)}</b>` : ''} (seguendo il Piano${pr.races.length ? `, con ${pr.races.length === 1 ? 'la gara' : `le ${pr.races.length} gare`} in calendario` : ''}).</div>` : '';
   // altre gare: quelle in calendario (intervals o aggiunte qui) nei prossimi 12 mesi, e il modulo per aggiungerne
   const esc = v => String(v || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
   const t0 = sod(Date.now()), dShort = t => new Date(t).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' });
@@ -885,7 +886,7 @@ function yearTable(ctx, g, hours, rate, capH, redraw) {
     <select id="yrRH" aria-label="Durata della gara"><option value="">durata?</option>${[1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5, 6, 7, 8].map(h => `<option value="${h}">${String(h).replace('.', ',')} h</option>`).join('')}</select>
     <button type="button" class="yr-add" id="yrRAdd">+ Aggiungi gara</button></div>`;
   $('goalOut').innerHTML = `<div class="yr-goal"><span class="yr-gl">Gara obiettivo (facoltativa)</span><input id="yrGName" placeholder="es. Granfondo" value="${(g.yGoal?.name || '').replace(/"/g, '&quot;')}" aria-label="Nome della gara obiettivo"><input type="date" id="yrGDate" value="${g.yGoal?.date || ''}" aria-label="Data della gara obiettivo">${g.yGoal?.date ? '<button type="button" id="yrGDel" aria-label="Togli la gara obiettivo">✕</button>' : ''}</div>${racesTxt}
-    ${yg && yg.gd >= sod(Date.now()) ? `<div class="hint">🏁 ${yg.name ? `<b>${yg.name.replace(/</g, '&lt;')}</b> il` : 'Gara il'} ${dLongY(yg.gd)}: scarico finale dal ${dLongY(yg.taperFrom)}, attivazione il giorno prima, poi una settimana di recupero.</div>` : ''}${shiftTxt}
+    ${yg && yg.gd >= sod(Date.now()) ? `<div class="hint">${ico('bandiera')} ${yg.name ? `<b>${yg.name.replace(/</g, '&lt;')}</b> il` : 'Gara il'} ${dLongY(yg.gd)}: scarico finale dal ${dLongY(yg.taperFrom)}, attivazione il giorno prima, poi una settimana di recupero.</div>` : ''}${shiftTxt}
     <div class="yr-now">Ora: <b>${MESI_L[m0]} · ${YEAR_P[r0.p]}</b> · ${what} · <b>${fH(hours * r0.vol / 100)} h</b> a settimana (${r0.vol}% delle tue ${fH(hours)} h)${r0.p === 'tr' ? '' : ` · mesociclo ${S.cycle}${wkTxt}`}</div>
     ${fitTxt}<div class="yr-wrap"><table class="yr"><thead><tr><th>Mese</th><th>Periodo</th><th>Lavoro</th><th class="n">%FTP</th><th class="n">Watt</th><th class="n">Vol.</th></tr></thead><tbody>${body}</tbody></table></div>
     <small class="yr-h">Tocca una cella per cambiarla · i watt seguono la tua FTP${ftp ? ` (${ftp} W)` : ' (impostala per vederli)'} · volume = % delle ore a settimana (sopra) · <button type="button" class="linklike" id="yrReset">Ripristina lo schema base</button></small>${pr.out.length && (atG || pr.races.length) ? `<small class="yr-leg">${atG ? '<span><i class="lg-g"></i>gara obiettivo</span>' : ''}${pr.races.length ? '<span><i class="lg-r"></i>altre gare</span>' : ''}</small>` : ''}`;
@@ -968,11 +969,11 @@ export function goalCard(ctx) {
   const plus0 = g.hoursEnd > 0 ? Math.max(0, Math.round(g.hoursEnd - hoursOf(g.hours))) : 0;
   const DN = ['Lunedì', 'Martedì', 'Mercoledì', 'Giovedì', 'Venerdì', 'Sabato', 'Domenica'];
   const gdBtn = (l, i) => { const on = selDays.includes(i), md = modeOf(i);
-    return `<button type="button" class="gd${on ? ' on ' + md : ''}" data-i="${i}" data-m="${on ? md : ''}" aria-label="${DN[i]}: ${on ? (md === 'in' ? 'rulli' : 'fuori') : 'riposo'}">${l}${on ? `<i>${md === 'in' ? '🏠' : '🌳'}</i>` : ''}</button>`; };
+    return `<button type="button" class="gd${on ? ' on ' + md : ''}" data-i="${i}" data-m="${on ? md : ''}" aria-label="${DN[i]}: ${on ? (md === 'in' ? 'rulli' : 'fuori') : 'riposo'}">${l}${on ? `<i>${ico(md === 'in' ? 'casa' : 'albero')}</i>` : ''}</button>`; };
   const Y = yearMode(g);
   $('goalBody').innerHTML = `<div class="yr-mode-l">Come costruire la stagione</div>
     <div class="yr-mode" id="goalSeason"><button type="button" data-s=""${Y ? '' : ' class="on"'}>Dalla gara</button><button type="button" data-s="year"${Y ? ' class="on"' : ''}>Anno a periodi</button></div>
-    <div class="goal-days" id="goalDays"><span class="gd-lbl">Giorni in cui ti alleni${Array.isArray(g.days) && g.days.length ? '' : ' (dalle tue abitudini)'} · tocca: 🏠 rulli → 🌳 fuori → riposo</span>${['L', 'M', 'M', 'G', 'V', 'S', 'D'].map(gdBtn).join('')}</div>
+    <div class="goal-days" id="goalDays"><span class="gd-lbl">Giorni in cui ti alleni${Array.isArray(g.days) && g.days.length ? '' : ' (dalle tue abitudini)'} · tocca: ${ico('casa')} rulli → ${ico('albero')} fuori → riposo</span>${['L', 'M', 'M', 'G', 'V', 'S', 'D'].map(gdBtn).join('')}</div>
     <div class="goal-hours"><label for="goalHours">Ore a settimana</label><b id="goalHoursLbl"></b>
       <input type="range" id="goalHours" min="0" max="20" step="0.5" value="${g.hours || 0}"><small id="goalHoursInfo"></small></div>
     <label class="goal-str"${Y ? ' hidden' : ''}><input type="checkbox" id="goalMore"${plus0 ? ' checked' : ''}> Più ore negli ultimi 3 mesi</label>
@@ -1072,7 +1073,7 @@ export function goalCard(ctx) {
   if (verdict === 'taper') msg = `<div class="ana-note">Settimana dell'obiettivo: scarico, per arrivare freschi. Il Piano lo gestisce da solo.</div>`;
   else if (verdict === 'hold') msg = `<div class="ana-note good">Sei già all'obiettivo o sopra: si mantiene, e si arriva più freschi.</div>`;
   else {
-    const head = { ok: '🟢 <b>Sostenibile</b>', risk: '🟠 <b>Rischioso</b>', impossible: '🔴 <b>Impossibile</b>' }[verdict];
+    const head = { ok: '<i class="vd" style="--c:#1f9d55"></i><b>Sostenibile</b>', risk: '<i class="vd" style="--c:#d98a00"></i><b>Rischioso</b>', impossible: '<i class="vd" style="--c:#d64545"></i><b>Impossibile</b>' }[verdict];
     const daysTxt = ck.limitedByDays ? ` Con i giorni che hai ci stanno al massimo circa <b>${fH(Math.round(capH * 2) / 2)} h</b> a settimana: per usare le ore scelte aggiungi un giorno.` : '';
     const why = verdict === 'impossible' && reason === 'hours'
       ? `con ${hTxt} e le sedute del Piano al picco arrivi al massimo a <b>${Math.round(reach)}</b>. ${hoursNeeded ? `Per ${g.ctl} servirebbero circa <b>${fH(hoursNeeded)} h</b> a settimana negli ultimi 3 mesi.` : `Per ${g.ctl} non bastano neanche 25 h: scegli una data più lontana.`}${daysTxt}`
@@ -1104,12 +1105,12 @@ export function goalCard(ctx) {
     const last = segs[segs.length - 1];
     if (last?.phase === w.phase) { last.to = w.ws; if (w.type === 'load' && w.j === 0) last.n++; } else segs.push({ phase: w.phase, from: w.ws, to: w.ws, n: w.type === 'load' ? 1 : 0 });
   }
-  const phases = segs.length ? `<div class="hint">📆 Mesociclo <b>${ck.season.cycle}</b> · ${segs.map(x => `<b>${PH[x.phase]}</b> ${x.from <= today ? 'fino al' : `dal ${dS(x.from)} al`} ${dS(x.to + 6 * D)}${x.n > 1 ? ` (${x.n} blocchi)` : ''}`).join(' · ')} · <b>scarico finale</b> dal ${dS(ck.season.taperFrom)}.</div>` : '';
+  const phases = segs.length ? `<div class="hint">${ico('calendario')} Mesociclo <b>${ck.season.cycle}</b> · ${segs.map(x => `<b>${PH[x.phase]}</b> ${x.from <= today ? 'fino al' : `dal ${dS(x.from)} al`} ${dS(x.to + 6 * D)}${x.n > 1 ? ` (${x.n} blocchi)` : ''}`).join(' · ')} · <b>scarico finale</b> dal ${dS(ck.season.taperFrom)}.</div>` : '';
   out.innerHTML = `${saved ? '' : '<p class="ana-note">Obiettivo non ancora salvato: cambia un campo per salvarlo e il Piano lo userà.</p>'}<div class="ana-nums">
       <div><b>${Math.round(weekly)}</b><span>TSS a settimana adesso (media)</span></div>
       <div><b>${Math.round(loads4)}</b><span>Media ultime 4 settimane</span></div>
       <div><b>${Math.round(planned)}</b><span>In calendario prossimi 7 gg</span></div>
-    </div>${msg}${ly ? `<div class="goal-ly">📅 <b>L'anno scorso</b> negli stessi 3 mesi: ${fH(Math.round(ly.h0 * 2) / 2)} → ${fH(Math.round(ly.h1 * 2) / 2)} h a settimana (media ${fH(Math.round(ly.hours * 2) / 2)} h, ${Math.round(ly.tss)} TSS), fitness <b>${Math.round(ly.ctl)}</b> al ${new Date(ly.date).toLocaleDateString('it-IT', { day: 'numeric', month: 'short', year: 'numeric' })}${lyPk ? `; picco <b>${Math.round(ly.peak)}</b> il ${new Date(ly.peakDate).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' })}` : ''}, con ${fH(Math.round(ly.peakHours * 2) / 2)} h a settimana nelle 6 settimane prima${lyPk ? ' del picco' : ''}. Con le ore scelte quest'anno il picco può arrivare fino a <b>${Math.round(reach)}</b>.</div>` : ''}<div class="hint">Fitness oggi ${Math.round(C0)} → ${g.ctl} ${g.name ? `per ${g.name.replace(/</g, '&lt;')} ` : ''}${days ? `in ${days} giorni` : 'oggi'}${taper ? `, con ${taper} giorni di scarico finale: la fitness voluta è il picco prima dello scarico, il giorno dell'obiettivo sarà circa ${Math.round(ck.end)} (più fresco)` : ''}.${cycle}</div>${phases}`;
+    </div>${msg}${ly ? `<div class="goal-ly">${ico('calendario')} <b>L'anno scorso</b> negli stessi 3 mesi: ${fH(Math.round(ly.h0 * 2) / 2)} → ${fH(Math.round(ly.h1 * 2) / 2)} h a settimana (media ${fH(Math.round(ly.hours * 2) / 2)} h, ${Math.round(ly.tss)} TSS), fitness <b>${Math.round(ly.ctl)}</b> al ${new Date(ly.date).toLocaleDateString('it-IT', { day: 'numeric', month: 'short', year: 'numeric' })}${lyPk ? `; picco <b>${Math.round(ly.peak)}</b> il ${new Date(ly.peakDate).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' })}` : ''}, con ${fH(Math.round(ly.peakHours * 2) / 2)} h a settimana nelle 6 settimane prima${lyPk ? ' del picco' : ''}. Con le ore scelte quest'anno il picco può arrivare fino a <b>${Math.round(reach)}</b>.</div>` : ''}<div class="hint">Fitness oggi ${Math.round(C0)} → ${g.ctl} ${g.name ? `per ${g.name.replace(/</g, '&lt;')} ` : ''}${days ? `in ${days} giorni` : 'oggi'}${taper ? `, con ${taper} giorni di scarico finale: la fitness voluta è il picco prima dello scarico, il giorno dell'obiettivo sarà circa ${Math.round(ck.end)} (più fresco)` : ''}.${cycle}</div>${phases}`;
   const use = $('goalUse');
   if (use) use.onclick = () => save('suggest');
   const labels = [], proj = [];
@@ -1169,12 +1170,12 @@ function heatCard(ctx) {
 
 // ---------- Bacheca dei record: record attuali e quando sono stati battuti ----------
 const RECORDS = [
-  { k: 'dist', icon: '📏', name: 'Uscita più lunga', val: a => a.distance / 1000, fmt: v => `${v.toFixed(1)} km` },
-  { k: 'time', icon: '⏱', name: 'Più tempo in sella', val: a => a.movingTime / 3600, fmt: v => `${Math.floor(v)}h${String(Math.round((v % 1) * 60)).padStart(2, '0')}` },
-  { k: 'up', icon: '⛰', name: 'Più dislivello', val: a => (a.indoor ? null : a.ascent), fmt: v => `${Math.round(v).toLocaleString('it-IT')} m` },
-  { k: 'tss', icon: '🔥', name: 'TSS più alto', val: a => a.tss, fmt: v => `${Math.round(v)}` },
-  { k: 'np', icon: '⚡', name: 'NP più alta (≥ 1 ora)', val: a => (a.movingTime >= 3600 ? a.np : null), fmt: v => `${Math.round(v)} W` },
-  { k: 'spd', icon: '🚀', name: 'Media più alta all\'aperto (≥ 30 km)', val: a => (!a.indoor && a.distance >= 30000 && a.movingTime ? a.distance / a.movingTime * 3.6 : null), fmt: v => `${v.toFixed(1)} km/h` },
+  { k: 'dist', icon: 'distanza', name: 'Uscita più lunga', val: a => a.distance / 1000, fmt: v => `${v.toFixed(1)} km` },
+  { k: 'time', icon: 'crono', name: 'Più tempo in sella', val: a => a.movingTime / 3600, fmt: v => `${Math.floor(v)}h${String(Math.round((v % 1) * 60)).padStart(2, '0')}` },
+  { k: 'up', icon: 'monte', name: 'Più dislivello', val: a => (a.indoor ? null : a.ascent), fmt: v => `${Math.round(v).toLocaleString('it-IT')} m` },
+  { k: 'tss', icon: 'fiamma', name: 'TSS più alto', val: a => a.tss, fmt: v => `${Math.round(v)}` },
+  { k: 'np', icon: 'fulmine', name: 'NP più alta (≥ 1 ora)', val: a => (a.movingTime >= 3600 ? a.np : null), fmt: v => `${Math.round(v)} W` },
+  { k: 'spd', icon: 'tachimetro', name: 'Media più alta all\'aperto (≥ 30 km)', val: a => (!a.indoor && a.distance >= 30000 && a.movingTime ? a.distance / a.movingTime * 3.6 : null), fmt: v => `${v.toFixed(1)} km/h` },
 ];
 async function recCard(ctx) {
   const asc = [...ctx.acts].sort((a, b) => a.date - b.date);
@@ -1190,17 +1191,17 @@ async function recCard(ctx) {
     }
   });
   const tiles = RECORDS.filter(r => cur[r.k]).map(r => `<button class="rec-tile" data-id="${cur[r.k].a.id}">
-      <span class="rec-i">${r.icon}</span><b>${r.fmt(cur[r.k].v)}</b><span>${r.name}</span><small>${dShort(cur[r.k].a.date)}</small></button>`).join('');
+      <span class="rec-i">${ico(r.icon)}</span><b>${r.fmt(cur[r.k].v)}</b><span>${r.name}</span><small>${dShort(cur[r.k].a.date)}</small></button>`).join('');
   const all = await ctx.getCurve('all', false);
   const pw = [[60, '1′'], [300, '5′'], [1200, '20′'], [3600, '60′']].filter(([s]) => all?.[s]);
-  const pwHtml = pw.length ? `<div class="rec-pw">⚡ Record di potenza: ${pw.map(([s, l]) => `<span><small>${l}</small> <b>${Math.round(all[s])} W</b></span>`).join('')}</div>` : '';
+  const pwHtml = pw.length ? `<div class="rec-pw">${ico('fulmine')} Record di potenza: ${pw.map(([s, l]) => `<span><small>${l}</small> <b>${Math.round(all[s])} W</b></span>`).join('')}</div>` : '';
   // Una riga per tipo di record (l'ultima volta che è stato battuto), con quante volte nell'ultimo anno
   const lastBy = new Map();
   for (const e of events) lastBy.set(e.r.k, e);
   const yearAgo = Date.now() - 365 * D;
   const list = [...lastBy.values()].sort((x, y) => y.a.date - x.a.date).map(e => {
     const n = events.filter(x => x.r.k === e.r.k && x.a.date >= yearAgo).length;
-    return `<li data-id="${e.a.id}"><span class="rec-i">${e.r.icon}</span>
+    return `<li data-id="${e.a.id}"><span class="rec-i">${ico(e.r.icon)}</span>
       <span class="rec-t"><b>${e.r.name}: ${e.r.fmt(e.v)}</b><small>${dShort(e.a.date)} · ${e.a.name.replace(/</g, '&lt;')} · prima ${e.r.fmt(e.prev)}${n > 1 ? ` · battuto ${n} volte in un anno` : ''}</small></span></li>`;
   }).join('');
   $('recBody').innerHTML = `<div class="rec-grid">${tiles}</div>${pwHtml}

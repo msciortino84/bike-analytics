@@ -9,7 +9,7 @@ const f0 = x => Math.round(x);
 // fase: { phase, deload } della settimana in corso nel Piano (null senza Piano): il consiglio sull'intensità la segue
 export function structuredAdvice(pmcData, activities, events, wstat, fase = null) {
   if (!pmcData.length || !activities.length) {
-    return [{ title: 'Inizia', icon: '👋', items: [{ level: 'info', text: 'Carica o sincronizza qualche attività per ricevere consigli.' }] }];
+    return [{ title: 'Inizia', icon: 'stella', items: [{ level: 'info', text: 'Carica o sincronizza qualche attività per ricevere consigli.' }] }];
   }
   const day0 = new Date(); day0.setHours(0, 0, 0, 0);
   const today = day0.getTime();
@@ -47,7 +47,7 @@ export function structuredAdvice(pmcData, activities, events, wstat, fase = null
   const rampTxt = ramp > 8 ? ': troppo rapido, rischi di non recuperare' : ramp > 5 ? ': impegnativo (fino a +5 è sostenibile, oltre +8 troppo)' : ramp >= 2 ? ': crescita sostenibile' : '';
   if (!young) carico.push({ level: ramp > 8 ? 'bad' : ramp > 5 ? 'ok' : 'good', text: Math.abs(ramp) < 0.05 ? 'Fitness stabile negli ultimi 7 giorni.' // sotto 0,1 punti: niente «in calo di 0.0»
     : `Fitness ${ramp > 0 ? 'in crescita' : 'in calo'} di ${Math.abs(ramp).toFixed(1).replace('.', ',')} punti in 7 giorni${rampTxt}.` });
-  groups.push({ title: 'Carico', icon: '📈', items: carico });
+  groups.push({ title: 'Carico', icon: 'trend', items: carico });
 
   // ---------- Recupero ----------
   const rec = [...(wstat?.flags || [])];
@@ -63,7 +63,7 @@ export function structuredAdvice(pmcData, activities, events, wstat, fase = null
     for (let i = pmcData.length - 1; i >= 0 && !((pmcData[i].load || 0) > 0); i--) off++;
     if (off >= 3) rec.push({ level: 'info', text: `${off} giorni senza allenamento.` });
   }
-  groups.push({ title: 'Recupero', icon: '🛌', items: rec });
+  groups.push({ title: 'Recupero', icon: 'letto', items: rec });
 
   // ---------- Tipo di lavoro ----------
   const tipo = [];
@@ -102,7 +102,7 @@ export function structuredAdvice(pmcData, activities, events, wstat, fase = null
       ${note ? `<div class="ad-note">${note.trim()}</div>` : ''}</div>`;
     tipo.push({ level: grey ? 'ok' : 'good', html, text: `${zHead}: ${f0(low * 100)}% facile (Z1–Z2), ${f0(mid * 100)}% medio (Z3–Z4), ${f0(high * 100)}% intenso (Z5+).${note}` });
   }
-  groups.push({ title: 'Tipo di lavoro', icon: '🎯', items: tipo });
+  groups.push({ title: 'Tipo di lavoro', icon: 'bersaglio', items: tipo });
 
   // ---------- Previsione con il piano di intervals ----------
   const prev = [];
@@ -145,7 +145,7 @@ export function structuredAdvice(pmcData, activities, events, wstat, fase = null
   const avgDaily = avg(loads(28));
   const trend = avgDaily > ctl + 2 ? ', quindi continuerà a salire' : avgDaily < ctl - 2 ? ', quindi calerà lentamente' : ', cioè resterà stabile';
   prev.push({ level: 'info', text: `Mantenendo il carico medio delle ultime 4 settimane (${f0(avgDaily * 7)} TSS a settimana) la fitness tenderà verso ${f0(avgDaily)}${trend}.` });
-  groups.push({ title: 'Previsione', icon: '🔮', items: prev });
+  groups.push({ title: 'Previsione', icon: 'previsione', items: prev });
 
   return groups;
 }

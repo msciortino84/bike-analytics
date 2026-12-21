@@ -1,3 +1,4 @@
+import { ico } from './icons.js';
 // Consigli di integrazione (liquidi e carboidrati) in base a durata e intensità.
 // Indicazioni generali per il ciclismo di endurance, non sostituiscono un nutrizionista.
 
@@ -63,7 +64,7 @@ export function fuelPlan({ secs, ifactor, weight, kj, hot = false, date = null }
   // Testi in elenchi brevi, da leggere a colpo d'occhio.
   const st = startHourOf(date), big = h >= 1.5 || IF >= 0.8;
   const WD = ['la domenica', 'il lunedì', 'il martedì', 'il mercoledì', 'il giovedì', 'il venerdì', 'il sabato'];
-  const when = st ? `🕔 ${st.real ? 'partenza' : `${WD[new Date(date).getDay()].split(' ')[1]}: di solito`} ${hhmm(st.h)}` : null;
+  const when = st ? `${ico('orologio')} ${st.real ? 'partenza' : `${WD[new Date(date).getDay()].split(' ')[1]}: di solito`} ${hhmm(st.h)}` : null;
   const dinner = `sera prima: cena con carbo${big ? ` (${r5(w * 1.5)}–${r5(w * 2)} g)` : ''}`;
   const early = !!st && st.h < 7.5, mid = !!st && !early && st.h < 8.5;
   const pre = [when, ...(h < 1 && IF < 0.85 ? [early ? 'a digiuno va bene, solo acqua' : 'niente di particolare, parti idratato']

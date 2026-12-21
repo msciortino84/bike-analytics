@@ -3,6 +3,7 @@
 import { stats as wkStats, blocksIF } from './wkedit.js';
 import { todayTss } from './readiness.js';
 import { guidedEditor, draftGet, draftSet, draftDrop } from './wkguide.js';
+import { ico } from './icons.js';
 const D = 864e5;
 const $ = id => document.getElementById(id);
 const sod = t => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); };
@@ -1429,7 +1430,7 @@ export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = 
     const fixed = events.filter(e => sod(e.date) === date && (e.category === 'WORKOUT' || /RACE/.test(e.category || '')));
     const day = { date, wd, habit: ph.days[wd] };
     day.io = ioOf(day); day.out = !indoor(day); // rulli o fuori (scelto da te, o automatico)
-    if (done.length) Object.assign(day, { state: 'done', gym: done.some(a => a.sport === 'gym'), name: done.map(a => `${a.sport ? { gym: '🏋️ ', run: '🏃 ', walk: '🚶 ' }[a.sport] : ''}${cleanName(a.name)}`).join(' + '),
+    if (done.length) Object.assign(day, { state: 'done', gym: done.some(a => a.sport === 'gym'), name: done.map(a => cleanName(a.name)).join(' + '), nameHtml: done.map(a => `${a.sport ? `${ico({ gym: 'manubrio', run: 'corsa', walk: 'camminata' }[a.sport])} ` : ''}${esc(cleanName(a.name))}`).join(' + '),
       rideIds: done.filter(a => !a.sport && !a.planned).map(a => a.id), dups: done.flatMap(a => a.dups || []), rideBlk: done.filter(a => !a.sport && a.blk?.b).sort((x, y) => y.movingTime - x.movingTime)[0]?.blk || null, doneEvent: fixed.find(e => e.category === 'WORKOUT') || null, tss: done.reduce((s, a) => s + (a.tss || 0), 0), secs: done.reduce((s, a) => s + (a.movingTime || 0), 0), bikeSecs: done.filter(a => !a.sport).reduce((s, a) => s + (a.movingTime || 0), 0), hard: done.some(a => (a.ifactor ?? 0) >= HARD_IF) });
     else if (date < today) Object.assign(day, { state: 'past', name: 'Nessuna uscita', tss: 0, secs: 0 });
     else if (fixed.length) {
@@ -1831,7 +1832,7 @@ export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = 
     }
     if (wkSecs() > hoursCap + m(10)) notes.push({ level: 'warn', text: `Con ${fmtH(hoursCap)} a settimana non ci sta tutto: la settimana resta di ${fmtH(wkSecs())}. Togli un giorno nell’obiettivo o aumenta le ore.` });
   }
-  if (inDeload && locked > target) notes.push({ level: 'warn', text: `Per lo scarico servirebbero circa <b>${Math.round(target)} TSS</b>, ma gli allenamenti già fatti o in calendario ne fanno ${Math.round(locked)}: valuta di eliminarne uno (tocca 📌 e poi Elimina).` });
+  if (inDeload && locked > target) notes.push({ level: 'warn', text: `Per lo scarico servirebbero circa <b>${Math.round(target)} TSS</b>, ma gli allenamenti già fatti o in calendario ne fanno ${Math.round(locked)}: valuta di eliminarne uno (tocca ${ico('puntina')} e poi Elimina).` });
 
   // Forma prevista giorno per giorno; qualità con troppa fatica addosso → fondo
   // si riparte da ieri, così oggi conta una volta sola (fatto o previsto)
@@ -2037,21 +2038,21 @@ export function renderPlan(el, plan, { svg = () => '', blocksOf = () => [], ftp 
   const ioBtns = d => { if (!ioAble(d)) return ''; const key = dayKey(d.date);
     const b = (v, lbl) => { const on = (v === 'out') === !!d.out, man = on && d.io === v;
       return `<button class="pl-iob${on ? ' on' : ''}${man ? ' man' : ''}" data-io="${key}" data-v="${on && man ? '' : v}" aria-pressed="${on}" title="${man ? 'Scelto da te · tocca per tornare automatico' : on ? 'Automatico (dalle tue abitudini)' : ''}">${lbl}</button>`; };
-    return `<div class="pl-io">${b('in', '🏠 Rulli')}${b('out', '🌳 Fuori')}${d.io ? '' : '<small>auto</small>'}</div>`; };
+    return `<div class="pl-io">${b('in', `${ico('casa')} Rulli`)}${b('out', `${ico('albero')} Fuori`)}${d.io ? '' : '<small>auto</small>'}</div>`; };
   const rows = plan.days.map(d => {
     const key = dayKey(d.date), ed = d.edit, sel = el._sel === key;
     let body, acts = '', okBtn = '';
     if (d.state === 'past') body = `<div class="pl-n muted">Nessuna uscita</div>`;
     // fatto: il workout previsto, come nel calendario; un'uscita libera con i blocchi ricostruiti dai tuoi watt
-    else if (d.state === 'done') body = `<div class="pl-n">✓ ${esc(d.name)}</div>${!sel ? '' : d.doneEvent && blocksOf(d.doneEvent).length ? svg(blocksOf(d.doneEvent)) : d.rideBlk ? svg(d.rideBlk.b.map(([secs, w]) => { const p = Math.round(100 * w / d.rideBlk.ftp); return { secs, from: p, to: p }; })) : ''}<div class="pl-s">${fmtDur(d.secs)} · ${Math.round(d.tss)} TSS</div>${d.dups?.length ? `<div class="pl-s pl-dup">⚠︎ Doppione: ${d.dups.map(x => `«${esc(cleanName(x.name) || 'Uscita')}»${x.device && !cleanName(x.name).includes(x.device) ? ` (${esc(x.device)})` : ''}`).join(', ')} è la stessa uscita, contata una volta sola. Cancellalo su intervals.</div>` : ''}`;
+    else if (d.state === 'done') body = `<div class="pl-n">✓ ${d.nameHtml || esc(d.name)}</div>${!sel ? '' : d.doneEvent && blocksOf(d.doneEvent).length ? svg(blocksOf(d.doneEvent)) : d.rideBlk ? svg(d.rideBlk.b.map(([secs, w]) => { const p = Math.round(100 * w / d.rideBlk.ftp); return { secs, from: p, to: p }; })) : ''}<div class="pl-s">${fmtDur(d.secs)} · ${Math.round(d.tss)} TSS</div>${d.dups?.length ? `<div class="pl-s pl-dup">⚠︎ Doppione: ${d.dups.map(x => `«${esc(cleanName(x.name) || 'Uscita')}»${x.device && !cleanName(x.name).includes(x.device) ? ` (${esc(x.device)})` : ''}`).join(', ')} è la stessa uscita, contata una volta sola. Cancellalo su intervals.</div>` : ''}`;
     else if (d.state === 'fixed') {
       // toccato: il profilo del workout, come nel calendario e nelle proposte
       const prof = sel && d.event ? svg(blocksOf(d.event)) : '';
-      body = `<div class="pl-n">📌 ${esc(d.name)}</div>${prof}${d.secs || d.tss ? `<div class="pl-s">${[d.secs && fmtDur(d.secs), d.tss && `${d.tss} TSS${roadTag(d)}`].filter(Boolean).join(' · ')}</div>` : ''}${sel ? ioBtns(d) : ''}`;
+      body = `<div class="pl-n">${ico('puntina')} ${esc(d.name)}</div>${prof}${d.secs || d.tss ? `<div class="pl-s">${[d.secs && fmtDur(d.secs), d.tss && `${d.tss} TSS${roadTag(d)}`].filter(Boolean).join(' · ')}</div>` : ''}${sel ? ioBtns(d) : ''}`;
     }
-    else if (d.state === 'goal') body = `<div class="pl-n">🏁 ${esc(d.name)}</div><div class="pl-s">obiettivo</div>`;
+    else if (d.state === 'goal') body = `<div class="pl-n">${ico('bandiera')} ${esc(d.name)}</div><div class="pl-s">obiettivo</div>`;
     else if (d.kind === 'rest') {
-      body = `<div class="pl-n muted">Riposo${ed?.skip ? ' · non puoi' : d.holiday ? ` · 🎉 ${esc(d.holiday)}` : ''}</div>`;
+      body = `<div class="pl-n muted">Riposo${ed?.skip ? ' · non puoi' : d.holiday ? ` · ${ico('stella')} ${esc(d.holiday)}` : ''}</div>`;
       // riposo arrivato con uno spostamento (o fermato da uno spostamento): come un riposo del piano, si può aggiungere
       if (onEdit && sel) acts = ed && !ed.moved && !ed.fz ? `<button data-undo="${key}">↺ annulla</button>` : `<button data-dir="add" data-k="${key}">+ Aggiungi</button>`;
     } else {
@@ -2161,7 +2162,7 @@ export function renderPlan(el, plan, { svg = () => '', blocksOf = () => [], ftp 
     <div class="pl-list">${rows}</div>
     ${onUpload && toSend.length ? `<button class="primary pl-send" data-send>Carica su intervals (${toSend.length})</button>` : ''}
     ${onUpload && proposed.length && !toSend.length ? `<p class="hint pl-send-hint">Conferma con <b>OK</b> i giorni da caricare su intervals.</p>` : ''}
-    <div class="pp" data-ppmc><div class="pp-t">📈 Fitness · Fatica · Forma</div><div class="pmc-leg"></div><div class="pp-day"></div><div class="pp-c"><canvas id="planPmcChart"></canvas></div><div class="pp-k"><span><i></i>fatto</span><span><i class="d"></i>col piano</span><span><i class="b"></i>TSS del giorno</span></div></div>
+    <div class="pp" data-ppmc><div class="pp-t">${ico('trend')} Fitness · Fatica · Forma</div><div class="pmc-leg"></div><div class="pp-day"></div><div class="pp-c"><canvas id="planPmcChart"></canvas></div><div class="pp-k"><span><i></i>fatto</span><span><i class="d"></i>col piano</span><span><i class="b"></i>TSS del giorno</span></div></div>
     ${notes.length ? `<div class="pl-notes${el._notes ? ' open' : ''}"><button class="pl-notes-btn" data-notes>ⓘ ${notes.length === 1 ? '1 nota' : `${notes.length} note`} sulla settimana${hasWarn ? ' <i class="pl-dot"></i>' : ''} <span>${el._notes ? '▴' : '▾'}</span></button>${el._notes ? `<div class="pl-notes-body"><p class="hint">${esc(P.text)}</p>${notes.map(n => `<div class="ana-note ${n.level}">${n.text}</div>`).join('')}</div>` : ''}</div>` : ''}`;
   // editor guidato: blocchi con − / +, ripetizioni, aggiungi blocco scegliendo la zona
   const wbox = el.querySelector('[data-wbox]');

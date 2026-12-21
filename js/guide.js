@@ -2,6 +2,31 @@
 // I link in alto (e quelli dentro il testo) aprono il gruppo e ci portano lì. La stessa logica vale per la
 // pagina guida.html da sola e per la Guida dentro l'app (con il menu laterale).
 
+import { ico } from './icons.js';
+import { feelIco } from './readiness.js';
+// Le emoji della guida diventano le icone KAIROS, le stesse dell'app.
+const EMO = { '🎯': 'bersaglio', '📅': 'calendario', '🗓️': 'calendario', '📆': 'calendario', '📌': 'puntina', '📊': 'barre', '📈': 'trend', '🔋': 'batteria',
+  '🏋️': 'manubrio', '⚡': 'fulmine', '🏆': 'coppa', '🏅': 'coppa', '🚴': 'bici', '⚙️': 'regolazioni', '🎉': 'stella', '💡': 'stella', '🌳': 'albero', '🏠': 'casa', '🗑': 'cestino',
+  '🍌': 'borraccia', '📏': 'distanza', '⚖️': 'bilancia', '🚀': 'tachimetro', '📲': 'telefono', '📱': 'telefono', '💻': 'pc', '😴': 'luna', '💤': 'luna', '⛰️': 'monte', '⛰': 'monte',
+  '🏃': 'corsa', '🚶': 'camminata', '👥': 'amici', '👯': 'amici', '👤': 'utente', '🔄': 'sync', '🔁': 'sync', '⚠️': 'avviso', '🗺️': 'mappa', '🔥': 'fiamma', '🏁': 'bandiera', '🕔': 'orologio', '🕑': 'orologio',
+  '💬': 'fumetto', '🛌': 'letto', '🔮': 'previsione', '🛣️': 'strada', '🌡': 'termometro', '🦵': 'pedale', '📝': 'nota', '📖': 'nota', '☁️': 'kloud', '📨': 'busta', '🔐': 'occhio',
+  '🔒': 'lucchetto', '🔍': 'lente', '🔎': 'lente', '❤️': 'cuore', '🫀': 'battito', '⏱️': 'crono', '⏱': 'crono', '⏸': 'pausa', '🔔': 'campana', '✈️': 'aereo', '🎈': 'mongolfiera', '🛰️': 'satellite',
+  '📉': 'grafico', '🔬': 'analisi', '🧩': 'griglia', '🗂️': 'griglia', '🎨': 'tavolozza', '🔢': 'numeri', '🧮': 'numeri', '🚦': 'semaforo', '🧭': 'bussola', '👆': 'tocco', '👉': 'tocco',
+  '🧱': 'blocchi', '🏷️': 'etichetta', '🔑': 'chiave', '🚧': 'avviso', '🧠': 'stella', '💪': 'batteria', '📍': 'luogo', '🔗': 'link', '💾': 'disco' };
+const FACES = { '😫': 1, '😕': 2, '😐': 3, '🙂': 4, '😄': 5 };
+const DOTS = { '🟢': '#1f9d55', '🟠': '#d98a00', '🔴': '#d64545', '🟣': '#7b3fbf' };
+const EMO_RE = new RegExp(`(${[...Object.keys(EMO), ...Object.keys(FACES), ...Object.keys(DOTS)].map(k => k.replace(/\uFE0F/g, '')).sort((a, b) => b.length - a.length).join('|')})\uFE0F?`, 'gu');
+const emoHtml = e => { const k = e.replace(/\uFE0F/g, ''), n = Object.keys(EMO).find(x => x.replace(/\uFE0F/g, '') === k);
+  return n ? ico(EMO[n]) : FACES[k] ? feelIco(FACES[k]).replace('class="feel-ico"', 'class="ki"') : DOTS[k] ? `<i class="vd" style="--c:${DOTS[k]}"></i>` : e; };
+function kairosIcons(root) {
+  const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT), list = [];
+  for (let n = w.nextNode(); n; n = w.nextNode()) { EMO_RE.lastIndex = 0; if (EMO_RE.test(n.nodeValue)) list.push(n); }
+  for (const n of list) {
+    const span = document.createElement('span');
+    span.innerHTML = n.nodeValue.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c])).replace(EMO_RE, emoHtml);
+    n.replaceWith(...span.childNodes);
+  }
+}
 const secOf = el => el?.closest?.('section.g') || null;
 
 function setOpen(sec, open) {
@@ -22,6 +47,7 @@ export function guideGo(root, id, offset = () => 0) {
 export function initGuide(root, { offset = () => 0 } = {}) {
   if (!root || root.dataset.ready) return;
   root.dataset.ready = '1';
+  kairosIcons(root);
   root.querySelectorAll('section.g').forEach(sec => {
     const h = sec.querySelector(':scope > h2');
     if (!h) return;

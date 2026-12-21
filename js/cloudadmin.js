@@ -1,6 +1,7 @@
 // KAIROS Cloud – vista dell'amministratore (in Impostazioni): utenti, accessi, impostazioni di KAIROS e uso dell'app.
 // Solo lettura: niente si cambia negli account degli altri.
 import { GOAL_TYPES, GOAL_STYLES } from './plan.js';
+import { ico } from './icons.js';
 
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const D = 864e5;
@@ -48,7 +49,7 @@ function syncHtml(r) {
   const w = (lbl, x) => [lbl, x?.n ? `<span style="color:${x.n >= 20 ? '#1f9d55' : x.n >= 8 ? '#d98a00' : '#d64545'}">${x.n}/28 giorni</span> · ultimo ${dShort(x.last)}` : '<span style="color:#d64545">non arriva</span>'];
   const rows = [
     ['Ultima riuscita', `<span style="color:${sy.c}">${d.lastSync ? when(d.lastSync) : 'mai'}</span>`],
-    d.err && [errAfter ? '⚠️ Errore dopo' : 'Ultimo errore (poi risolto)', `${when(d.err.at)} · ${esc(d.err.msg)}${d.err.net ? ' (rete o proxy)' : ''}`],
+    d.err && [errAfter ? `${ico('avviso')} Errore dopo` : 'Ultimo errore (poi risolto)', `${when(d.err.at)} · ${esc(d.err.msg)}${d.err.net ? ' (rete o proxy)' : ''}`],
     ['Uscite', `${d.rides} · ultima ${dShort(d.lastRide)}`],
     w('Sonno', d.sleep), w('HRV', d.hrv), w('FC a riposo', d.rhr),
     ['Readiness', d.ready ? 'calcolata' : '<span style="color:#d64545">non calcolata (mancano dati)</span>'],
@@ -112,7 +113,7 @@ function healthHtml(days) {
   const row = (lbl, vals, c, f) => `<div class="ca-hr"><span>${lbl}</span>${spark(vals, c, f)}</div>`;
   return (shared ? andamentoHtml(l) : '') + (shared ? row('Readiness', col('ready'), '#2f6fde', v => Math.round(v)) + row('Sonno', col('sleep'), '#7a5cc7', v => `${Math.floor(v)}h${String(Math.round(v % 1 * 60)).padStart(2, '0')}`)
       + row('HRV', col('hrv'), '#1f9d55', v => `${Math.round(v)} ms`) + row('FC a riposo', col('rhr'), '#d64545', v => `${Math.round(v)} bpm`)
-    : '<p class="hint">🔒 Readiness, sonno, HRV e FC a riposo: l\'atleta non li condivide.</p>')
+    : `<p class="hint">${ico('lucchetto')} Readiness, sonno, HRV e FC a riposo: l'atleta non li condivide.</p>`)
     + row('Fitness', col('ctl'), '#2f6fde', v => Math.round(v)) + row('Forma', tsb, '#d98a00', v => Math.round(v));
 }
 
@@ -162,7 +163,7 @@ function usageHtml(list, names) {
   const max = Math.max(1, ...tabs.map(([, n]) => n));
   const bars = tabs.map(([l, n]) => `<div class="ca-bar"><span>${l}</span><i style="width:${Math.max(3, Math.round(n / max * 100))}%"></i><b>${n}</b></div>`).join('');
   const acts = [['Sincronizzazioni', tot.sync], ['Allenamenti confermati (OK)', tot.ok], ['Caricati su intervals', tot.upload], ['Modificati nel Piano', tot.edit],
-    ['Workout in calendario modificati', tot.wkedit], ['🏠/🌳 scelti', tot.io], ['Scarichi anticipati', tot.deload]].filter(([, n]) => n > 0);
+    ['Workout in calendario modificati', tot.wkedit], [`${ico('casa')}/${ico('albero')} scelti`, tot.io], ['Scarichi anticipati', tot.deload]].filter(([, n]) => n > 0);
   return `<p class="hint">Dal ${when(since)} · ${list.length === 1 ? '1 dispositivo' : `${list.length} dispositivi`}: ${list.map(u => esc(u.device || '?')).join(', ')}</p>
     ${bars ? `<div class="ca-bars">${bars}</div>` : ''}
     ${acts.length ? `<dl class="ca-dl">${acts.map(([k, n]) => `<dt>${k}</dt><dd>${n}</dd>`).join('')}</dl>` : '<p class="hint">Nessuna azione nel Piano.</p>'}
@@ -173,15 +174,15 @@ function usageHtml(list, names) {
 export function userHtml(r, names = {}) {
   const p = r.prefs?.data || {};
   const pl = p.plan || {};
-  const planRows = [['Settimana: giorni modificati', pl.mod], ['Confermati (OK)', pl.ok], ['Già caricati', pl.sent], ['«Non posso»', pl.skip], ['🏠/🌳 scelti', pl.io],
+  const planRows = [['Settimana: giorni modificati', pl.mod], ['Confermati (OK)', pl.ok], ['Già caricati', pl.sent], ['«Non posso»', pl.skip], [`${ico('casa')}/${ico('albero')} scelti`, pl.io],
     ['Scarichi anticipati (anno)', (p.deloads || []).length], ['Carichi al posto dello scarico', (p.noDeloads || []).length]].filter(([, n]) => n > 0);
   const acc = (r.access || []).map(a => `<li><b>${when(a.at)}</b> ${esc(a.device || '')}${a.version ? ` · ${esc(a.version)}` : ''}${a.country ? ` · ${esc(a.country)}` : ''}${a.kind === 'login' ? ' · <em>primo accesso</em>' : ''}</li>`).join('');
-  return `<div class="ca-sec"><h4>🔄 Sincronizzazione</h4>${syncHtml(r)}</div>
-    <div class="ca-sec"><h4>❤️ Come sta · 28 giorni</h4>${healthHtml(r.days)}</div>
-    <div class="ca-sec"><h4>🎯 Obiettivo</h4>${goalHtml(p.goal)}</div>
-    <div class="ca-sec"><h4>📅 Piano</h4>${planRows.length ? `<dl class="ca-dl">${planRows.map(([k, n]) => `<dt>${k}</dt><dd>${n}</dd>`).join('')}</dl>` : '<p class="hint">Nessuna modifica da oggi in poi.</p>'}</div>
-    <div class="ca-sec"><h4>📊 Uso dell'app</h4>${usageHtml(r.usage, names)}</div>
-    <div class="ca-sec"><h4>⚙️ Altro</h4><dl class="ca-dl">
+  return `<div class="ca-sec"><h4>${ico('sync')} Sincronizzazione</h4>${syncHtml(r)}</div>
+    <div class="ca-sec"><h4>${ico('cuore')} Come sta · 28 giorni</h4>${healthHtml(r.days)}</div>
+    <div class="ca-sec"><h4>${ico('bersaglio')} Obiettivo</h4>${goalHtml(p.goal)}</div>
+    <div class="ca-sec"><h4>${ico('calendario')} Piano</h4>${planRows.length ? `<dl class="ca-dl">${planRows.map(([k, n]) => `<dt>${k}</dt><dd>${n}</dd>`).join('')}</dl>` : '<p class="hint">Nessuna modifica da oggi in poi.</p>'}</div>
+    <div class="ca-sec"><h4>${ico('barre')} Uso dell'app</h4>${usageHtml(r.usage, names)}</div>
+    <div class="ca-sec"><h4>${ico('regolazioni')} Altro</h4><dl class="ca-dl">
       <dt>FTP</dt><dd>${p.ftp ? `${p.ftp} W` : '–'}</dd>
       <dt>Accesso a intervals</dt><dd>${p.login === 'oauth' ? 'Accedi con intervals' : p.login === 'chiave' ? 'chiave API' : '–'}</dd>
       <dt>Tema</dt><dd>${esc({ auto: 'automatico', light: 'chiaro', dark: 'scuro' }[p.theme] || 'automatico')}</dd>
@@ -189,5 +190,5 @@ export function userHtml(r, names = {}) {
       <dt>Impostazioni inviate</dt><dd>${when(r.prefs?.updated)}</dd>
       ${r.user?.first && r.user.first < r.user.created ? `<dt>Usa KAIROS da</dt><dd>${new Date(r.user.first).toLocaleDateString('it-IT', { day: 'numeric', month: 'short', year: 'numeric' })} (stima)</dd>` : ''}
       <dt>Primo accesso a Kloud</dt><dd>${when(r.user?.created)}</dd></dl></div>
-    <div class="ca-sec"><h4>🕑 Ultimi accessi</h4>${acc ? `<ul class="ca-acc">${acc}</ul>` : '<p class="hint">Nessuno.</p>'}</div>`;
+    <div class="ca-sec"><h4>${ico('orologio')} Ultimi accessi</h4>${acc ? `<ul class="ca-acc">${acc}</ul>` : '<p class="hint">Nessuno.</p>'}</div>`;
 }

@@ -2,6 +2,7 @@
 // dalle tue uscite precedenti e dal tuo carico. Ogni scheda si nasconde se mancano i dati che le servono.
 import { POWER_ZONES, hrAtPower, hrPowerBins, startOfDay } from './metrics.js';
 import { movingWatts, movingClock, mondayOf } from './calendar.js';
+import { ico } from './icons.js';
 
 const D = 864e5;
 const $ = id => document.getElementById(id);
@@ -378,7 +379,7 @@ function drawVs(ctx, W, sec, hr) {
   const wks = Math.round((a.date - old.a.date) / (7 * D));
   const avg = k => prev.reduce((t, x) => t + (k === 'ef' ? ef(x) : x[k]), 0) / prev.length;
   const dW = me.w - avg('w'), dH = me.h - avg('h'), dE = (ef(me) / avg('ef') - 1) * 100;
-  const hot = x => (!a.indoor && x.temp != null && me.temp != null && Math.abs(x.temp - me.temp) >= 8 ? ` <i class="ra-t" title="Temperatura molto diversa da oggi">🌡 ${Math.round(x.temp)}°</i>` : '');
+  const hot = x => (!a.indoor && x.temp != null && me.temp != null && Math.abs(x.temp - me.temp) >= 8 ? ` <i class="ra-t" title="Temperatura molto diversa da oggi">${ico('termometro')} ${Math.round(x.temp)}°</i>` : '');
   const mid = Math.round((band[0] + band[1]) / 2);
   const title = `<b>a ${mid} W</b> · ${ref.reps ? 'i watt delle ripetute' : 'i watt che hai tenuto più a lungo'} · ${a.indoor ? 'sui rulli' : 'su strada'}`;
   let html = `<div class="ra-line"><span>${title}</span></div>`

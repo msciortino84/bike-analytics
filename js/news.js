@@ -1,3 +1,4 @@
+import { ico } from './icons.js';
 // Novità dopo un aggiornamento (riquadro in sovraimpressione, una volta per versione su ogni dispositivo) e barra
 // "È disponibile una nuova versione" se l'app è aperta mentre esce un aggiornamento.
 // A ogni versione con novità per gli atleti si aggiunge una voce in cima a NEWS (2–3 punti brevi).
@@ -47,7 +48,7 @@ export function showNews(appVersion, { existingUser = false } = {}) {
   const ov = document.createElement('div');
   ov.className = 'news-ov';
   ov.innerHTML = `<div class="news" role="dialog" aria-modal="true" aria-labelledby="newsTitle">
-    <h3 id="newsTitle">🎉 Novità della ${list[0].v}</h3><div class="news-s">KAIROS si è aggiornata${list.length > 1 ? `: ecco le ultime novità` : ''}</div>
+    <h3 id="newsTitle">${ico('stella')} Novità della ${list[0].v}</h3><div class="news-s">KAIROS si è aggiornata${list.length > 1 ? `: ecco le ultime novità` : ''}</div>
     <ul>${list.flatMap(n => n.items).map(t => `<li>${t}</li>`).join('')}</ul>
     <button class="primary news-ok">Ho capito</button></div>`;
   const close = () => { ov.classList.add('out'); setTimeout(() => ov.remove(), 180); document.removeEventListener('keydown', esc); };
