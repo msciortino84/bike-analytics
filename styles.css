@@ -1613,6 +1613,7 @@ body.nav-mini #mainNav button { position: relative; }
 .wo-rest .wo-go { margin-left: auto; font-size: 22px; line-height: 1; color: var(--muted); }
 .wo-rest:hover .wo-go { color: var(--accent); }
 .wo-body [data-wo-plan] { display: block; margin-top: 8px; }
+.fr-findme { margin-top: 10px; }
 .fr-priv { display: inline-block; margin-top: 10px; font-size: 13.5px; color: var(--accent); text-decoration: none; }
 .fr-ptest { font-size: 13.5px; margin: 8px 0 0; overflow-wrap: anywhere; }
 /* Amici: Invita → cerca per nome, poi WhatsApp */

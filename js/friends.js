@@ -92,7 +92,7 @@ function findHtml(find) {
     <input id="frFindQ" type="search" placeholder="Cerca per nome, es. Luca" autocomplete="off" spellcheck="false" enterkeyhint="search" value="${esc(find.q || '')}">
     <div id="frFindRes">${findResHtml(find.res, find.q, find.err)}</div>
     <button type="button" class="fr-wa" data-fr-invite>Non lo trovi? Invia con WhatsApp 📲</button>
-    <p class="hint">Trovi solo chi usa KAIROS e ha acceso «Fammi trovare».</p></div>`;
+    <p class="hint">Trovi solo chi usa KAIROS e ha acceso «Fammi trovare per nome».</p></div>`;
 }
 export function friendsPageHtml({ me, code, friends, incoming, outgoing, metric = 'h', cmp, unit = 'w', share, err, push, find, findable }) {
   const people = [me, ...friends];
@@ -102,6 +102,7 @@ export function friendsPageHtml({ me, code, friends, incoming, outgoing, metric 
   const top = `<div class="card fr-card">
     <div class="fr-code"><div><div class="hint">Il tuo codice amico</div><span class="fr-cd">${esc(code || '…')}</span></div>
       <button type="button" class="primary${find?.open ? ' on' : ''}" data-fr-find aria-expanded="${find?.open ? 'true' : 'false'}">Invita 👥</button></div>
+    <label class="fr-sw fr-findme"><input type="checkbox" data-fr-findable${findable ? ' checked' : ''}> Fammi trovare per nome</label>
     ${findHtml(find)}
     <form class="fr-add" data-fr-form><input id="frCode" placeholder="Codice amico, es. K7P-42X" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="7" inputmode="text" enterkeyhint="send"><button type="submit">Aggiungi</button></form>
     ${err ? `<p class="fr-err">${esc(err)}</p>` : ''}${reqs}${outs}</div>`;
@@ -155,6 +156,5 @@ function shareHtml(share, findable) {
   return `<div class="card"><h3>🔐 Privacy</h3>
     ${sw('data-fr-share="health"', share.health, 'Mostra come sto oggi (Readiness, HRV, FC)')}
     ${sw('data-fr-share="kg"', share.kg, 'Mostra il peso (W/kg)')}
-    ${sw('data-fr-findable', findable, 'Fammi trovare per nome')}
     <a class="fr-priv" href="privacy.html" target="_blank" rel="noopener">Cosa vedono gli amici ›</a></div>`;
 }
