@@ -374,8 +374,8 @@ function simRide(r, mine) {
 }
 function rideDet(p, r, me) {
   const kmh = r.km && r.s ? r.km / (r.s / 3600) : null;
-  const k = [r.ap && ['Potenza media', `${r.ap} W`], r.np && ['NP', `${r.np} W`], r.if && ['IF', String(r.if.toFixed(2)).replace('.', ',')],
-    kmh && ['Velocità', `${it1(kmh)} km/h`], r.hr && ['FC media', `${r.hr} bpm`], r.cad && ['Cadenza', `${r.cad} rpm`], r.kj && ['Lavoro', `${n0(r.kj)} kJ`]].filter(Boolean);
+  const k = [r.ap && ['Pot. media', `${r.ap} W`], r.np && ['NP', `${r.np} W`], r.if && ['IF', String(r.if.toFixed(2)).replace('.', ',')],
+    kmh && ['Velocità', `${it1(kmh)} km/h`], r.hr && ['FC media', `${r.hr} bpm`], r.cad && ['Cadenza', `${r.cad} rpm`]].filter(Boolean);
   const z = Array.isArray(r.z) && r.z.some(x => x > 0) ? `<div class="fr-dt">Tempo nelle zone</div><div class="fr-zb">${r.z.map((v, i) => (v > 0 ? `<i style="flex:${v};background:${ZCOL[i]}"></i>` : '')).join('')}</div>
     <div class="fr-zl">${r.z.map((v, i) => (v > 0 ? `<span><b style="color:${ZCOL[i]}">●</b> Z${i + 1} ${v}%</span>` : '')).join('')}</div>` : '';
   const sim = p.me ? null : simRide(r, me.sim);
