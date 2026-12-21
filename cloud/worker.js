@@ -43,7 +43,8 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS push (endpoint TEXT PRIMARY KEY, user_id TEXT NOT NULL, p256dh TEXT NOT NULL, auth TEXT NOT NULL, device TEXT, created INTEGER NOT NULL)`,
   `CREATE INDEX IF NOT EXISTS push_user ON push (user_id)`,
   `CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT NOT NULL)`,
-  // chi si fa trovare per nome da chi usa KAIROS (scelta dell'utente, spenta di partenza) e le ricerche fatte (limite)
+  // «Fammi trovare per nome» è acceso per tutti: qui solo chi l'ha spento. (seek: vecchia tabella di chi l'aveva acceso, non più usata)
+  `CREATE TABLE IF NOT EXISTS hide (user_id TEXT PRIMARY KEY, created INTEGER NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS seek (user_id TEXT PRIMARY KEY, created INTEGER NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS seeks (user_id TEXT NOT NULL, at INTEGER NOT NULL)`,
 ];
@@ -194,6 +195,14 @@ async function pushTo(env, userId, msg) {
 const later = (ctx, p) => (ctx?.waitUntil ? ctx.waitUntil(p.catch(() => {})) : p.catch(() => {}));
 const nameOf = s => s.name || 'Un ciclista';
 
+// Gli atleti che segui o alleni su intervals.icu (con l'accesso dell'app, usato solo per questa richiesta e non salvato)
+async function icuFollowing(auth) {
+  if (!/^(Bearer|Basic) \S+$/.test(auth || '')) return null;
+  const r = await fetch(`${ICU}/athletes`, { headers: { Authorization: auth, Accept: 'application/json' } });
+  if (!r.ok) return null;
+  const a = await r.json().catch(() => null);
+  return Array.isArray(a) ? a.filter(x => x?.id).slice(0, 500).map(x => ({ id: String(x.id), name: clip(x.name || [x.firstname, x.lastname].filter(Boolean).join(' '), 80) })) : null;
+}
 const routes = {
   // Accesso: { athleteId, device, version } + intestazione X-Icu-Auth → { token, user }
   'POST /v1/login': async (req, env) => {
@@ -248,13 +257,13 @@ const routes = {
     const parse = t => { try { return JSON.parse(t); } catch { return null; } };
     const friends = results.map(r => ({ id: r.id, name: r.name, state: r.status === 'ok' ? 'ok' : r.a === s.id ? 'out' : 'in', since: r.created,
       ...(r.status === 'ok' && r.data ? { stats: { updated: r.updated, data: parse(r.data) } } : {}) }));
-    const seen = await env.DB.prepare('SELECT 1 AS y FROM seek WHERE user_id = ?').bind(s.id).first();
-    return [200, { code: code.slice(0, 3) + '-' + code.slice(3), friends, findable: !!seen }];
+    const hid = await env.DB.prepare('SELECT 1 AS y FROM hide WHERE user_id = ?').bind(s.id).first();
+    return [200, { code: code.slice(0, 3) + '-' + code.slice(3), friends, findable: !hid }];
   },
   // Fammi trovare per nome (sì / no)
   'POST /v1/findable': async (req, env, s) => {
     const b = await body(req);
-    await env.DB.prepare(b.on ? 'INSERT INTO seek (user_id, created) VALUES (?, ?) ON CONFLICT(user_id) DO NOTHING' : 'DELETE FROM seek WHERE user_id = ? AND ? > 0').bind(s.id, Date.now()).run();
+    await env.DB.prepare(b.on ? 'DELETE FROM hide WHERE user_id = ? AND ? > 0' : 'INSERT INTO hide (user_id, created) VALUES (?, ?) ON CONFLICT(user_id) DO NOTHING').bind(s.id, Date.now()).run();
     return [200, { findable: !!b.on }];
   },
   // Cerca per nome tra chi si fa trovare: ?q= almeno 3 lettere → al massimo 10 persone, con lo stato dell'amicizia
@@ -266,16 +275,24 @@ const routes = {
     if (n.n >= MAX_SEEKS) return [429, { error: 'troppe ricerche: riprova tra qualche minuto' }];
     await env.DB.batch([env.DB.prepare('INSERT INTO seeks (user_id, at) VALUES (?, ?)').bind(s.id, now), env.DB.prepare('DELETE FROM seeks WHERE at < ?').bind(now - 600e3)]);
     const like = '%' + q.replace(/[\\%_]/g, c => '\\' + c) + '%';
-    const { results } = await env.DB.prepare(`SELECT u.id, u.name, f.a, f.status FROM seek k JOIN users u ON u.id = k.user_id
+    const { results } = await env.DB.prepare(`SELECT u.id, u.name, f.a, f.status FROM users u
         LEFT JOIN friends f ON (f.a = ? AND f.b = u.id) OR (f.b = ? AND f.a = u.id)
-      WHERE u.id != ? AND u.name LIKE ? ESCAPE '\\' ORDER BY u.name LIMIT 10`).bind(s.id, s.id, s.id, like).all();
+      WHERE u.id != ? AND u.id NOT IN (SELECT user_id FROM hide) AND u.name LIKE ? ESCAPE '\\' ORDER BY u.name LIMIT 10`).bind(s.id, s.id, s.id, like).all();
     return [200, { people: results.map(r => ({ id: r.id, name: r.name, state: !r.status ? null : r.status === 'ok' ? 'ok' : r.a === s.id ? 'out' : 'in' })) }];
   },
   // Richiesta di amicizia col codice dell'altro: { code }. Se l'altro aveva già chiesto a me, diventiamo amici subito.
   'POST /v1/friends/add': async (req, env, s, ctx) => {
     const b = await body(req), now = Date.now(), code = cleanCode(b.code);
     // dall'elenco «Cerca per nome»: { id } di chi si fa trovare
-    const t = b.id != null ? await env.DB.prepare('SELECT user_id FROM seek WHERE user_id = ?').bind(String(b.id)).first() : await (async () => {
+    const t = b.id != null ? await (async () => {
+      const id = String(b.id);
+      const u = await env.DB.prepare('SELECT u.id AS user_id, (SELECT 1 FROM hide h WHERE h.user_id = u.id) AS hid FROM users u WHERE u.id = ?').bind(id).first();
+      if (!u) return null;
+      if (!u.hid) return u;
+      // non si fa trovare per nome: va bene se siete collegati su intervals (lo segui o lo alleni)
+      const list = await icuFollowing(req.headers.get('X-Icu-Auth'));
+      return list?.some(a => a.id === id) ? u : null;
+    })() : await (async () => {
       const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM tries WHERE user_id = ? AND at > ?').bind(s.id, now - 3600e3).first();
       if (n.n >= 10) return 'limit';
       return code ? env.DB.prepare('SELECT user_id FROM codes WHERE code = ?').bind(code).first() : null;
@@ -326,6 +343,20 @@ const routes = {
     await env.DB.prepare('INSERT INTO stats (user_id, updated, data) VALUES (?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET updated = excluded.updated, data = excluded.data').bind(s.id, Date.now(), dj).run();
     return [200, { ok: true }];
   },
+  // Gli atleti che segui su intervals, con chi usa già KAIROS (e a che punto è l'amicizia). Intestazione X-Icu-Auth.
+  'POST /v1/people/icu': async (req, env, s) => {
+    const list = await icuFollowing(req.headers.get('X-Icu-Auth'));
+    if (!list) return [502, { error: 'intervals non dà l\'elenco degli atleti che segui' }];
+    const others = list.filter(a => a.id !== s.id);
+    const known = new Map();
+    for (let i = 0; i < others.length; i += 90) {
+      const ids = others.slice(i, i + 90).map(a => a.id);
+      const { results } = await env.DB.prepare(`SELECT u.id, f.a, f.status FROM users u LEFT JOIN friends f ON (f.a = ? AND f.b = u.id) OR (f.b = ? AND f.a = u.id)
+        WHERE u.id IN (${ids.map(() => '?').join(',')})`).bind(s.id, s.id, ...ids).all();
+      for (const r of results) known.set(r.id, !r.status ? null : r.status === 'ok' ? 'ok' : r.a === s.id ? 'out' : 'in');
+    }
+    return [200, { people: others.map(a => ({ id: a.id, name: a.name, kairos: known.has(a.id), state: known.get(a.id) ?? null })) }];
+  },
   // Notifiche: la chiave pubblica che il browser vuole per iscriversi
   'GET /v1/push/key': async (req, env) => [200, { key: (await vapid(env)).pub }],
   // Iscrive questo dispositivo: { sub: { endpoint, keys: { p256dh, auth } }, device }
@@ -354,7 +385,7 @@ const routes = {
   },
   // Cancella tutto di sé: utente, sessioni, accessi, amicizie e valori per gli amici
   'DELETE /v1/me': async (req, env, s) => {
-    await env.DB.batch(['access', 'sessions', 'usage', 'profile', 'diag', 'days', 'codes', 'tries', 'stats', 'push', 'seek', 'seeks'].map(t => env.DB.prepare(`DELETE FROM ${t} WHERE user_id = ?`).bind(s.id))
+    await env.DB.batch(['access', 'sessions', 'usage', 'profile', 'diag', 'days', 'codes', 'tries', 'stats', 'push', 'seek', 'seeks', 'hide'].map(t => env.DB.prepare(`DELETE FROM ${t} WHERE user_id = ?`).bind(s.id))
       .concat(env.DB.prepare('DELETE FROM friends WHERE a = ? OR b = ?').bind(s.id, s.id), env.DB.prepare('DELETE FROM users WHERE id = ?').bind(s.id)));
     return [200, { ok: true }];
   },

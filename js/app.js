@@ -14,14 +14,14 @@ import { renderAnalysis, goalCard, powerCurveCard, fitCP } from './analysis.js';
 import { drawRideAnalysis } from './rideana.js';
 import { roadFactor } from './road.js';
 import { cloudDevice, cloudReady, cloudOn, cloudUser, cloudHello, cloudForget, cloudSetOff, cloudDeleteMe, cloudCount, cloudAdminUsers, cloudAdminUser, cloudDaily, cloudHealth, setCloudHealth,
-  friendsCached, cloudFriends, cloudFriendAdd, cloudFriendAddId, cloudPeople, cloudFindable, cloudFriendAccept, cloudFriendRemove, frShare, setFrShare, cloudStats,
+  friendsCached, cloudFriends, cloudFriendAdd, cloudFriendAddId, cloudIcuPeople, cloudPeople, cloudFindable, cloudFriendAccept, cloudFriendRemove, frShare, setFrShare, cloudStats,
   pushSupported, pushOn, cloudPushOn, cloudPushOff, cloudPushTest, cloudPushCheck } from './cloud.js';
 import { friendsCardHtml, friendsPageHtml, findResHtml, mondayIso, frCodeFormat } from './friends.js';
 import { usersHtml, userHtml } from './cloudadmin.js';
 import { initGuide, guideGo } from './guide.js';
 import { habits, renderHabits, buildPlan, tssRate, setRoad, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange, blockWindow } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v375.06';
+const APP_VERSION = 'v376';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -493,7 +493,7 @@ function openPlanDay(key) {
 // ---------- Amici ----------
 // La pagina e la scheda si disegnano subito con l'ultima risposta salvata; poi si chiede al cloud (al massimo ogni 2 minuti,
 // subito aprendo la pagina). Se il cloud non conosce ancora gli amici (Worker da aggiornare) la pagina lo dice.
-const frUi = { metric: 'h', cmp: null, unit: 'w', err: '', at: 0, busy: false, pushBusy: false, ptest: '', pdiag: '', find: { open: false, q: '', res: null, err: '' } };
+const frUi = { metric: 'h', cmp: null, unit: 'w', err: '', at: 0, busy: false, pushBusy: false, ptest: '', pdiag: '', find: { open: false, q: '', res: null, err: '', icu: null, icuErr: '', icuAt: 0 } };
 function frPeople() {
   const c = friendsCached();
   const fr = c?.friends || [];
@@ -555,12 +555,12 @@ async function frInvite() {
 $('friendsPage').onclick = async e => {
   const t = e.target.closest('button'); if (!t) return;
   if (t.matches('[data-fr-invite]')) return frInvite();
-  if (t.matches('[data-fr-find]')) { frUi.find.open = !frUi.find.open; drawFriends(); if (frUi.find.open) $('frFindQ')?.focus(); return; }
+  if (t.matches('[data-fr-find]')) { frUi.find.open = !frUi.find.open; drawFriends(); if (frUi.find.open) frIcuLoad(); return; }
   if (t.dataset.frAsk) {
     t.disabled = true;
-    try { const r = await cloudFriendAddId(t.dataset.frAsk); frUi.err = ''; status(r.state === 'ok' ? `Ora tu e ${r.friend?.name || 'il tuo amico'} siete amici.` : `Richiesta inviata a ${r.friend?.name || 'il tuo amico'}: quando accetta, lo vedi qui.`); }
+    try { const r = await cloudFriendAddId(t.dataset.frAsk, icuAuth(settings)); frUi.err = ''; status(r.state === 'ok' ? `Ora tu e ${r.friend?.name || 'il tuo amico'} siete amici.` : `Richiesta inviata a ${r.friend?.name || 'il tuo amico'}: quando accetta, lo vedi qui.`); }
     catch (er) { frUi.find.err = er.message; }
-    await frFindRun(); return refreshFriends(true);
+    await frIcuLoad(true); await frFindRun(); return refreshFriends(true);
   }
   if (t.matches('[data-fr-ptest]')) {
     t.disabled = true;
@@ -590,7 +590,17 @@ async function frFindRun() {
   f.err = '';
   if (q.replace(/[^\p{L}\p{N}]/gu, '').length < 3) f.res = null;
   else try { const r = await cloudPeople(q); if (q === f.q.trim()) f.res = r; } catch (e) { f.err = e.message; f.res = null; }
-  if ($('frFindRes')) $('frFindRes').innerHTML = findResHtml(f.res, f.q, f.err);
+  frFindDraw();
+}
+const frFindDraw = () => { if ($('frFindRes')) $('frFindRes').innerHTML = findResHtml(frUi.find); };
+// gli atleti che segui su intervals: si chiedono aprendo «Invita» (al massimo ogni 5 minuti, subito dopo un invito)
+async function frIcuLoad(force = false) {
+  const f = frUi.find;
+  if (!force && f.icu && Date.now() - f.icuAt < 300e3) return frFindDraw();
+  f.icuErr = '';
+  try { f.icu = await cloudIcuPeople(icuAuth(settings)); f.icuAt = Date.now(); }
+  catch (e) { f.icu = f.icu || []; f.icuErr = e.status === 404 ? 'La lista di intervals arriva con il prossimo aggiornamento del cloud.' : 'Non riesco a leggere gli atleti che segui su intervals: cerca per nome.'; }
+  frFindDraw();
 }
 $('friendsPage').addEventListener('input', e => {
   if (e.target.id !== 'frFindQ') return;

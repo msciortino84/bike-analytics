@@ -1627,3 +1627,5 @@ body.nav-mini #mainNav button { position: relative; }
 .fr-wa { display: block; width: 100%; margin: 10px 0 0; }
 .fr-find .hint { margin: 6px 0 0; }
 .fr-code button.on { filter: brightness(.9); }
+.fr-sub { font-size: 12px; font-weight: 650; color: var(--muted); margin: 8px 0 0; text-transform: uppercase; letter-spacing: .04em; }
+.fr-find .fr-row .fr-wa-s { margin: 0; padding: 6px 10px; background: transparent; border: 1px solid var(--line); border-radius: 8px; color: var(--text); white-space: nowrap; }

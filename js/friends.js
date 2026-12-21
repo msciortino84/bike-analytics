@@ -75,24 +75,37 @@ export function frCodeFormat(v, { typing = true } = {}) {
   const raw = m ? m[1] + m[2] : t.replace(/[^A-Z0-9]/g, '').slice(0, 6);
   return raw.length > 3 || (raw.length === 3 && typing) ? `${raw.slice(0, 3)}-${raw.slice(3)}` : raw;
 }
-// Ricerca per nome (si apre con «Invita»): risultati con il pulsante giusto per ognuno
-export function findResHtml(list, q, err) {
-  if (err) return `<p class="fr-err">${esc(err)}</p>`;
-  if (!list) return q ? '<p class="hint">Scrivi almeno 3 lettere.</p>' : '';
-  if (!list.length) return '<p class="hint">Nessuno con questo nome tra chi si fa trovare. Mandagli il codice qui sotto.</p>';
-  const btn = p => p.state === 'ok' ? '<span class="fr-st">Già amici</span>'
-    : p.state === 'out' ? '<span class="fr-st">Richiesta inviata</span>'
-      : p.state === 'in' ? `<button type="button" class="primary" data-fr-acc="${esc(p.id)}">Accetta</button>`
-        : `<button type="button" class="primary" data-fr-ask="${esc(p.id)}">Invita</button>`;
-  return list.map(p => `<div class="fr-row">${av(p)}<div class="fr-nm"><b>${esc(p.name || p.id)}</b></div>${btn(p)}</div>`).join('');
+// «Invita»: gli atleti che segui su intervals (chi usa KAIROS in cima) più chi si fa trovare per nome.
+// Chi usa KAIROS: Invita (o Accetta / già amici); gli altri: il link con WhatsApp.
+const FIND_MAX = 30;
+export function findResHtml({ q = '', res = null, icu = null, err = '', icuErr = '' } = {}) {
+  const ql = q.trim().toLowerCase(), letters = ql.replace(/[^\p{L}\p{N}]/gu, '').length;
+  const fromIcu = (icu || []).filter(p => !ql || String(p.name || '').toLowerCase().includes(ql));
+  const seen = new Set(fromIcu.map(p => p.id));
+  const all = [...fromIcu, ...(res || []).filter(p => !seen.has(p.id)).map(p => ({ ...p, kairos: true }))]
+    .sort((a, b) => (b.kairos - a.kairos) || String(a.name || '').localeCompare(String(b.name || ''), 'it'));
+  const btn = p => !p.kairos ? '<button type="button" class="fr-wa-s" data-fr-invite title="Non usa KAIROS: mandagli il link">📲 Invita</button>'
+    : p.state === 'ok' ? '<span class="fr-st">Già amici</span>'
+      : p.state === 'out' ? '<span class="fr-st">Richiesta inviata</span>'
+        : p.state === 'in' ? `<button type="button" class="primary" data-fr-acc="${esc(p.id)}">Accetta</button>`
+          : `<button type="button" class="primary" data-fr-ask="${esc(p.id)}">Invita</button>`;
+  const row = p => `<div class="fr-row">${av(p)}<div class="fr-nm"><b>${esc(p.name || p.id)}</b><small>${p.kairos ? 'usa KAIROS' : 'non usa ancora KAIROS'}</small></div>${btn(p)}</div>`;
+  const msg = [];
+  if (err) msg.push(`<p class="fr-err">${esc(err)}</p>`);
+  if (icu === null && !icuErr) msg.push('<p class="hint">Carico gli atleti che segui su intervals…</p>');
+  if (icuErr) msg.push(`<p class="hint">${esc(icuErr)}</p>`);
+  if (!all.length && ql) msg.push(`<p class="hint">${letters < 3 ? 'Nessuno tra chi segui: scrivi almeno 3 lettere per cercare tra chi usa KAIROS.' : 'Nessuno con questo nome. Mandagli il link con WhatsApp qui sotto.'}</p>`);
+  const head = all.length && !ql ? '<div class="fr-sub">Atleti che segui su intervals</div>' : '';
+  const more = all.length > FIND_MAX ? `<p class="hint">…e altri ${all.length - FIND_MAX}: scrivi il nome.</p>` : '';
+  return msg.join('') + head + all.slice(0, FIND_MAX).map(row).join('') + more;
 }
 function findHtml(find) {
   if (!find?.open) return '';
   return `<div class="fr-find">
     <input id="frFindQ" type="search" placeholder="Cerca per nome, es. Luca" autocomplete="off" spellcheck="false" enterkeyhint="search" value="${esc(find.q || '')}">
-    <div id="frFindRes">${findResHtml(find.res, find.q, find.err)}</div>
+    <div id="frFindRes">${findResHtml(find)}</div>
     <button type="button" class="fr-wa" data-fr-invite>Non lo trovi? Invia con WhatsApp 📲</button>
-    <p class="hint">Trovi solo chi usa KAIROS e ha acceso «Fammi trovare per nome».</p></div>`;
+    <p class="hint">Trovi chi segui su intervals e chi usa KAIROS (tranne chi ha spento «Fammi trovare per nome»).</p></div>`;
 }
 export function friendsPageHtml({ me, code, friends, incoming, outgoing, metric = 'h', cmp, unit = 'w', share, err, push, find, findable }) {
   const people = [me, ...friends];
