@@ -1695,3 +1695,4 @@ body.nav-mini #mainNav button { position: relative; }
 #tab-cme .card > h3 { margin: 0 0 6px; font-size: 15px; }
 /* Kloud: la K con i colori di KAIROS (come l'anello del logo) */
 .kk { font-weight: 900; font-size: 1.18em; line-height: 1; background: linear-gradient(135deg, #1f9d55 15%, #2f6fde 38%, #7b3fbf 52%, #d64545 66%, #d98a00 85%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+#cloudState { white-space: pre-line; }

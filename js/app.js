@@ -23,7 +23,7 @@ import { devicesHtml, bugHtml, reportsHtml, pushHtml, syncMeHtml } from './cloud
 import { initGuide, guideGo } from './guide.js';
 import { habits, renderHabits, buildPlan, tssRate, setRoad, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange, blockWindow } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v377.06';
+const APP_VERSION = 'v377.07';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -500,7 +500,7 @@ function drawCloud() {
   $('cmAv').textContent = con && ini ? ini : '☁️'; $('cmAv').classList.toggle('on', con);
   $('cmName').textContent = con ? (u.name || u.id) : 'Kloud';
   const since = u?.since ? new Date(u.since).toLocaleDateString('it-IT', { month: 'long', year: 'numeric' }) : '';
-  $('cloudState').textContent = !on ? 'Su questo dispositivo il cloud non registra nulla.' : u ? `${u.admin ? 'Amministratore' : 'Utente'}${since ? ` da ${since}` : ' KAIROS'}${u.n > 1 ? ` · ${u.n} accessi` : ''}` : 'Collegamento in corso…';
+  $('cloudState').textContent = !on ? 'Su questo dispositivo il cloud non registra nulla.' : u ? `${u.admin ? 'Amministratore' : 'Utente'}${since ? ` da ${since}` : ' KAIROS'}${u.n > 1 ? `\n${u.n} accessi` : ''}` : 'Collegamento in corso…';
   $('cmPill').textContent = con ? 'Collegato' : on ? '…' : 'Scollegato'; $('cmPill').classList.toggle('on', con);
   // «come sto» all'amministratore: non serve all'amministratore stesso
   $('cmShare').hidden = !con || !!u.admin;
