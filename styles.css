@@ -1641,7 +1641,13 @@ body.nav-mini #mainNav button { position: relative; }
 .fr-pw td.fr-best { color: #1f9d55; font-weight: 700; }
 .fr-sw { color: var(--text); display: flex; flex-direction: row; align-items: center; justify-content: flex-start; gap: 8px; margin: 8px 0 0; font-size: 14px; text-align: left; }
 .fr-sw input { flex: none; width: 18px; height: 18px; margin: 0; }
-@media (min-width: 900px) { #friendsPage { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; align-items: start; } #friendsPage > .card { margin-bottom: 14px; } }
+@media (min-width: 900px) { #friendsPage { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; align-items: stretch; } #friendsPage > .card { margin-bottom: 14px; } #friendsPage > .fr-wide { grid-column: 1 / -1; }
+  .fr-rides { display: grid; grid-template-columns: 1fr 1fr; column-gap: 28px; } .fr-rides > .fr-ride:nth-child(2) { border-top: 0; } }
+/* Amici: una sola scelta di chi confrontare, in alto */
+.fr-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding-top: 10px; padding-bottom: 10px; }
+.fr-bar .fr-dt { margin: 0; }
+.fr-bar .fr-pick { margin: 0; }
+.fr-rides > .fr-ride:first-child { border-top: 0; }
 /* scheda «Oggi» nel giorno di riposo del Piano: una riga */
 .wo-rest { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 15px; }
 .wo-rest .wo-k { grid-area: auto; }
