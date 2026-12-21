@@ -25,7 +25,7 @@ import { barretta } from './barretta.js';
 import { habits, renderHabits, buildPlan, tssRate, setRoad, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange, blockWindow } from './plan.js';
 import { ico } from './icons.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v393.01';
+const APP_VERSION = 'v393.02';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -993,7 +993,11 @@ function frInviteOpen() {
   if (!c || !cloudOn() || !cloudUser()) return;
   try { localStorage.removeItem('frInvite'); } catch { /* ok */ }
   document.querySelector('#mainNav [data-tab=friends]')?.click();
-  setTimeout(() => { if ($('frCode')) { $('frCode').value = frCodeFormat(c); status('Codice amico ricevuto: tocca Aggiungi per mandare la richiesta.'); } }, 50);
+  // il campo del codice sta nella scheda «I tuoi amici» dietro Invita: la apro (anche se era chiusa) e ci porto lo sguardo
+  frUi.find.open = true;
+  try { const f = JSON.parse(localStorage.getItem('frFold')) || []; localStorage.setItem('frFold', JSON.stringify(f.filter(k => k !== 'list'))); } catch { /* ok */ }
+  drawFriends();
+  setTimeout(() => { $('frCode')?.scrollIntoView({ block: 'center' }); if ($('frCode')) { $('frCode').value = frCodeFormat(c); status('Codice amico ricevuto: tocca Aggiungi per mandare la richiesta.'); } }, 50);
 }
 
 // tornando sull'app dopo un po' conta come un nuovo accesso

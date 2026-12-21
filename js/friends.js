@@ -296,6 +296,11 @@ export function friendsPageHtml({ me, code, friends, incoming, outgoing, metric 
     ${findHtml(find)}
     <form class="fr-add" data-fr-form><input id="frCode" placeholder="Codice amico, es. K7P-42X" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="7" inputmode="text" enterkeyhint="send"><button type="submit">Aggiungi</button></form>
     ${err ? `<p class="fr-err">${esc(err)}</p>` : ''}${outs}</div>`;
+  // con almeno un amico il codice va nella scheda «I tuoi amici», compatto: Invita apre la ricerca e il campo per il codice
+  const addForm = `<form class="fr-add" data-fr-form><input id="frCode" placeholder="Codice amico, es. K7P-42X" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="7" inputmode="text" enterkeyhint="send"><button type="submit">Aggiungi</button></form>`;
+  const inv = `<div class="fr-inv"><div class="fr-code"><div class="fr-cdl"><small>Il tuo codice</small><span class="fr-cd">${esc(code || '…')}</span></div>
+      <button type="button" class="primary${find?.open ? ' on' : ''}" data-fr-find aria-expanded="${find?.open ? 'true' : 'false'}">Invita ${ico('amici')}</button></div>
+    ${find?.open ? findHtml(find) + addForm : ''}${err ? `<p class="fr-err">${esc(err)}</p>` : ''}${outs}</div>`;
   const inbox = incoming.length ? `<div class="card fr-reqs fr-wide"><h3>${ico('busta')} Richieste di amicizia <span class="nav-bdg">${incoming.length}</span></h3>${reqs}</div>` : '';
   if (!friends.length) {
     return `${inbox}${top}<div class="card"><p class="hint">Ancora nessun amico: tocca <b>Invita</b> per trovarlo.</p></div>${shareHtml(share)}`;
@@ -330,7 +335,7 @@ export function friendsPageHtml({ me, code, friends, incoming, outgoing, metric 
     .sort((a, b) => a.g.date.localeCompare(b.g.date));
   const gl = `<div class="card"><h3>${ico('bersaglio')} Obiettivi</h3>${goals.length ? goals.map(({ p, g }) => `<div class="fr-row${p.me ? ' me' : ''}">${av(p)}<div class="fr-nm"><b>${esc(g.name || 'Gara')}</b><small>${esc(shortName(p))} · ${new Date(g.date + 'T12:00').toLocaleDateString('it-IT', { day: 'numeric', month: 'short', year: 'numeric' })}</small></div>
       <span class="fr-num">${Math.round((new Date(g.date + 'T12:00').getTime() - today) / 864e5)} gg</span></div>`).join('') : '<p class="hint">Nessuna gara obiettivo in arrivo.</p>'}${friends.some(f => hid(f, 'goal')) ? `<p class="hint">${ico('lucchetto')} Non condividono la gara: ${friends.filter(f => hid(f, 'goal')).map(f => esc(shortName(f))).join(', ')}</p>` : ''}</div>`;
-  const list = `<div class="card"><h3>${ico('amici')} I tuoi amici</h3>${friends.map(f => `<div class="fr-row">${av(f)}<div class="fr-nm"><b>${esc(f.name || f.id)}</b><small>${f.updated ? `dati del ${new Date(f.updated).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' })}` : 'nessun dato ancora'}</small></div>
+  const list = `<div class="card"><h3>${ico('amici')} I tuoi amici</h3>${inv}${friends.map(f => `<div class="fr-row">${av(f)}<div class="fr-nm"><b>${esc(f.name || f.id)}</b><small>${f.updated ? `dati del ${new Date(f.updated).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' })}` : 'nessun dato ancora'}</small></div>
       <button type="button" class="linkbtn danger-link" data-fr-del="${esc(f.id)}" data-fr-what="dagli amici">Togli</button></div>`).join('')}</div>`;
   // ultime uscite di tutti (o di uno solo), dalla più recente: niente mappa né percorso
   const rpeople = chosen.filter(p => !p.me); // solo le uscite degli amici: le tue sono già in Attività
@@ -346,7 +351,7 @@ export function friendsPageHtml({ me, code, friends, incoming, outgoing, metric 
   // in cima chi sei e chi inviti, cosa e quando confronti; poi le schede nell'ordine scelto (richiudibili, si spostano dal titolo)
   const cards = { week, health, fit, weeks, yr: yearHtml(chosen, ykm, yr), pw, gl, tot: totHtml(chosen, per), rides, list, share: shareHtml(share) }, fold = frFolded(), ord = frOrder();
   const moved = ord.join() !== FR_ORDER.join();
-  return inbox + top + bar + ord.map(k => foldCard(k, cards[k], fold.has(k))).join('')
+  return inbox + bar + ord.map(k => foldCard(k, cards[k], fold.has(k))).join('')
     + `<p class="hint fr-ordhint fr-wide">Tieni premuto il titolo di una scheda per spostarla${moved ? ' · <button type="button" class="linkbtn" data-fr-ordreset>Ripristina l\'ordine</button>' : ''}.</p>`;
 }
 

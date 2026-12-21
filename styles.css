@@ -1860,3 +1860,13 @@ h2 .ki, h3 .ki, h4 .ki, .adv-group > summary .ki, .pp-t .ki { width: 1.45em; hei
 .fr-yr { display: flex; align-items: center; justify-content: center; gap: 14px; margin: 2px 0 4px; font-variant-numeric: tabular-nums; }
 .fr-yr .linkbtn { font-size: 20px; line-height: 1; padding: 2px 10px; margin: 0; text-decoration: none; }
 .fr-yr .linkbtn:disabled { opacity: .25; cursor: default; }
+/* Amici: codice e Invita in cima alla scheda «I tuoi amici», compatti */
+.fr-inv { padding: 10px 12px; margin: 0 0 6px; border-radius: 10px; background: color-mix(in srgb, var(--accent) 6%, transparent); }
+.fr-inv .fr-cdl { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.fr-inv .fr-cdl small { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.fr-inv .fr-cd { font-size: 16px; }
+.fr-inv .fr-code button { padding: 6px 12px; font-size: 14px; }
+.fr-inv .fr-find { margin-top: 10px; }
+.fr-inv .fr-add { margin-top: 10px; }
+.fr-inv .hint { margin: 8px 0 0; }
+.fr-inv .fr-wa { white-space: nowrap; font-size: 14px; }
