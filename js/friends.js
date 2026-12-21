@@ -78,9 +78,20 @@ export function frCodeFormat(v, { typing = true } = {}) {
 // «Invita»: gli atleti che segui su intervals (chi usa KAIROS in cima) più chi si fa trovare per nome.
 // Chi usa KAIROS: Invita (o Accetta / già amici); gli altri: il link con WhatsApp.
 const FIND_MAX = 30;
+// stessa ricerca del cloud: senza accenti, tutto attaccato o iniziale+cognome («GMorana» → Giuseppe Morana)
+const nmNorm = s => String(s || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+export function nameMatch(name, q) {
+  const w = nmNorm(name).split(/[^\p{L}\p{N}]+/u).filter(Boolean), qw = nmNorm(q).split(/[^\p{L}\p{N}]+/u).filter(Boolean), qc = qw.join('');
+  if (!qc) return true;
+  if (!w.length) return false;
+  if (qw.every(x => w.some(y => y.startsWith(x)))) return true;
+  const c = [w.join(''), [...w].reverse().join('')];
+  w.forEach((a, i) => w.forEach((b, j) => { if (i !== j) c.push(a[0] + b); }));
+  return c.some(x => x.includes(qc));
+}
 export function findResHtml({ q = '', res = null, icu = null, err = '', icuErr = '' } = {}) {
   const ql = q.trim().toLowerCase(), letters = ql.replace(/[^\p{L}\p{N}]/gu, '').length;
-  const fromIcu = (icu || []).filter(p => !ql || String(p.name || '').toLowerCase().includes(ql));
+  const fromIcu = (icu || []).filter(p => nameMatch(p.name, ql));
   const seen = new Set(fromIcu.map(p => p.id));
   const all = [...fromIcu, ...(res || []).filter(p => !seen.has(p.id)).map(p => ({ ...p, kairos: true }))]
     .sort((a, b) => (b.kairos - a.kairos) || String(a.name || '').localeCompare(String(b.name || ''), 'it'));
@@ -94,6 +105,7 @@ export function findResHtml({ q = '', res = null, icu = null, err = '', icuErr =
   if (err) msg.push(`<p class="fr-err">${esc(err)}</p>`);
   if (icu === null && !icuErr) msg.push('<p class="hint">Carico gli atleti che segui su intervals…</p>');
   if (icuErr) msg.push(`<p class="hint">${esc(icuErr)}</p>`);
+  if (Array.isArray(icu) && !icu.length && !icuErr) msg.push('<p class="hint">intervals non mi passa nessun atleta che segui (lo fa solo per chi l\'ha permesso). Cercalo per nome o mandagli il link.</p>');
   if (!all.length && ql) msg.push(`<p class="hint">${letters < 3 ? 'Nessuno tra chi segui: scrivi almeno 3 lettere per cercare tra chi usa KAIROS.' : 'Nessuno con questo nome. Mandagli il link con WhatsApp qui sotto.'}</p>`);
   const head = all.length && !ql ? '<div class="fr-sub">Atleti che segui su intervals</div>' : '';
   const more = all.length > FIND_MAX ? `<p class="hint">…e altri ${all.length - FIND_MAX}: scrivi il nome.</p>` : '';
@@ -109,7 +121,7 @@ function findHtml(find) {
 }
 export function friendsPageHtml({ me, code, friends, incoming, outgoing, metric = 'h', cmp, unit = 'w', share, err, push, find, findable }) {
   const people = [me, ...friends];
-  const reqs = incoming.map(p => `<div class="fr-req">${av(p)}<div class="fr-nm"><b>${esc(p.name || p.id)}</b> vuole essere tuo amico</div>
+  const reqs = incoming.map(p => `<div class="fr-req">${av(p)}<div class="fr-nm"><b>${esc(p.name || p.id)}</b><small>vuole essere tuo amico</small></div>
       <button type="button" data-fr-rej="${esc(p.id)}">Rifiuta</button><button type="button" class="primary" data-fr-acc="${esc(p.id)}">Accetta</button></div>`).join('');
   const outs = outgoing.length ? `<p class="hint">In attesa che accettino: ${outgoing.map(p => `${esc(p.name || p.id)} <button type="button" class="linkbtn" data-fr-del="${esc(p.id)}" data-fr-what="la richiesta a">annulla</button>`).join(' · ')}</p>` : '';
   const top = `<div class="card fr-card">
@@ -118,9 +130,10 @@ export function friendsPageHtml({ me, code, friends, incoming, outgoing, metric 
     <label class="fr-sw fr-findme"><input type="checkbox" data-fr-findable${findable ? ' checked' : ''}> Fammi trovare per nome</label>
     ${findHtml(find)}
     <form class="fr-add" data-fr-form><input id="frCode" placeholder="Codice amico, es. K7P-42X" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="7" inputmode="text" enterkeyhint="send"><button type="submit">Aggiungi</button></form>
-    ${err ? `<p class="fr-err">${esc(err)}</p>` : ''}${reqs}${outs}</div>`;
+    ${err ? `<p class="fr-err">${esc(err)}</p>` : ''}${outs}</div>`;
+  const inbox = incoming.length ? `<div class="card fr-reqs"><h3>📨 Richieste di amicizia <span class="nav-bdg">${incoming.length}</span></h3>${reqs}</div>` : '';
   if (!friends.length) {
-    return `${top}<div class="card"><p class="hint">Ancora nessun amico: tocca <b>Invita</b> per trovarlo.</p></div>${pushHtml(push)}${shareHtml(share, findable)}`;
+    return `${inbox}${top}<div class="card"><p class="hint">Ancora nessun amico: tocca <b>Invita</b> per trovarlo.</p></div>${pushHtml(push)}${shareHtml(share, findable)}`;
   }
   const M = METRICS[metric] || METRICS.h, rk = ranked(people, metric), max = Math.max(1, ...rk.map(p => M.val(weekOf(p))));
   const week = `<div class="card"><div class="fr-head"><h3>🏆 Settimana</h3><div class="seg mini">${Object.entries(METRICS).map(([k, x]) => `<button type="button" data-fr-metric="${k}" class="${k === metric ? 'on' : ''}">${x.lbl}</button>`).join('')}</div></div>
@@ -147,7 +160,7 @@ export function friendsPageHtml({ me, code, friends, incoming, outgoing, metric 
       <span class="fr-num">${Math.round((new Date(g.date + 'T12:00').getTime() - today) / 864e5)} gg</span></div>`).join('') : '<p class="hint">Nessuna gara obiettivo in arrivo.</p>'}</div>`;
   const list = `<div class="card"><h3>👥 I tuoi amici</h3>${friends.map(f => `<div class="fr-row">${av(f)}<div class="fr-nm"><b>${esc(f.name || f.id)}</b><small>${f.updated ? `dati del ${new Date(f.updated).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' })}` : 'nessun dato ancora'}</small></div>
       <button type="button" class="linkbtn danger-link" data-fr-del="${esc(f.id)}" data-fr-what="dagli amici">Togli</button></div>`).join('')}</div>`;
-  return top + week + fit + pw + health + gl + list + pushHtml(push) + shareHtml(share, findable);
+  return inbox + top + week + fit + pw + health + gl + list + pushHtml(push) + shareHtml(share, findable);
 }
 
 // Notifiche su questo dispositivo: richieste ricevute e accettate

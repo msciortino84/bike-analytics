@@ -69,6 +69,16 @@ const MAX_JSON = 32e3; // impostazioni e contatori: al massimo 32 kB
 let ready = false;
 
 const clip = (v, n) => (v == null ? null : String(v).slice(0, n));
+// Nome che corrisponde alla ricerca: senza accenti e maiuscole, anche tutto attaccato o iniziale+cognome («GMorana» → Giuseppe Morana)
+const nmNorm = s => String(s || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+function nameMatch(name, q) {
+  const w = nmNorm(name).split(/[^\p{L}\p{N}]+/u).filter(Boolean), qw = nmNorm(q).split(/[^\p{L}\p{N}]+/u).filter(Boolean), qc = qw.join('');
+  if (!qc || !w.length) return false;
+  if (qw.every(x => w.some(y => y.startsWith(x)))) return true;
+  const c = [w.join(''), [...w].reverse().join('')];
+  w.forEach((a, i) => w.forEach((b, j) => { if (i !== j) c.push(a[0] + b); }));
+  return c.some(x => x.includes(qc));
+}
 const hex = buf => [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
 const sha = async t => hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)));
 const newToken = () => { const b = crypto.getRandomValues(new Uint8Array(32)); return btoa(String.fromCharCode(...b)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
@@ -274,10 +284,15 @@ const routes = {
     const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM seeks WHERE user_id = ? AND at > ?').bind(s.id, now - 600e3).first();
     if (n.n >= MAX_SEEKS) return [429, { error: 'troppe ricerche: riprova tra qualche minuto' }];
     await env.DB.batch([env.DB.prepare('INSERT INTO seeks (user_id, at) VALUES (?, ?)').bind(s.id, now), env.DB.prepare('DELETE FROM seeks WHERE at < ?').bind(now - 600e3)]);
-    const like = '%' + q.replace(/[\\%_]/g, c => '\\' + c) + '%';
-    const { results } = await env.DB.prepare(`SELECT u.id, u.name, f.a, f.status FROM users u
+    // candidati larghi in SQL (ogni parola, tutto attaccato, senza la prima lettera per «iniziale+cognome»), poi filtro preciso qui
+    const qa = nmNorm(q).split(/[^\p{L}\p{N}]+/u).filter(Boolean), qc = qa.join('');
+    const pats = [...new Set([qc, qc.slice(0, 3), qc.length > 3 ? qc.slice(1) : '', ...qa].filter(x => x.length >= 2))].slice(0, 5);
+    if (!pats.length) return [200, { people: [] }];
+    const esc = x => '%' + x.replace(/[\\%_]/g, c => '\\' + c) + '%';
+    const { results: rows } = await env.DB.prepare(`SELECT u.id, u.name, f.a, f.status FROM users u
         LEFT JOIN friends f ON (f.a = ? AND f.b = u.id) OR (f.b = ? AND f.a = u.id)
-      WHERE u.id != ? AND u.id NOT IN (SELECT user_id FROM hide) AND u.name LIKE ? ESCAPE '\\' ORDER BY u.name LIMIT 10`).bind(s.id, s.id, s.id, like).all();
+      WHERE u.id != ? AND u.id NOT IN (SELECT user_id FROM hide) AND (${pats.map(() => "u.name LIKE ? ESCAPE '\\'").join(' OR ')}) ORDER BY u.name LIMIT 300`).bind(s.id, s.id, s.id, ...pats.map(esc)).all();
+    const results = rows.filter(r => nameMatch(r.name, q)).slice(0, 10);
     return [200, { people: results.map(r => ({ id: r.id, name: r.name, state: !r.status ? null : r.status === 'ok' ? 'ok' : r.a === s.id ? 'out' : 'in' })) }];
   },
   // Richiesta di amicizia col codice dell'altro: { code }. Se l'altro aveva già chiesto a me, diventiamo amici subito.

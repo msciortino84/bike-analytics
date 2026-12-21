@@ -21,7 +21,7 @@ import { usersHtml, userHtml } from './cloudadmin.js';
 import { initGuide, guideGo } from './guide.js';
 import { habits, renderHabits, buildPlan, tssRate, setRoad, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange, blockWindow } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v376';
+const APP_VERSION = 'v376.01';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -508,7 +508,10 @@ function drawFriends() {
   if (wasHidden !== card.hidden) pairHalves();
   if (!on) return;
   const P = frPeople();
-  $('frBadge').hidden = !P.incoming.length; $('frBadge').textContent = P.incoming.length;
+  const nIn = P.incoming.length;
+  $('frBadge').hidden = $('frDot').hidden = !nIn; $('frBadge').textContent = nIn;
+  // numero anche sull'icona di KAIROS (dove il telefono lo permette)
+  try { if (nIn) navigator.setAppBadge?.(nIn)?.catch?.(() => {}); else navigator.clearAppBadge?.()?.catch?.(() => {}); } catch { }
   $('friendsMini').innerHTML = friendsCardHtml({ me: P.me, friends: P.ok, incoming: P.incoming.length });
   if (document.querySelector('#tab-friends.active') && !$('friendsPage').contains(document.activeElement?.closest?.('input:not([type=checkbox]), select') || null)) {
     const keep = $('frCode')?.value || '';
@@ -659,7 +662,7 @@ $('friendsMini').onclick = e => { if (e.target.closest('[data-fr-open]')) docume
 // notifica toccata: ?apri=amici (app chiusa) o messaggio dal service worker (app già aperta)
 { const q = new URLSearchParams(location.search);
   if (q.get('apri') === 'amici') { try { localStorage.setItem('frOpen', '1'); } catch { /* ok */ } q.delete('apri'); history.replaceState(history.state, '', location.pathname + (q.size ? `?${q}` : '') + location.hash); } }
-navigator.serviceWorker?.addEventListener('message', e => { if (e.data?.open === 'amici') { document.querySelector('#mainNav [data-tab=friends]')?.click(); refreshFriends(true); } });
+navigator.serviceWorker?.addEventListener('message', e => { if (e.data?.open === 'amici') { document.querySelector('#mainNav [data-tab=friends]')?.click(); refreshFriends(true); } else if (e.data?.fr) refreshFriends(true); });
 function frInviteOpen() {
   let c = null, open = null; try { c = localStorage.getItem('frInvite'); open = localStorage.getItem('frOpen'); } catch { /* ok */ }
   if (open && cloudOn() && cloudUser()) { try { localStorage.removeItem('frOpen'); } catch { /* ok */ } if (!c) { document.querySelector('#mainNav [data-tab=friends]')?.click(); return; } }
