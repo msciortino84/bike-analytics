@@ -203,5 +203,5 @@ export function friendsPageHtml({ me, code, friends, incoming, outgoing, metric 
 function shareHtml(share) {
   const on = ['week', 'fit', 'pw', 'goal', 'health', 'kg', 'rides'].filter(k => share?.[k]).length;
   return `<div class="card"><h3>🔐 Cosa vedono gli amici</h3>
-    <div class="cm-act"><div class="cm-nm"><b>${on} voci su 7 condivise</b><small>Sceglile una per una, con l'anteprima di come ti vedono</small></div><button type="button" class="cm-btn" data-fr-goshare>Gestisci ›</button></div></div>`;
+    <div class="cm-act"><div class="cm-nm"><b>${on} voci su 7 condivise</b><small>Scegli cosa e guarda l'anteprima</small></div><button type="button" class="cm-btn" data-fr-goshare>Gestisci ›</button></div></div>`;
 }
