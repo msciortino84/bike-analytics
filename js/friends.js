@@ -146,7 +146,7 @@ function pushHtml(p) {
   const body = !p.supported
     ? (p.ios ? '<p class="hint">Su iPhone e iPad arrivano solo con KAIROS sulla schermata Home: in Safari tocca Condividi → Aggiungi alla schermata Home, poi apri KAIROS da lì.</p>'
       : '<p class="hint">Questo browser non riceve notifiche.</p>')
-    : `<label class="fr-sw"><input type="checkbox" data-fr-push${p.on ? ' checked' : ''}${p.busy ? ' disabled' : ''}><span>Richieste di amicizia e amicizie accettate<small>Solo su questo dispositivo</small></span></label>
+    : `<label class="fr-sw"><input type="checkbox" data-fr-push${p.on ? ' checked' : ''}${p.busy ? ' disabled' : ''}><span>Avvisami di nuove richieste e amicizie confermate<small>Solo su questo dispositivo</small></span></label>
       ${p.denied && !p.on ? '<p class="hint">Notifiche bloccate per KAIROS: riattivale nelle impostazioni del telefono o del browser.</p>' : ''}
       ${p.on ? `<div class="pu-row">${!p.diag ? '<span class="pu-st">Controllo…</span>' : p.diag.issue ? `<span class="pu-st warn">${esc(p.diag.issue)}</span>` : '<span class="pu-st ok">Attive</span>'}
         <button type="button" class="pu-test" data-fr-ptest>Invia notifica test</button></div>
