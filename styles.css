@@ -1548,6 +1548,10 @@ body.nav-open #mainNav { transform: none; box-shadow: 4px 0 24px #0004; }
 #mainNav button:hover, #mainNav .nav-a:hover { background: color-mix(in srgb, var(--text) 6%, transparent); }
 #mainNav button.active { background: color-mix(in srgb, var(--accent) 13%, transparent); color: var(--accent); font-weight: 600; }
 #mainNav .nav-i { flex: none; width: 24px; text-align: center; font-size: 18px; line-height: 1; }
+/* nuvola di Kloud a contorno (come l'anello di KAIROS) */
+.kl-ico { display: block; width: 24px; height: 24px; }
+.kl-ico.kl-in { display: inline-block; width: 1.3em; height: 1.3em; vertical-align: -0.3em; }
+.kl-ico.kl-av { width: 30px; height: 30px; }
 #mainNav .nav-car { margin-left: auto; color: var(--muted); font-size: 18px; transition: transform .15s; }
 #mainNav .nav-grp[aria-expanded="true"] .nav-car { transform: rotate(90deg); }
 #mainNav .nav-subs { display: flex; flex-direction: column; gap: 2px; }

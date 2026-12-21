@@ -49,7 +49,7 @@
     <button data-tab="acts" title="Attività"><span class="nav-i">🚴</span><span class="nav-l">Attività</span></button>
     <button data-tab="friends" id="navFriends" title="Amici" hidden><span class="nav-i">👥</span><span class="nav-l">Amici</span><span class="nav-new" id="newFr" hidden>NEW</span><span class="nav-bdg" id="frBadge" hidden></span></button>
     <!-- KAIROS Cloud con le sue sottovoci (Segnalazioni e Utenti solo per l'amministratore) -->
-    <button type="button" id="navCloud" class="nav-grp" title="Kloud" aria-expanded="true" aria-controls="navCloudSub" hidden><span class="nav-i">☁️</span><span class="nav-l"><span class="kk">K</span>loud</span><span class="nav-new" id="newKl" hidden>NEW</span><span class="nav-car" aria-hidden="true">›</span></button>
+    <button type="button" id="navCloud" class="nav-grp" title="Kloud" aria-expanded="true" aria-controls="navCloudSub" hidden><span class="nav-i"><svg class="kl-ico" viewBox="0 0 100 100" aria-hidden="true"><defs><linearGradient id="klNav" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#1f9d55"/><stop offset=".25" stop-color="#2f6fde"/><stop offset=".5" stop-color="#7b3fbf"/><stop offset=".75" stop-color="#d64545"/><stop offset="1" stop-color="#d98a00"/></linearGradient></defs><path d="M28 76H74A17 17 0 0 0 74 42A25 25 0 0 0 27 40A18 18 0 0 0 28 76Z" fill="none" stroke="url(#klNav)" stroke-width="9" stroke-linejoin="round"/></svg></span><span class="nav-l"><span class="kk">K</span>loud</span><span class="nav-new" id="newKl" hidden>NEW</span><span class="nav-car" aria-hidden="true">›</span></button>
     <div id="navCloudSub" class="nav-subs" hidden>
       <button data-tab="cme" class="nav-sub" title="Il mio cloud"><span class="nav-i">⚙️</span><span class="nav-l">Il mio cloud</span></button>
       <button data-tab="cshare" class="nav-sub cl-on" title="Condivisione"><span class="nav-i">🔐</span><span class="nav-l">Condivisione</span></button>
@@ -169,7 +169,7 @@
     <section id="tab-friends" class="tab"><div id="friendsPage"></div></section>
     <section id="tab-cme" class="tab">
       <div class="card cm-acc" id="cloudCard" hidden>
-        <div class="cm-who"><span class="cm-av" id="cmAv">☁️</span><div class="cm-nm"><b id="cmName"></b><small id="cloudState"></small></div><span class="cm-pill" id="cmPill"></span></div>
+        <div class="cm-who"><span class="cm-av" id="cmAv"></span><div class="cm-nm"><b id="cmName"></b><small id="cloudState"></small></div><span class="cm-pill" id="cmPill"></span></div>
       </div>
       <div class="card" id="cmIcu" hidden>
         <h3>intervals.icu</h3>

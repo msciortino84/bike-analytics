@@ -19,11 +19,11 @@ import { cloudDevice, cloudCountMany, cloudReady, cloudOn, cloudUser, cloudHello
   cloudDevices, cloudDeviceRemove, cloudReport, cloudMyReports, cloudAdminReports, cloudAdminReport } from './cloud.js';
 import { friendsCardHtml, friendsPageHtml, findResHtml, mondayIso, frCodeFormat } from './friends.js';
 import { usersHtml, userHtml } from './cloudadmin.js';
-import { devicesHtml, accessHtml, sharePageHtml, bugHtml, reportsHtml, pushHtml, syncMeHtml } from './cloudme.js';
+import { devicesHtml, accessHtml, sharePageHtml, bugHtml, reportsHtml, pushHtml, syncMeHtml, kloudIco } from './cloudme.js';
 import { initGuide, guideGo } from './guide.js';
 import { habits, renderHabits, buildPlan, tssRate, setRoad, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange, blockWindow } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v382.02';
+const APP_VERSION = 'v382.03';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -445,7 +445,7 @@ function drawCloudAsk() {
   const box = $('cloudAsk');
   box.hidden = !(cloudOn() && cloudUser() && cloudHealth() == null);
   if (box.hidden) return;
-  box.innerHTML = `<p><b>☁️ Come stai, visibile all'amministratore?</b> Readiness, sonno, HRV e FC a riposo degli ultimi 28 giorni: servono a capire se i dati arrivano e a darti una mano. Puoi cambiare idea in ☁️ Kloud → Condivisione.</p>
+  box.innerHTML = `<p><b>${kloudIco('kl-ico kl-in')} Come stai, visibile all'amministratore?</b> Readiness, sonno, HRV e FC a riposo degli ultimi 28 giorni: servono a capire se i dati arrivano e a darti una mano. Puoi cambiare idea in ☁️ Kloud → Condivisione.</p>
     <div class="cloud-btns"><button type="button" class="primary" data-ch="1">Sì</button><button type="button" data-ch="0">No</button></div>`;
 }
 $('cloudAsk').onclick = async e => {
@@ -556,7 +556,7 @@ function drawCloud() {
   if (!show) { $('cmPush').innerHTML = ''; return; }
   const u = cloudUser(), on = cloudOn(), con = on && !!u;
   const ini = String(u?.name || '').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase();
-  $('cmAv').textContent = con && ini ? ini : '☁️'; $('cmAv').classList.toggle('on', con);
+  if (con && ini) $('cmAv').textContent = ini; else $('cmAv').innerHTML = kloudIco('kl-ico kl-av'); $('cmAv').classList.toggle('on', con);
   $('cmName').textContent = con ? (u.name || u.id) : 'Kloud';
   const since = u?.since ? new Date(u.since).toLocaleDateString('it-IT', { month: 'long', year: 'numeric' }) : '';
   $('cloudState').textContent = !on ? 'Su questo dispositivo il cloud non registra nulla.' : u ? [u.admin ? 'Amministratore' : 'Utente KAIROS', since && `Da ${since}`, u.n > 1 && `${u.n} accessi`].filter(Boolean).join('\n') : 'Collegamento in corso…';

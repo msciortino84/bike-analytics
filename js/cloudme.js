@@ -2,6 +2,12 @@
 import { when } from './cloudadmin.js';
 
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+// Nuvola di Kloud a solo contorno, con il tratto e i colori dell'anello di KAIROS
+let klN = 0;
+export function kloudIco(cls = 'kl-ico') {
+  const id = `kl${++klN}`;
+  return `<svg class="${cls}" viewBox="0 0 100 100" aria-hidden="true"><defs><linearGradient id="${id}" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#1f9d55"/><stop offset=".25" stop-color="#2f6fde"/><stop offset=".5" stop-color="#7b3fbf"/><stop offset=".75" stop-color="#d64545"/><stop offset="1" stop-color="#d98a00"/></linearGradient></defs><path d="M28 76H74A17 17 0 0 0 74 42A25 25 0 0 0 27 40A18 18 0 0 0 28 76Z" fill="none" stroke="url(#${id})" stroke-width="9" stroke-linejoin="round"/></svg>`;
+}
 const devIcon = d => (/iPhone|Android/.test(d || '') ? '📱' : /iPad/.test(d || '') ? '📲' : '💻');
 
 // I miei dispositivi: questo in cima, poi dal più recente
@@ -119,7 +125,7 @@ export function sharePageHtml({ share, findable, admin = false, hz = false, prev
       <button type="button" class="linkbtn cs-prev" data-sh-prev aria-expanded="${open}">${open ? 'Chiudi l\'anteprima' : 'Vedi come ti vede un amico ›'}</button>
       ${open ? `<div class="cs-box">${friendViewHtml(preview)}<p class="hint">Si aggiorna su ogni dispositivo dei tuoi amici alla loro prossima apertura di KAIROS.</p></div>` : ''}</div>
     <div class="card"><h3>🔎 Farsi trovare</h3>${sw('data-sh-find', findable, 'Fammi trovare per nome', 'Chi usa KAIROS ti trova cercandoti; spento, solo con il tuo codice amico')}</div>
-    ${admin ? '' : `<div class="card"><h3>☁️ Con l'amministratore</h3>${sw('data-sh-hz', hz, 'Mostra come sto', 'Readiness, sonno, HRV e FC a riposo degli ultimi 28 giorni')}
+    ${admin ? '' : `<div class="card"><h3>${kloudIco('kl-ico kl-in')} Con l'amministratore</h3>${sw('data-sh-hz', hz, 'Mostra come sto', 'Readiness, sonno, HRV e FC a riposo degli ultimi 28 giorni')}
       <a class="fr-priv" href="privacy.html" target="_blank" rel="noopener">Cosa vede l'amministratore ›</a></div>`}
     <a class="fr-priv cs-priv" href="privacy.html" target="_blank" rel="noopener">Privacy: tutto quello che il cloud registra ›</a>`;
 }
