@@ -21,7 +21,7 @@ import { usersHtml, userHtml } from './cloudadmin.js';
 import { initGuide, guideGo } from './guide.js';
 import { habits, renderHabits, buildPlan, tssRate, setRoad, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange, blockWindow } from './plan.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v374';
+const APP_VERSION = 'v374.01';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -461,9 +461,10 @@ $('cloudDel').onclick = async () => {
 function todayFromPlan(td) {
   const box = $('workout');
   if (td.state !== 'free') { box.hidden = true; return; }
-  const openPlan = '<button type="button" class="linkbtn" data-wo-plan>Apri nel Piano</button>';
+  const openPlan = '<button type="button" class="linkbtn" data-wo-plan>Apri nel Piano</button>'; // solo nei dettagli della seduta
   if (!td.kind || td.kind === 'rest') {
-    box.innerHTML = `<div class="wo-rest"><span class="wo-k">Oggi</span><span>Riposo, come da Piano${td.why ? ` · <small>${esc(td.why)}</small>` : ''}</span>${openPlan}</div>`;
+    // tutta la riga porta al Piano, con oggi selezionato
+    box.innerHTML = `<div class="wo-rest" data-wo-plan role="button" tabindex="0" title="Apri il giorno nel Piano"><span class="wo-k">Oggi</span><span>Riposo, come da Piano${td.why ? ` · <small>${esc(td.why)}</small>` : ''}</span><span class="wo-go" aria-hidden="true">›</span></div>`;
   } else {
     const body = td.kind === 'strength'
       ? `<ul class="pl-ex">${(td.exercises || []).map(e => `<li>${esc(e.name)} <b>${esc(e.reps)}</b></li>`).join('')}</ul>`
@@ -474,7 +475,19 @@ function todayFromPlan(td) {
         <span class="kb-more">Dettagli</span></summary>
       <div class="wo-body">${body}${openPlan}</div></details>`;
   }
-  box.querySelector('[data-wo-plan]').onclick = e => { e.preventDefault(); document.querySelector('#mainNav [data-tab=plan]')?.click(); };
+  const go = e => { e.preventDefault(); openPlanDay(dayKey(td.date)); };
+  const el = box.querySelector('[data-wo-plan]');
+  el.onclick = go;
+  el.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') go(e); };
+}
+// Apre il Piano sulla settimana in corso con quel giorno selezionato (e lo porta in vista)
+let drawPlanNow = null;
+function openPlanDay(key) {
+  planWeek = 0;
+  const pb = $('planBody'); pb._sel = key; pb._open = {};
+  document.querySelector('#mainNav [data-tab=plan]')?.click();
+  drawPlanNow?.();
+  requestAnimationFrame(() => pb.querySelector('.pl-day.sel')?.scrollIntoView({ block: 'center' }));
 }
 
 // ---------- Amici ----------
@@ -2459,6 +2472,7 @@ async function render() {
   // cambiando l'obiettivo il piano si ricalcola subito
   drawGoal();
   try { renderHabits($('habitsBody'), hab); } catch (e) { console.error('habits', e); }
+  drawPlanNow = drawPlan;
   drawPlan();
   // Calendario
   drawCalendar(acts, events);

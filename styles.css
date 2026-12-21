@@ -1609,7 +1609,9 @@ body.nav-mini #mainNav button { position: relative; }
 .wo-rest { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 15px; }
 .wo-rest .wo-k { grid-area: auto; }
 .wo-rest small { color: var(--muted); }
-.wo-rest .linkbtn { margin-left: auto; }
+.wo-rest { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.wo-rest .wo-go { margin-left: auto; font-size: 22px; line-height: 1; color: var(--muted); }
+.wo-rest:hover .wo-go { color: var(--accent); }
 .wo-body [data-wo-plan] { display: block; margin-top: 8px; }
 /* Amici: cosa vedono gli amici, a righe (sempre / mai / a scelta) */
 .fr-see { display: grid; grid-template-columns: 86px 1fr; gap: 8px; align-items: start; padding: 8px 0; border-top: 1px solid var(--line); }
