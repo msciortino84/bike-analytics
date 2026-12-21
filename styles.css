@@ -735,6 +735,8 @@ h1.brand .brand-ver { align-self: flex-start; margin: 2px 0 0 -5px; font-size: 1
 .feel-btns button { margin: 0; padding: 0; width: 38px; height: 38px; border-radius: 50%; font-size: 21px; line-height: 1; background: var(--bg); border: 1.5px solid var(--line); filter: grayscale(.85); opacity: .7; transition: transform .12s, filter .12s, opacity .12s; }
 .feel-btns button:hover { filter: none; opacity: 1; }
 .feel-btns .feel-ico { display: block; width: 26px; height: 26px; margin: auto; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .feel-btns button:not(.on):not(:hover) { filter: none; opacity: 1; } :root:not([data-theme="light"]) .feel-btns button:not(.on):not(:hover) .feel-ico { filter: grayscale(1) brightness(2); opacity: .85; } }
+:root[data-theme="dark"] .feel-btns button:not(.on):not(:hover) { filter: none; opacity: 1; } :root[data-theme="dark"] .feel-btns button:not(.on):not(:hover) .feel-ico { filter: grayscale(1) brightness(2); opacity: .85; }
 .feel-btns button.on { filter: none; opacity: 1; border-color: #d4537e; background: color-mix(in srgb, #d4537e 14%, var(--card)); transform: scale(1.12); }
 
 /* Calendario su telefono: settimane caricate con le frecce */
