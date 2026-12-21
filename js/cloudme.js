@@ -73,7 +73,7 @@ export function pushHtml(p, admin = false) {
         <button type="button" class="pu-test" data-fr-ptest>Invia notifica test</button></div>
       ${p.test ? `<p class="pu-res ${p.test.ok ? 'ok' : 'warn'}">${p.test.ok ? '✓' : '✕'} ${esc(p.test.t)}</p>` : ''}
       ${p.diag ? `<details class="pu-diag"><summary>Dettagli</summary>${esc(p.diag.text)}</details>` : ''}` : ''}`;
-  return `<div class="card"><h3>Notifiche</h3>${body}</div>`;
+  return `<div class="card"><h3>${ico('campana')} Notifiche</h3>${body}</div>`;
 }
 
 // Sincronizzazione con intervals di questo dispositivo: quando è riuscita, l'errore se dopo, uscite e benessere

@@ -24,7 +24,7 @@ import { initGuide, guideGo } from './guide.js';
 import { habits, renderHabits, buildPlan, tssRate, setRoad, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange, blockWindow } from './plan.js';
 import { ico } from './icons.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v386.02';
+const APP_VERSION = 'v386.03';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -1938,7 +1938,7 @@ function yearProgress(acts) {
   const fmtKm = v => `${Math.round(v).toLocaleString('it-IT')} km`;
   const fmtUp = v => `${Math.round(v).toLocaleString('it-IT')} m`;
   $('yearCard').innerHTML = `
-    <div class="yp-head"><h2>Quest'anno · ${y}</h2>
+    <div class="yp-head"><h2>${ico('bersaglio')} Quest'anno · ${y}</h2>
       <button class="yp-goal" id="ypGoal" title="Cambia obiettivo">${ico('bersaglio')} obiettivo ${goal.toLocaleString('it-IT')} km</button></div>
     <div class="yp-main"><b>${cur.km.toLocaleString('it-IT', { maximumFractionDigits: 1 })} km</b><span>/ ${goal.toLocaleString('it-IT')} km</span></div>
     <div class="yp-bar">
@@ -2415,7 +2415,7 @@ async function render() {
   });
   const mC = monthKm(yC), mP = monthKm(yP);
   const nowM = new Date().getFullYear() === yC ? new Date().getMonth() : 11;
-  $('monthTitle').textContent = `Volume mensile · ${yC} vs ${yP}`;
+  $('monthTitle').innerHTML = `${ico('blocchi')} Volume mensile`; // gli anni sono nella legenda
   // Unità scelta direttamente nella scheda: km, ore o dislivello
   const mu = (() => { try { return localStorage.getItem('monthUnit') || 'km'; } catch { return 'km'; } })();
   document.querySelectorAll('#monthUnit button').forEach(b => {

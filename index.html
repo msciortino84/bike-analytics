@@ -94,28 +94,28 @@
       <div class="board" id="dashBoard">
         <div class="kpis" id="kpis" data-card="kpis" data-title="Numeri del periodo"></div>
         <div class="card workout" id="workout" data-card="workout" data-title="Allenamento consigliato"></div>
-        <div class="card" data-card="pmc" data-title="Fitness · Fatica · Forma"><h2>Fitness · Fatica · Forma</h2><div class="pmc-leg" id="pmcLeg"></div><div class="chart"><button type="button" class="pmc-wk" id="pmcWk" aria-pressed="false" title="Mostra il TSS di ogni settimana">▮ TSS sett.</button><span class="pmc-day" id="pmcDay"></span><canvas id="pmcChart"></canvas></div></div>
-        <div class="card" data-card="advice" data-title="Consigli"><h2>Consigli</h2><div id="advice"></div></div>
+        <div class="card" data-card="pmc" data-title="Fitness · Fatica · Forma"><h2><svg class="ki" viewBox="0 0 100 100" aria-hidden="true"><path d="M14 76L38 50L54 64L84 30M62 30H84V52" fill="none" stroke="url(#kiG)" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/></svg> Fitness · Fatica · Forma</h2><div class="pmc-leg" id="pmcLeg"></div><div class="chart"><button type="button" class="pmc-wk" id="pmcWk" aria-pressed="false" title="Mostra il TSS di ogni settimana">▮ TSS sett.</button><span class="pmc-day" id="pmcDay"></span><canvas id="pmcChart"></canvas></div></div>
+        <div class="card" data-card="advice" data-title="Consigli"><h2><svg class="ki" viewBox="0 0 100 100" aria-hidden="true"><path d="M50 12A26 26 0 0 0 34 58C38 62 40 66 40 72H60C60 66 62 62 66 58A26 26 0 0 0 50 12ZM40 82H60M44 90H56" fill="none" stroke="url(#kiG)" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/></svg> Consigli</h2><div id="advice"></div></div>
         <div class="card year" id="yearCard" data-card="year" data-title="Quest'anno" hidden></div>
-        <div class="card half" data-card="radarPower" data-title="Livelli di potenza"><h2>Livelli di potenza</h2><div class="chart radar"><canvas id="radarPower"></canvas></div></div>
-        <div class="card half" data-card="radarHr" data-title="Zone cardiache"><h2>Zone cardiache</h2><div class="chart radar"><canvas id="radarHr"></canvas></div></div>
-        <div class="card" id="wellCard" data-card="well" data-title="Recupero: HRV, sonno e FC a riposo" hidden><h2>Recupero: HRV, sonno e FC a riposo</h2><div class="pmc-leg well-leg" id="wellLeg"></div><div class="chart"><button type="button" class="pmc-wk" id="wellBand" aria-pressed="true" title="Mostra la tua fascia normale di HRV">▤ Fascia normale</button><span class="pmc-day" id="wellDay"></span><canvas id="wellChart"></canvas></div></div>
+        <div class="card half" data-card="radarPower" data-title="Livelli di potenza"><h2><svg class="ki" viewBox="0 0 100 100" aria-hidden="true"><path d="M50 10L85 30V70L50 90L15 70V30ZM50 28L68 40L62 66L36 62L32 40Z" fill="none" stroke="url(#kiG)" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/></svg> Livelli di potenza</h2><div class="chart radar"><canvas id="radarPower"></canvas></div></div>
+        <div class="card half" data-card="radarHr" data-title="Zone cardiache"><h2><svg class="ki" viewBox="0 0 100 100" aria-hidden="true"><path d="M50 84C22 64 8 48 12 32C16 16 38 12 50 30C62 12 84 16 88 32C92 48 78 64 50 84ZM20 50H38L44 40L52 60L58 50H80" fill="none" stroke="url(#kiG)" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/></svg> Zone cardiache</h2><div class="chart radar"><canvas id="radarHr"></canvas></div></div>
+        <div class="card" id="wellCard" data-card="well" data-title="Recupero: HRV, sonno e FC a riposo" hidden><h2><svg class="ki" viewBox="0 0 100 100" aria-hidden="true"><path d="M10 24V84M10 68H90V84M90 68V56Q90 46 80 46H44V68" fill="none" stroke="url(#kiG)" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/><circle cx="28" cy="54" r="9" fill="url(#kiG)"/></svg> Recupero: HRV, sonno e FC a riposo</h2><div class="pmc-leg well-leg" id="wellLeg"></div><div class="chart"><button type="button" class="pmc-wk" id="wellBand" aria-pressed="true" title="Mostra la tua fascia normale di HRV">▤ Fascia normale</button><span class="pmc-day" id="wellDay"></span><canvas id="wellChart"></canvas></div></div>
         <div class="card half" id="friendsCard" data-card="friends" data-title="Amici" hidden><div class="card-head"><h2><svg class="ki" viewBox="0 0 100 100" aria-hidden="true"><path d="M38 40m-14 0a14 14 0 1 0 28 0a14 14 0 1 0-28 0M12 84a26 26 0 0 1 52 0M70 32m-11 0a11 11 0 1 0 22 0a11 11 0 1 0-22 0M68 56a22 22 0 0 1 24 22" fill="none" stroke="url(#kiG)" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/></svg> Amici</h2><span class="hint fr-sub">settimana · ore</span></div><div id="friendsMini"></div></div>
-        <div class="card" id="weightCard" data-card="weight" data-title="Peso"><div class="card-head"><h2>Peso</h2><button type="button" class="wt-add" id="wtAdd" aria-expanded="false">+ Pesata</button></div><div id="wtForm"></div><div class="pmc-leg wt-leg" id="wtLeg"></div><p class="hint" id="wtEmpty" hidden></p><div class="chart"><canvas id="wtChart"></canvas></div></div>
-        <div class="card half" data-card="week" data-title="Carico settimanale"><h2>Carico settimanale (TSS e ore)</h2><div class="chart"><canvas id="weekChart"></canvas></div></div>
-        <div class="card half" data-card="month" data-title="Volume mensile"><div class="card-head"><h2 id="monthTitle">Volume mensile</h2><div class="seg mini" id="monthUnit"><button data-u="km" class="on">km</button><button data-u="h">ore</button><button data-u="up">D+</button></div></div><div class="chart"><canvas id="monthChart"></canvas></div></div>
-        <div class="card half" data-card="curve" data-title="Curva di potenza del periodo"><div class="card-head"><h2>Curva di potenza del periodo</h2></div><div id="curveInfo"></div><div class="chart"><canvas id="curveChart"></canvas></div><div id="curveFoot" class="pc-ft"></div></div>
-        <div class="card half" data-card="zones" data-title="Tempo nelle zone di potenza"><h2>Tempo nelle zone di potenza</h2><div class="chart"><canvas id="zoneChart"></canvas></div></div>
+        <div class="card" id="weightCard" data-card="weight" data-title="Peso"><div class="card-head"><h2><svg class="ki" viewBox="0 0 100 100" aria-hidden="true"><path d="M50 14V84M30 86H70M16 28H84M22 28L10 56Q22 68 34 56ZM78 28L66 56Q78 68 90 56Z" fill="none" stroke="url(#kiG)" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/></svg> Peso</h2><button type="button" class="wt-add" id="wtAdd" aria-expanded="false">+ Pesata</button></div><div id="wtForm"></div><div class="pmc-leg wt-leg" id="wtLeg"></div><p class="hint" id="wtEmpty" hidden></p><div class="chart"><canvas id="wtChart"></canvas></div></div>
+        <div class="card half" data-card="week" data-title="Carico settimanale"><h2><svg class="ki" viewBox="0 0 100 100" aria-hidden="true"><path d="M12 86H88M26 72V52M44 72V24M62 72V40M80 72V58" fill="none" stroke="url(#kiG)" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/></svg> Carico settimanale (TSS e ore)</h2><div class="chart"><canvas id="weekChart"></canvas></div></div>
+        <div class="card half" data-card="month" data-title="Volume mensile"><div class="card-head"><h2 id="monthTitle"><svg class="ki" viewBox="0 0 100 100" aria-hidden="true"><path d="M12 86V62H30V86ZM30 86V38H48V86ZM48 86V52H66V86ZM66 86V24H84V86Z" fill="none" stroke="url(#kiG)" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/></svg> Volume mensile</h2><div class="seg mini" id="monthUnit"><button data-u="km" class="on">km</button><button data-u="h">ore</button><button data-u="up">D+</button></div></div><div class="chart"><canvas id="monthChart"></canvas></div></div>
+        <div class="card half" data-card="curve" data-title="Curva di potenza del periodo"><div class="card-head"><h2><svg class="ki" viewBox="0 0 100 100" aria-hidden="true"><path d="M12 14V86H88M20 20C26 56 42 72 86 76" fill="none" stroke="url(#kiG)" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/></svg> Curva di potenza del periodo</h2></div><div id="curveInfo"></div><div class="chart"><canvas id="curveChart"></canvas></div><div id="curveFoot" class="pc-ft"></div></div>
+        <div class="card half" data-card="zones" data-title="Tempo nelle zone di potenza"><h2><svg class="ki" viewBox="0 0 100 100" aria-hidden="true"><path d="M14 20H40M14 38H64M14 56H86M14 74H52" fill="none" stroke="url(#kiG)" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/></svg> Tempo nelle zone di potenza</h2><div class="chart"><canvas id="zoneChart"></canvas></div></div>
       </div>
     </section>
 
     <section id="tab-ana" class="tab">
       <p class="hint ana-hint">Analisi approfondite. Scegli quali schede portare in Dashboard da <b>Impostazioni → Schede: Dashboard e Analisi</b>.</p>
       <div class="board" id="anaBoard">
-        <div class="card half" data-card="cp" data-title="Potenza critica (CP) e W′"><h2>Potenza critica · CP e W′</h2><div id="cpInfo" class="ana-info"></div><div class="chart"><canvas id="cpChart"></canvas></div><div id="cpHelp"></div></div>
-        <div class="card half" data-card="ef" data-title="Efficienza aerobica"><div class="card-head"><h2>Efficienza aerobica</h2><div class="seg mini" id="efMode"><button data-m="all">Tutte</button><button data-m="in">Indoor</button><button data-m="out">Outdoor</button></div></div><div class="seg mini ef-view" id="efView"><button data-v="ef">EF</button><button data-v="z2">FC Z2</button><button data-v="z3">FC Z3</button></div><div id="efInfo" class="ana-info"></div><div class="chart"><span class="pmc-day" id="efAt"></span><canvas id="efChart"></canvas></div><div id="efRides" class="ef-rides"></div></div>
-        <div class="card half" data-card="dur" data-title="Durabilità"><h2>Durabilità</h2><div id="durBody"></div></div>
-        <div class="card" data-card="heat" data-title="Anno a quadretti"><div class="card-head"><h2 id="heatTitle">Anno a quadretti</h2><div class="seg mini"><button id="heatPrev" aria-label="Anno precedente">‹</button><button id="heatNext" aria-label="Anno successivo">›</button></div></div><div id="heatBody"></div></div>
+        <div class="card half" data-card="cp" data-title="Potenza critica (CP) e W′"><h2><svg class="ki" viewBox="0 0 100 100" aria-hidden="true"><path d="M58 8L22 56H48L42 92L78 42H52Z" fill="none" stroke="url(#kiG)" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/></svg> Potenza critica · CP e W′</h2><div id="cpInfo" class="ana-info"></div><div class="chart"><canvas id="cpChart"></canvas></div><div id="cpHelp"></div></div>
+        <div class="card half" data-card="ef" data-title="Efficienza aerobica"><div class="card-head"><h2><svg class="ki" viewBox="0 0 100 100" aria-hidden="true"><path d="M20 80C20 40 44 18 84 16C82 56 60 80 20 80ZM20 80L58 42" fill="none" stroke="url(#kiG)" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/></svg> Efficienza aerobica</h2><div class="seg mini" id="efMode"><button data-m="all">Tutte</button><button data-m="in">Indoor</button><button data-m="out">Outdoor</button></div></div><div class="seg mini ef-view" id="efView"><button data-v="ef">EF</button><button data-v="z2">FC Z2</button><button data-v="z3">FC Z3</button></div><div id="efInfo" class="ana-info"></div><div class="chart"><span class="pmc-day" id="efAt"></span><canvas id="efChart"></canvas></div><div id="efRides" class="ef-rides"></div></div>
+        <div class="card half" data-card="dur" data-title="Durabilità"><h2><svg class="ki" viewBox="0 0 100 100" aria-hidden="true"><path d="M50 10L82 22V48C82 68 68 82 50 90C32 82 18 68 18 48V22ZM36 50L46 60L64 40" fill="none" stroke="url(#kiG)" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/></svg> Durabilità</h2><div id="durBody"></div></div>
+        <div class="card" data-card="heat" data-title="Anno a quadretti"><div class="card-head"><h2 id="heatTitle"><svg class="ki" viewBox="0 0 100 100" aria-hidden="true"><path d="M16 16h28v28h-28zM56 16h28v28h-28zM16 56h28v28h-28zM56 56h28v28h-28z" fill="none" stroke="url(#kiG)" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/></svg> Anno a quadretti</h2><div class="seg mini"><button id="heatPrev" aria-label="Anno precedente">‹</button><button id="heatNext" aria-label="Anno successivo">›</button></div></div><div id="heatBody"></div></div>
         <div class="card" data-card="climb" data-title="Quanto hai scalato"><h2><svg class="ki" viewBox="0 0 100 100" aria-hidden="true"><path d="M8 84L38 30L54 56L66 40L92 84ZM31 43L38 50L45 43" fill="none" stroke="url(#kiG)" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/></svg> Quanto hai scalato</h2><div id="climbBody"></div></div>
         <div class="card" data-card="trip" data-title="In viaggio"><h2><svg class="ki" viewBox="0 0 100 100" aria-hidden="true"><path d="M10 24L37 14L63 26L90 16V76L63 86L37 74L10 84ZM37 14V74M63 26V86" fill="none" stroke="url(#kiG)" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/></svg> In viaggio</h2><div id="tripBody"></div></div>
         <div class="card" data-card="road" data-title="Fattore strada"><h2><svg class="ki" viewBox="0 0 100 100" aria-hidden="true"><path d="M32 88L44 12M68 88L56 12M50 82V70M50 54V44M50 30V22" fill="none" stroke="url(#kiG)" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/></svg> Fattore strada</h2><div id="roadBody"></div></div>
@@ -134,7 +134,7 @@
     <section id="tab-acts" class="tab">
       <div class="card">
         <div class="acts-head">
-          <h2>Storico</h2>
+          <h2><svg class="ki" viewBox="0 0 100 100" aria-hidden="true"><path d="M34 26H86M34 50H86M34 74H86" fill="none" stroke="url(#kiG)" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/><circle cx="16" cy="26" r="6" fill="url(#kiG)"/><circle cx="16" cy="50" r="6" fill="url(#kiG)"/><circle cx="16" cy="74" r="6" fill="url(#kiG)"/></svg> Storico</h2>
           <label class="drop" id="drop" title="Carica file .fit o .json (puoi anche trascinarli qui)">
             <input type="file" id="fileInput" multiple accept=".fit,.json">⬆ Carica .fit / .json
           </label>
@@ -149,17 +149,17 @@
       <!-- schede riordinabili trascinando dal titolo; quelle a metà larghezza (data-half) stanno in due colonne -->
       <div id="dCards">
       <div class="card" id="dFuel" data-dk="fuel" hidden><h2><svg class="ki" viewBox="0 0 100 100" aria-hidden="true"><path d="M40 12H60M43 12V24Q30 30 30 44V80Q30 88 38 88H62Q70 88 70 80V44Q70 30 57 24V12M30 54H70" fill="none" stroke="url(#kiG)" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/></svg> Integrazione consigliata</h2><div id="dFuelBody"></div></div>
-      <div class="card" id="dBlkCard" data-dk="blk" hidden><h2>Blocchi per zona</h2><div class="pmc-leg" id="dBlkLeg"></div><div class="blk-info" id="dBlkInfo"></div><div id="dBlk"></div></div>
-      <div class="card" data-dk="pw"><h2>Potenza e battito</h2><div class="pmc-leg pw-leg" id="dPwLeg"></div><div class="chart tall"><span class="pmc-day" id="dPwAt"></span><canvas id="dPowerChart"></canvas></div><div id="dKeys"></div></div>
+      <div class="card" id="dBlkCard" data-dk="blk" hidden><h2><svg class="ki" viewBox="0 0 100 100" aria-hidden="true"><path d="M12 86V62H30V86ZM30 86V38H48V86ZM48 86V52H66V86ZM66 86V24H84V86Z" fill="none" stroke="url(#kiG)" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/></svg> Blocchi per zona</h2><div class="pmc-leg" id="dBlkLeg"></div><div class="blk-info" id="dBlkInfo"></div><div id="dBlk"></div></div>
+      <div class="card" data-dk="pw"><h2><svg class="ki" viewBox="0 0 100 100" aria-hidden="true"><path d="M12 14V86H88M24 66L42 44L56 56L82 28" fill="none" stroke="url(#kiG)" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/></svg> Potenza e battito</h2><div class="pmc-leg pw-leg" id="dPwLeg"></div><div class="chart tall"><span class="pmc-day" id="dPwAt"></span><canvas id="dPowerChart"></canvas></div><div id="dKeys"></div></div>
       <div class="card" id="dWkCard" data-dk="wk" hidden><h2><svg class="ki" viewBox="0 0 100 100" aria-hidden="true"><path d="M50 50m-38 0a38 38 0 1 0 76 0a38 38 0 1 0-76 0M50 50m-20 0a20 20 0 1 0 40 0a20 20 0 1 0-40 0" fill="none" stroke="url(#kiG)" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/><circle cx="50" cy="50" r="7" fill="url(#kiG)"/></svg> Workout: fatto vs previsto</h2><div id="dWk"></div></div>
       <div class="card" id="dLoadCard" data-dk="load" data-half hidden><h2><svg class="ki" viewBox="0 0 100 100" aria-hidden="true"><path d="M50 14V84M30 86H70M16 28H84M22 28L10 56Q22 68 34 56ZM78 28L66 56Q78 68 90 56Z" fill="none" stroke="url(#kiG)" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/></svg> Effetto sul carico</h2><div id="dLoad"></div></div>
       <div class="card" id="dDriftCard" data-dk="drift" data-half hidden><h2><svg class="ki" viewBox="0 0 100 100" aria-hidden="true"><path d="M50 84C22 64 8 48 12 32C16 16 38 12 50 30C62 12 84 16 88 32C92 48 78 64 50 84ZM20 50H38L44 40L52 60L58 50H80" fill="none" stroke="url(#kiG)" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/></svg> Deriva cardiaca</h2><div id="dDrift"></div></div>
       <div class="card" id="dVsCard" data-dk="vs" data-half hidden><h2><svg class="ki" viewBox="0 0 100 100" aria-hidden="true"><path d="M14 76L38 50L54 64L84 30M62 30H84V52" fill="none" stroke="url(#kiG)" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/></svg> Rispetto alle volte scorse</h2><div id="dVs"></div><div class="chart ra-ch"><span class="pmc-day" id="dVsAt"></span><canvas id="dVsChart"></canvas></div></div>
       <div class="card" id="dWpCard" data-dk="wp" data-half hidden><h2><svg class="ki" viewBox="0 0 100 100" aria-hidden="true"><path d="M22 30H70A8 8 0 0 1 78 38V62A8 8 0 0 1 70 70H22A8 8 0 0 1 14 62V38A8 8 0 0 1 22 30ZM88 44V56M30 44V56M44 44V56" fill="none" stroke="url(#kiG)" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/></svg> Riserva sopra soglia (W′)</h2><div id="dWp"></div><div class="pmc-leg ra-leg2" id="dWpLeg"></div><div class="chart"><span class="pmc-day" id="dWpAt"></span><canvas id="dWpChart"></canvas></div></div>
       <div class="card" id="dCadCard" data-dk="cad" data-half hidden><h2><svg class="ki" viewBox="0 0 100 100" aria-hidden="true"><path d="M84 50A34 34 0 1 1 70 22M70 8V24H86M50 50L64 70M56 74H74" fill="none" stroke="url(#kiG)" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/><circle cx="50" cy="50" r="7" fill="url(#kiG)"/></svg> Cadenza</h2><div id="dCad"></div></div>
-      <div class="card" id="dMapCard" data-dk="map" hidden><h2>Percorso</h2><div id="dMap" class="map"></div></div>
-      <div class="card" data-dk="best" data-half><h2>Migliori sforzi</h2><div id="dBest"></div></div>
-      <div class="card" data-dk="zones" data-half><h2>Tempo nelle zone</h2><div class="chart"><canvas id="dZoneChart"></canvas></div></div>
+      <div class="card" id="dMapCard" data-dk="map" hidden><h2><svg class="ki" viewBox="0 0 100 100" aria-hidden="true"><path d="M50 90C30 66 20 52 20 38A30 30 0 0 1 80 38C80 52 70 66 50 90ZM50 38m-10 0a10 10 0 1 0 20 0a10 10 0 1 0-20 0" fill="none" stroke="url(#kiG)" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/></svg> Percorso</h2><div id="dMap" class="map"></div></div>
+      <div class="card" data-dk="best" data-half><h2><svg class="ki" viewBox="0 0 100 100" aria-hidden="true"><path d="M58 8L22 56H48L42 92L78 42H52Z" fill="none" stroke="url(#kiG)" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/></svg> Migliori sforzi</h2><div id="dBest"></div></div>
+      <div class="card" data-dk="zones" data-half><h2><svg class="ki" viewBox="0 0 100 100" aria-hidden="true"><path d="M14 20H40M14 38H64M14 56H86M14 74H52" fill="none" stroke="url(#kiG)" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/></svg> Tempo nelle zone</h2><div class="chart"><canvas id="dZoneChart"></canvas></div></div>
       </div>
     </section>
 
@@ -173,19 +173,19 @@
         <div class="cm-who"><span class="cm-av" id="cmAv"></span><div class="cm-nm"><b id="cmName"></b><small id="cloudState"></small></div><span class="cm-pill" id="cmPill"></span></div>
       </div>
       <div class="card" id="cmIcu" hidden>
-        <h3>intervals.icu</h3>
+        <h3><svg class="ki" viewBox="0 0 100 100" aria-hidden="true"><path d="M44 30L52 22A16 16 0 0 1 78 48L70 56M56 70L48 78A16 16 0 0 1 22 52L30 44M40 60L60 40" fill="none" stroke="url(#kiG)" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/></svg> intervals.icu</h3>
         <div class="cm-act"><div class="cm-nm"><b id="cmIcuName"></b><small id="cmIcuHow"></small></div><button type="button" id="oauthLogout" class="cm-btn">Esci</button></div>
         <div class="cm-act"><div class="cm-nm"><b>Impostazioni su tutti i dispositivi</b><small id="prefSyncState"></small></div></div>
         <div class="cm-act"><div class="cm-nm"><b>Storico completo</b><small>Scaricato tutto, anche gli anni vecchi; poi solo le novità</small></div><button type="button" id="reloadHistory" class="cm-btn">Riscarica</button></div>
       </div>
       <div class="card" id="cmSync" hidden>
-        <h3>Sincronizzazione</h3>
+        <h3><svg class="ki" viewBox="0 0 100 100" aria-hidden="true"><path d="M82 42A33 33 0 0 0 22 34M18 58A33 33 0 0 0 78 66M22 16V34H40M78 84V66H60" fill="none" stroke="url(#kiG)" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/></svg> Sincronizzazione</h3>
         <div id="cmSyncBody"></div>
         <div class="pu-row"><span class="hint" style="margin:0">Con intervals.icu, da questo dispositivo</span><button type="button" class="pu-test" id="cmSyncNow">Sincronizza ora</button></div>
       </div>
       <div id="cmPush"></div>
       <div class="card" id="cmDevCard" hidden>
-        <h3>Questo dispositivo</h3>
+        <h3><svg class="ki" viewBox="0 0 100 100" aria-hidden="true"><path d="M40 12H60A8 8 0 0 1 68 20V80A8 8 0 0 1 60 88H40A8 8 0 0 1 32 80V20A8 8 0 0 1 40 12ZM45 76H55" fill="none" stroke="url(#kiG)" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/></svg> Questo dispositivo</h3>
         <div class="cm-act"><div class="cm-nm"><b id="cmDev"></b><small id="cmDevSub"></small></div><button type="button" id="cloudToggle" class="cm-btn"></button></div>
         <div class="cm-act cm-danger" id="cmDelRow"><div class="cm-nm"><b>Elimina i miei dati</b><small>Cancella dal cloud accessi, impostazioni, amicizie e segnalazioni.</small></div><button type="button" id="cloudDel" class="cm-btn cm-del">Elimina</button></div>
       </div>
@@ -208,7 +208,7 @@
     <section id="tab-guide" class="tab"><div id="guidePage"><p class="hint">Carico la guida…</p></div></section>
     <section id="tab-set" class="tab">
       <div class="card" id="loginForm">
-        <h2>intervals.icu</h2>
+        <h2><svg class="ki" viewBox="0 0 100 100" aria-hidden="true"><path d="M44 30L52 22A16 16 0 0 1 78 48L70 56M56 70L48 78A16 16 0 0 1 22 52L30 44M40 60L60 40" fill="none" stroke="url(#kiG)" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/></svg> intervals.icu</h2>
         <div id="oauthBox">
           <div id="oauthOut">
             <button type="button" id="oauthLogin" class="primary oauth-btn">Accedi con intervals.icu</button>
@@ -221,14 +221,14 @@
         </div>
       </div>
       <div class="card">
-        <h2>Aspetto</h2>
+        <h2><svg class="ki" viewBox="0 0 100 100" aria-hidden="true"><path d="M50 12A38 38 0 1 0 50 88C58 88 61 81 57 75C53 69 57 62 65 62H74A14 14 0 0 0 88 48C88 28 70 12 50 12Z" fill="none" stroke="url(#kiG)" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/><circle cx="32" cy="44" r="6" fill="url(#kiG)"/><circle cx="48" cy="28" r="6" fill="url(#kiG)"/><circle cx="68" cy="34" r="6" fill="url(#kiG)"/></svg> Aspetto</h2>
         <div class="seg" role="radiogroup" aria-label="Tema">
           <label><input type="radio" name="theme" value="auto">Automatico</label>
           <label><input type="radio" name="theme" value="light">Chiaro</label>
           <label><input type="radio" name="theme" value="dark">Scuro</label>
         </div>
         <p class="hint" style="margin-top:8px">Automatico segue l'impostazione del telefono o del computer.</p>
-        <h2 style="margin-top:14px">Ordine del calendario</h2>
+        <h2 style="margin-top:14px"><svg class="ki" viewBox="0 0 100 100" aria-hidden="true"><path d="M14 24h72v62h-72zM14 42H86M32 14V30M68 14V30" fill="none" stroke="url(#kiG)" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/><circle cx="32" cy="58" r="5.5" fill="url(#kiG)"/><circle cx="50" cy="58" r="5.5" fill="url(#kiG)"/><circle cx="68" cy="58" r="5.5" fill="url(#kiG)"/><circle cx="32" cy="74" r="5.5" fill="url(#kiG)"/><circle cx="50" cy="74" r="5.5" fill="url(#kiG)"/></svg> Ordine del calendario</h2>
         <div class="seg" role="radiogroup" aria-label="Ordine calendario">
           <label><input type="radio" name="calOrder" value="asc">Dal più vecchio</label>
           <label><input type="radio" name="calOrder" value="desc">Dal più recente</label>
@@ -236,7 +236,7 @@
         <p class="hint" style="margin-top:8px">Vale per la vista verticale del telefono. Sullo schermo largo il calendario è sempre dal giorno 1 in alto.</p>
       </div>
       <div class="card">
-        <h2>Soglie</h2>
+        <h2><svg class="ki" viewBox="0 0 100 100" aria-hidden="true"><path d="M14 74A38 38 0 1 1 86 74M50 62L68 38M30 60L22 64M70 60L78 64" fill="none" stroke="url(#kiG)" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/><circle cx="50" cy="62" r="6" fill="url(#kiG)"/></svg> Soglie</h2>
         <p class="hint">Si aggiornano da intervals a ogni sincronizzazione. Servono per i file FIT caricati a mano.</p>
         <label>FTP (W) <input id="ftp" type="number"></label>
         <label>FC soglia (bpm) <input id="lthr" type="number"></label>
@@ -244,20 +244,20 @@
         <button id="saveThresholds">Salva soglie</button>
       </div>
       <div class="card" id="layoutCard" hidden>
-        <h2>Schede: Dashboard e Analisi</h2>
+        <h2><svg class="ki" viewBox="0 0 100 100" aria-hidden="true"><path d="M16 16h28v28h-28zM56 16h28v28h-28zM16 56h28v28h-28zM56 56h28v28h-28z" fill="none" stroke="url(#kiG)" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/></svg> Schede: Dashboard e Analisi</h2>
         <p class="hint">Trascina le schede dalla maniglia <b>≡</b> per spostarle tra <b>Dashboard</b> e <b>Analisi</b> e metterle nell'ordine che vuoi. La freccia le manda nell'altra colonna con un tocco.</p>
         <div id="layoutList" class="lay-cols">
-          <div class="lay-col"><h3>Dashboard</h3><div class="lay-list" id="layDash" data-empty="Trascina qui le schede da vedere in Dashboard"></div></div>
-          <div class="lay-col"><h3>Analisi</h3><div class="lay-list" id="layAna" data-empty="Nessuna scheda: sono tutte in Dashboard"></div></div>
+          <div class="lay-col"><h3><svg class="ki" viewBox="0 0 100 100" aria-hidden="true"><path d="M16 16h28v28h-28zM56 16h28v28h-28zM16 56h28v28h-28zM56 56h28v28h-28z" fill="none" stroke="url(#kiG)" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/></svg> Dashboard</h3><div class="lay-list" id="layDash" data-empty="Trascina qui le schede da vedere in Dashboard"></div></div>
+          <div class="lay-col"><h3><svg class="ki" viewBox="0 0 100 100" aria-hidden="true"><path d="M42 44m-28 0a28 28 0 1 0 56 0a28 28 0 1 0-56 0M24 50L34 40L44 48L58 32M62 64L86 88" fill="none" stroke="url(#kiG)" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/></svg> Analisi</h3><div class="lay-list" id="layAna" data-empty="Nessuna scheda: sono tutte in Dashboard"></div></div>
         </div>
       </div>
       <div class="card">
-        <h2>Schede: dettaglio uscita</h2>
+        <h2><svg class="ki" viewBox="0 0 100 100" aria-hidden="true"><path d="M28 10H62L78 26V82A8 8 0 0 1 70 90H28A8 8 0 0 1 20 82V18A8 8 0 0 1 28 10ZM60 10V28H78M34 50H64M34 66H56" fill="none" stroke="url(#kiG)" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/></svg> Schede: dettaglio uscita</h2>
         <p class="hint">Nel dettaglio di un'uscita trascina una scheda dal titolo per spostarla (su telefono e iPad tieni premuto il titolo mezzo secondo). L'ordine vale per tutte le uscite.</p>
         <button type="button" id="dOrderReset">Ripristina ordine</button>
       </div>
       <div class="card">
-        <h2>Dati</h2>
+        <h2><svg class="ki" viewBox="0 0 100 100" aria-hidden="true"><path d="M18 14H70L86 30V86H18ZM32 14V34H62V14M32 86V60H68V86" fill="none" stroke="url(#kiG)" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/></svg> Dati</h2>
         <label class="drop" style="display:inline-block"><svg class="ki" viewBox="0 0 100 100" aria-hidden="true"><path d="M50 84C22 64 8 48 12 32C16 16 38 12 50 30C62 12 84 16 88 32C92 48 78 64 50 84Z" fill="none" stroke="url(#kiG)" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/></svg> Importa CSV Salute<input type="file" id="healthCsv" accept=".csv,.txt,text/csv,text/plain" hidden></label>
         <p class="hint">File creato dal comando rapido di iPhone: una riga al giorno <code>data;hrv;fc_riposo;sonno_ore;peso</code> (peso facoltativo). I giorni vengono inviati a intervals (solo i campi presenti).</p>
         <button id="exportBtn">Esporta storico (.json)</button>

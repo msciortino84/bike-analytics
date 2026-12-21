@@ -1132,7 +1132,7 @@ export function goalCard(ctx) {
 let heatYear = new Date().getFullYear();
 function heatCard(ctx) {
   const y = heatYear;
-  $('heatTitle').textContent = `Anno a quadretti · ${y}`;
+  $('heatTitle').innerHTML = `${ico('griglia')} Anno a quadretti · ${y}`;
   const loads = new Map();
   if (ctx.dayLoads) for (const [k, v] of Object.entries(ctx.dayLoads)) loads.set(k, v);
   else for (const a of ctx.acts) { const k = iso(a.date); loads.set(k, (loads.get(k) || 0) + (a.tss || 0)); }
