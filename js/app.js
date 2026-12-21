@@ -25,7 +25,7 @@ import { barretta } from './barretta.js';
 import { habits, renderHabits, buildPlan, tssRate, setRoad, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange, blockWindow } from './plan.js';
 import { ico } from './icons.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v392.04';
+const APP_VERSION = 'v392.05';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -401,7 +401,7 @@ async function cloudData({ p, wellRaw, rHist, acts }) {
 }
 // Valori riassunti per gli amici: settimana in corso (uscite in bici, da lunedì), fitness e forma, fitness degli ultimi
 // 91 giorni, gara obiettivo, watt migliori a 90 giorni (5″, 1′, 5′, 20′). Come sto e peso partono solo se scelgo di condividerli (frSend).
-let frMe = null;
+let frMe = null, frSim = [];
 async function myFriendStats({ p, wellRaw, rd, acts }) {
   const mon = mondayIso(), monT = new Date(mon + 'T00:00').getTime();
   const wk = acts.filter(a => a.date >= monT && a.date <= Date.now());
@@ -439,6 +439,8 @@ async function myFriendStats({ p, wellRaw, rd, acts }) {
   const mx = f => bk.reduce((x, a) => Math.max(x, f(a) || 0), 0);
   const tot = { w6: agg(bk.filter(a => a.date >= today - 41 * 864e5)), m6: agg(bk.filter(a => a.date >= today - 181 * 864e5)), from: bk.length ? dayKey(Math.min(...bk.map(a => a.date))) : null, yr: new Date().getFullYear(), y: agg(bk.filter(a => a.date >= y0)), all: agg(bk),
     rec: { km: Math.round(mx(a => a.distance) / 100) / 10, up: Math.round(mx(upOut)), s: Math.round(mx(a => a.movingTime) / 60) * 60 } };
+  // le mie uscite degli ultimi 3 mesi, per confrontare un'uscita di un amico con una mia simile: restano sul telefono, non partono
+  frSim = bk.filter(a => a.date >= today - 90 * 864e5).map(a => ({ d: dayKey(a.date), n: cleanName(a.name).slice(0, 40), o: a.indoor ? 0 : 1, s: a.movingTime || 0, tss: a.tss || 0, ...rideMore(a) })).filter(r => r.b && r.s > 0);
   const k = dayKey(today), w = wellRaw.find(x => dayKey(x.date) === k) || {};
   return { v: 1, week, wks, mon: mtot, rides, tot, fitM, pw6, pwA, ctl: last.ctl != null ? Math.round(last.ctl) : null, atl: last.atl != null ? Math.round(last.atl) : null,
     form: last.ctl != null && last.atl != null ? Math.round(last.ctl - last.atl) : null, fit, fitTo: pt.length ? dayKey(pt[pt.length - 1].date) : null, goal, pw,
@@ -756,7 +758,7 @@ function frPeople() {
   const c = friendsCached();
   const fr = c?.friends || [];
   const ok = fr.filter(f => f.state === 'ok').map(f => ({ id: f.id, name: f.name, s: f.stats?.data || null, updated: f.stats?.updated || null }));
-  return { code: c?.code || null, ok, incoming: fr.filter(f => f.state === 'in'), outgoing: fr.filter(f => f.state === 'out'), me: { id: 'me', me: true, name: 'Tu', s: frMe } };
+  return { code: c?.code || null, ok, incoming: fr.filter(f => f.state === 'in'), outgoing: fr.filter(f => f.state === 'out'), me: { id: 'me', me: true, name: 'Tu', s: frMe, sim: frSim } };
 }
 let frChartPx = 0, frChartBox = 0; // larghezza della pagina e del grafico Amici all'ultimo disegno
 function drawFriends() {

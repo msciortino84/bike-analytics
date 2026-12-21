@@ -358,16 +358,32 @@ function totHtml(people, pd = '42') {
 // Uscita aperta: numeri, tempo nelle zone di potenza e sforzi migliori a confronto con i tuoi (ultime 6 settimane)
 const hasMore = r => !!(r.ap || r.hr || r.z || r.b);
 const ZCOL = ['#9aa3ad', '#2f6fde', '#1f9d55', '#d4a017', '#e0703a', '#d64545', '#7b3fbf'];
+// Uscita simile tra le mie degli ultimi 3 mesi: stesso tipo (rulli o fuori), durata entro ±25%, IF entro ±0,08;
+// tra più uscite, la più vicina per durata e IF insieme. Senza IF lo stimo dal TSS all'ora.
+const ifOf = r => r.if || (r.tss && r.s ? Math.sqrt(r.tss / (r.s / 3600) / 100) : null);
+function simRide(r, mine) {
+  const fi = ifOf(r); if (!r.s || !fi || !Array.isArray(mine)) return null;
+  let best = null, bs = Infinity;
+  for (const m of mine) {
+    const mi = ifOf(m); if (m.o !== r.o || !mi || !m.b) continue;
+    const ds = Math.abs(m.s - r.s) / r.s / 0.25, di = Math.abs(mi - fi) / 0.08;
+    if (ds > 1 || di > 1) continue;
+    const sc = ds * ds + di * di; if (sc < bs) { bs = sc; best = m; }
+  }
+  return best;
+}
 function rideDet(p, r, me) {
   const kmh = r.km && r.s ? r.km / (r.s / 3600) : null;
   const k = [r.ap && ['Potenza media', `${r.ap} W`], r.np && ['NP', `${r.np} W`], r.if && ['IF', String(r.if.toFixed(2)).replace('.', ',')],
     kmh && ['Velocità', `${it1(kmh)} km/h`], r.hr && ['FC media', `${r.hr} bpm`], r.cad && ['Cadenza', `${r.cad} rpm`], r.kj && ['Lavoro', `${n0(r.kj)} kJ`]].filter(Boolean);
   const z = Array.isArray(r.z) && r.z.some(x => x > 0) ? `<div class="fr-dt">Tempo nelle zone</div><div class="fr-zb">${r.z.map((v, i) => (v > 0 ? `<i style="flex:${v};background:${ZCOL[i]}"></i>` : '')).join('')}</div>
     <div class="fr-zl">${r.z.map((v, i) => (v > 0 ? `<span><b style="color:${ZCOL[i]}">●</b> Z${i + 1} ${v}%</span>` : '')).join('')}</div>` : '';
-  const mine = !hid(me, 'pw') && me.s?.pw ? me.s.pw : null;
-  const b = r.b && Object.keys(r.b).length ? `<div class="fr-dt">Sforzi migliori${p.me ? '' : ' · confronto con te'}</div><table class="fr-pw fr-rb"><tr><th></th>${PW.map(([, l]) => `<th>${l}</th>`).join('')}</tr>
+  const sim = p.me ? null : simRide(r, me.sim);
+  const dl = x => new Date(x.d + 'T12:00').toLocaleDateString('it-IT', { weekday: 'short', day: 'numeric', month: 'short' }).replace('.', '');
+  const b = r.b && Object.keys(r.b).length ? `<div class="fr-dt">Sforzi migliori${p.me ? '' : ' · uscita simile'}</div><table class="fr-pw fr-rb"><tr><th></th>${PW.map(([, l]) => `<th>${l}</th>`).join('')}</tr>
     <tr><td>${p.me ? 'Questa uscita' : esc(shortName(p))}</td>${PW.map(([s]) => `<td>${r.b[s] ?? '–'}</td>`).join('')}</tr>
-    ${mine ? `<tr><td><b>Tu</b> · 42 gg</td>${PW.map(([s]) => { const a = mine[s], o = r.b[s]; return `<td${!p.me && a && o ? ` class="${a >= o ? 'fr-up' : 'fr-down'}"` : ''}>${a ?? '–'}</td>`; }).join('')}</tr>` : ''}</table>` : '';
+    ${sim ? `<tr><td><b>Tu</b> · ${dl(sim)}</td>${PW.map(([s]) => { const a = sim.b[s], o = r.b[s]; return `<td${a && o ? ` class="${a >= o ? 'fr-up' : 'fr-down'}"` : ''}>${a ?? '–'}</td>`; }).join('')}</tr>` : ''}</table>
+    ${p.me ? '' : sim ? `<p class="hint">${ico(sim.o ? 'albero' : 'casa')} ${esc(sim.n || (sim.o ? 'All\'aperto' : 'Rulli'))} · ${fmtH(sim.s)}${ifOf(sim) ? ` · IF ${String(ifOf(sim).toFixed(2)).replace('.', ',')}` : ''}</p>` : '<p class="hint">Nessuna tua uscita simile negli ultimi 3 mesi.</p>'}` : '';
   return `<div class="fr-det">${k.length ? `<div class="fr-kv">${k.map(([l, v]) => `<div><small>${l}</small><b>${v}</b></div>`).join('')}</div>` : ''}${z}${b}</div>`;
 }
 
