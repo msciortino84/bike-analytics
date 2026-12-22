@@ -25,7 +25,7 @@ import { barretta } from './barretta.js';
 import { habits, renderHabits, buildPlan, tssRate, setRoad, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange, blockWindow } from './plan.js';
 import { ico } from './icons.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v398.02';
+const APP_VERSION = 'v398.03';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -1069,6 +1069,13 @@ function frInviteOpen() {
 
 // tornando sull'app dopo un po' conta come un nuovo accesso
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') cloudGo(); });
+// aprendo KAIROS si tolgono le sue notifiche già lette dalla tendina: su Android il pallino sull'icona resta finché ce ne sono
+function clearShownNotifs() {
+  if (document.visibilityState !== 'visible' || !('serviceWorker' in navigator)) return;
+  navigator.serviceWorker.getRegistration().then(r => r?.getNotifications?.()).then(ns => ns?.forEach(n => n.close())).catch(() => {});
+}
+document.addEventListener('visibilitychange', clearShownNotifs);
+clearShownNotifs();
 
 // ---------- Personalizzazioni uguali su tutti i dispositivi ----------
 let prefState = null;
