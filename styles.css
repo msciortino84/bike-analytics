@@ -807,10 +807,11 @@ button.pl-k { border: 0; margin: 0 4px 0 0; padding: 1px 6px; font: 700 11px/1.4
 .pl-ex b { font-weight: 600; color: var(--accent, #2f6fde); margin-left: 4px; }
 .pl-ex .pl-rec { list-style: none; margin-left: -18px; color: var(--muted, #888); font-size: 12px; }
 .pl-day.past-day { opacity: .6; }
-.goal-days { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 10px; }
-.goal-days .gd { width: 36px; height: 36px; border-radius: 50%; border: 1.5px solid var(--line); background: transparent; color: inherit; font-weight: 600; font-size: 13px; padding: 0; }
+/* i 7 giorni sempre su una riga: le colonne si stringono sui telefoni stretti o con il testo ingrandito */
+.goal-days { display: grid; grid-template-columns: repeat(7, minmax(0, 36px)); gap: 8px min(8px, 1.6vw); align-items: center; margin-bottom: 10px; }
+.goal-days .gd { width: 100%; height: auto; aspect-ratio: 1; border-radius: 50%; border: 1.5px solid var(--line); background: transparent; color: inherit; font-weight: 600; font-size: 13px; padding: 0; }
 .goal-days .gd.on { background: #2f6fde; border-color: #2f6fde; color: #fff; }
-.goal-days .gd-lbl { width: 100%; font-size: 12px; color: var(--muted, #888); }
+.goal-days .gd-lbl { grid-column: 1 / -1; font-size: 12px; color: var(--muted, #888); }
 .goal-str { display: flex !important; flex-direction: row !important; justify-content: flex-start; gap: 8px; align-items: center; font-size: 13px; margin-bottom: 12px; }
 .goal-str input { width: 18px !important; height: 18px; margin: 0; flex: none; }
 .pl-day.done { opacity: .75; } .pl-day.goal { outline: 2px solid var(--accent); }
