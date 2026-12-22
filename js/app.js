@@ -25,7 +25,7 @@ import { barretta } from './barretta.js';
 import { habits, renderHabits, buildPlan, tssRate, setRoad, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange, blockWindow } from './plan.js';
 import { ico } from './icons.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v397.01';
+const APP_VERSION = 'v397.02';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -2338,7 +2338,7 @@ function hrSvg(time, hr, w = 600) {
   const gy = [0, 1, 2, 3].map(k => lo + (hi - lo) * k / 3), mins = Math.max(1, Math.round(t1 / 60)), xs = [0, 0.25, 0.5, 0.75, 1].map(f => f * t1);
   return `<svg class="oth-hr" viewBox="0 0 ${W} ${H}" role="img" aria-label="Battito durante l'attività">
     ${gy.map(v => `<line x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}" class="g"/><text x="${L - 4}" y="${Y(v) + 3.5}" text-anchor="end">${Math.round(v)}</text>`).join('')}
-    ${xs.map((t, i) => `<text x="${X(t)}" y="${H - 5}" text-anchor="${i === 0 ? 'start' : i === 4 ? 'end' : 'middle'}">${Math.round(t / 60)}′</text>`).join('')}
+    ${xs.map((t, i) => `<text x="${X(t)}" y="${H - 5}" text-anchor="${i === 0 ? 'start' : i === 4 ? 'end' : 'middle'}">${t1 < 600 ? `${Math.floor(t / 60)}:${String(Math.round(t % 60)).padStart(2, '0')}` : `${Math.round(t / 60)}′`}</text>`).join('')}
     <path d="${line}L${X(t1)} ${H - B}L${L} ${H - B}Z" class="a"/><path d="${line}" class="l"/></svg>`;
 }
 const redrawHr = box => box.querySelectorAll('[data-hr]').forEach(el => { const st = othStreams.get(el.dataset.hr), w = el.clientWidth; if (st?.hr && w > 100) el.innerHTML = hrSvg(st.time, st.hr, w); });
@@ -2367,7 +2367,9 @@ function bindGym(box) {
   box.querySelectorAll('[data-gym-ed]').forEach(b => b.onclick = e => { stop(e); gymEdit = b.dataset.gymEd; render(); });
   box.querySelectorAll('[data-gym-r], [data-gym-z]').forEach(b => b.onclick = e => {
     stop(e);
-    const v = gymSet(b.dataset.gid, b.dataset.gymR ? { r: +b.dataset.gymR } : { z: b.dataset.gymZ });
+    let v = gymSet(b.dataset.gid, b.dataset.gymR ? { r: +b.dataset.gymR } : { z: b.dataset.gymZ });
+    // sforzo già scelto (anche quello arrivato da intervals, evidenziato): si salva insieme ai muscoli, così le domande si chiudono
+    if (!v.r) { const on = b.closest('.gym-q')?.querySelector('.gym-r .on'); if (on) v = gymSet(b.dataset.gid, { r: +on.dataset.gymR }); }
     // lo sforzo va anche su intervals (campo RPE), se l'accesso lo permette
     if (b.dataset.gymR && /^icu-/.test(b.dataset.gid)) {
       if (canWriteAct()) putActivityRpe(settings, b.dataset.gid.slice(4), v.r).then(() => status(`Sforzo ${v.r}/10 salvato anche su intervals.`), er => status('Sforzo non salvato su intervals: ' + er.message));
