@@ -276,6 +276,20 @@ svg.wo-svg { background: color-mix(in srgb, var(--muted) 10%, transparent); }
 .ac-dcol .ac-date { width: 100%; }
 .ac-dcol .ac-src { margin: 0; font-size: 9.5px; line-height: 15px; padding: 0 5px; vertical-align: 0; white-space: nowrap; max-width: 60px; overflow: hidden; text-overflow: ellipsis; }
 .ac-title > span { min-width: 0; }
+.act-card.other { flex-wrap: wrap; }
+.gym-q, .gym-d { flex-basis: 100%; }
+.gym-q { margin-top: -2px; padding: 10px; border-radius: 10px; background: color-mix(in srgb, var(--accent) 8%, transparent); cursor: default; }
+.gym-q p { margin: 0 0 6px; font-size: 12.5px; font-weight: 600; }
+.gym-r { display: grid; grid-template-columns: repeat(10, 1fr); gap: 4px; margin-bottom: 10px; }
+.gym-z { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+.gym-r button, .gym-z button { padding: 7px 0; min-width: 0; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--text); font-size: 13px; cursor: pointer; }
+.gym-z button { padding: 7px 2px; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gym-r button.on, .gym-z button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.gym-d { margin-top: -4px; display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 12px; color: var(--muted); }
+.gym-d b { color: var(--text); }
+.gym-ed { border: 0; background: none; padding: 0; color: var(--accent); font-size: 12px; cursor: pointer; white-space: nowrap; }
+.act-card.flash { box-shadow: 0 0 0 2px var(--accent); }
+.cal-act[data-gym] { cursor: pointer; }
 .ac-main { margin-top: 6px; }
 .ac-main .am { border-left: 0; padding-left: 0; }
 .ac-main .am b { font-size: 20px; line-height: 1.15; }

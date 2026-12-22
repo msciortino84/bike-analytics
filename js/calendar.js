@@ -663,7 +663,7 @@ export function renderCalendar(el, { month, acts, events, reverse = false, weeks
       for (const a of dayActs) {
         if (paired.has(a.id)) continue;
         if (a.sport) { // palestra, corsa, camminata: solo riepilogo
-          html += `<div class="cal-act other"><div class="cal-ev-t">${{ gym: ico('manubrio'), run: ico('corsa'), walk: ico('camminata') }[a.sport] || '✓'} ${esc(clean(a.name))}</div>
+          html += `<div class="cal-act other"${a.sport === 'gym' ? ` data-gym="${esc(a.id)}"` : ''}><div class="cal-ev-t">${{ gym: ico('manubrio'), run: ico('corsa'), walk: ico('camminata') }[a.sport] || '✓'} ${esc(clean(a.name))}</div>
             <div class="cal-ev-s">${fmtDur(a.movingTime)}${a.distance >= 500 ? ` · ${(a.distance / 1000).toFixed(1)} km` : ''}${a.tss ? ` · ${Math.round(a.tss)} TSS` : ''}</div></div>`;
           continue;
         }
