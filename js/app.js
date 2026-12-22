@@ -25,7 +25,7 @@ import { barretta } from './barretta.js';
 import { habits, renderHabits, buildPlan, tssRate, setRoad, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange, blockWindow } from './plan.js';
 import { ico } from './icons.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v396';
+const APP_VERSION = 'v396.01';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -2308,6 +2308,8 @@ function gymQHtml(a) {
 }
 function bindGym(box) {
   const stop = e => { e.preventDefault(); e.stopPropagation(); };
+  // un tocco nel riquadro delle domande (anche tra i pulsanti o sul bordo) non apre intervals
+  box.querySelectorAll('.gym-q, .gym-d, .gym-v').forEach(q => q.onclick = e => e.preventDefault());
   box.querySelectorAll('[data-gym-ed]').forEach(b => b.onclick = e => { stop(e); gymEdit = b.dataset.gymEd; render(); });
   box.querySelectorAll('[data-gym-r], [data-gym-z]').forEach(b => b.onclick = e => {
     stop(e);
