@@ -1579,7 +1579,7 @@ body.nav-open #mainNav { transform: none; box-shadow: 4px 0 24px #0004; }
 #mainNav .nav-grp[aria-expanded="true"] .nav-car { transform: rotate(90deg); }
 #mainNav .nav-subs { display: flex; flex-direction: column; gap: 2px; }
 #mainNav .nav-subs[hidden] { display: none; }
-#mainNav .nav-sub { padding-left: 34px; min-height: 40px; font-size: 14.5px; }
+#mainNav .nav-sub { padding-left: 26px; min-height: 40px; font-size: 14px; }
 body.nav-mini #mainNav .nav-car { display: none; }
 body.nav-mini #mainNav .nav-sub { padding-left: 0; }
 #mainNav hr { border: 0; border-top: 1px solid var(--line); margin: 8px 4px; }
