@@ -1,6 +1,6 @@
 import { parseFit } from './fit.js';
 import { analyzeRecords, pmc, POWER_ZONES, startOfDay, bestEfforts, normalizedPower, powerZones, decEval, hrPowerBins, HRP_V, weightAt } from './metrics.js';
-import { SPORT, putActivityRpe, fetchAthlete, fetchActivities, fetchActivitiesRange, fetchEvents, fetchPowerCurve, fetchWellness, fetchStreams, fetchWatts, createWorkout, renameEvent, icuAuth, createRace, moveEventDate, putWellness, deleteEvent, eventFit, activityFit, updateWorkout, oauthUrl, oauthToken } from './intervals.js';
+import { SPORT, putActivityRpe, deleteActivity, fetchAthlete, fetchActivities, fetchActivitiesRange, fetchEvents, fetchPowerCurve, fetchWellness, fetchStreams, fetchWatts, createWorkout, renameEvent, icuAuth, createRace, moveEventDate, putWellness, deleteEvent, eventFit, activityFit, updateWorkout, oauthUrl, oauthToken } from './intervals.js';
 import { initPrefSync } from './prefsync.js';
 import { workoutOptions, stats as wkStats, wkName } from './wkedit.js';
 import { guidedEditor, draftGet, draftSet, draftDrop } from './wkguide.js';
@@ -25,7 +25,7 @@ import { barretta } from './barretta.js';
 import { habits, renderHabits, buildPlan, tssRate, setRoad, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange, blockWindow } from './plan.js';
 import { ico } from './icons.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v397.02';
+const APP_VERSION = 'v397.03';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -2326,7 +2326,7 @@ function othDetHtml(a) {
       ...(a.cal ? [['Calorie', `${Math.round(a.cal)} kcal`]] : [])];
     body = `${hr.length > 10 ? `<div class="oth-hrbox" data-hr="${esc(a.id)}">${hrSvg(st.time, st.hr)}</div>` : '<p class="hint">Nessun dato del battito registrato.</p>'}<div class="oth-kv">${kv.map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join('')}</div>`;
   }
-  return `<div class="oth-det">${body}</div><button class="oth-more open" data-oth="${esc(a.id)}">Chiudi <span>▴</span></button>`;
+  return `<div class="oth-det">${body}</div><div class="oth-foot"><button class="oth-more open" data-oth="${esc(a.id)}">▴ Chiudi</button><button class="oth-del" data-othdel="${esc(a.id)}">${ico('cestino')} Elimina</button></div>`;
 }
 // battito nel tempo: linea come nei grafici della Dashboard, con griglia e minuti
 function hrSvg(time, hr, w = 600) {
@@ -2343,11 +2343,26 @@ function hrSvg(time, hr, w = 600) {
 }
 const redrawHr = box => box.querySelectorAll('[data-hr]').forEach(el => { const st = othStreams.get(el.dataset.hr), w = el.clientWidth; if (st?.hr && w > 100) el.innerHTML = hrSvg(st.time, st.hr, w); });
 let hrRsz = 0; addEventListener('resize', () => { clearTimeout(hrRsz); hrRsz = setTimeout(() => redrawHr($('actList')), 150); });
+// Elimina un'attività degli altri sport: su intervals e qui (elenco, carico del giorno, sforzo indicato)
+async function othDelete(id) {
+  const o = ((await kvGet('others')) || []).find(x => x.id === id); if (!o) return;
+  const day = new Date(o.date).toLocaleDateString('it-IT', { day: 'numeric', month: 'long' });
+  if (!canWriteAct()) { status(needReauth() ? 'Per eliminarla serve rinnovare l\'accesso: tocca «Rinnova» in Dashboard.' : 'Collegati a intervals per eliminarla.'); return; }
+  if (!confirm(`Eliminare «${cleanName(o.name)}» del ${day}? Si cancella anche da intervals.`)) return;
+  try { await deleteActivity(settings, id); } catch (e) { if (e.status !== 404) { status(`Non riesco a eliminarla: ${e.message}`); return; } }
+  await kvSet('others', ((await kvGet('others')) || []).filter(x => x.id !== id));
+  const dl = await kvGet('dayLoads'), k = dayKey(o.date);
+  if (dl && o.tss && dl[k] != null) { dl[k] = Math.max(0, dl[k] - o.tss); await kvSet('dayLoads', dl); }
+  const g = gymAns(); if (g[id]) { delete g[id]; try { localStorage.setItem('gymRpe', JSON.stringify(g)); } catch { /* ok */ } }
+  othOpen.delete(id); othStreams.delete(id);
+  status('Attività eliminata.'); render();
+}
 function bindOth(box) {
+  box.querySelectorAll('[data-othdel]').forEach(b => b.onclick = e => { e.stopPropagation(); othDelete(b.dataset.othdel); });
   // il grafico si ridisegna alla larghezza vera della scheda: scritte e linee della stessa misura su telefono e PC
   redrawHr(box);
   box.querySelectorAll('[data-oth]').forEach(b => b.onclick = e => { e.stopPropagation(); othToggle(b.dataset.oth); });
-  box.querySelectorAll('.act-card.other').forEach(c => c.onclick = e => { if (!e.target.closest('button, .gym-q, .gym-d, .gym-v, .oth-det')) othToggle(c.dataset.oid); });
+  box.querySelectorAll('.act-card.other').forEach(c => c.onclick = e => { if (!e.target.closest('button, .gym-q, .gym-d, .gym-v, .oth-det, .oth-foot')) othToggle(c.dataset.oid); });
 }
 async function othToggle(id) {
   if (othOpen.has(id)) { othOpen.delete(id); render(); return; }

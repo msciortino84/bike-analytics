@@ -42,6 +42,9 @@ export async function fetchAthlete(settings) {
 // Sforzo percepito (RPE 1–10) di un'attività: serve il permesso ACTIVITY:WRITE (o la chiave API)
 export const putActivityRpe = (settings, id, rpe) => callRaw(settings, `/activity/${encodeURIComponent(id)}`, { method: 'PUT', body: { icu_rpe: rpe } });
 
+// Elimina un'attività su intervals (serve ACTIVITY:WRITE o la chiave API)
+export const deleteActivity = (settings, id) => callRaw(settings, `/activity/${encodeURIComponent(String(id).replace(/^icu-/, ''))}`, { method: 'DELETE' });
+
 export const SPORT = { gym: { icon: 'manubrio', name: 'Palestra' }, run: { icon: 'corsa', name: 'Corsa' }, walk: { icon: 'camminata', name: 'Camminata' }, other: { icon: 'battito', name: 'Altro' } };
 export const sportOf = t => (/WeightTraining|Workout|Crossfit|Yoga|Pilates|HighIntensityIntervalTraining|Elliptical|RockClimbing|StairStepper/i.test(t || '') ? 'gym'
   : /Run/i.test(t || '') ? 'run' : /Walk|Hike/i.test(t || '') ? 'walk' : 'other'); // tutto quello che non è bici né riconosciuto: Altro

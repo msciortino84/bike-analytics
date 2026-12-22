@@ -1921,3 +1921,8 @@ h2 .ki, h3 .ki, h4 .ki, .adv-group > summary .ki, .pp-t .ki { width: 1.45em; hei
 .oth-kv div { display: flex; flex-direction: column; border-left: 3px solid var(--line); padding-left: 7px; }
 .oth-kv span { font-size: 11px; color: var(--muted); }
 .oth-kv b { font-size: 14px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+.oth-foot { flex-basis: 100%; display: flex; justify-content: space-between; align-items: center; margin-top: -4px; padding-top: 6px; border-top: 1px solid var(--line); }
+.oth-foot .oth-more { flex-basis: auto; margin: 0; padding: 0; border: 0; }
+.oth-del { display: flex; align-items: center; gap: 5px; margin: 0; padding: 4px 6px; border: 0; background: none; color: var(--bad); font-size: 12.5px; font-weight: 600; cursor: pointer; }
+.oth-del svg { width: 15px; height: 15px; }
