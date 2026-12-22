@@ -16,7 +16,7 @@ import { roadFactor } from './road.js';
 import { cloudDevice, cloudCountMany, cloudReady, cloudOn, cloudUser, cloudHello, cloudForget, cloudSetOff, cloudDeleteMe, cloudCount, cloudAdminUsers, cloudAdminUser, cloudDaily, cloudHealth, setCloudHealth,
   friendsCached, cloudFriends, cloudFriendAdd, cloudFriendAddId, cloudPeople, cloudPeopleList, cloudFindable, cloudFriendAccept, cloudFriendRemove, frShare, setFrShare, cloudStats,
   pushSupported, pushOn, cloudPushOn, cloudPushOff, cloudPushTest, cloudPushCheck,
-  cloudDevices, cloudDeviceRemove, cloudReport, cloudReportImg, cloudReportMsg, cloudMyReports, cloudAdminReports, cloudAdminReport, cloudAgentKey, cloudAgentKeySet } from './cloud.js';
+  cloudDevices, cloudDeviceRemove, cloudReport, cloudReportImg, cloudReportMsg, cloudReportDone, cloudMyReports, cloudAdminReports, cloudAdminReport, cloudAgentKey, cloudAgentKeySet } from './cloud.js';
 import { setFrChartW, friendsCardHtml, friendsPageHtml, findResHtml, mondayIso, frCodeFormat, bindFrCharts, frOrder, frFolded } from './friends.js';
 import { usersHtml, userHtml } from './cloudadmin.js';
 import { devicesHtml, accessHtml, sharePageHtml, bugHtml, reportsHtml, pushHtml, syncMeHtml, kloudIco } from './cloudme.js';
@@ -25,7 +25,7 @@ import { barretta } from './barretta.js';
 import { habits, renderHabits, buildPlan, tssRate, setRoad, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange, blockWindow } from './plan.js';
 import { ico } from './icons.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v398';
+const APP_VERSION = 'v398.01';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -630,6 +630,10 @@ function shrinkImg(file) {
 $('cBug').addEventListener('click', e => {
   if (e.target.closest('[data-cm-imgpick]')) $('cmBugFile').click();
   else if (e.target.closest('[data-cm-imgdel]')) { bugUi.img = ''; drawBug(false); }
+  else if (e.target.closest('[data-cm-udone]')) { // l'utente segna risolta (o riapre) la sua segnalazione
+    const b = e.target.closest('[data-cm-udone]'); b.disabled = true;
+    cloudReportDone(+b.dataset.cmUdone, b.dataset.v === '1').then(() => drawBug(), er => { status(er.message); b.disabled = false; });
+  }
 });
 $('cBug').addEventListener('change', async e => {
   if (e.target.id !== 'cmBugFile' || !e.target.files[0]) return;

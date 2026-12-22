@@ -512,6 +512,15 @@ const routes = {
     for (const a of adminIds(env)) if (a !== s.id) later(ctx, pushTo(env, a, { title: 'KAIROS · Segnalazione', body: `${nameOf(s)}: ${text.slice(0, 90)}`, tag: 'report', url: './?apri=segnalazioni' }));
     return [200, { ok: true }];
   },
+  // L'utente segna la sua segnalazione come risolta (o la riapre): { id, done }
+  'POST /v1/me/report/done': async (req, env, s) => {
+    const b = await body(req), id = Math.trunc(+b.id), done = b.done ? 1 : 0;
+    const r = await env.DB.prepare('SELECT user_id FROM reports WHERE id = ?').bind(id).first();
+    if (!r || r.user_id !== s.id) return [404, { error: 'segnalazione non trovata' }];
+    await env.DB.batch([env.DB.prepare('UPDATE reports SET done = ? WHERE id = ?').bind(done, id),
+      env.DB.prepare('UPDATE report_img SET done_at = ? WHERE report_id = ?').bind(done ? Date.now() : null, id)]);
+    return [200, { ok: true }];
+  },
   // Le mie segnalazioni, con la risposta dell'amministratore
   'GET /v1/me/reports': async (req, env, s) => {
     const { results } = await env.DB.prepare('SELECT id, created, text, done, reply, replied, EXISTS(SELECT 1 FROM report_img i WHERE i.report_id = reports.id) AS img FROM reports WHERE user_id = ? ORDER BY created DESC LIMIT 20').bind(s.id).all();

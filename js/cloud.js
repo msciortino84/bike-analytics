@@ -100,6 +100,7 @@ export const cloudDeviceRemove = id => api('/v1/me/devices/remove', { method: 'P
 export const cloudReport = (text, version, img) => api('/v1/report', { method: 'POST', token: read().token, body: { text, version, device: cloudDevice(), ...(img ? { img } : {}) } });
 export const cloudReportImg = id => api('/v1/report/img?id=' + encodeURIComponent(id), { token: read().token }).then(r => r.img);
 export const cloudReportMsg = (id, text) => api('/v1/me/report/msg', { method: 'POST', token: read().token, body: { id, text } });
+export const cloudReportDone = (id, done) => api('/v1/me/report/done', { method: 'POST', token: read().token, body: { id, done } });
 export const cloudMyReports = () => api('/v1/me/reports', { token: read().token }).then(r => r.reports || []);
 export const cloudAdminReports = () => api('/v1/admin/reports', { token: read().token }).then(r => r.reports || []);
 export const cloudAgentKey = () => api('/v1/admin/agentkey', { token: read().token }).then(r => !!r.on);

@@ -42,7 +42,9 @@ export function bugHtml({ reports = null, err = '', sent = false, img = '', busy
   const st = r => (r.done ? '<span class="cm-st ok">Risolta</span>' : '<span class="cm-st">Aperta</span>');
   const list = reports == null ? '<p class="hint">Caricamento…</p>' : !reports.length ? '' : `<h3 class="cm-h">Le tue segnalazioni</h3>${reports.map(r => `<div class="cm-rep${r.done ? ' done' : ''}">
       <div class="cm-rh"><small>${when(r.created)}</small>${st(r)}</div><div class="cm-rb"><p>${esc(r.text)}</p>${repImg(r)}</div>
-      ${thread(r, false)}${(r.msgs?.length || r.reply) ? `<form class="cm-ans" data-cm-msg="${r.id}"><input type="text" maxlength="1000" placeholder="Rispondi…" aria-label="Rispondi"><button type="submit">Invia</button></form>` : ''}</div>`).join('')}`;
+      ${thread(r, false)}${(r.msgs?.length || r.reply) ? `<form class="cm-ans" data-cm-msg="${r.id}"><input type="text" maxlength="1000" placeholder="Rispondi…" aria-label="Rispondi"><button type="submit">Invia</button>
+        <button type="button" class="cm-btn" data-cm-udone="${r.id}" data-v="${r.done ? 0 : 1}">${r.done ? 'Riapri' : '✓ Risolto'}</button></form>
+        ${!r.done ? '<small class="hint cm-help">Se è a posto tocca <b>✓ Risolto</b>; altrimenti rispondi qui.</small>' : ''}` : ''}</div>`).join('')}`;
   return `<div class="card"><h3>${ico('fumetto')} Segnala un problema</h3>
     <form class="cm-form" data-cm-bug><textarea id="cmBugText" rows="4" maxlength="1000" placeholder="Cosa non funziona? Es. «la sincronizzazione si ferma»"></textarea>
     <input type="file" id="cmBugFile" accept="image/*" hidden>
@@ -60,7 +62,7 @@ export function reportsHtml(reports, err = '') {
   if (!reports.length) return '<div class="card"><p class="hint">Nessuna segnalazione.</p></div>';
   const open = reports.filter(r => !r.done), done = reports.filter(r => r.done);
   const one = r => `<div class="cm-rep${r.done ? ' done' : ''}">
-      <div class="cm-rh"><b>${esc(r.name || r.user_id)}${!r.done && r.msgs?.length && r.last === 'user' ? ' <span class="cm-tag">nuovo messaggio</span>' : ''}</b><small>${when(r.created)} · ${esc(r.device || '')}${r.version ? ` · ${esc(r.version)}` : ''}</small></div>
+      <div class="cm-rh"><b>${esc(r.name || r.user_id)}${r.done ? '' : r.msgs?.length && r.last === 'user' ? ' <span class="cm-tag">nuovo messaggio</span>' : r.last === 'admin' ? ' <span class="cm-tag wait">risposto</span>' : ''}</b><small>${when(r.created)} · ${esc(r.device || '')}${r.version ? ` · ${esc(r.version)}` : ''}</small></div>
       <div class="cm-rb"><p>${esc(r.text)}</p>${repImg(r)}</div>
       ${thread(r, true)}
       <form class="cm-ans" data-cm-ans="${r.id}"><input type="text" maxlength="1000" placeholder="Rispondi…" aria-label="Risposta"><button type="submit">Invia</button>
