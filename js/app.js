@@ -16,7 +16,7 @@ import { roadFactor } from './road.js';
 import { cloudDevice, cloudCountMany, cloudReady, cloudOn, cloudUser, cloudHello, cloudForget, cloudSetOff, cloudDeleteMe, cloudCount, cloudAdminUsers, cloudAdminUser, cloudDaily, cloudHealth, setCloudHealth,
   friendsCached, cloudFriends, cloudFriendAdd, cloudFriendAddId, cloudPeople, cloudPeopleList, cloudFindable, cloudFriendAccept, cloudFriendRemove, frShare, setFrShare, cloudStats,
   pushSupported, pushOn, cloudPushOn, cloudPushOff, cloudPushTest, cloudPushCheck,
-  cloudDevices, cloudDeviceRemove, cloudReport, cloudReportImg, cloudMyReports, cloudAdminReports, cloudAdminReport } from './cloud.js';
+  cloudDevices, cloudDeviceRemove, cloudReport, cloudReportImg, cloudMyReports, cloudAdminReports, cloudAdminReport, cloudAgentKey, cloudAgentKeySet } from './cloud.js';
 import { setFrChartW, friendsCardHtml, friendsPageHtml, findResHtml, mondayIso, frCodeFormat, bindFrCharts, frOrder, frFolded } from './friends.js';
 import { usersHtml, userHtml } from './cloudadmin.js';
 import { devicesHtml, accessHtml, sharePageHtml, bugHtml, reportsHtml, pushHtml, syncMeHtml, kloudIco } from './cloudme.js';
@@ -25,7 +25,7 @@ import { barretta } from './barretta.js';
 import { habits, renderHabits, buildPlan, tssRate, setRoad, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange, blockWindow } from './plan.js';
 import { ico } from './icons.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v394';
+const APP_VERSION = 'v395';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -628,12 +628,37 @@ for (const box of ['cBug', 'cReports']) $(box).addEventListener('click', e => {
 });
 // Amministratore: segnalazioni
 let repList = null, repErr = '';
+// Accesso di Claude alle segnalazioni: una chiave creata qui, mostrata una sola volta, da incollare solo nel modulo
+// sicuro dell'ambiente di Claude. Il cloud ne tiene solo l'impronta; «Revoca» la cancella.
+let agentOn = null, agentNew = '';
+const agentHtml = () => agentOn == null ? '' : `<div class="card ag-card"><h3>Claude · accesso alle segnalazioni</h3>
+  ${agentNew ? `<p class="hint">Copia la chiave e incollala <b>solo</b> nel modulo sicuro che ti apre Claude, mai in chat. Non verrà più mostrata.</p>
+    <div class="ag-key"><code>${esc(agentNew)}</code><button class="cm-btn" data-ag="copy">Copia</button></div>` : ''}
+  <p class="hint">${agentOn ? 'Attivo: Claude può leggere le segnalazioni, segnarle risolte e rispondere. Nient\'altro.' : 'Spento.'}</p>
+  <div class="ag-btns">${agentOn ? `<button class="cm-btn" data-ag="new">Nuova chiave</button><button class="cm-btn" data-ag="off">Revoca</button>` : `<button class="cm-btn" data-ag="new">Attiva</button>`}</div></div>`;
+function drawRepAll() { $('cReports').innerHTML = reportsHtml(repList, repErr) + agentHtml(); }
 async function drawReports(load = true) {
-  $('cReports').innerHTML = reportsHtml(repList, repErr);
+  drawRepAll();
   if (!load) return;
   try { repList = await cloudAdminReports(); repErr = ''; } catch (e) { repErr = e.message; }
-  $('cReports').innerHTML = reportsHtml(repList, repErr); refreshRepBadge(repList); fillThumbs($('cReports'));
+  try { agentOn = await cloudAgentKey(); } catch { /* resta com'era */ }
+  drawRepAll(); refreshRepBadge(repList); fillThumbs($('cReports'));
 }
+$('cReports').addEventListener('click', async e => {
+  const b = e.target.closest('[data-ag]'); if (!b) return;
+  const act = b.dataset.ag;
+  if (act === 'copy') { try { await navigator.clipboard.writeText(agentNew); status('Chiave copiata.'); } catch { status('Selezionala e copiala a mano.'); } return; }
+  b.disabled = true;
+  try {
+    if (act === 'off') { agentOn = await cloudAgentKeySet({ off: true }); agentNew = ''; status('Accesso di Claude revocato.'); }
+    else {
+      const u8 = crypto.getRandomValues(new Uint8Array(32));
+      const key = btoa(String.fromCharCode(...u8)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+      agentOn = await cloudAgentKeySet({ key }); agentNew = key;
+    }
+  } catch (er) { status(er.message); }
+  drawRepAll(); fillThumbs($('cReports'));
+});
 $('cReports').addEventListener('submit', async e => {
   const f = e.target.closest('[data-cm-ans]'); if (!f) return;
   e.preventDefault();

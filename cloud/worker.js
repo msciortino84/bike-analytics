@@ -113,6 +113,17 @@ const json = (data, status, h) => new Response(JSON.stringify(data), { status, h
 
 async function body(req) { try { return await req.json(); } catch { return {}; } }
 
+// Accesso di Claude alle segnalazioni: una chiave dedicata nell'intestazione X-Agent-Key, salvata solo come impronta
+// (meta 'agent_key'). Vale SOLO per leggere le segnalazioni e le loro immagini, segnarle risolte e rispondere.
+const AGENT_ROUTES = new Set(['GET /v1/admin/reports', 'GET /v1/report/img', 'POST /v1/admin/report']);
+async function agentSession(req, env) {
+  const k = req.headers.get('X-Agent-Key') || '';
+  if (k.length < 40) return null;
+  const r = await env.DB.prepare("SELECT v FROM meta WHERE k = 'agent_key'").first();
+  return r && r.v === await sha(k) ? { id: 'agent', name: 'Claude', agent: true } : null;
+}
+const canAdmin = (env, s) => !!s.agent || isAdmin(env, s.id);
+
 // Sessione dal codice «Bearer …»: l'utente, o null
 async function session(req, env) {
   const m = (req.headers.get('Authorization') || '').match(/^Bearer\s+(\S{20,})$/);
@@ -476,7 +487,7 @@ const routes = {
   },
   // Admin: tutte le segnalazioni (prima quelle aperte)
   'GET /v1/admin/reports': async (req, env, s) => {
-    if (!isAdmin(env, s.id)) return [403, { error: 'solo amministratori' }];
+    if (!canAdmin(env, s)) return [403, { error: 'solo amministratori' }];
     const { results } = await env.DB.prepare(`SELECT r.id, r.user_id, u.name, r.created, r.text, r.device, r.version, r.done, r.reply, r.replied, EXISTS(SELECT 1 FROM report_img i WHERE i.report_id = r.id) AS img FROM reports r LEFT JOIN users u ON u.id = r.user_id
       ORDER BY r.done, r.created DESC LIMIT 100`).all();
     return [200, { reports: results }];
@@ -485,12 +496,26 @@ const routes = {
   'GET /v1/report/img': async (req, env, s) => {
     const id = Math.trunc(+new URL(req.url).searchParams.get('id'));
     const r = await env.DB.prepare('SELECT user_id, data FROM report_img WHERE report_id = ?').bind(id).first();
-    if (!r || (r.user_id !== s.id && !isAdmin(env, s.id))) return [404, { error: 'immagine non trovata' }];
+    if (!r || (r.user_id !== s.id && !canAdmin(env, s))) return [404, { error: 'immagine non trovata' }];
     return [200, { img: r.data }];
   },
   // Admin: { id, done?, reply? } — segna risolta / riapre, risponde (all'utente arriva una notifica)
-  'POST /v1/admin/report': async (req, env, s, ctx) => {
+  // Admin: accesso di Claude alle segnalazioni. GET → { on }; POST { key } lo attiva (si salva l'impronta), { off: true } lo revoca
+  'GET /v1/admin/agentkey': async (req, env, s) => {
     if (!isAdmin(env, s.id)) return [403, { error: 'solo amministratori' }];
+    return [200, { on: !!(await env.DB.prepare("SELECT 1 AS x FROM meta WHERE k = 'agent_key'").first()) }];
+  },
+  'POST /v1/admin/agentkey': async (req, env, s) => {
+    if (!isAdmin(env, s.id)) return [403, { error: 'solo amministratori' }];
+    const b = await body(req);
+    if (b.off) { await env.DB.prepare("DELETE FROM meta WHERE k = 'agent_key'").run(); return [200, { on: false }]; }
+    const k = String(b.key || '');
+    if (!/^[A-Za-z0-9_-]{40,100}$/.test(k)) return [400, { error: 'chiave non valida' }];
+    await env.DB.prepare("INSERT INTO meta (k, v) VALUES ('agent_key', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v").bind(await sha(k)).run();
+    return [200, { on: true }];
+  },
+  'POST /v1/admin/report': async (req, env, s, ctx) => {
+    if (!canAdmin(env, s)) return [403, { error: 'solo amministratori' }];
     const b = await body(req), id = Math.trunc(+b.id);
     const r = await env.DB.prepare('SELECT user_id FROM reports WHERE id = ?').bind(id).first();
     if (!r) return [404, { error: 'segnalazione non trovata' }];
@@ -551,7 +576,7 @@ export default {
     try {
       if (!ready) { await env.DB.batch(SCHEMA.map(s => env.DB.prepare(s))); ready = true; }
       let s = null;
-      if (!PUBLIC.has(key)) { s = await session(req, env); if (!s) return json({ error: 'sessione non valida' }, 401, h); }
+      if (!PUBLIC.has(key)) { s = await session(req, env); if (!s && AGENT_ROUTES.has(key)) s = await agentSession(req, env); if (!s) return json({ error: 'sessione non valida' }, 401, h); }
       const [status, data] = await fn(req, env, s, ctx);
       return json(data, status, h);
     } catch (e) {
