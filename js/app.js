@@ -25,7 +25,7 @@ import { barretta } from './barretta.js';
 import { habits, renderHabits, buildPlan, tssRate, setRoad, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange, blockWindow } from './plan.js';
 import { ico } from './icons.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v398.03';
+const APP_VERSION = 'v398.04';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -2323,10 +2323,13 @@ function gymSet(id, patch) {
   return all[id];
 }
 function gymFix(o, ans) {
-  if (o.sport === 'gym' && !ans?.r && o.rpe >= 1 && o.rpe <= 10) ans = { ...ans, r: o.rpe }; // RPE già su intervals
-  if (o.sport !== 'gym' || !ans?.r || !GYM_Z[ans.z]) return o;
+  if (!ans?.r && o.rpe >= 1 && o.rpe <= 10) ans = { ...ans, r: o.rpe }; // RPE già su intervals
+  const gym = o.sport === 'gym';
+  if (!o.sport || !ans?.r || (gym && !GYM_Z[ans.z])) return o;
+  // carico = il più alto tra quello di intervals (dal battito) e quello dallo sforzo; in palestra conta la parte allenata,
+  // negli altri sport (camminata, corsa, nuoto…) conta tutto
   const hr = o.tss || 0, full = Math.max(hr, (o.movingTime || 0) / 3600 * (ans.r / 10) ** 2 * 100);
-  return { ...o, hrTss: hr, full: Math.round(full), tss: Math.round(full * GYM_Z[ans.z][1]), ans };
+  return { ...o, hrTss: hr, full: Math.round(full), tss: Math.round(full * (gym ? GYM_Z[ans.z][1] : 1)), ans };
 }
 // domande (o riepilogo) sotto la scheda di un allenamento di palestra
 function gymQHtml(a) {
@@ -2811,7 +2814,7 @@ async function render() {
       // le schede degli altri sport non aprono intervals
       const nm = cleanName(a.name);
       return `<div class="act-card other" data-oid="${esc(a.id)}"><div class="ac-date"><b>${d.getDate()}</b><span>${d.toLocaleDateString('it-IT', { weekday: 'short', month: 'short' })}</span></div><div class="ac-body"><div class="ac-title"><span>${(ico(sp.icon) || sp.icon)} ${esc(nm)}</span><span class="ac-tr">${a.type && a.type.toLowerCase() !== nm.toLowerCase() ? `<span class="ac-src" style="--c:#8891a0">${esc(a.type)}</span>` : ''}</span></div>${wrong ? `<div class="ac-warn">⚠︎ ${kmh.toFixed(1).replace('.', ',')} km/h: sembra un'uscita in bici salvata come ${a.sport === 'run' ? 'corsa' : 'camminata'}. Cambia il tipo su intervals (o su Garmin) e sincronizza: così conta come bici.</div>` : ''}<div class="ac-metrics">
-        <div class="am c-time"><b>${fmtDur(a.movingTime)}</b><span>durata</span></div>${a.distance >= 500 ? `<div class="am c-time"><b>${(a.distance / 1000).toFixed(1)}</b><span>km</span></div>` : ''}${a.ans ? `<div class="am c-load"><b>${a.full}</b><span>carico</span></div>` : a.tss ? `<div class="am c-load"><b>${Math.round(a.tss)}</b><span>TSS</span></div>` : ''}${a.avgHr ? `<div class="am c-hr"><b>${Math.round(a.avgHr)} bpm</b><span>FC</span></div>` : ''}</div></div>${gymQHtml(a)}${othDetHtml(a)}</div>`; }).join('')}</div>`
+        <div class="am c-time"><b>${fmtDur(a.movingTime)}</b><span>durata</span></div>${a.distance >= 500 ? `<div class="am c-time"><b>${(a.distance / 1000).toFixed(1)}</b><span>km</span></div>` : ''}${(a.ans ? a.full : Math.round(a.tss || 0)) ? `<div class="am c-load"><b>≈${a.ans ? a.full : Math.round(a.tss)}</b><span>TSS</span></div>` : ''}${a.avgHr ? `<div class="am c-hr"><b>${Math.round(a.avgHr)} bpm</b><span>FC</span></div>` : ''}</div></div>${gymQHtml(a)}${othDetHtml(a)}</div>`; }).join('')}</div>`
       + (others.length > actsShown ? `<button class="act-more" id="actMore">Mostra altre</button>` : '');
   } else {
     // Fonti del periodo, anno per anno: una riga per fonte (uscite, km, m D+ all'aperto) e il totale generale.
