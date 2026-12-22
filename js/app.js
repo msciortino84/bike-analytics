@@ -25,7 +25,7 @@ import { barretta } from './barretta.js';
 import { habits, renderHabits, buildPlan, tssRate, setRoad, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange, blockWindow } from './plan.js';
 import { ico } from './icons.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v397.04';
+const APP_VERSION = 'v397.05';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -568,11 +568,22 @@ $('cDevs').onclick = async e => {
   try { await cloudDeviceRemove(b.dataset.cmDrop); status('Dispositivo disconnesso.'); } catch (er) { status(er.message); }
   drawDevs();
 };
+// Segnalazioni aperte sullo schermo: si rileggono dal cloud quando torni nell'app, dopo una sincronizzazione e ogni minuto
+// (così una risposta arrivata mentre la pagina era aperta compare senza riaprirla dal menu)
+function refreshRepTabs() {
+  const t = document.querySelector('.tab.active')?.id, box = t && $(t);
+  // mentre scrivi (testo o risposta) non si ridisegna nulla
+  if (!box || box.contains(document.activeElement) && document.activeElement.matches('input, textarea')) return;
+  if (t === 'tab-cbug' && !bugUi.busy) drawBug();
+  if (t === 'tab-creports' && ![...box.querySelectorAll('.cm-ans input')].some(i => i.value)) drawReports();
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refreshRepTabs(); });
+setInterval(() => { if (document.visibilityState === 'visible') refreshRepTabs(); }, 60e3);
 // Segnala un problema
 const bugUi = { reports: null, err: '', sent: false, img: '', busy: false };
 async function drawBug(load = true) {
   const keep = $('cmBugText')?.value || '';
-  $('cBug').innerHTML = bugHtml(bugUi); if (keep && !bugUi.sent) $('cmBugText').value = keep;
+  $('cBug').innerHTML = bugHtml(bugUi); if (keep) $('cmBugText').value = keep; // dopo l'invio il testo è già vuoto
   fillThumbs($('cBug'));
   if (!load) return;
   try { bugUi.reports = await cloudMyReports(); } catch (e) { bugUi.reports = []; bugUi.err = e.message; }
@@ -1194,6 +1205,7 @@ async function sync({ auto = false } = {}) {
       : e.message);
   } finally {
     prefs.sync();
+    refreshRepTabs();
     syncing = false;
     $('syncBtn').disabled = false;
     $('syncBtn').classList.remove('spin');
