@@ -25,7 +25,7 @@ import { barretta } from './barretta.js';
 import { habits, renderHabits, buildPlan, tssRate, setRoad, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange, blockWindow } from './plan.js';
 import { ico } from './icons.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v395';
+const APP_VERSION = 'v395.01';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -2289,7 +2289,7 @@ function gymQHtml(a) {
   if (a.sport !== 'gym') return '';
   const id = esc(a.id), raw = gymAns()[a.id] || {};
   if (a.ans && gymEdit !== a.id) return `<div class="gym-d"><span>Sforzo <b>${a.ans.r}/10</b> · <b>${GYM_Z[a.ans.z][0]}</b> · sulle gambe <b>${a.tss}</b></span><button class="gym-ed" data-gym-ed="${id}">Modifica</button></div>`;
-  if (gymEdit !== a.id && Date.now() - a.date > GYM_ASK_DAYS * 864e5) return '';
+  if (gymEdit !== a.id && Date.now() - a.date > GYM_ASK_DAYS * 864e5) return `<div class="gym-v"><span>Sforzo non indicato</span><button class="gym-ed" data-gym-ed="${id}">Valuta</button></div>`;
   return `<div class="gym-q"><p>Quanto è stata dura?</p><div class="gym-r">${Array.from({ length: 10 }, (_, i) => `<button data-gym-r="${i + 1}" data-gid="${id}" class="${raw.r === i + 1 ? 'on' : ''}">${i + 1}</button>`).join('')}</div>
     <p>Cosa hai allenato?</p><div class="gym-z">${Object.entries(GYM_Z).map(([k, [l]]) => `<button data-gym-z="${k}" data-gid="${id}" class="${raw.z === k ? 'on' : ''}">${l}</button>`).join('')}</div></div>`;
 }

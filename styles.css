@@ -276,6 +276,8 @@ svg.wo-svg { background: color-mix(in srgb, var(--muted) 10%, transparent); }
 .ac-dcol .ac-date { width: 100%; }
 .ac-dcol .ac-src { margin: 0; font-size: 9.5px; line-height: 15px; padding: 0 5px; vertical-align: 0; white-space: nowrap; max-width: 60px; overflow: hidden; text-overflow: ellipsis; }
 .ac-title > span { min-width: 0; }
+.ac-title > .ac-src, .ac-title > .ac-ext { flex-shrink: 0; }
+.gym-v { margin-top: -4px; flex-basis: 100%; display: flex; justify-content: space-between; align-items: baseline; font-size: 12px; color: var(--muted); }
 .act-card.other { flex-wrap: wrap; }
 .gym-q, .gym-d { flex-basis: 100%; }
 .gym-q { margin-top: -2px; padding: 10px; border-radius: 10px; background: color-mix(in srgb, var(--accent) 8%, transparent); cursor: default; }
