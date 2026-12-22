@@ -25,7 +25,7 @@ import { barretta } from './barretta.js';
 import { habits, renderHabits, buildPlan, tssRate, setRoad, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange, blockWindow } from './plan.js';
 import { ico } from './icons.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v398.04';
+const APP_VERSION = 'v399';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -1980,6 +1980,42 @@ function activityCards(list, all, R) {
   return html + '</div>';
 }
 
+// Dashboard › Ultima attività: l'uscita (o l'altro sport) più recente, in breve; toccandola si apre in Attività
+let lastOpen = null;
+function lastWhen(t) {
+  const d = new Date(t), days = Math.round((startOfDay(Date.now()) - startOfDay(t)) / 864e5);
+  const day = d.toLocaleDateString('it-IT', { day: 'numeric', month: 'short' });
+  return (days === 0 ? 'Oggi' : days === 1 ? 'Ieri' : d.toLocaleDateString('it-IT', { weekday: 'short' })) + ' ' + day + ' · ' + d.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
+}
+function drawLast(acts, others = []) {
+  const card = $('lastCard'); if (!card) return;
+  const ride = acts.filter(a => !a.planned).reduce((m, a) => (!m || a.date > m.date ? a : m), null);
+  const oth = others.reduce((m, a) => (!m || a.date > m.date ? a : m), null);
+  const a = oth && (!ride || oth.date > ride.date) ? oth : ride;
+  card.hidden = !a; lastOpen = a ? { id: a.id, other: a === oth } : null;
+  if (!a) return;
+  const am = (cls, val, lbl) => (val ? `<div class="am ${cls}"><b>${val}</b><span>${lbl}</span></div>` : '');
+  const src = a === ride ? srcOf(a) : null;
+  // compatta: una sola riga di valori (la scheda completa è in Attività)
+  const t = a === ride ? Math.round(a.tss || 0) : a.ans ? a.full : Math.round(a.tss || 0);
+  const body = `<div class="ac-metrics lc-m">${am('c-time', fmtDur(a.movingTime), 'durata')}${am('c-time', a.distance >= 500 ? (a.distance / 1000).toFixed(1).replace('.', ',') : '', 'km')}${am('c-load', t ? (a === ride ? t : `≈${t}`) : '', 'TSS')}${a === ride && (a.np || a.avgPower) ? am('c-power', `${a.np || a.avgPower} W`, a.np ? 'NP' : 'media') : am('c-hr', a.avgHr ? `${Math.round(a.avgHr)} bpm` : '', 'FC')}</div>`;
+  const sp = a === ride ? null : SPORT[a.sport] || SPORT.other;
+  $('lastBody').innerHTML = `<button type="button" class="lc-open" id="lastOpen" aria-label="Apri in Attività">
+    <span class="lc-when">${lastWhen(a.date)}${src ? `<span class="ac-src" style="--c:${srcCol(src)}">${esc(src)}</span>` : ''}</span>
+    <span class="lc-name">${sp ? ico(sp.icon) || sp.icon : ico('bici')} <b>${esc(cleanName(a.name) || (sp ? sp.name : 'Uscita'))}</b><i>›</i></span>${body}</button>`;
+}
+// apre la pagina Attività sull'ultima attività (evidenziata)
+async function openLast(all) {
+  const L = lastOpen;
+  try { localStorage.setItem('actKind', L?.other ? 'other' : 'bike'); } catch { /* ok */ }
+  showTab('acts'); await render();
+  if (all || !L) return;
+  const c = $('actList').querySelector(L.other ? `[data-oid="${CSS.escape(String(L.id))}"]` : `[data-open="${CSS.escape(String(L.id))}"]`);
+  if (c) { c.scrollIntoView({ block: 'center' }); c.classList.add('flash'); setTimeout(() => c.classList.remove('flash'), 1600); }
+}
+$('lastBody').addEventListener('click', e => { if (e.target.closest('#lastOpen')) openLast(false); });
+$('lastAll').addEventListener('click', () => openLast(true));
+
 // ---------- Grafici a disco ----------
 const HR_COLORS = ['#8891a0', '#2f6fde', '#1f9d55', '#e2b008', '#e0662b', '#d64545', '#7b3fbf'];
 const RADAR_SECS = [15, 30, 60, 120, 180, 300, 600, 900, 1200, 1800, 2700, 3600];
@@ -3163,6 +3199,7 @@ async function render() {
   drawPlan();
   // Calendario
   drawCalendar(acts, events);
+  drawLast(acts, others);
   pairHalves(); // alcune schede compaiono o spariscono in base ai dati
   // Analisi avanzate
   if (BETA) renderAnalysis({
@@ -3245,18 +3282,23 @@ async function uploadPlan(days, redraw) {
 const BETA = true; // scheda Analisi e schede spostabili: pubblicate per tutti
 // La Readiness non è spostabile: resta sempre in cima alla Dashboard
 // disposizione di partenza (chi non ha mai spostato le schede); chi le ha sistemate tiene la sua
-const DASH_DEFAULT = ['kpis', 'workout', 'friends', 'pmc', 'advice', 'well', 'weight', 'cp', 'curve', 'ef', 'dur', 'week'];
-const CARD_ORDER = [...DASH_DEFAULT, 'zones', 'month', 'year', 'rec', 'radarPower', 'radarHr', 'climb', 'trip', 'heat', 'road']; // l'obiettivo sta nella pagina Piano
-const NEW_CARDS = new Set(['climb', 'trip', 'weight', 'friends']);
+const DASH_DEFAULT = ['kpis', 'workout', 'last', 'pmc', 'advice', 'well', 'weight', 'cp', 'curve', 'ef', 'dur', 'week'];
+const CARD_ORDER = [...DASH_DEFAULT, 'friends', 'zones', 'month', 'year', 'rec', 'radarPower', 'radarHr', 'climb', 'trip', 'heat', 'road']; // l'obiettivo sta nella pagina Piano
+const NEW_CARDS = new Set(['climb', 'trip', 'weight', 'friends', 'last']);
 function dashCards() {
   if (BETA) try {
     const v = JSON.parse(localStorage.getItem('dashCards'));
     // la scheda Peso arriva in Dashboard una volta anche per chi ha già sistemato le schede (poi decide lui)
     if (Array.isArray(v) && !v.includes('weight') && localStorage.getItem('wtCard') !== '1') { v.push('weight'); localStorage.setItem('dashCards', JSON.stringify(v)); }
     try { localStorage.setItem('wtCard', '1'); } catch { /* ok */ }
-    // anche la scheda Amici arriva in Dashboard una volta, dopo la prima scheda
-    if (Array.isArray(v) && !v.includes('friends') && localStorage.getItem('frCard') !== '1') { v.splice(Math.min(2, v.length), 0, 'friends'); localStorage.setItem('dashCards', JSON.stringify(v)); }
-    try { localStorage.setItem('frCard', '1'); } catch { /* ok */ }
+    // la scheda Ultima attività arriva in Dashboard una volta, al posto della scheda Amici (che si toglie una volta:
+    // gli amici restano nel menu, e la scheda si può rimettere da Impostazioni)
+    if (Array.isArray(v) && localStorage.getItem('lastCard') !== '1') {
+      const i = v.indexOf('friends'); if (i >= 0) v.splice(i, 1);
+      if (!v.includes('last')) v.splice(i >= 0 ? i : Math.min(2, v.length), 0, 'last');
+      localStorage.setItem('dashCards', JSON.stringify(v));
+    }
+    try { localStorage.setItem('lastCard', '1'); localStorage.setItem('frCard', '1'); } catch { /* ok */ }
     if (Array.isArray(v)) return new Set(v);
   } catch { /* predefinite */ }
   return new Set(DASH_DEFAULT);
