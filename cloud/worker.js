@@ -56,6 +56,9 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS reports (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id TEXT NOT NULL, created INTEGER NOT NULL, text TEXT NOT NULL, device TEXT, version TEXT, done INTEGER NOT NULL DEFAULT 0, reply TEXT, replied INTEGER)`,
   `CREATE INDEX IF NOT EXISTS reports_user ON reports (user_id, created)`,
   // un'immagine per segnalazione (JPEG rimpicciolito dal telefono); si cancella 30 giorni dopo che è risolta
+  // conversazione di una segnalazione: i messaggi dopo il testo iniziale (admin = 1 se li scrive l'amministratore)
+  `CREATE TABLE IF NOT EXISTS report_msgs (id INTEGER PRIMARY KEY AUTOINCREMENT, report_id INTEGER NOT NULL, admin INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL, text TEXT NOT NULL)`,
+  `CREATE INDEX IF NOT EXISTS report_msgs_rep ON report_msgs (report_id, at)`,
   `CREATE TABLE IF NOT EXISTS report_img (report_id INTEGER PRIMARY KEY, user_id TEXT NOT NULL, data TEXT NOT NULL, done_at INTEGER)`,
 ];
 const CODE_ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // senza 0/O, 1/I/L: si leggono e si dettano senza errori
@@ -112,6 +115,18 @@ function cors(req, env) {
 const json = (data, status, h) => new Response(JSON.stringify(data), { status, headers: { ...h, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' } });
 
 async function body(req) { try { return await req.json(); } catch { return {}; } }
+
+// Messaggi delle segnalazioni elencate: [{ admin, at, text }] in ordine. Le risposte salvate prima della conversazione
+// (solo reports.reply) diventano il primo messaggio dell'amministratore. last: chi ha scritto per ultimo ('user' | 'admin').
+async function withMsgs(env, list) {
+  if (!list.length) return list;
+  const ids = list.map(r => r.id), { results } = await env.DB.prepare(`SELECT report_id, admin, at, text FROM report_msgs WHERE report_id IN (${ids.map(() => '?').join(',')}) ORDER BY at`).bind(...ids).all();
+  return list.map(r => {
+    let msgs = results.filter(m => m.report_id === r.id).map(({ admin, at, text }) => ({ admin: !!admin, at, text }));
+    if (!msgs.length && r.reply) msgs = [{ admin: true, at: r.replied, text: r.reply }];
+    return { ...r, msgs, last: msgs.length ? (msgs[msgs.length - 1].admin ? 'admin' : 'user') : 'user' };
+  });
+}
 
 // Accesso di Claude alle segnalazioni: una chiave dedicata nell'intestazione X-Agent-Key, salvata solo come impronta
 // (meta 'agent_key'). Vale SOLO per leggere le segnalazioni e le loro immagini, segnarle risolte e rispondere.
@@ -420,7 +435,8 @@ const routes = {
   },
   // Cancella tutto di sé: utente, sessioni, accessi, amicizie e valori per gli amici
   'DELETE /v1/me': async (req, env, s) => {
-    await env.DB.batch([env.DB.prepare('DELETE FROM pushs WHERE hash IN (SELECT hash FROM sessions WHERE user_id = ?)').bind(s.id)].concat(['access', 'sessions', 'usage', 'profile', 'diag', 'days', 'codes', 'tries', 'stats', 'push', 'seek', 'seeks', 'hide', 'reports', 'report_img', 'firstuse'].map(t => env.DB.prepare(`DELETE FROM ${t} WHERE user_id = ?`).bind(s.id)))
+    await env.DB.batch([env.DB.prepare('DELETE FROM pushs WHERE hash IN (SELECT hash FROM sessions WHERE user_id = ?)').bind(s.id),
+      env.DB.prepare('DELETE FROM report_msgs WHERE report_id IN (SELECT id FROM reports WHERE user_id = ?)').bind(s.id)].concat(['access', 'sessions', 'usage', 'profile', 'diag', 'days', 'codes', 'tries', 'stats', 'push', 'seek', 'seeks', 'hide', 'reports', 'report_img', 'firstuse'].map(t => env.DB.prepare(`DELETE FROM ${t} WHERE user_id = ?`).bind(s.id)))
       .concat(env.DB.prepare('DELETE FROM friends WHERE a = ? OR b = ?').bind(s.id, s.id), env.DB.prepare('DELETE FROM users WHERE id = ?').bind(s.id)));
     return [200, { ok: true }];
   },
@@ -480,17 +496,33 @@ const routes = {
     for (const a of adminIds(env)) if (a !== s.id) later(ctx, pushTo(env, a, { title: 'KAIROS · Segnalazione', body: `${nameOf(s)}: ${text.slice(0, 90)}`, tag: 'report', url: './?apri=segnalazioni' }));
     return [200, { ok: true }];
   },
+  // L'utente risponde nella sua segnalazione: { id, text } → la segnalazione torna aperta e l'amministratore riceve la notifica
+  'POST /v1/me/report/msg': async (req, env, s, ctx) => {
+    const b = await body(req), id = Math.trunc(+b.id), text = String(b.text || '').trim().slice(0, 1000), now = Date.now();
+    if (text.length < 1) return [400, { error: 'scrivi il messaggio' }];
+    const r = await env.DB.prepare('SELECT user_id, reply, replied, (SELECT COUNT(*) FROM report_msgs WHERE report_id = reports.id) AS n FROM reports WHERE id = ?').bind(id).first();
+    if (!r || r.user_id !== s.id) return [404, { error: 'segnalazione non trovata' }];
+    const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM report_msgs m JOIN reports r ON r.id = m.report_id WHERE r.user_id = ? AND m.admin = 0 AND m.at > ?').bind(s.id, now - DAY).first();
+    if (n.n >= 30) return [429, { error: 'troppi messaggi oggi: riprova domani' }];
+    const st = [];
+    if (!r.n && r.reply) st.push(env.DB.prepare('INSERT INTO report_msgs (report_id, admin, at, text) VALUES (?, 1, ?, ?)').bind(id, r.replied || now - 1, r.reply));
+    st.push(env.DB.prepare('INSERT INTO report_msgs (report_id, admin, at, text) VALUES (?, 0, ?, ?)').bind(id, now, text),
+      env.DB.prepare('UPDATE reports SET done = 0 WHERE id = ?').bind(id), env.DB.prepare('UPDATE report_img SET done_at = NULL WHERE report_id = ?').bind(id));
+    await env.DB.batch(st);
+    for (const a of adminIds(env)) if (a !== s.id) later(ctx, pushTo(env, a, { title: 'KAIROS · Segnalazione', body: `${nameOf(s)}: ${text.slice(0, 90)}`, tag: 'report', url: './?apri=segnalazioni' }));
+    return [200, { ok: true }];
+  },
   // Le mie segnalazioni, con la risposta dell'amministratore
   'GET /v1/me/reports': async (req, env, s) => {
     const { results } = await env.DB.prepare('SELECT id, created, text, done, reply, replied, EXISTS(SELECT 1 FROM report_img i WHERE i.report_id = reports.id) AS img FROM reports WHERE user_id = ? ORDER BY created DESC LIMIT 20').bind(s.id).all();
-    return [200, { reports: results }];
+    return [200, { reports: await withMsgs(env, results) }];
   },
   // Admin: tutte le segnalazioni (prima quelle aperte)
   'GET /v1/admin/reports': async (req, env, s) => {
     if (!canAdmin(env, s)) return [403, { error: 'solo amministratori' }];
     const { results } = await env.DB.prepare(`SELECT r.id, r.user_id, u.name, r.created, r.text, r.device, r.version, r.done, r.reply, r.replied, EXISTS(SELECT 1 FROM report_img i WHERE i.report_id = r.id) AS img FROM reports r LEFT JOIN users u ON u.id = r.user_id
       ORDER BY r.done, r.created DESC LIMIT 100`).all();
-    return [200, { reports: results }];
+    return [200, { reports: await withMsgs(env, results) }];
   },
   // L'immagine di una segnalazione (?id=): la vede chi l'ha inviata e l'amministratore
   'GET /v1/report/img': async (req, env, s) => {
@@ -523,7 +555,13 @@ const routes = {
     if (b.done != null) await env.DB.batch([env.DB.prepare('UPDATE reports SET done = ? WHERE id = ?').bind(b.done ? 1 : 0, id),
       env.DB.prepare('UPDATE report_img SET done_at = ? WHERE report_id = ?').bind(b.done ? Date.now() : null, id)]);
     if (reply != null) {
-      await env.DB.prepare('UPDATE reports SET reply = ?, replied = ? WHERE id = ?').bind(reply || null, reply ? Date.now() : null, id).run();
+      // il campo reply resta l'ultima risposta (per le versioni dell'app senza conversazione); il messaggio va nella conversazione.
+      // Prima del primo messaggio nuovo, una risposta vecchia salvata solo in reply entra nella conversazione, così non si perde.
+      const old = await env.DB.prepare('SELECT reply, replied, (SELECT COUNT(*) FROM report_msgs WHERE report_id = reports.id) AS n FROM reports WHERE id = ?').bind(id).first();
+      const st = [env.DB.prepare('UPDATE reports SET reply = ?, replied = ? WHERE id = ?').bind(reply || null, reply ? Date.now() : null, id)];
+      if (reply && old && !old.n && old.reply) st.push(env.DB.prepare('INSERT INTO report_msgs (report_id, admin, at, text) VALUES (?, 1, ?, ?)').bind(id, old.replied || Date.now() - 1, old.reply));
+      if (reply) st.push(env.DB.prepare('INSERT INTO report_msgs (report_id, admin, at, text) VALUES (?, 1, ?, ?)').bind(id, Date.now(), reply));
+      await env.DB.batch(st);
       if (reply) later(ctx, pushTo(env, r.user_id, { title: 'KAIROS · Risposta', body: reply.slice(0, 120), tag: 'reply', url: './?apri=segnala' }));
     }
     return [200, { ok: true }];

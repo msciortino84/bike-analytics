@@ -1721,6 +1721,7 @@ body.nav-mini #mainNav button { position: relative; }
 .cm-st { margin-left: auto; padding: 1px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 600; background: color-mix(in srgb, #d98a00 16%, transparent); color: #b06f00; }
 .cm-st.ok { background: color-mix(in srgb, #1f9d55 15%, transparent); color: #1f9d55; }
 .cm-reply { margin-top: 8px; padding: 8px 10px; border-left: 3px solid var(--accent); border-radius: 6px; background: color-mix(in srgb, var(--accent) 7%, transparent); font-size: 13.5px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.cm-reply.me { margin-left: 18px; border-left-color: var(--line); background: color-mix(in srgb, var(--text) 5%, transparent); }
 .cm-reply small { display: block; color: var(--muted); font-size: 11.5px; margin-bottom: 2px; }
 .cm-ans { display: flex; gap: 6px; margin-top: 8px; }
 .cm-ans input { flex: 1; min-width: 0; font-size: 16px; padding: 6px 9px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--text); }

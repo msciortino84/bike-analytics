@@ -16,7 +16,7 @@ import { roadFactor } from './road.js';
 import { cloudDevice, cloudCountMany, cloudReady, cloudOn, cloudUser, cloudHello, cloudForget, cloudSetOff, cloudDeleteMe, cloudCount, cloudAdminUsers, cloudAdminUser, cloudDaily, cloudHealth, setCloudHealth,
   friendsCached, cloudFriends, cloudFriendAdd, cloudFriendAddId, cloudPeople, cloudPeopleList, cloudFindable, cloudFriendAccept, cloudFriendRemove, frShare, setFrShare, cloudStats,
   pushSupported, pushOn, cloudPushOn, cloudPushOff, cloudPushTest, cloudPushCheck,
-  cloudDevices, cloudDeviceRemove, cloudReport, cloudReportImg, cloudMyReports, cloudAdminReports, cloudAdminReport, cloudAgentKey, cloudAgentKeySet } from './cloud.js';
+  cloudDevices, cloudDeviceRemove, cloudReport, cloudReportImg, cloudReportMsg, cloudMyReports, cloudAdminReports, cloudAdminReport, cloudAgentKey, cloudAgentKeySet } from './cloud.js';
 import { setFrChartW, friendsCardHtml, friendsPageHtml, findResHtml, mondayIso, frCodeFormat, bindFrCharts, frOrder, frFolded } from './friends.js';
 import { usersHtml, userHtml } from './cloudadmin.js';
 import { devicesHtml, accessHtml, sharePageHtml, bugHtml, reportsHtml, pushHtml, syncMeHtml, kloudIco } from './cloudme.js';
@@ -25,7 +25,7 @@ import { barretta } from './barretta.js';
 import { habits, renderHabits, buildPlan, tssRate, setRoad, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange, blockWindow } from './plan.js';
 import { ico } from './icons.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v397.05';
+const APP_VERSION = 'v398';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -574,7 +574,7 @@ function refreshRepTabs() {
   const t = document.querySelector('.tab.active')?.id, box = t && $(t);
   // mentre scrivi (testo o risposta) non si ridisegna nulla
   if (!box || box.contains(document.activeElement) && document.activeElement.matches('input, textarea')) return;
-  if (t === 'tab-cbug' && !bugUi.busy) drawBug();
+  if (t === 'tab-cbug' && !bugUi.busy && ![...box.querySelectorAll('.cm-ans input')].some(i => i.value)) drawBug();
   if (t === 'tab-creports' && ![...box.querySelectorAll('.cm-ans input')].some(i => i.value)) drawReports();
 }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refreshRepTabs(); });
@@ -590,6 +590,14 @@ async function drawBug(load = true) {
   drawBug(false);
 }
 $('cBug').addEventListener('submit', async e => {
+  const m = e.target.closest('[data-cm-msg]');
+  if (m) { // risposta dell'utente nella sua segnalazione: torna aperta e l'amministratore riceve la notifica
+    e.preventDefault();
+    const inp = m.querySelector('input'), v = inp.value.trim(); if (!v) return;
+    m.querySelector('button').disabled = true;
+    try { await cloudReportMsg(+m.dataset.cmMsg, v); inp.value = ''; status('Messaggio inviato.'); } catch (er) { status(er.message); m.querySelector('button').disabled = false; return; }
+    drawBug(); return;
+  }
   if (!e.target.matches('[data-cm-bug]')) return;
   e.preventDefault();
   const t = $('cmBugText').value.trim(); if (!t) return;

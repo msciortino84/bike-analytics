@@ -35,11 +35,14 @@ export function accessHtml(list) {
 // Segnala un problema: il modulo e le mie segnalazioni con la risposta
 // miniatura dell'immagine allegata: si carica dopo (data-cm-img), si tocca per vederla grande
 const repImg = r => (r.img ? `<button type="button" class="cm-thumb" data-cm-img="${r.id}" aria-label="Apri l'immagine"></button>` : '');
+// La conversazione di una segnalazione: i messaggi in fila (dell'amministratore a sinistra con il bordo blu, dell'utente in grigio)
+const thread = (r, adminView) => (r.msgs?.length ? r.msgs : r.reply ? [{ admin: true, at: r.replied, text: r.reply }] : [])
+  .map(m => `<div class="cm-reply${m.admin ? '' : ' me'}"><small>${m.admin ? (adminView ? 'Tu' : 'Risposta') : (adminView ? esc(r.name || 'Utente') : 'Tu')} · ${when(m.at)}</small>${esc(m.text)}</div>`).join('');
 export function bugHtml({ reports = null, err = '', sent = false, img = '', busy = false } = {}) {
   const st = r => (r.done ? '<span class="cm-st ok">Risolta</span>' : '<span class="cm-st">Aperta</span>');
   const list = reports == null ? '<p class="hint">Caricamento…</p>' : !reports.length ? '' : `<h3 class="cm-h">Le tue segnalazioni</h3>${reports.map(r => `<div class="cm-rep${r.done ? ' done' : ''}">
       <div class="cm-rh"><small>${when(r.created)}</small>${st(r)}</div><div class="cm-rb"><p>${esc(r.text)}</p>${repImg(r)}</div>
-      ${r.reply ? `<div class="cm-reply"><small>Risposta · ${when(r.replied)}</small>${esc(r.reply)}</div>` : ''}</div>`).join('')}`;
+      ${thread(r, false)}${(r.msgs?.length || r.reply) ? `<form class="cm-ans" data-cm-msg="${r.id}"><input type="text" maxlength="1000" placeholder="Rispondi…" aria-label="Rispondi"><button type="submit">Invia</button></form>` : ''}</div>`).join('')}`;
   return `<div class="card"><h3>${ico('fumetto')} Segnala un problema</h3>
     <form class="cm-form" data-cm-bug><textarea id="cmBugText" rows="4" maxlength="1000" placeholder="Cosa non funziona? Es. «la sincronizzazione si ferma»"></textarea>
     <input type="file" id="cmBugFile" accept="image/*" hidden>
@@ -57,10 +60,10 @@ export function reportsHtml(reports, err = '') {
   if (!reports.length) return '<div class="card"><p class="hint">Nessuna segnalazione.</p></div>';
   const open = reports.filter(r => !r.done), done = reports.filter(r => r.done);
   const one = r => `<div class="cm-rep${r.done ? ' done' : ''}">
-      <div class="cm-rh"><b>${esc(r.name || r.user_id)}</b><small>${when(r.created)} · ${esc(r.device || '')}${r.version ? ` · ${esc(r.version)}` : ''}</small></div>
+      <div class="cm-rh"><b>${esc(r.name || r.user_id)}${!r.done && r.msgs?.length && r.last === 'user' ? ' <span class="cm-tag">nuovo messaggio</span>' : ''}</b><small>${when(r.created)} · ${esc(r.device || '')}${r.version ? ` · ${esc(r.version)}` : ''}</small></div>
       <div class="cm-rb"><p>${esc(r.text)}</p>${repImg(r)}</div>
-      ${r.reply ? `<div class="cm-reply"><small>Tua risposta · ${when(r.replied)}</small>${esc(r.reply)}</div>` : ''}
-      <form class="cm-ans" data-cm-ans="${r.id}"><input type="text" maxlength="1000" placeholder="${r.reply ? 'Nuova risposta' : 'Rispondi'}…" aria-label="Risposta"><button type="submit">Invia</button>
+      ${thread(r, true)}
+      <form class="cm-ans" data-cm-ans="${r.id}"><input type="text" maxlength="1000" placeholder="Rispondi…" aria-label="Risposta"><button type="submit">Invia</button>
         <button type="button" class="cm-btn" data-cm-done="${r.id}" data-v="${r.done ? 0 : 1}">${r.done ? 'Riapri' : '✓ Risolta'}</button></form></div>`;
   return `${open.length ? `<div class="card"><h3>Aperte · ${open.length}</h3>${open.map(one).join('')}</div>` : `<div class="card"><p class="hint">${ico('spunta')} Nessuna segnalazione aperta</p></div>`}
     ${done.length ? `<div class="card"><h3>Risolte</h3>${done.map(one).join('')}</div>` : ''}`;
