@@ -117,7 +117,7 @@ export async function fetchActivitiesRange(settings, from, to) {
   rides.others = list.filter(a => !/Ride/i.test(a.type || '') && sportOf(a.type)).map(a => ({
     id: 'icu-' + a.id, source: 'intervals', sport: sportOf(a.type), type: a.type || '', name: a.name || SPORT[sportOf(a.type)].name,
     date: new Date(a.start_date_local).getTime(), movingTime: a.moving_time || a.elapsed_time || 0, distance: a.distance || 0,
-    tss: a.icu_training_load ?? null, avgHr: a.average_heartrate ?? null, rpe: a.icu_rpe ?? null, ...dupInfo(a),
+    tss: a.icu_training_load ?? null, avgHr: a.average_heartrate ?? null, rpe: a.icu_rpe ?? null, cal: a.calories ?? null, ...dupInfo(a),
   }));
   return rides;
 }

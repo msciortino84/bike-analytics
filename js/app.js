@@ -25,7 +25,7 @@ import { barretta } from './barretta.js';
 import { habits, renderHabits, buildPlan, tssRate, setRoad, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange, blockWindow } from './plan.js';
 import { ico } from './icons.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v396.03';
+const APP_VERSION = 'v397';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -2299,12 +2299,66 @@ function gymFix(o, ans) {
 }
 // domande (o riepilogo) sotto la scheda di un allenamento di palestra
 function gymQHtml(a) {
-  if (a.sport !== 'gym') return '';
-  const id = esc(a.id), raw = { ...(a.rpe >= 1 && a.rpe <= 10 ? { r: a.rpe } : {}), ...gymAns()[a.id] };
-  if (a.ans && gymEdit !== a.id) return `<div class="gym-d"><span>Sforzo <b>${a.ans.r}/10</b> · <b>${GYM_Z[a.ans.z][0]}</b> · sulle gambe <b>${a.tss}</b></span><button class="gym-ed" data-gym-ed="${id}">Modifica</button></div>`;
-  if (gymEdit !== a.id && Date.now() - a.date > GYM_ASK_DAYS * 864e5) return `<div class="gym-v"><span>Sforzo non indicato</span><button class="gym-ed" data-gym-ed="${id}">Valuta</button></div>`;
-  return `<div class="gym-q"><p>Quanto è stata dura?</p><div class="gym-r">${Array.from({ length: 10 }, (_, i) => `<button data-gym-r="${i + 1}" data-gid="${id}" class="${raw.r === i + 1 ? 'on' : ''}">${i + 1}</button>`).join('')}</div>
-    <p>Cosa hai allenato?</p><div class="gym-z">${Object.entries(GYM_Z).map(([k, [l]]) => `<button data-gym-z="${k}" data-gid="${id}" class="${raw.z === k ? 'on' : ''}">${l}</button>`).join('')}</div></div>`;
+  if (!a.sport) return '';
+  const gym = a.sport === 'gym', id = esc(a.id), raw = { ...(a.rpe >= 1 && a.rpe <= 10 ? { r: a.rpe } : {}), ...gymAns()[a.id] };
+  if (gymEdit !== a.id) {
+    if (gym && a.ans) return `<div class="gym-d"><span>Sforzo <b>${a.ans.r}/10</b> · <b>${GYM_Z[a.ans.z][0]}</b> · sulle gambe <b>${a.tss}</b></span><button class="gym-ed" data-gym-ed="${id}">Modifica</button></div>`;
+    if (!gym && raw.r) return `<div class="gym-d"><span>Sforzo <b>${raw.r}/10</b></span><button class="gym-ed" data-gym-ed="${id}">Modifica</button></div>`;
+    if (Date.now() - a.date > GYM_ASK_DAYS * 864e5) return `<div class="gym-v"><span>Sforzo non indicato</span><button class="gym-ed" data-gym-ed="${id}">Valuta</button></div>`;
+  }
+  // palestra: sforzo e muscoli (correggono il carico); gli altri sport: solo lo sforzo (va su intervals, il carico non cambia)
+  return `<div class="gym-q"><p>Quanto è stata dura?</p><div class="gym-r">${Array.from({ length: 10 }, (_, i) => `<button data-gym-r="${i + 1}" data-gid="${id}"${gym ? '' : ' data-one'} class="${raw.r === i + 1 ? 'on' : ''}">${i + 1}</button>`).join('')}</div>
+    ${gym ? `<p>Cosa hai allenato?</p><div class="gym-z">${Object.entries(GYM_Z).map(([k, [l]]) => `<button data-gym-z="${k}" data-gid="${id}" class="${raw.z === k ? 'on' : ''}">${l}</button>`).join('')}</div>` : ''}</div>`;
+}
+// Altri sport: toccando la scheda si aprono battito e dati registrati (stream da intervals, tenuti in memoria)
+const othOpen = new Set(), othStreams = new Map();
+function othDetHtml(a) {
+  if (!othOpen.has(a.id)) return `<button class="oth-more" data-oth="${esc(a.id)}">${ico('battito')} Battito e dati <span>▾</span></button>`;
+  const st = othStreams.get(a.id);
+  let body;
+  if (!st) body = '<p class="hint">Caricamento…</p>';
+  else if (st.err) body = `<p class="hint">${esc(st.err)}</p>`;
+  else {
+    const hr = st.hr.filter(v => v > 0), max = hr.length ? Math.max(...hr) : null, km = (st.dist.at(-1) || a.distance || 0) / 1000;
+    const pace = (a.sport === 'run' || a.sport === 'walk') && km > 0.2 ? (a.movingTime / 60) / km : null;
+    const kv = [['Durata', fmtDur(a.movingTime)], ['FC media', a.avgHr ? `${Math.round(a.avgHr)} bpm` : '—'], ['FC max', max ? `${max} bpm` : '—'],
+      ...(km > 0.2 ? [['Distanza', `${km.toFixed(2).replace('.', ',')} km`]] : []), ...(pace ? [['Passo', `${Math.floor(pace)}:${String(Math.round(pace % 1 * 60)).padStart(2, '0')} /km`]] : []),
+      ...(a.cal ? [['Calorie', `${Math.round(a.cal)} kcal`]] : [])];
+    body = `${hr.length > 10 ? `<div class="oth-hrbox" data-hr="${esc(a.id)}">${hrSvg(st.time, st.hr)}</div>` : '<p class="hint">Nessun dato del battito registrato.</p>'}<div class="oth-kv">${kv.map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join('')}</div>`;
+  }
+  return `<div class="oth-det">${body}</div><button class="oth-more open" data-oth="${esc(a.id)}">Chiudi <span>▴</span></button>`;
+}
+// battito nel tempo: linea come nei grafici della Dashboard, con griglia e minuti
+function hrSvg(time, hr, w = 600) {
+  const W = Math.round(w), H = W < 450 ? 130 : 150, L = 30, R = 8, T = 8, B = 20, n = Math.min(240, hr.length), step = hr.length / n, pts = [];
+  for (let i = 0; i < n; i++) { const sl = hr.slice(Math.floor(i * step), Math.floor((i + 1) * step)).filter(v => v > 0); if (sl.length) pts.push([time[Math.floor((i + 0.5) * step)] ?? i, sl.reduce((x, y) => x + y, 0) / sl.length]); }
+  const t1 = pts.at(-1)[0] || 1, lo = Math.floor((Math.min(...pts.map(p => p[1])) - 5) / 10) * 10, hi = Math.ceil((Math.max(...pts.map(p => p[1])) + 5) / 10) * 10;
+  const X = t => L + (t / t1) * (W - L - R), Y = v => T + (1 - (v - lo) / (hi - lo)) * (H - T - B);
+  const line = pts.map(([t, v], i) => `${i ? 'L' : 'M'}${X(t).toFixed(1)} ${Y(v).toFixed(1)}`).join('');
+  const gy = [0, 1, 2, 3].map(k => lo + (hi - lo) * k / 3), mins = Math.max(1, Math.round(t1 / 60)), xs = [0, 0.25, 0.5, 0.75, 1].map(f => f * t1);
+  return `<svg class="oth-hr" viewBox="0 0 ${W} ${H}" role="img" aria-label="Battito durante l'attività">
+    ${gy.map(v => `<line x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}" class="g"/><text x="${L - 4}" y="${Y(v) + 3.5}" text-anchor="end">${Math.round(v)}</text>`).join('')}
+    ${xs.map((t, i) => `<text x="${X(t)}" y="${H - 5}" text-anchor="${i === 0 ? 'start' : i === 4 ? 'end' : 'middle'}">${Math.round(t / 60)}′</text>`).join('')}
+    <path d="${line}L${X(t1)} ${H - B}L${L} ${H - B}Z" class="a"/><path d="${line}" class="l"/></svg>`;
+}
+const redrawHr = box => box.querySelectorAll('[data-hr]').forEach(el => { const st = othStreams.get(el.dataset.hr), w = el.clientWidth; if (st?.hr && w > 100) el.innerHTML = hrSvg(st.time, st.hr, w); });
+let hrRsz = 0; addEventListener('resize', () => { clearTimeout(hrRsz); hrRsz = setTimeout(() => redrawHr($('actList')), 150); });
+function bindOth(box) {
+  // il grafico si ridisegna alla larghezza vera della scheda: scritte e linee della stessa misura su telefono e PC
+  redrawHr(box);
+  box.querySelectorAll('[data-oth]').forEach(b => b.onclick = e => { e.stopPropagation(); othToggle(b.dataset.oth); });
+  box.querySelectorAll('.act-card.other').forEach(c => c.onclick = e => { if (!e.target.closest('button, .gym-q, .gym-d, .gym-v, .oth-det')) othToggle(c.dataset.oid); });
+}
+async function othToggle(id) {
+  if (othOpen.has(id)) { othOpen.delete(id); render(); return; }
+  othOpen.add(id); render();
+  if (othStreams.has(id) && !othStreams.get(id).err) return;
+  try {
+    if (!/^icu-/.test(id) || !loggedIn()) throw new Error('Dati non disponibili.');
+    const st = await fetchStreams(settings, id);
+    othStreams.set(id, st.time.length ? st : { err: 'intervals non ha i dati registrati di questa attività.' });
+  } catch (er) { othStreams.set(id, { err: er.status === 404 ? 'intervals non ha i dati registrati di questa attività.' : er.message }); }
+  render();
 }
 function bindGym(box) {
   const stop = e => { e.preventDefault(); e.stopPropagation(); };
@@ -2319,7 +2373,7 @@ function bindGym(box) {
       if (canWriteAct()) putActivityRpe(settings, b.dataset.gid.slice(4), v.r).then(() => status(`Sforzo ${v.r}/10 salvato anche su intervals.`), er => status('Sforzo non salvato su intervals: ' + er.message));
       else if (needReauth()) status('Sforzo salvato in KAIROS. Per averlo anche su intervals tocca «Rinnova» in Dashboard.');
     }
-    if (v.r && v.z && gymEdit === b.dataset.gid) gymEdit = null;
+    if (v.r && (v.z || b.dataset.one != null) && gymEdit === b.dataset.gid) gymEdit = null;
     render();
   });
 }
@@ -2709,7 +2763,7 @@ async function render() {
       // le schede degli altri sport non aprono intervals
       const nm = cleanName(a.name);
       return `<div class="act-card other" data-oid="${esc(a.id)}"><div class="ac-date"><b>${d.getDate()}</b><span>${d.toLocaleDateString('it-IT', { weekday: 'short', month: 'short' })}</span></div><div class="ac-body"><div class="ac-title"><span>${(ico(sp.icon) || sp.icon)} ${esc(nm)}</span><span class="ac-tr">${a.type && a.type.toLowerCase() !== nm.toLowerCase() ? `<span class="ac-src" style="--c:#8891a0">${esc(a.type)}</span>` : ''}</span></div>${wrong ? `<div class="ac-warn">⚠︎ ${kmh.toFixed(1).replace('.', ',')} km/h: sembra un'uscita in bici salvata come ${a.sport === 'run' ? 'corsa' : 'camminata'}. Cambia il tipo su intervals (o su Garmin) e sincronizza: così conta come bici.</div>` : ''}<div class="ac-metrics">
-        <div class="am c-time"><b>${fmtDur(a.movingTime)}</b><span>durata</span></div>${a.distance >= 500 ? `<div class="am c-time"><b>${(a.distance / 1000).toFixed(1)}</b><span>km</span></div>` : ''}${a.ans ? `<div class="am c-load"><b>${a.full}</b><span>carico</span></div>` : a.tss ? `<div class="am c-load"><b>${Math.round(a.tss)}</b><span>TSS</span></div>` : ''}${a.avgHr ? `<div class="am c-hr"><b>${Math.round(a.avgHr)} bpm</b><span>FC</span></div>` : ''}</div></div>${gymQHtml(a)}</div>`; }).join('')}</div>`
+        <div class="am c-time"><b>${fmtDur(a.movingTime)}</b><span>durata</span></div>${a.distance >= 500 ? `<div class="am c-time"><b>${(a.distance / 1000).toFixed(1)}</b><span>km</span></div>` : ''}${a.ans ? `<div class="am c-load"><b>${a.full}</b><span>carico</span></div>` : a.tss ? `<div class="am c-load"><b>${Math.round(a.tss)}</b><span>TSS</span></div>` : ''}${a.avgHr ? `<div class="am c-hr"><b>${Math.round(a.avgHr)} bpm</b><span>FC</span></div>` : ''}</div></div>${gymQHtml(a)}${othDetHtml(a)}</div>`; }).join('')}</div>`
       + (others.length > actsShown ? `<button class="act-more" id="actMore">Mostra altre</button>` : '');
   } else {
     // Fonti del periodo, anno per anno: una riga per fonte (uscite, km, m D+ all'aperto) e il totale generale.
@@ -2741,7 +2795,7 @@ async function render() {
       : '<p class="hint">Nessuna attività. Sincronizza da intervals.icu o carica un file.</p>');
     $('actList').querySelectorAll('[data-src]').forEach(b => b.onclick = e => { e.stopPropagation(); const v = b.dataset.src; try { v && v !== actSrc ? localStorage.setItem('actSrc', v) : localStorage.removeItem('actSrc'); } catch { /* ok */ } actsShown = 300; render(); });
   }
-  bindGym($('actList'));
+  bindGym($('actList')); bindOth($('actList'));
   $('actList').querySelectorAll('[data-ak]').forEach(b => b.onclick = () => { try { localStorage.setItem('actKind', b.dataset.ak); } catch { /* ok */ } actsShown = 300; render(); });
   if ($('actMore')) $('actMore').onclick = () => { actsShown += 300; render(); };
   document.querySelectorAll('[data-open]').forEach(r => r.onclick = () => openDetail(acts.find(a => a.id === r.dataset.open)));
@@ -3321,7 +3375,7 @@ function drawCalendar(acts, events) {
   // palestra nel calendario: si apre la sua scheda in Storico › Altri sport, con le domande su sforzo e muscoli
   $('calView').querySelectorAll('[data-gym]').forEach(b => b.onclick = async e => {
     e.stopPropagation();
-    const id = b.dataset.gym, g = gymAns()[id]; gymEdit = g?.r && g?.z ? null : id;
+    const id = b.dataset.gym, g = gymAns()[id]; gymEdit = g?.r && (g?.z || b.dataset.gs !== 'gym') ? null : id;
     try { localStorage.setItem('actKind', 'other'); } catch { /* ok */ }
     showTab('acts'); await render();
     const c = $('actList').querySelector(`[data-oid="${CSS.escape(id)}"]`);
