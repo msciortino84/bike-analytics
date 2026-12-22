@@ -563,6 +563,13 @@ const routes = {
     const reply = b.reply == null ? null : String(b.reply).trim().slice(0, 1000);
     if (b.done != null) await env.DB.batch([env.DB.prepare('UPDATE reports SET done = ? WHERE id = ?').bind(b.done ? 1 : 0, id),
       env.DB.prepare('UPDATE report_img SET done_at = ? WHERE report_id = ?').bind(b.done ? Date.now() : null, id)]);
+    // { id, reply, edit: true }: corregge il testo dell'ultima risposta dell'amministratore (se è ancora l'ultimo messaggio), senza notifica
+    if (b.edit && reply) {
+      const last = await env.DB.prepare('SELECT id, admin FROM report_msgs WHERE report_id = ? ORDER BY at DESC, id DESC LIMIT 1').bind(id).first();
+      if (!last || !last.admin) return [409, { error: 'l\'ultimo messaggio non è una tua risposta' }];
+      await env.DB.batch([env.DB.prepare('UPDATE report_msgs SET text = ? WHERE id = ?').bind(reply, last.id), env.DB.prepare('UPDATE reports SET reply = ? WHERE id = ?').bind(reply, id)]);
+      return [200, { ok: true, edited: true }];
+    }
     if (reply != null) {
       // il campo reply resta l'ultima risposta (per le versioni dell'app senza conversazione); il messaggio va nella conversazione.
       // Prima del primo messaggio nuovo, una risposta vecchia salvata solo in reply entra nella conversazione, così non si perde.
