@@ -42,9 +42,9 @@ export async function fetchAthlete(settings) {
 // Sforzo percepito (RPE 1–10) di un'attività: serve il permesso ACTIVITY:WRITE (o la chiave API)
 export const putActivityRpe = (settings, id, rpe) => callRaw(settings, `/activity/${encodeURIComponent(id)}`, { method: 'PUT', body: { icu_rpe: rpe } });
 
-export const SPORT = { gym: { icon: 'manubrio', name: 'Palestra' }, run: { icon: 'corsa', name: 'Corsa' }, walk: { icon: 'camminata', name: 'Camminata' } };
+export const SPORT = { gym: { icon: 'manubrio', name: 'Palestra' }, run: { icon: 'corsa', name: 'Corsa' }, walk: { icon: 'camminata', name: 'Camminata' }, other: { icon: 'battito', name: 'Altro' } };
 export const sportOf = t => (/WeightTraining|Workout|Crossfit|Yoga|Pilates|HighIntensityIntervalTraining|Elliptical|RockClimbing|StairStepper/i.test(t || '') ? 'gym'
-  : /Run/i.test(t || '') ? 'run' : /Walk|Hike/i.test(t || '') ? 'walk' : null);
+  : /Run/i.test(t || '') ? 'run' : /Walk|Hike/i.test(t || '') ? 'walk' : 'other'); // tutto quello che non è bici né riconosciuto: Altro
 
 // Doppioni: la stessa uscita arrivata su intervals da due fonti (per esempio l'app dei rulli e il Garmin). Due attività
 // dello stesso sport che si sovrappongono per almeno metà della più corta sono una sola: si tiene quella con più dati
@@ -73,7 +73,7 @@ export async function fetchActivities(settings, days = 365) {
 export async function fetchActivitiesRange(settings, from, to) {
   const list = await call(settings, `/activities?oldest=${iso(from)}&newest=${iso(to)}`);
   // la stessa uscita da due fonti si conta una volta sola; quella tenuta sa dei suoi doppioni (per l'avviso)
-  const dup = dupPairs(list.map(a => ({ id: a.id, fam: /Ride/i.test(a.type || '') ? 'ride' : sportOf(a.type) || a.type || '', date: new Date(a.start_date_local).getTime(),
+  const dup = dupPairs(list.map(a => ({ id: a.id, fam: /Ride/i.test(a.type || '') ? 'ride' : sportOf(a.type) === 'other' ? a.type || '' : sportOf(a.type), date: new Date(a.start_date_local).getTime(),
     secs: Math.max(a.elapsed_time || 0, a.moving_time || 0), mt: a.moving_time || 0, power: !!(a.icu_average_watts ?? a.average_watts), hr: a.average_heartrate != null, paired: a.paired_event_id != null })));
   const dups = new Map();
   for (const a of list) if (dup.has(a.id)) { const k = dup.get(a.id); dups.set(k, [...(dups.get(k) || []), { name: a.name || '', device: a.device_name || a.oauth_client_name || null }]); }

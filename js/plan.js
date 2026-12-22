@@ -1430,7 +1430,7 @@ export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = 
     const fixed = events.filter(e => sod(e.date) === date && (e.category === 'WORKOUT' || /RACE/.test(e.category || '')));
     const day = { date, wd, habit: ph.days[wd] };
     day.io = ioOf(day); day.out = !indoor(day); // rulli o fuori (scelto da te, o automatico)
-    if (done.length) Object.assign(day, { state: 'done', gym: done.some(a => a.sport === 'gym'), name: done.map(a => cleanName(a.name)).join(' + '), nameHtml: done.map(a => `${a.sport ? `${ico({ gym: 'manubrio', run: 'corsa', walk: 'camminata' }[a.sport])} ` : ''}${esc(cleanName(a.name))}`).join(' + '),
+    if (done.length) Object.assign(day, { state: 'done', gym: done.some(a => a.sport === 'gym'), name: done.map(a => cleanName(a.name)).join(' + '), nameHtml: done.map(a => `${a.sport ? `${ico({ gym: 'manubrio', run: 'corsa', walk: 'camminata', other: 'battito' }[a.sport])} ` : ''}${esc(cleanName(a.name))}`).join(' + '),
       rideIds: done.filter(a => !a.sport && !a.planned).map(a => a.id), dups: done.flatMap(a => a.dups || []), rideBlk: done.filter(a => !a.sport && a.blk?.b).sort((x, y) => y.movingTime - x.movingTime)[0]?.blk || null, doneEvent: fixed.find(e => e.category === 'WORKOUT') || null, tss: done.reduce((s, a) => s + (a.tss || 0), 0), secs: done.reduce((s, a) => s + (a.movingTime || 0), 0), bikeSecs: done.filter(a => !a.sport).reduce((s, a) => s + (a.movingTime || 0), 0), hard: done.some(a => (a.ifactor ?? 0) >= HARD_IF) });
     else if (date < today) Object.assign(day, { state: 'past', name: 'Nessuna uscita', tss: 0, secs: 0 });
     else if (fixed.length) {
