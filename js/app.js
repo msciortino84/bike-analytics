@@ -25,7 +25,7 @@ import { barretta } from './barretta.js';
 import { habits, renderHabits, buildPlan, tssRate, setRoad, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange, blockWindow } from './plan.js';
 import { ico } from './icons.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v399';
+const APP_VERSION = 'v399.01';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -1981,7 +1981,7 @@ function activityCards(list, all, R) {
 }
 
 // Dashboard › Ultima attività: l'uscita (o l'altro sport) più recente, in breve; toccandola si apre in Attività
-let lastOpen = null;
+let lastOpen = null, lastActs = [];
 function lastWhen(t) {
   const d = new Date(t), days = Math.round((startOfDay(Date.now()) - startOfDay(t)) / 864e5);
   const day = d.toLocaleDateString('it-IT', { day: 'numeric', month: 'short' });
@@ -1992,7 +1992,7 @@ function drawLast(acts, others = []) {
   const ride = acts.filter(a => !a.planned).reduce((m, a) => (!m || a.date > m.date ? a : m), null);
   const oth = others.reduce((m, a) => (!m || a.date > m.date ? a : m), null);
   const a = oth && (!ride || oth.date > ride.date) ? oth : ride;
-  card.hidden = !a; lastOpen = a ? { id: a.id, other: a === oth } : null;
+  card.hidden = !a; lastOpen = a ? { id: a.id, other: a === oth } : null; lastActs = acts;
   if (!a) return;
   const am = (cls, val, lbl) => (val ? `<div class="am ${cls}"><b>${val}</b><span>${lbl}</span></div>` : '');
   const src = a === ride ? srcOf(a) : null;
@@ -2004,13 +2004,20 @@ function drawLast(acts, others = []) {
     <span class="lc-when">${lastWhen(a.date)}${src ? `<span class="ac-src" style="--c:${srcCol(src)}">${esc(src)}</span>` : ''}</span>
     <span class="lc-name">${sp ? ico(sp.icon) || sp.icon : ico('bici')} <b>${esc(cleanName(a.name) || (sp ? sp.name : 'Uscita'))}</b><i>›</i></span>${body}</button>`;
 }
-// apre la pagina Attività sull'ultima attività (evidenziata)
+// apre l'ultima attività: l'uscita in bici nel suo dettaglio; un altro sport in Attività › Altri sport, con battito e dati aperti.
+// «Tutte ›» apre la pagina Attività
 async function openLast(all) {
   const L = lastOpen;
+  if (!all && L && !L.other) return openDetail(lastActs.find(a => a.id === L.id));
   try { localStorage.setItem('actKind', L?.other ? 'other' : 'bike'); } catch { /* ok */ }
-  showTab('acts'); await render();
-  if (all || !L) return;
-  const c = $('actList').querySelector(L.other ? `[data-oid="${CSS.escape(String(L.id))}"]` : `[data-open="${CSS.escape(String(L.id))}"]`);
+  showTab('acts');
+  if (all || !L) { await render(); return; }
+  const t = othOpen.has(L.id) ? null : othToggle(L.id); // apre battito e dati (li scarica da intervals)
+  await render();
+  const card = () => $('actList').querySelector(`[data-oid="${CSS.escape(String(L.id))}"]`);
+  card()?.scrollIntoView({ block: 'center' });
+  if (t) { await t; await render(); } // i dati arrivati ridisegnano la scheda: si evidenzia dopo
+  const c = card();
   if (c) { c.scrollIntoView({ block: 'center' }); c.classList.add('flash'); setTimeout(() => c.classList.remove('flash'), 1600); }
 }
 $('lastBody').addEventListener('click', e => { if (e.target.closest('#lastOpen')) openLast(false); });
