@@ -1,6 +1,6 @@
 import { parseFit } from './fit.js';
 import { analyzeRecords, pmc, POWER_ZONES, startOfDay, bestEfforts, normalizedPower, powerZones, decEval, hrPowerBins, HRP_V, weightAt } from './metrics.js';
-import { SPORT, fetchAthlete, fetchActivities, fetchActivitiesRange, fetchEvents, fetchPowerCurve, fetchWellness, fetchStreams, fetchWatts, createWorkout, renameEvent, icuAuth, createRace, moveEventDate, putWellness, deleteEvent, eventFit, activityFit, updateWorkout, oauthUrl, oauthToken } from './intervals.js';
+import { SPORT, putActivityRpe, fetchAthlete, fetchActivities, fetchActivitiesRange, fetchEvents, fetchPowerCurve, fetchWellness, fetchStreams, fetchWatts, createWorkout, renameEvent, icuAuth, createRace, moveEventDate, putWellness, deleteEvent, eventFit, activityFit, updateWorkout, oauthUrl, oauthToken } from './intervals.js';
 import { initPrefSync } from './prefsync.js';
 import { workoutOptions, stats as wkStats, wkName } from './wkedit.js';
 import { guidedEditor, draftGet, draftSet, draftDrop } from './wkguide.js';
@@ -25,7 +25,7 @@ import { barretta } from './barretta.js';
 import { habits, renderHabits, buildPlan, tssRate, setRoad, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange, blockWindow } from './plan.js';
 import { ico } from './icons.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v395.01';
+const APP_VERSION = 'v396';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -312,7 +312,10 @@ function fillSettings() {
 // Unico accesso: OAuth. Il Client ID è pubblico (è nell'indirizzo di accesso).
 // Chi era già collegato con la vecchia chiave API continua a funzionare finché non accede qui.
 const OAUTH_ID = '2245';
-const OAUTH_SCOPE = 'ACTIVITY:READ,WELLNESS:WRITE,CALENDAR:WRITE,SETTINGS:WRITE';
+const OAUTH_SCOPE = 'ACTIVITY:WRITE,WELLNESS:WRITE,CALENDAR:WRITE,SETTINGS:WRITE';
+// chi ha fatto l'accesso prima della v396 ha solo ACTIVITY:READ: deve rinnovarlo per scrivere lo sforzo (RPE) su intervals
+const canWriteAct = () => (settings.token ? /ACTIVITY:WRITE/.test(settings.oauthScope || '') : !!settings.apiKey);
+const needReauth = () => !!settings.token && !canWriteAct();
 // indirizzo di ritorno registrato su intervals: la cartella dell'app, senza index.html
 const OAUTH_BACK = location.origin + location.pathname.replace(/index\.html$/, '');
 function drawLogin() {
@@ -325,13 +328,22 @@ function drawLogin() {
   $('cmIcuName').textContent = tok ? `✓ Collegato come ${settings.athleteName || 'il tuo account'}` : '✓ Collegato con la chiave API';
   $('cmIcuHow').textContent = tok ? 'Accedi con intervals · su questo dispositivo' : 'Vecchio collegamento: passa al nuovo accesso in Impostazioni';
   $('oauthLogout').hidden = !tok;
+  drawReauth();
 }
 $('setToCloud').onclick = () => document.querySelector('#mainNav [data-tab="cme"]')?.click();
-$('oauthLogin').onclick = async () => {
+const oauthGo = async () => {
   const o = await oauthUrl({ clientId: OAUTH_ID, redirect: OAUTH_BACK, scope: OAUTH_SCOPE });
   try { localStorage.setItem('oauthPending', JSON.stringify({ verifier: o.verifier, state: o.state, at: Date.now() })); } catch { /* ok */ }
   location.href = o.url;
 };
+$('oauthLogin').onclick = oauthGo;
+// Avviso in Dashboard: accesso con i permessi vecchi → un tocco per rinnovarlo (i dati restano)
+function drawReauth() {
+  const box = $('reauth'); box.hidden = !needReauth();
+  if (!box.hidden) box.innerHTML = `<p><b>Rinnova l'accesso a intervals</b> Serve un permesso in più per salvare su intervals lo sforzo della palestra (RPE). Un tocco, i tuoi dati restano.</p>
+    <div class="cloud-btns"><button type="button" class="primary" data-reauth>Rinnova</button></div>`;
+}
+$('reauth').onclick = e => { if (e.target.closest('[data-reauth]')) oauthGo(); };
 // "Esci" dimentica il collegamento solo su questo dispositivo: gli altri restano collegati.
 // Per togliere l'accesso a KAIROS ovunque: intervals.icu → Impostazioni → App.
 $('oauthLogout').onclick = () => {
@@ -2280,6 +2292,7 @@ function gymSet(id, patch) {
   return all[id];
 }
 function gymFix(o, ans) {
+  if (o.sport === 'gym' && !ans?.r && o.rpe >= 1 && o.rpe <= 10) ans = { ...ans, r: o.rpe }; // RPE già su intervals
   if (o.sport !== 'gym' || !ans?.r || !GYM_Z[ans.z]) return o;
   const hr = o.tss || 0, full = Math.max(hr, (o.movingTime || 0) / 3600 * (ans.r / 10) ** 2 * 100);
   return { ...o, hrTss: hr, full: Math.round(full), tss: Math.round(full * GYM_Z[ans.z][1]), ans };
@@ -2287,7 +2300,7 @@ function gymFix(o, ans) {
 // domande (o riepilogo) sotto la scheda di un allenamento di palestra
 function gymQHtml(a) {
   if (a.sport !== 'gym') return '';
-  const id = esc(a.id), raw = gymAns()[a.id] || {};
+  const id = esc(a.id), raw = { ...(a.rpe >= 1 && a.rpe <= 10 ? { r: a.rpe } : {}), ...gymAns()[a.id] };
   if (a.ans && gymEdit !== a.id) return `<div class="gym-d"><span>Sforzo <b>${a.ans.r}/10</b> · <b>${GYM_Z[a.ans.z][0]}</b> · sulle gambe <b>${a.tss}</b></span><button class="gym-ed" data-gym-ed="${id}">Modifica</button></div>`;
   if (gymEdit !== a.id && Date.now() - a.date > GYM_ASK_DAYS * 864e5) return `<div class="gym-v"><span>Sforzo non indicato</span><button class="gym-ed" data-gym-ed="${id}">Valuta</button></div>`;
   return `<div class="gym-q"><p>Quanto è stata dura?</p><div class="gym-r">${Array.from({ length: 10 }, (_, i) => `<button data-gym-r="${i + 1}" data-gid="${id}" class="${raw.r === i + 1 ? 'on' : ''}">${i + 1}</button>`).join('')}</div>
@@ -2299,6 +2312,11 @@ function bindGym(box) {
   box.querySelectorAll('[data-gym-r], [data-gym-z]').forEach(b => b.onclick = e => {
     stop(e);
     const v = gymSet(b.dataset.gid, b.dataset.gymR ? { r: +b.dataset.gymR } : { z: b.dataset.gymZ });
+    // lo sforzo va anche su intervals (campo RPE), se l'accesso lo permette
+    if (b.dataset.gymR && /^icu-/.test(b.dataset.gid)) {
+      if (canWriteAct()) putActivityRpe(settings, b.dataset.gid.slice(4), v.r).then(() => status(`Sforzo ${v.r}/10 salvato anche su intervals.`), er => status('Sforzo non salvato su intervals: ' + er.message));
+      else if (needReauth()) status('Sforzo salvato in KAIROS. Per averlo anche su intervals tocca «Rinnova» in Dashboard.');
+    }
     if (v.r && v.z && gymEdit === b.dataset.gid) gymEdit = null;
     render();
   });
