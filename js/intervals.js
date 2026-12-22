@@ -117,7 +117,9 @@ export async function fetchActivitiesRange(settings, from, to) {
     }));
   rides.dayLoads = dayLoads;
   // Altri sport (palestra, corsa, camminata): carico e durata, per Piano, Calendario e Storico
-  rides.others = list.filter(a => !/Ride/i.test(a.type || '') && sportOf(a.type)).map(a => ({
+  // le attività arrivate da Strava, intervals le dà alle altre app vuote (senza nome, durata e dati): non si mostrano
+  const stub = a => !!a._note || (/STRAVA/i.test(a.source || '') && !a.moving_time && !a.elapsed_time);
+  rides.others = list.filter(a => !/Ride/i.test(a.type || '') && !stub(a) && sportOf(a.type)).map(a => ({
     id: 'icu-' + a.id, source: 'intervals', sport: sportOf(a.type), type: a.type || '', name: a.name || SPORT[sportOf(a.type)].name,
     date: new Date(a.start_date_local).getTime(), movingTime: a.moving_time || a.elapsed_time || 0, distance: a.distance || 0,
     tss: a.icu_training_load ?? null, avgHr: a.average_heartrate ?? null, rpe: a.icu_rpe ?? null, cal: a.calories ?? null, ...dupInfo(a),
