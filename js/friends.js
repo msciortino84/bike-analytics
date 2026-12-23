@@ -105,7 +105,7 @@ function lineSvg({ series, d, labs, zero, fmt, yfmt, aria, leg, partial, sort })
     + labs.map(({ i }) => `<line x1="${X(i).toFixed(1)}" x2="${X(i).toFixed(1)}" y1="${T}" y2="${H - B}"/>`).join('');
   const lab = labs.map(({ i, t }) => `<text x="${X(i).toFixed(1)}" y="${H - 5}" text-anchor="${i === 0 && n > 1 ? 'start' : i === n - 1 ? 'end' : 'middle'}">${t}</text>`).join('');
   // partial: l'ultimo punto (settimana o mese in corso) è a metà, tratteggiato e con il pallino vuoto
-  const lines = series.map(({ p, v }) => {
+  const lines = series.map(({ p, v }, k) => {
     const c = frColor(p), end = partial ? n - 1 : n, pt = i => [X(i), Y(v[i])];
     let path = '', run = [];
     const flush = () => { if (run.length) path += smooth(run); run = []; };
@@ -113,15 +113,15 @@ function lineSvg({ series, d, labs, zero, fmt, yfmt, aria, leg, partial, sort })
     const tail = partial && v[n - 1] != null && v[n - 2] != null ? `<path d="M${pt(n - 2).map(z => z.toFixed(1)).join(' ')}L${pt(n - 1).map(z => z.toFixed(1)).join(' ')}" fill="none" stroke="${c}" stroke-width="2" stroke-dasharray="4 4" opacity=".7"/>` : '';
     const li = v.map((y, i) => (y == null ? -1 : i)).filter(i => i >= 0).pop();
     const dot = li == null ? '' : partial && li === n - 1 ? `<circle cx="${X(li).toFixed(1)}" cy="${Y(v[li]).toFixed(1)}" r="3.5" fill="var(--card)" stroke="${c}" stroke-width="2"/>` : `<circle cx="${X(li).toFixed(1)}" cy="${Y(v[li]).toFixed(1)}" r="3.5" fill="${c}"/>`;
-    return `<path d="${path}" fill="none" stroke="${c}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>${tail}${dot}`;
+    return `<g class="fr-ln" data-k="${k}"><path d="${path}" fill="none" stroke="${c}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>${tail}${dot}</g>`;
   }).join('');
-  const meta = { W, top: T, bot: H - B, x: d.map((_, i) => +X(i).toFixed(1)), d, ...(sort ? { sort: 1 } : {}),
+  const meta = { W, top: T, bot: H - B, x: d.map((_, i) => +X(i).toFixed(1)), d, ids: series.map(({ p }) => p.id), ...(sort ? { sort: 1 } : {}),
     y: series.map(({ v }) => v.map(y => (y == null ? null : +Y(y).toFixed(1)))), s: series.map(({ v }) => v.map(y => (y == null ? '–' : fmt(y)))) };
   return chartBox(meta, `<svg class="fr-fit" viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="${aria}"><g class="fr-grid">${grid}${lab}</g>${lines}${scrubSvg(series)}</svg><div class="fr-leg">${leg(series)}</div>`);
 }
 const lastOf = v => { for (let i = v.length - 1; i >= 0; i--) if (v[i] != null) return v[i]; return null; };
 // Legenda in tabellina: una riga per atleta (pallino, nome, valori in colonna). La prima colonna segue la barretta.
-const legTab = (cols, rows) => `<table class="fr-lg"><tr><th></th>${cols.map((c, i) => `<th${i ? '' : ` class="fr-vh"`}>${c}</th>`).join('')}</tr>${rows.map(([p, vals]) => `<tr${p.me ? ' class="me"' : ''}><td><i style="background:${frColor(p)}"></i>${esc(shortName(p))}</td>${vals.map((v, i) => `<td${i ? '' : ' class="fr-v"'}>${v}</td>`).join('')}</tr>`).join('')}</table>`;
+const legTab = (cols, rows) => `<table class="fr-lg"><tr><th></th>${cols.map((c, i) => `<th${i ? '' : ` class="fr-vh"`}>${c}</th>`).join('')}</tr>${rows.map(([p, vals], k) => `<tr data-k="${k}" tabindex="0" title="Evidenzia nel grafico"${p.me ? ' class="me"' : ''}><td><i style="background:${frColor(p)}"></i>${esc(shortName(p))}</td>${vals.map((v, i) => `<td${i ? '' : ' class="fr-v"'}>${v}</td>`).join('')}</tr>`).join('')}</table>`;
 
 // dalla fitness più alta (l'ultimo valore); chi non ne ha in fondo. Riordina le linee, così la legenda e la barretta restano allineate
 const byLast = ser => [...ser].sort((a, b) => (lastOf(b.v) ?? -1) - (lastOf(a.v) ?? -1));
@@ -151,14 +151,27 @@ function fitSvg(people, per) {
 // Barretta: tieni premuto (o passa col mouse) sul grafico per leggere data e valori di tutti; lasciando torna a oggi
 const scrubSvg = series => `<g class="fr-scrub" style="display:none"><line class="fr-vl"/>${series.map(({ p }) => `<circle class="fr-vd" r="4" fill="${frColor(p)}"/>`).join('')}</g>`;
 const chartBox = (meta, html) => `<div class="fr-ch" data-ch="${esc(JSON.stringify(meta))}">${html}</div>`;
+// atleta evidenziato in ogni grafico (per posizione nella pagina): resta anche quando la pagina si ridisegna
+const frHl = new Map();
 export function bindFrCharts(root) {
-  root.querySelectorAll('.fr-ch').forEach(box => {
+  root.querySelectorAll('.fr-ch').forEach((box, ci) => {
     const m = JSON.parse(box.dataset.ch), svg = box.querySelector('svg'), g = svg.querySelector('.fr-scrub');
     const vl = g.querySelector('.fr-vl'), dots = [...g.querySelectorAll('.fr-vd')], vs = [...box.querySelectorAll('.fr-v')], def = vs.map(v => v.textContent);
     const vh = box.querySelector('.fr-vh'), vh0 = vh?.textContent;
     // legenda ordinata (Fitness): sul giorno osservato le righe si riordinano dal valore più alto; lasciando tornano a oggi
     const rows = m.sort ? vs.map(v => v.closest('tr')) : [], order = ks => ks.forEach(k => rows[k]?.parentNode.appendChild(rows[k]));
     vl.setAttribute('y1', m.top); vl.setAttribute('y2', m.bot);
+    // tocca un atleta in tabella: la sua linea (o le sue barre) in risalto, le altre sbiadite; ritocca per tornare normale
+    const hl = id => {
+      const k = id == null ? -1 : (m.ids || []).indexOf(id);
+      box.classList.toggle('hl', k >= 0);
+      box.querySelectorAll('.fr-ln').forEach(x => x.classList.toggle('on', +x.dataset.k === k));
+      box.querySelectorAll('.fr-lg tr[data-k]').forEach(x => { const on = +x.dataset.k === k; x.classList.toggle('on', on); x.setAttribute('aria-pressed', on); });
+      if (k >= 0) { frHl.set(ci, id); box.querySelector(`.fr-ln[data-k="${k}"]`)?.parentNode.insertBefore(box.querySelector(`.fr-ln[data-k="${k}"]`), g); } else frHl.delete(ci); // sopra le altre
+    };
+    const pick = tr => { const id = m.ids?.[+tr.dataset.k]; hl(frHl.get(ci) === id ? null : id); };
+    box.querySelectorAll('.fr-lg tr[data-k]').forEach(tr => { tr.onclick = () => pick(tr); tr.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(tr); } }; });
+    if (frHl.has(ci)) hl(frHl.get(ci));
     const show = i => {
       if (i == null) { g.style.display = 'none'; vs.forEach((v, k) => { v.textContent = def[k]; }); order(rows.map((_, k) => k)); if (vh) { vh.textContent = vh0; vh.classList.remove('on'); } return; }
       const x = m.x[i]; g.style.display = ''; vl.setAttribute('x1', x); vl.setAttribute('x2', x);
@@ -189,7 +202,7 @@ function weeksSvg(people, key, per) {
     const ser = people.map(p => { const m = p.s?.mon; if (!m?.from || !Array.isArray(m[key])) return null; const ks = monthsFrom(m.from), mm = new Map(); m[key].forEach((v, i) => { if (v != null && ks[i]) mm.set(ks[i], key === 'h' ? v / 10 : v); }); return mm.size ? { p, mm } : null; }).filter(Boolean);
     if (!ser.length) return '<p class="hint">Ancora nessun dato: arriva quando gli amici aggiornano KAIROS.</p>';
     const keys = monthsFrom(ser.map(x => [...x.mm.keys()][0]).sort()[0]);
-    return lineSvg({ series: ser.map(({ p, mm }) => ({ p, v: keys.map(k => mm.get(k) ?? null) })), d: keys.map((k, i) => (i === keys.length - 1 ? 'questo mese' : mLbl(k))), labs: monthLabs(keys), zero: true, fmt, yfmt, aria: 'Mesi di sempre', leg, partial: true });
+    return lineSvg({ series: byLast(ser.map(({ p, mm }) => ({ p, v: keys.map(k => mm.get(k) ?? null) }))), d: keys.map((k, i) => (i === keys.length - 1 ? 'questo mese' : mLbl(k))), labs: monthLabs(keys), zero: true, fmt, yfmt, aria: 'Mesi di sempre', leg, partial: true, sort: true });
   }
   const N = per === '6m' ? 26 : 6, mon = new Date(mondayIso() + 'T12:00'), D7 = 7 * DAY;
   const weeks = Array.from({ length: N }, (_, i) => mon.getTime() - (N - 1 - i) * D7);
@@ -200,7 +213,7 @@ function weeksSvg(people, key, per) {
     return v.some(x => x != null) ? { p, v } : null;
   }).filter(Boolean);
   const st = N > 6 ? 5 : 1, labs = weeks.map((t, i) => ({ i, t: sLbl(t) })).filter(x => (N - 1 - x.i) % st === 0);
-  return lineSvg({ series: ser, d: weeks.map((t, i) => (i === N - 1 ? 'questa settimana' : `sett. del ${sLbl(t)}`)), labs, zero: true, fmt, yfmt, aria: `Settimane · ${PER[per]}`, leg, partial: true });
+  return lineSvg({ series: byLast(ser), d: weeks.map((t, i) => (i === N - 1 ? 'questa settimana' : `sett. del ${sLbl(t)}`)), labs, zero: true, fmt, yfmt, aria: `Settimane · ${PER[per]}`, leg, partial: true, sort: true });
 }
 // Mesi dell'anno: km, ore o dislivello di ogni mese, una barra per atleta affiancata alle altre; ‹ anno › per gli anni passati
 const MESI = ['Gen', 'Feb', 'Mar', 'Apr', 'Mag', 'Giu', 'Lug', 'Ago', 'Set', 'Ott', 'Nov', 'Dic'];
@@ -226,9 +239,9 @@ function yearHtml(people, key, yr) {
   const ax = v => (key === 'h' ? `${Math.round(v)}h` : n0(v));
   const grid = Array.from({ length: dv + 1 }, (_, k) => hi * k / dv).map(v => `<line x1="${L}" x2="${W - R}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}"/><text x="${L - 6}" y="${(Y(v) + 4).toFixed(1)}" text-anchor="end">${ax(v)}</text>`).join('')
     + MESI.map((l, m) => `<text x="${(L + m * cw + cw / 2).toFixed(1)}" y="${H - 5}" text-anchor="middle">${W < 400 ? l[0] : l}</text>`).join('');
-  const bars = ser.map(({ p, v }, k) => v.map((y, m) => { if (!y) return ''; const x = L + m * cw + (cw - bw * n - gap * (n - 1)) / 2 + k * (bw + gap);
-    return `<rect x="${x.toFixed(1)}" y="${Y(y).toFixed(1)}" width="${bw.toFixed(1)}" height="${(Y(0) - Y(y)).toFixed(1)}" rx="2" fill="${frColor(p)}"${yr === thisYr && m === nowM ? ' opacity=".5"' : ''}/>`; }).join('')).join('');
-  const meta = { W, top: T, bot: H - B, x: MESI.map((_, m) => +(L + m * cw + cw / 2).toFixed(1)), d: MESI.map((_, m) => new Date(yr, m, 15).toLocaleDateString('it-IT', { month: 'long', year: 'numeric' })),
+  const bars = ser.map(({ p, v }, k) => `<g class="fr-ln" data-k="${k}">` + v.map((y, m) => { if (!y) return ''; const x = L + m * cw + (cw - bw * n - gap * (n - 1)) / 2 + k * (bw + gap);
+    return `<rect x="${x.toFixed(1)}" y="${Y(y).toFixed(1)}" width="${bw.toFixed(1)}" height="${(Y(0) - Y(y)).toFixed(1)}" rx="2" fill="${frColor(p)}"${yr === thisYr && m === nowM ? ' opacity=".5"' : ''}/>`; }).join('') + '</g>').join('');
+  const meta = { W, top: T, bot: H - B, ids: ser.map(({ p }) => p.id), x: MESI.map((_, m) => +(L + m * cw + cw / 2).toFixed(1)), d: MESI.map((_, m) => new Date(yr, m, 15).toLocaleDateString('it-IT', { month: 'long', year: 'numeric' })),
     y: ser.map(() => MESI.map(() => null)), s: ser.map(({ v }) => v.map(y => (y == null ? '–' : unit(y)))) };
   const nm = yr === thisYr ? nowM + 1 : 12;
   const leg = legTab(['Anno', 'Media mese'], ser.map(({ p, v }) => { const t = v.reduce((a, b) => a + (b || 0), 0), k = Math.max(1, nm - v.slice(0, nm).findIndex(x => x != null)); return [p, [unit(t), unit(t / k)]]; }));
