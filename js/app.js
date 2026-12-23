@@ -25,7 +25,7 @@ import { barretta } from './barretta.js';
 import { habits, renderHabits, buildPlan, tssRate, setRoad, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange, blockWindow } from './plan.js';
 import { ico } from './icons.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v403.02';
+const APP_VERSION = 'v403.03';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -586,7 +586,23 @@ function drawNavCloud() {
 // Puntino sul ☰: richieste di amicizia o (per l'amministratore) segnalazioni aperte
 const dot = { fr: 0, rep: 0 };
 const drawDot = () => { $('frDot').hidden = !(dot.fr || dot.rep); tbBadge('friends', dot.fr); tbBadge('more', dot.rep); if (document.body.dataset.tab === 'more') drawMore(); };
+// Utente: le risposte dell'amministratore non ancora lette (ultimo messaggio suo, più recente di quando hai aperto le tue segnalazioni)
+const REP_SEEN = 'repSeen';
+const repSeen = () => { try { return JSON.parse(localStorage.getItem(REP_SEEN)); } catch { return null; } };
+const lastAdminAt = r => (r.last === 'admin' ? r.msgs?.[r.msgs.length - 1]?.at || r.replied || 0 : 0);
+function markRepSeen(list) { // aprendo «Segnala un problema» le risposte sono lette
+  const m = repSeen() || {}; (list || []).forEach(r => { const at = lastAdminAt(r); if (at) m[r.id] = at; });
+  try { localStorage.setItem(REP_SEEN, JSON.stringify(m)); } catch { /* ok */ }
+}
 async function refreshRepBadge(list = null) {
+  if (cloudOn() && cloudUser() && !cloudUser().admin) {
+    try { list ||= await cloudMyReports(); } catch { return; }
+    let m = repSeen();
+    if (!m) { m = {}; list.forEach(r => { const at = lastAdminAt(r); if (at && at < Date.now() - 864e5) m[r.id] = at; }); try { localStorage.setItem(REP_SEEN, JSON.stringify(m)); } catch { /* ok */ } } // la prima volta valgono solo le risposte dell'ultimo giorno
+    dot.rep = document.body.dataset.tab === 'cbug' ? 0 : list.filter(r => lastAdminAt(r) > (m[r.id] || 0)).length;
+    $('bugBadge').hidden = !dot.rep; $('bugBadge').textContent = dot.rep; $('repBadge').hidden = true; return drawDot();
+  }
+  $('bugBadge').hidden = true;
   if (!(cloudOn() && cloudUser()?.admin)) { dot.rep = 0; $('repBadge').hidden = true; return drawDot(); }
   try { list ||= await cloudAdminReports(); } catch { return; }
   dot.rep = list.filter(r => !r.done && r.last !== 'admin').length; // solo quelle che aspettano una risposta: le altre le chiude l'utente
@@ -612,7 +628,8 @@ function refreshRepTabs() {
   if (t === 'tab-cbug' && !bugUi.busy && !bugUi.mbusy && !Object.keys(bugUi.mimg).length && ![...box.querySelectorAll('.cm-ans input')].some(i => i.value)) drawBug();
   if (t === 'tab-creports' && ![...box.querySelectorAll('.cm-ans input')].some(i => i.value)) drawReports();
 }
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refreshRepTabs(); });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { refreshRepTabs(); refreshRepBadge(); } });
+setInterval(() => { if (document.visibilityState === 'visible') refreshRepBadge(); }, 5 * 60e3); // il numero delle risposte nuove resta aggiornato
 setInterval(() => { if (document.visibilityState === 'visible') refreshRepTabs(); }, 60e3);
 // Segnala un problema
 const bugUi = { reports: null, err: '', sent: false, img: '', busy: false, mimg: {}, mbusy: null, mfor: null };
@@ -623,6 +640,7 @@ async function drawBug(load = true) {
   fillThumbs($('cBug'));
   if (!load) return;
   try { bugUi.reports = await cloudMyReports(); } catch (e) { bugUi.reports = []; bugUi.err = e.message; }
+  if (document.body.dataset.tab === 'cbug') { markRepSeen(bugUi.reports); refreshRepBadge(bugUi.reports); } // le risposte ora sono lette: via il numero
   drawBug(false);
 }
 $('cBug').addEventListener('submit', async e => {
@@ -1111,7 +1129,7 @@ const openFromPush = k => document.querySelector(`#mainNav [data-tab=${Object.ha
   if (Object.hasOwn(OPEN_TAB, q.get('apri') || '')) { try { localStorage.setItem('frOpen', q.get('apri')); } catch { /* ok */ } q.delete('apri'); history.replaceState(history.state, '', location.pathname + (q.size ? `?${q}` : '') + location.hash); } }
 navigator.serviceWorker?.addEventListener('message', e => {
   if (Object.hasOwn(OPEN_TAB, e.data?.open || '')) { drawNavCloud(); openFromPush(e.data.open); if (e.data.open === 'amici') refreshFriends(true); }
-  else if (e.data?.fr === 'report') refreshRepBadge(); else if (e.data?.fr) refreshFriends(true);
+  else if (e.data?.fr === 'report') refreshRepBadge(); else if (e.data?.fr === 'reply') { refreshRepBadge(); if (document.body.dataset.tab === 'cbug') drawBug(); } else if (e.data?.fr) refreshFriends(true);
 });
 function frInviteOpen() {
   let c = null, open = null; try { c = localStorage.getItem('frInvite'); open = localStorage.getItem('frOpen'); } catch { /* ok */ }
