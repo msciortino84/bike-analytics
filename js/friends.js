@@ -121,8 +121,10 @@ function lineSvg({ series, d, labs, zero, fmt, yfmt, aria, leg, partial }) {
 }
 const lastOf = v => { for (let i = v.length - 1; i >= 0; i--) if (v[i] != null) return v[i]; return null; };
 // Legenda in tabellina: una riga per atleta (pallino, nome, valori in colonna). La prima colonna segue la barretta.
-const legTab = (cols, rows) => `<table class="fr-lg"><tr><th></th>${cols.map((c, i) => `<th${i ? '' : ` class="fr-vh"`}>${c}</th>`).join('')}</tr>${rows.map(([p, vals]) => `<tr><td><i style="background:${frColor(p)}"></i>${esc(shortName(p))}</td>${vals.map((v, i) => `<td${i ? '' : ' class="fr-v"'}>${v}</td>`).join('')}</tr>`).join('')}</table>`;
+const legTab = (cols, rows) => `<table class="fr-lg"><tr><th></th>${cols.map((c, i) => `<th${i ? '' : ` class="fr-vh"`}>${c}</th>`).join('')}</tr>${rows.map(([p, vals]) => `<tr${p.me ? ' class="me"' : ''}><td><i style="background:${frColor(p)}"></i>${esc(shortName(p))}</td>${vals.map((v, i) => `<td${i ? '' : ' class="fr-v"'}>${v}</td>`).join('')}</tr>`).join('')}</table>`;
 
+// dalla fitness più alta (l'ultimo valore); chi non ne ha in fondo. Riordina le linee, così la legenda e la barretta restano allineate
+const byLast = ser => [...ser].sort((a, b) => (lastOf(b.v) ?? -1) - (lastOf(a.v) ?? -1));
 // Fitness del periodo: un punto al giorno (42 gg e 6 mesi) o a fine mese (di sempre)
 function fitSvg(people, per) {
   const fmt = v => String(Math.round(v)), leg = ser => legTab([per === 'all' ? 'Ultimo mese' : 'Oggi'], ser.map(({ p, v }) => { const l = lastOf(v); return [p, [l == null ? '–' : fmt(l)]]; }));
@@ -130,7 +132,7 @@ function fitSvg(people, per) {
     const ser = people.map(p => { const f = p.s?.fitM; if (!f?.from || !Array.isArray(f.v)) return null; const ks = monthsFrom(f.from), m = new Map(); f.v.forEach((v, i) => { if (v != null && ks[i]) m.set(ks[i], v); }); return m.size > 1 ? { p, m } : null; }).filter(Boolean);
     if (!ser.length) return '<p class="hint">Nessun dato di fitness ancora.</p>';
     const keys = monthsFrom(ser.map(x => [...x.m.keys()][0]).sort()[0]);
-    return lineSvg({ series: ser.map(({ p, m }) => ({ p, v: keys.map(k => m.get(k) ?? null) })), d: keys.map((k, i) => (i === keys.length - 1 ? 'questo mese' : mLbl(k))), labs: monthLabs(keys), fmt, yfmt: fmt, aria: 'Fitness di sempre', leg });
+    return lineSvg({ series: byLast(ser.map(({ p, m }) => ({ p, v: keys.map(k => m.get(k) ?? null) }))), d: keys.map((k, i) => (i === keys.length - 1 ? 'questo mese' : mLbl(k))), labs: monthLabs(keys), fmt, yfmt: fmt, aria: 'Fitness di sempre', leg });
   }
   const n = per === '6m' ? 182 : 42, now = new Date(isoDay(Date.now()) + 'T12:00').getTime(), days = Array.from({ length: n }, (_, i) => now - (n - 1 - i) * DAY);
   const ser = people.map(p => {
@@ -143,7 +145,7 @@ function fitSvg(people, per) {
   if (!ser.length) return '<p class="hint">Nessun dato di fitness ancora.</p>';
   const labs = per === '6m' ? days.map((t, i) => ({ i, t: new Date(t).getDate() === 1 ? new Date(t).toLocaleDateString('it-IT', { month: 'short' }).replace('.', '') : '' })).filter(x => x.t && x.i > 6)
     : [0, 14, 28, 41].map(i => ({ i, t: i === 41 ? 'oggi' : sLbl(days[i]) }));
-  return lineSvg({ series: ser, d: days.map(dLbl), labs, fmt, yfmt: fmt, aria: `Fitness · ${PER[per]}`, leg });
+  return lineSvg({ series: byLast(ser), d: days.map(dLbl), labs, fmt, yfmt: fmt, aria: `Fitness · ${PER[per]}`, leg });
 }
 
 // Barretta: tieni premuto (o passa col mouse) sul grafico per leggere data e valori di tutti; lasciando torna a oggi
@@ -332,7 +334,7 @@ export function friendsPageHtml({ me, code, friends, incoming, outgoing, metric 
   const hs = people.filter(p => p.s?.ready != null || p.s?.hrv != null || p.s?.rhr != null), locked = people.filter(p => !hs.includes(p));
   hs.sort((a, b) => (b.s.ready ?? -1) - (a.s.ready ?? -1)); // dalla Readiness più alta; chi non la condivide in fondo
   const health = `<div class="card"><h3>${ico('cuore')} Come stanno oggi</h3>
-    ${hs.map(p => `<div class="fr-row">${av(p)}<div class="fr-nm"><b>${esc(shortName(p))}</b><small>${[p.s.hrv ? `HRV ${Math.round(p.s.hrv)} ms` : '', p.s.rhr ? `FC a riposo ${Math.round(p.s.rhr)}` : ''].filter(Boolean).join(' · ') || '–'}</small></div>${pill(p)}</div>`).join('')}
+    ${hs.map(p => `<div class="fr-row${p.me ? ' me' : ''}">${av(p)}<div class="fr-nm"><b>${esc(shortName(p))}</b><small>${[p.s.hrv ? `HRV ${Math.round(p.s.hrv)} ms` : '', p.s.rhr ? `FC a riposo ${Math.round(p.s.rhr)}` : ''].filter(Boolean).join(' · ') || '–'}</small></div>${pill(p)}</div>`).join('')}
     ${locked.length ? `<p class="hint">${ico('lucchetto')} Non condividono come stanno: ${locked.map(p => esc(shortName(p))).join(', ')}</p>` : ''}</div>`;
   const today = new Date(isoDay(Date.now()) + 'T12:00').getTime();
   const goals = people.map(p => ({ p, g: p.s?.goal })).filter(x => x.g?.date && new Date(x.g.date + 'T12:00').getTime() >= today)

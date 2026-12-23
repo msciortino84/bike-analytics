@@ -1811,6 +1811,10 @@ h2 .ki, h3 .ki, h4 .ki, .adv-group > summary .ki, .pp-t .ki { width: 1.45em; hei
 .fr-scrub .fr-vt { fill: var(--text); font-size: 8.5px; font-weight: 700; }
 .fr-scrub .fr-vd { stroke: var(--card); stroke-width: 1.5; }
 .fr-leg .fr-v { font-style: normal; font-weight: 700; font-variant-numeric: tabular-nums; }
+/* la tua riga nelle legende: lo stesso sfondo leggero delle altre liste */
+.fr-lg tr.me td { background: color-mix(in srgb, var(--accent) 9%, transparent); }
+.fr-lg tr.me td:first-child { border-radius: 8px 0 0 8px; }
+.fr-lg tr.me td:last-child { border-radius: 0 8px 8px 0; }
 /* Amici: uscita che si apre toccandola */
 .fr-ride.more { cursor: pointer; }
 .fr-ride.open { align-items: flex-start; }
