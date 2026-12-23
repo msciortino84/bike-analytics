@@ -25,7 +25,7 @@ import { barretta } from './barretta.js';
 import { habits, renderHabits, buildPlan, tssRate, setRoad, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange, blockWindow } from './plan.js';
 import { ico } from './icons.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v403.03';
+const APP_VERSION = 'v403.04';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -217,9 +217,10 @@ function setPageTitle(tab) {
   if (tab !== 'detail') $('tabBar').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.tab === (BAR_TABS.includes(tab) ? tab : 'more')));
 }
 // Telefono e tablet stretto: barra in basso con le quattro pagine principali; «Altro» apre una pagina con tutto il resto del menu.
-// Le icone sono quelle del menu (senza ripeterne gli id: il colore resta quello del menu).
+// Le icone sono quelle del menu, con i propri colori (id rinominati): non dipendono dal menu, che può essere chiuso o nascosto.
 const BAR_TABS = ['dash', 'friends', 'cal', 'acts'];
-const navIco = t => (document.querySelector(`#mainNav [data-tab=${t}] .nav-i`)?.innerHTML || '').replace(/ id="[^"]*"/g, '');
+const ownIds = (html, k) => html.replace(/ id="([^"]+)"/g, ` id="$1_${k}"`).replace(/url\(#([^)]+)\)/g, (m, id) => (/^kiG$/.test(id) ? m : `url(#${id}_${k})`));
+const navIco = (t, k = 'tb') => ownIds(document.querySelector(`#mainNav [data-tab=${t}] .nav-i`)?.innerHTML || '', k);
 {
   const lab = { dash: 'Dashboard', friends: 'Amici', cal: 'Calendario', acts: 'Attività' };
   const dots = '<svg class="kl-ico" viewBox="0 0 100 100" aria-hidden="true"><g fill="none" stroke="url(#kiG)" stroke-width="7"><circle cx="18" cy="50" r="10"/><circle cx="50" cy="50" r="10"/><circle cx="82" cy="50" r="10"/></g></svg>';
@@ -233,12 +234,12 @@ function drawMore() {
   const nb = t => document.querySelector(`#mainNav [data-tab=${t}]`);
   const row = t => { const b = nb(t); if (!b || b.hidden) return '';
     const bd = b.querySelector('.nav-bdg:not([hidden])');
-    return `<button type="button" class="mp-r" data-go="${t}"><span class="nav-i">${navIco(t)}</span><span class="mp-l">${esc(b.querySelector('.nav-l')?.textContent || '')}</span>${bd ? `<span class="nav-bdg">${esc(bd.textContent)}</span>` : ''}<span class="mp-ch" aria-hidden="true">›</span></button>`; };
+    return `<button type="button" class="mp-r" data-go="${t}"><span class="nav-i">${navIco(t, 'mp')}</span><span class="mp-l">${esc(b.querySelector('.nav-l')?.textContent || '')}</span>${bd ? `<span class="nav-bdg">${esc(bd.textContent)}</span>` : ''}<span class="mp-ch" aria-hidden="true">›</span></button>`; };
   const grp = rows => rows.join('') ? `<div class="mp-g">${rows.join('')}</div>` : '';
   const kl = $('navCloud').hidden ? '' : `<p class="mp-t"><span><span class="kk">K</span>loud</span>${$('newKl').hidden ? '' : '<span class="nav-new">NEW</span>'}</p>${grp(['cme', 'cshare', 'cdev', 'cbug', 'creports', 'cusers'].map(row))}`;
   const dark = $('themeBtn').classList.contains('on');
   $('morePage').innerHTML = grp(['ana', 'plan'].map(row)) + kl
-    + `<div class="mp-g">${row('set')}${row('guide')}<button type="button" class="mp-r theme-toggle${dark ? ' on' : ''}" data-go-theme role="switch" aria-checked="${dark}"><span class="nav-i">${($('themeBtn').querySelector('.nav-i')?.innerHTML || '').replace(/ id="[^"]*"/g, '')}</span><span class="mp-l">Tema scuro</span>${$('themeBtn').querySelector('.tt-track')?.outerHTML || ''}</button></div>`
+    + `<div class="mp-g">${row('set')}${row('guide')}<button type="button" class="mp-r theme-toggle${dark ? ' on' : ''}" data-go-theme role="switch" aria-checked="${dark}"><span class="nav-i">${ownIds($('themeBtn').querySelector('.nav-i')?.innerHTML || '', 'mp')}</span><span class="mp-l">Tema scuro</span>${$('themeBtn').querySelector('.tt-track')?.outerHTML || ''}</button></div>`
     + `<p class="mp-ver"><img src="icon.svg" alt="" width="18" height="18"> Kairos ${esc($('appVer').textContent || '')}</p>`;
 }
 $('morePage').onclick = e => {
