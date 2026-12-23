@@ -1964,7 +1964,7 @@ h2 .ki, h3 .ki, h4 .ki, .adv-group > summary .ki, .pp-t .ki { width: 1.45em; hei
 /* Barra in basso (telefono e tablet stretto): Dashboard, Amici, Calendario, Attività e «Altro» con il resto del menu */
 .tab-bar { display: none; }
 @media (max-width: 899.98px) {
-  .tab-bar { position: fixed; left: max(10px, env(safe-area-inset-left)); right: max(10px, env(safe-area-inset-right)); bottom: calc(8px + env(safe-area-inset-bottom)); z-index: 18;
+  .tab-bar { position: fixed; left: max(10px, env(safe-area-inset-left)); right: max(10px, env(safe-area-inset-right)); bottom: max(8px, calc(env(safe-area-inset-bottom) - 14px)); z-index: 18; /* iPhone: dentro la zona della barretta di sistema, non sopra */
     display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); padding: 5px; border-radius: 28px;
     background: color-mix(in srgb, var(--card) 84%, transparent); -webkit-backdrop-filter: blur(18px) saturate(1.6); backdrop-filter: blur(18px) saturate(1.6);
     border: 1px solid color-mix(in srgb, var(--line) 85%, transparent); box-shadow: 0 6px 24px #0000001f; }
@@ -1979,8 +1979,8 @@ h2 .ki, h3 .ki, h4 .ki, .adv-group > summary .ki, .pp-t .ki { width: 1.45em; hei
   .tab-bar .tb-bdg[hidden] { display: none; }
   #menuBtn { display: none; }
   header { padding-left: max(16px, env(safe-area-inset-left)); }
-  main { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
-  .upd-bar { bottom: calc(92px + env(safe-area-inset-bottom)); }
+  main { padding-bottom: calc(80px + env(safe-area-inset-bottom)); }
+  .upd-bar { bottom: calc(76px + env(safe-area-inset-bottom)); }
   /* scrivendo, la tastiera la spingerebbe sopra il campo: si nasconde */
   body:has(textarea:focus, input:not([type=checkbox], [type=radio], [type=range], [type=button]):focus) .tab-bar { display: none; }
 }
