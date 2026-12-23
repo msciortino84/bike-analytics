@@ -400,7 +400,7 @@ function drawVs(ctx, W, sec, hr) {
     at.innerHTML = `<b>${x.me ? 'questa uscita' : day(x.a.date)}</b>`;
   };
   show(-1);
-  const cfg = { type: 'line', data: { labels: ser.map(x => day(x.a.date)), datasets: [{ label: 'W/bpm', data: ser.map(x => +ef(x).toFixed(3)), borderColor: GOOD, backgroundColor: GOOD, borderWidth: 2.5, tension: .3, pointRadius: ser.map(x => (x.me ? 5 : 3.5)), pointBackgroundColor: ser.map(x => (x.me ? GOOD : '#fff')), pointBorderColor: GOOD, pointBorderWidth: 2 }] },
+  const cfg = { type: 'line', data: { labels: ser.map(x => day(x.a.date)), datasets: [{ label: 'W/bpm', data: ser.map(x => +ef(x).toFixed(3)), borderColor: GOOD, backgroundColor: GOOD, borderWidth: 2, tension: .3, pointRadius: ser.map(x => (x.me ? 5 : 3.5)), pointBackgroundColor: ser.map(x => (x.me ? GOOD : '#fff')), pointBorderColor: GOOD, pointBorderWidth: 2 }] },
     options: { layout: { padding: { top: 18 } }, interaction: { mode: 'index', intersect: false }, plugins: { legend: { display: false }, tooltip: { enabled: false } },
       onHover: (e, _x, c) => { if (e.type === 'mouseout') return show(-1); const i = Math.round(c.scales.x.getValueForPixel(e.x)); if (i >= 0 && i < ser.length) show(i); },
       scales: { y: { grace: '20%', ticks: { callback: v => dec(+v, 2) } } } },
@@ -440,7 +440,7 @@ function drawWp(ctx, sec, clock, f, W) {
   const band = { id: 'wpBand', beforeDatasetsDraw(c) { const { ctx: g, chartArea: A, scales: { y } } = c, y25 = y.getPixelForValue(25); g.save(); g.fillStyle = BAD + '14'; g.fillRect(A.left, y25, A.right - A.left, A.bottom - y25); g.restore(); } };
   const dot = { id: 'wpMin', afterDatasetsDraw(c) { const { ctx: g, scales: { x, y } } = c, px = x.getPixelForValue(minK), py = y.getPixelForValue(pts[minK]); g.save(); g.fillStyle = BAD; g.strokeStyle = '#fff'; g.lineWidth = 2; g.beginPath(); g.arc(px, py, 5, 0, Math.PI * 2); g.fill(); g.stroke(); g.restore(); } };
   $('dWpCard').hidden = false; // prima del grafico: in una scheda nascosta avrebbe larghezza zero
-  ctx.chart('dWpChart', { type: 'line', data: { labels: lbl, datasets: [{ label: 'Riserva', data: pts, borderColor: '#7b3fbf', backgroundColor: '#7b3fbf1c', fill: true, pointRadius: 0, borderWidth: 2, tension: .2 }] },
+  ctx.chart('dWpChart', { type: 'line', data: { labels: lbl, datasets: [{ label: 'Riserva', data: pts, borderColor: '#7b3fbf', backgroundColor: '#7b3fbf1c', fill: true, pointRadius: 0, borderWidth: 1.5, tension: .2 }] },
     options: { interaction: { mode: 'index', intersect: false }, plugins: { legend: { display: false }, tooltip: { enabled: false } },
       onHover: (e, _x, c) => { if (e.type === 'mouseout') return show(-1); const i = Math.round(c.scales.x.getValueForPixel(e.x)); if (i >= 0 && i < N) show(i); },
       scales: { x: { ticks: { maxTicksLimit: 7 } }, y: { min: 0, max: 100, ticks: { stepSize: 25, callback: v => v + '%' } } } },

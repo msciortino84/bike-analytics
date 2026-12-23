@@ -349,8 +349,8 @@ export async function powerCurveCard(ctx) {
   ctx.chart('curveChart', {
     type: 'line', plugins: [vline],
     data: { datasets: [
-      { label: 'Periodo', data: P.map(p => ({ x: p.s, y: Math.round(p.w) })), borderColor: PC_COL, backgroundColor: PC_COL + '1c', fill: true, borderWidth: 2.5, pointRadius: 0, cubicInterpolationMode: 'monotone' },
-      { label: name, data: Q.map(p => ({ x: p.s, y: Math.round(p.w) })), borderColor: PC_COL2, borderWidth: 2, pointRadius: 0, cubicInterpolationMode: 'monotone' },
+      { label: 'Periodo', data: P.map(p => ({ x: p.s, y: Math.round(p.w) })), borderColor: PC_COL, backgroundColor: PC_COL + '1c', fill: true, borderWidth: 2, pointRadius: 0, cubicInterpolationMode: 'monotone' },
+      { label: name, data: Q.map(p => ({ x: p.s, y: Math.round(p.w) })), borderColor: PC_COL2, borderWidth: 1.5, pointRadius: 0, cubicInterpolationMode: 'monotone' },
       ...(ftp ? [{ label: 'FTP', data: [{ x: 1, y: ftp }, { x: xMax, y: ftp }], borderColor: '#8891a0', borderDash: [5, 5], borderWidth: 1, pointRadius: 0 }] : []),
     ] },
     options: { parsing: false, normalized: true, layout: { padding: { top: 28 } }, interaction: { mode: 'nearest', axis: 'x', intersect: false },
@@ -491,8 +491,8 @@ function efCard(ctx) {
         pointBackgroundColor: rides.map(a => !ev.get(a)?.ok ? '#8889' : Math.abs(a.decoupling) < 5 ? '#1f9d55bb' : '#d98a00bb'), borderColor: 'transparent',
         pointBorderColor: hot.map(h => (h ? HOT : 'transparent')), pointBorderWidth: hot.map(h => (h ? 2.5 : 0)) },
       // la retta prosegue di 2 posti vuoti a destra (al passo medio tra le uscite)
-      { label: 'Tendenza', data: fit.concat([1, 2].map(k => my + slope * (span + k * span / Math.max(1, rides.length - 1) - mx))).map(v => +v.toFixed(3)), borderColor: ch == null ? '#8888' : ch >= 2 ? '#1f9d55' : ch <= -2 ? '#d98a00' : '#888', borderDash: [6, 4], pointRadius: 0, borderWidth: 2 },
-      { label: 'Media 6 uscite', data: roll.map(v => +v.toFixed(2)), borderColor: '#2f6fde', pointRadius: 0, tension: .3, borderWidth: 2 },
+      { label: 'Tendenza', data: fit.concat([1, 2].map(k => my + slope * (span + k * span / Math.max(1, rides.length - 1) - mx))).map(v => +v.toFixed(3)), borderColor: ch == null ? '#8888' : ch >= 2 ? '#1f9d55' : ch <= -2 ? '#d98a00' : '#888', borderDash: [6, 4], pointRadius: 0, borderWidth: 1.5 },
+      { label: 'Media 6 uscite', data: roll.map(v => +v.toFixed(2)), borderColor: '#2f6fde', pointRadius: 0, tension: .3, borderWidth: 1.5 },
     ] },
     options: { interaction: { mode: 'index', intersect: false }, layout: { padding: { top: 18 } },
       // la scelta resta anche togliendo il dito, così si può toccare l'uscita sotto il grafico
@@ -569,7 +569,7 @@ function fcView(ctx, mode, view, heat) {
     efList(ctx, rides, i, '', () => show(null));
   };
   show(null);
-  const ds = envs.map(([f, m]) => ({ label: `Media 6 ${ENV[f][2]}`, data: m.out, borderColor: ENV[f][1], spanGaps: true, pointRadius: 0, tension: .3, borderWidth: 2 }))
+  const ds = envs.map(([f, m]) => ({ label: `Media 6 ${ENV[f][2]}`, data: m.out, borderColor: ENV[f][1], spanGaps: true, pointRadius: 0, tension: .3, borderWidth: 1.5 }))
     .concat(trends.map(t => ({ label: `Tendenza ${ENV[t.f][2]}`, data: t.data, borderColor: ENV[t.f][1] + 'aa', borderDash: [6, 4], spanGaps: true, pointRadius: 0, borderWidth: 1.5 })));
   ctx.chart('efChart', {
     type: 'line', plugins: [selLine(() => sel)],
@@ -936,7 +936,7 @@ function yearTable(ctx, g, hours, rate, capH, redraw) {
     const gi = pr.out.findIndex(x => atG && x.t === yg.gd);
     // barretta: senza tocco la gara obiettivo (o l'ultimo punto)
     ctx.chart('goalChart', barretta({ type: 'line', data: { labels, datasets: [
-      { label: 'Fitness prevista', data: pr.out.map(x => +x.c.toFixed(1)), borderColor: '#2f6fde', backgroundColor: '#2f6fde14', fill: true, pointRadius: 0, tension: .3, borderWidth: 2.5,
+      { label: 'Fitness prevista', data: pr.out.map(x => +x.c.toFixed(1)), borderColor: '#2f6fde', backgroundColor: '#2f6fde14', fill: true, pointRadius: 0, tension: .3, borderWidth: 2,
         segment: { borderColor: c => YEAR_COL[pr.out[c.p1DataIndex]?.p] || '#2f6fde' } },
       ...(pr.races.length ? [{ label: 'Gare in calendario', data: pr.out.map(x => (pr.races.some(r => r.t === x.t) ? +x.c.toFixed(1) : null)), borderColor: '#d64545', backgroundColor: '#fff', pointRadius: 5, pointHoverRadius: 6, pointBorderWidth: 2.5, showLine: false }] : []),
       ...(atG ? [{ label: yg.name || 'Gara', data: pr.out.map(x => (x.t === yg.gd ? +x.c.toFixed(1) : null)), borderColor: '#fff', backgroundColor: '#1f9d55', pointRadius: 8, pointHoverRadius: 9, pointBorderWidth: 2.5, showLine: false, order: -1 }] : []),

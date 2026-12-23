@@ -101,7 +101,7 @@ function andamentoHtml(days) {
     <svg class="ca-asv" viewBox="-5 0 ${W + 10} ${H}" preserveAspectRatio="none" aria-hidden="true"><defs><clipPath id="${id}u"><rect width="${W}" height="${H / 2}"/></clipPath><clipPath id="${id}d"><rect y="${H / 2}" width="${W}" height="${H / 2}"/></clipPath></defs>
       <path d="${area}" fill="#1f9d55" opacity=".16" clip-path="url(#${id}u)"/><path d="${area}" fill="#d64545" opacity=".16" clip-path="url(#${id}d)"/>
       <line x1="0" x2="${W}" y1="${H / 2}" y2="${H / 2}" style="stroke:var(--muted)" stroke-opacity=".5" stroke-dasharray="3 3" vector-effect="non-scaling-stroke"/>
-      <path d="${line}" fill="none" style="stroke:var(--text)" stroke-width="2" vector-effect="non-scaling-stroke"/>
+      <path d="${line}" fill="none" style="stroke:var(--text)" stroke-width="1.5" vector-effect="non-scaling-stroke"/>
       <path d="M${x(li)} ${y(lv)}h0" stroke="${c}" stroke-width="7" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg>
     <p class="hint">Sonno, HRV, FC a riposo e Forma, a pesi uguali, rispetto alla sua media di 28 giorni · 0 = nella norma</p></div>`;
 }

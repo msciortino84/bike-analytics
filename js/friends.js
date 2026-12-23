@@ -111,10 +111,10 @@ function lineSvg({ series, d, labs, zero, fmt, yfmt, aria, leg, partial, sort })
     let path = '', run = [];
     const flush = () => { if (run.length) path += smooth(run); run = []; };
     v.slice(0, end).forEach((y, i) => { if (y == null) flush(); else run.push(pt(i)); }); flush();
-    const tail = partial && v[n - 1] != null && v[n - 2] != null ? `<path d="M${pt(n - 2).map(z => z.toFixed(1)).join(' ')}L${pt(n - 1).map(z => z.toFixed(1)).join(' ')}" fill="none" stroke="${c}" stroke-width="2" stroke-dasharray="4 4" opacity=".7"/>` : '';
+    const tail = partial && v[n - 1] != null && v[n - 2] != null ? `<path d="M${pt(n - 2).map(z => z.toFixed(1)).join(' ')}L${pt(n - 1).map(z => z.toFixed(1)).join(' ')}" fill="none" stroke="${c}" stroke-width="1.5" stroke-dasharray="4 4" opacity=".7"/>` : '';
     const li = v.map((y, i) => (y == null ? -1 : i)).filter(i => i >= 0).pop();
-    const dot = li == null ? '' : partial && li === n - 1 ? `<circle cx="${X(li).toFixed(1)}" cy="${Y(v[li]).toFixed(1)}" r="3.5" fill="var(--card)" stroke="${c}" stroke-width="2"/>` : `<circle cx="${X(li).toFixed(1)}" cy="${Y(v[li]).toFixed(1)}" r="3.5" fill="${c}"/>`;
-    return `<g class="fr-ln" data-k="${k}"><path d="${path}" fill="none" stroke="${c}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>${tail}${dot}</g>`;
+    const dot = li == null ? '' : partial && li === n - 1 ? `<circle cx="${X(li).toFixed(1)}" cy="${Y(v[li]).toFixed(1)}" r="3" fill="var(--card)" stroke="${c}" stroke-width="1.5"/>` : `<circle cx="${X(li).toFixed(1)}" cy="${Y(v[li]).toFixed(1)}" r="3" fill="${c}"/>`;
+    return `<g class="fr-ln" data-k="${k}"><path d="${path}" fill="none" stroke="${c}" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>${tail}${dot}</g>`;
   }).join('');
   const meta = { W, top: T, bot: H - B, x: d.map((_, i) => +X(i).toFixed(1)), d, ids: series.map(({ p }) => p.id), ...(sort ? { sort: 1 } : {}),
     y: series.map(({ v }) => v.map(y => (y == null ? null : +Y(y).toFixed(1)))), s: series.map(({ v }) => v.map(y => (y == null ? '–' : fmt(y)))) };

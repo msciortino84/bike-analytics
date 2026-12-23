@@ -25,7 +25,7 @@ import { barretta } from './barretta.js';
 import { habits, renderHabits, buildPlan, tssRate, setRoad, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange, blockWindow } from './plan.js';
 import { ico } from './icons.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v401.06';
+const APP_VERSION = 'v401.07';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -175,6 +175,7 @@ function chart(id, cfg) {
   cfg.data.datasets.forEach(d => { d.yAxisID ??= 'y'; });
   Chart.defaults.color = css('--muted');
   Chart.defaults.borderColor = css('--line');
+  Chart.defaults.elements.line.borderWidth = 1.5; // linee sottili (Chart.js di suo le fa da 3)
   const make = animate => {
     const plugins = [...(cfg.plugins || [])];
     let animation = false;
@@ -1622,7 +1623,7 @@ function drawWeight(wellRaw, R) {
     type: 'line',
     data: { labels: days.map(lbl), datasets: [
       { label: 'Pesata', data: pts, borderColor: 'transparent', backgroundColor: WT_C + '88', showLine: false, pointRadius: 3, pointHoverRadius: 5 },
-      { label: 'Media 7 gg', data: m7, borderColor: WT_C, spanGaps: true, pointRadius: 0, pointHoverRadius: 4, pointHoverBackgroundColor: WT_C, cubicInterpolationMode: 'monotone', borderWidth: 2 },
+      { label: 'Media 7 gg', data: m7, borderColor: WT_C, spanGaps: true, pointRadius: 0, pointHoverRadius: 4, pointHoverBackgroundColor: WT_C, cubicInterpolationMode: 'monotone', borderWidth: 1.5 },
     ] },
     plugins: [vLinePlugin],
     options: { scales: { x: { ticks: { maxTicksLimit: 8 } }, y: { suggestedMin: Math.floor(lo - 1), suggestedMax: Math.ceil(hi + 1), ticks: { callback: v => (v % 1 ? kgTxt(v) : String(v)) } } },
@@ -1781,7 +1782,7 @@ function drawReadiness(r, hist) {
     data: { labels: hist.map(h => new Date(h.date).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' })), datasets: [
       // solo la linea della Readiness, colorata come il livello di ogni giorno (come la linea della Forma)
       { label: 'Readiness', data: hist.map(h => h.score), borderColor: readyStroke, fill: false,
-        pointRadius: 0, borderWidth: 2, tension: .35 }] },
+        pointRadius: 0, borderWidth: 1.5, tension: .35 }] },
     // scorrendo: una linea verticale sola, senza fumetto (il giorno compare sopra l'anello)
     plugins: [{ id: 'rLine', afterDatasetsDraw(c) {
       const act = c.getActiveElements(); if (!act.length) return;
@@ -2254,7 +2255,7 @@ function yearProgress(acts) {
   const cfg = {
     type: 'line',
     data: { labels, datasets: [
-      { label: String(y), data: curCum, borderColor: '#2bb5c4', backgroundColor: '#2bb5c422', fill: true, pointRadius: 0, pointHoverRadius: 4, pointHoverBackgroundColor: '#2bb5c4', borderWidth: 2.5 },
+      { label: String(y), data: curCum, borderColor: '#2bb5c4', backgroundColor: '#2bb5c422', fill: true, pointRadius: 0, pointHoverRadius: 4, pointHoverBackgroundColor: '#2bb5c4', borderWidth: 2 },
       { label: String(y - 1), data: prevCum, borderColor: '#8891a0', borderDash: [5, 4], pointRadius: 0, pointHoverRadius: 4, pointHoverBackgroundColor: '#8891a0', borderWidth: 1.5 },
       { label: 'Passo obiettivo', data: paceCum, borderColor: '#d98a0088', pointRadius: 0, pointHoverRadius: 4, pointHoverBackgroundColor: '#d98a00', borderWidth: 1 },
     ] },
@@ -2606,7 +2607,7 @@ async function render() {
     const band = !!wstat.hrvBand;
     const ds = [
       { label: 'HRV notte', data: wl.map(w => w.hrv), borderColor: 'transparent', backgroundColor: '#1f9d5577', showLine: false, pointRadius: 2.5, pointHoverRadius: 4 },
-      { label: 'HRV media 7 gg', data: hrv7, borderColor: '#1f9d55', spanGaps: true, pointRadius: 0, pointHoverRadius: 4, pointHoverBackgroundColor: '#1f9d55', tension: .3, borderWidth: 2 },
+      { label: 'HRV media 7 gg', data: hrv7, borderColor: '#1f9d55', spanGaps: true, pointRadius: 0, pointHoverRadius: 4, pointHoverBackgroundColor: '#1f9d55', tension: .3, borderWidth: 1.5 },
       ...(band ? [
         { label: 'Fascia normale', data: wl.map(() => +wstat.hrvBand[1].toFixed(1)), borderColor: '#1f9d5533', borderDash: [4, 4], pointRadius: 0, pointHoverRadius: 0, borderWidth: 1, fill: '+1', backgroundColor: '#1f9d5514' },
         { label: '', data: wl.map(() => +wstat.hrvBand[0].toFixed(1)), borderColor: '#1f9d5533', borderDash: [4, 4], pointRadius: 0, pointHoverRadius: 0, borderWidth: 1 },
@@ -2759,7 +2760,7 @@ async function render() {
     data: {
       labels: pmcLbl,
       datasets: PMC_S.map(([label, k, c], j) => ({ label, data: pR.map(d => d[k]), borderColor: j === 2 ? formStroke : c, pointRadius: 0, pointHoverRadius: 4, pointHoverBackgroundColor: j === 2 ? (x => formZone(x.raw ?? 0)[1]) : c, tension: .3,
-        ...(j ? { borderWidth: j === 2 ? 2.2 : 1.5 } : { backgroundColor: '#2f6fde22', fill: true }) })),
+        ...(j ? { borderWidth: 1.5 } : { backgroundColor: '#2f6fde22', fill: true }) })),
     },
     plugins: [pmcWeeks, pmcLine],
     options: { layout: { padding: { top: 26 } }, scales: { x: { ticks: { maxTicksLimit: 8 } } },
@@ -3755,7 +3756,7 @@ function drawPlanPmc(plan, src) {
   const part = (k, past) => S.map((x, i) => (past ? i < cut : i >= cut - 1) ? x[k] : null);
   const ds = [];
   SER.forEach(([label, k, c], j) => {
-    const col = j === 2 ? formStroke : c, w = j === 1 ? 1.6 : 2.2;
+    const col = j === 2 ? formStroke : c, w = j === 1 ? 1.3 : 1.8;
     const hov = j === 2 ? (x => zone(x.raw ?? 0)[1]) : c; // pallino sul giorno toccato, come nella Dashboard
     ds.push({ label, data: part(k, true), borderColor: col, borderWidth: w, pointRadius: 0, pointHoverRadius: 4, pointHoverBackgroundColor: hov, pointHoverBorderWidth: 0, tension: 0.3, yAxisID: 'y' });
     ds.push({ label, data: part(k, false), borderColor: col, borderWidth: w, borderDash: [5, 4], tension: 0.3, yAxisID: 'y', pointHoverRadius: 4, pointHoverBackgroundColor: hov, pointHoverBorderWidth: 0,
@@ -4537,10 +4538,10 @@ async function openDetail(a) {
       ...(altS.some(v => v != null) ? [{ label: 'Altimetria', data: altS.map(v => v != null ? Math.round(v) : null), yAxisID: 'y3', order: 10,
         borderColor: '#8891a066', backgroundColor: '#8891a01f', fill: 'start', pointRadius: 0, borderWidth: 1, tension: .4, spanGaps: true }] : []),
       ...(hasPower ? [
-        { label: `Potenza (W, media ${win < 60 ? win + '″' : Math.round(win / 60) + '′'})`, data: pw.map(x => x != null ? Math.round(x) : null), borderColor: '#7b3fbf', backgroundColor: '#7b3fbf1c', fill: true, pointRadius: 0, borderWidth: 2, tension: .4, cubicInterpolationMode: 'monotone' },
+        { label: `Potenza (W, media ${win < 60 ? win + '″' : Math.round(win / 60) + '′'})`, data: pw.map(x => x != null ? Math.round(x) : null), borderColor: '#7b3fbf', backgroundColor: '#7b3fbf1c', fill: true, pointRadius: 0, borderWidth: 1.5, tension: .4, cubicInterpolationMode: 'monotone' },
         { label: 'Tratti migliori', data: highlight, borderColor: 'transparent', backgroundColor: '#7b3fbf55', fill: 'origin', pointRadius: 0, tension: .4, spanGaps: false },
       ] : []),
-      { label: 'Battito (bpm)', data: hr.map(x => x ? Math.round(x) : null), borderColor: '#d64545', pointRadius: 0, borderWidth: 2, tension: .4, cubicInterpolationMode: 'monotone', spanGaps: true, yAxisID: 'y2' },
+      { label: 'Battito (bpm)', data: hr.map(x => x ? Math.round(x) : null), borderColor: '#d64545', pointRadius: 0, borderWidth: 1.5, tension: .4, cubicInterpolationMode: 'monotone', spanGaps: true, yAxisID: 'y2' },
       ...(hasPower && settings.ftp ? [{ label: 'FTP', data: pw.map(() => settings.ftp), borderColor: '#8891a0', borderDash: [5, 5], pointRadius: 0, borderWidth: 1 }] : []),
     ] },
     options: {
