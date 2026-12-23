@@ -40,17 +40,21 @@ const thread = (r, adminView) => (r.msgs?.length ? r.msgs : r.reply ? [{ admin: 
   .map(m => `<div class="cm-reply${m.admin ? '' : ' me'}"><small>${m.admin ? (adminView ? 'Tu' : 'Risposta') : (adminView ? esc(r.name || 'Utente') : 'Tu')} · ${when(m.at)}</small>${esc(m.text)}</div>`).join('');
 export function bugHtml({ reports = null, err = '', sent = false, img = '', busy = false } = {}) {
   const st = r => (r.done ? '<span class="cm-st ok">Risolta</span>' : '<span class="cm-st">Aperta</span>');
-  const list = reports == null ? '<p class="hint">Caricamento…</p>' : !reports.length ? '' : `<h3 class="cm-h">Le tue segnalazioni</h3>${reports.map(r => `<div class="cm-rep${r.done ? ' done' : ''}">
+  const act = (reports || []).filter(r => !r.arch), arch = (reports || []).filter(r => r.arch);
+  const one = r => `<div class="cm-rep${r.done ? ' done' : ''}">
       <div class="cm-rh"><small>${when(r.created)}</small>${st(r)}</div><div class="cm-rb"><p>${esc(r.text)}</p>${repImg(r)}</div>
       ${thread(r, false)}${(r.msgs?.length || r.reply) ? `<form class="cm-ans" data-cm-msg="${r.id}"><input type="text" maxlength="1000" placeholder="Rispondi…" aria-label="Rispondi"><button type="submit">Invia</button>
-        <button type="button" class="cm-btn" data-cm-udone="${r.id}" data-v="${r.done ? 0 : 1}">${r.done ? 'Riapri' : '✓ Risolto'}</button></form>
-        ${!r.done ? '<small class="hint cm-help">Se è a posto tocca <b>✓ Risolto</b>; altrimenti rispondi qui.</small>' : ''}` : ''}</div>`).join('')}`;
+        <button type="button" class="cm-btn" data-cm-udone="${r.id}" data-v="${r.done ? 0 : 1}">${r.done ? 'Riapri' : '✓ Risolto'}</button>${r.done ? `<button type="button" class="cm-btn" data-cm-arch="${r.id}" data-v="${r.arch ? 0 : 1}">${r.arch ? 'Ripristina' : 'Archivia'}</button>` : ''}</form>
+        ${!r.done ? '<small class="hint cm-help">Se è a posto tocca <b>✓ Risolto</b>; altrimenti rispondi qui.</small>' : ''}` : r.done ? `<div class="cm-ans"><button type="button" class="cm-btn" data-cm-arch="${r.id}" data-v="${r.arch ? 0 : 1}">${r.arch ? 'Ripristina' : 'Archivia'}</button></div>` : ''}</div>`;
+  const list = reports == null ? '<p class="hint">Caricamento…</p>' : !reports.length ? '' : `${act.length ? `<h3 class="cm-h">Le tue segnalazioni</h3>${act.map(one).join('')}` : ''}
+    ${arch.length ? `<details class="cm-arch"><summary>Archiviate · ${arch.length}</summary>${arch.map(one).join('')}</details>` : ''}`;
+  const left = reports?.left, few = left != null && left <= 3;
   return `<div class="card"><h3>${ico('fumetto')} Segnala un problema</h3>
     <form class="cm-form" data-cm-bug><textarea id="cmBugText" rows="4" maxlength="1000" placeholder="Cosa non funziona? Es. «la sincronizzazione si ferma»"></textarea>
     <input type="file" id="cmBugFile" accept="image/*" hidden>
     <div class="cm-att">${img ? `<span class="cm-prev"><img src="${img}" alt="Immagine allegata"><button type="button" class="cm-x" data-cm-imgdel aria-label="Togli l'immagine">✕</button></span>` : ''}
       <button type="button" class="cm-btn cm-pick" data-cm-imgpick${busy ? ' disabled' : ''}>${ico('foto')} ${busy ? 'Preparo l\'immagine…' : img ? 'Cambia immagine' : 'Allega un\'immagine'}</button></div>
-    <div class="cm-fr"><small class="hint">Arriva all'amministratore insieme al dispositivo e alla versione dell'app${img ? ' e all\'immagine' : ''}.</small><button type="submit" class="primary">Invia</button></div></form>
+    <div class="cm-fr"><small class="hint">${few ? left ? `Puoi mandarne ancora <b>${left}</b> oggi; per aggiungere qualcosa, rispondi sotto una delle tue.` : 'Per oggi hai mandato tutte le segnalazioni: rispondi sotto una delle tue, o riprova domani.' : `Arriva all'amministratore insieme al dispositivo e alla versione dell'app${img ? ' e all\'immagine' : ''}.`}</small><button type="submit" class="primary"${few && !left ? ' disabled' : ''}>Invia</button></div></form>
     ${err ? `<p class="fr-err">${esc(err)}</p>` : ''}${sent ? '<p class="cm-ok">✓ Inviata: riceverai una notifica quando c\'è una risposta.</p>' : ''}</div>
     ${list ? `<div class="card">${list}</div>` : ''}`;
 }

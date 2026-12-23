@@ -101,7 +101,9 @@ export const cloudReport = (text, version, img) => api('/v1/report', { method: '
 export const cloudReportImg = id => api('/v1/report/img?id=' + encodeURIComponent(id), { token: read().token }).then(r => r.img);
 export const cloudReportMsg = (id, text) => api('/v1/me/report/msg', { method: 'POST', token: read().token, body: { id, text } });
 export const cloudReportDone = (id, done) => api('/v1/me/report/done', { method: 'POST', token: read().token, body: { id, done } });
-export const cloudMyReports = () => api('/v1/me/reports', { token: read().token }).then(r => r.reports || []);
+// l'elenco porta anche quante segnalazioni si possono mandare ancora oggi (left) e il massimo (max)
+export const cloudMyReports = () => api('/v1/me/reports', { token: read().token }).then(r => Object.assign(r.reports || [], { left: r.left, max: r.max }));
+export const cloudReportArch = (id, arch) => api('/v1/me/report/archive', { method: 'POST', token: read().token, body: { id, arch } });
 export const cloudAdminReports = () => api('/v1/admin/reports', { token: read().token }).then(r => r.reports || []);
 export const cloudAgentKey = () => api('/v1/admin/agentkey', { token: read().token }).then(r => !!r.on);
 export const cloudAgentKeySet = o => api('/v1/admin/agentkey', { method: 'POST', token: read().token, body: o }).then(r => !!r.on);

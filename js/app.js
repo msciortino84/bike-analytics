@@ -16,7 +16,7 @@ import { roadFactor } from './road.js';
 import { cloudDevice, cloudCountMany, cloudReady, cloudOn, cloudUser, cloudHello, cloudForget, cloudSetOff, cloudDeleteMe, cloudCount, cloudAdminUsers, cloudAdminUser, cloudDaily, cloudHealth, setCloudHealth,
   friendsCached, cloudFriends, cloudFriendAdd, cloudFriendAddId, cloudPeople, cloudPeopleList, cloudFindable, cloudFriendAccept, cloudFriendRemove, frShare, setFrShare, cloudStats,
   pushSupported, pushOn, cloudPushOn, cloudPushOff, cloudPushTest, cloudPushCheck,
-  cloudDevices, cloudDeviceRemove, cloudReport, cloudReportImg, cloudReportMsg, safeData, cloudReportDone, cloudMyReports, cloudAdminReports, cloudAdminReport, cloudAgentKey, cloudAgentKeySet } from './cloud.js';
+  cloudDevices, cloudDeviceRemove, cloudReport, cloudReportImg, cloudReportMsg, safeData, cloudReportDone, cloudReportArch, cloudMyReports, cloudAdminReports, cloudAdminReport, cloudAgentKey, cloudAgentKeySet } from './cloud.js';
 import { setFrChartW, friendsCardHtml, friendsPageHtml, findResHtml, mondayIso, frCodeFormat, bindFrCharts, frOrder, frFolded } from './friends.js';
 import { usersHtml, userHtml } from './cloudadmin.js';
 import { devicesHtml, accessHtml, sharePageHtml, bugHtml, reportsHtml, pushHtml, syncMeHtml, kloudIco } from './cloudme.js';
@@ -25,7 +25,7 @@ import { barretta } from './barretta.js';
 import { habits, renderHabits, buildPlan, tssRate, setRoad, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange, blockWindow } from './plan.js';
 import { ico } from './icons.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v400';
+const APP_VERSION = 'v400.01';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -554,7 +554,7 @@ const drawDot = () => { $('frDot').hidden = !(dot.fr || dot.rep); };
 async function refreshRepBadge(list = null) {
   if (!(cloudOn() && cloudUser()?.admin)) { dot.rep = 0; $('repBadge').hidden = true; return drawDot(); }
   try { list ||= await cloudAdminReports(); } catch { return; }
-  dot.rep = list.filter(r => !r.done).length;
+  dot.rep = list.filter(r => !r.done && r.last !== 'admin').length; // solo quelle che aspettano una risposta: le altre le chiude l'utente
   $('repBadge').hidden = !dot.rep; $('repBadge').textContent = dot.rep; drawDot();
 }
 // I miei dispositivi
@@ -630,7 +630,10 @@ function shrinkImg(file) {
 $('cBug').addEventListener('click', e => {
   if (e.target.closest('[data-cm-imgpick]')) $('cmBugFile').click();
   else if (e.target.closest('[data-cm-imgdel]')) { bugUi.img = ''; drawBug(false); }
-  else if (e.target.closest('[data-cm-udone]')) { // l'utente segna risolta (o riapre) la sua segnalazione
+  else if (e.target.closest('[data-cm-arch]')) { // l'utente archivia (o ripristina) una segnalazione risolta
+    const b = e.target.closest('[data-cm-arch]'); b.disabled = true;
+    cloudReportArch(+b.dataset.cmArch, b.dataset.v === '1').then(() => drawBug(), er => { status(er.message); b.disabled = false; });
+  } else if (e.target.closest('[data-cm-udone]')) { // l'utente segna risolta (o riapre) la sua segnalazione
     const b = e.target.closest('[data-cm-udone]'); b.disabled = true;
     cloudReportDone(+b.dataset.cmUdone, b.dataset.v === '1').then(() => drawBug(), er => { status(er.message); b.disabled = false; });
   }
@@ -796,7 +799,7 @@ function todayFromPlan(td) {
       : td.description ? stepsBlock({ description: td.description }, settings.ftp) : '';
     box.innerHTML = `<details class="wo-box"><summary><span class="wo-k">Oggi</span>
         <span class="wo-n">${esc(td.name || KIND_NAME[td.kind] || '')}${td.secs ? ` <span class="tag">${fmtDur(td.secs)}</span>` : ''}</span>
-        <span class="wo-why">${esc([td.short, td.tss ? `${td.tss} TSS` : '', td.why].filter(Boolean).join(' · '))} · dal Piano</span>
+        <span class="wo-why"><span class="wo-sug" title="Proposta del Piano, non ancora in calendario">Consigliato</span> ${esc([td.short, td.tss ? `${td.tss} TSS` : '', td.why].filter(Boolean).join(' · '))}</span>
         <span class="kb-more">Dettagli</span></summary>
       <div class="wo-body">${body}${openPlan}</div></details>`;
   }
