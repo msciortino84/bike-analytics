@@ -25,7 +25,7 @@ import { barretta } from './barretta.js';
 import { habits, renderHabits, buildPlan, tssRate, setRoad, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange, blockWindow } from './plan.js';
 import { ico } from './icons.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v404.03';
+const APP_VERSION = 'v404.04';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -250,6 +250,16 @@ $('morePage').onclick = e => {
 // Telefono e tablet stretto: si apre col ☰ sopra la pagina e si chiude toccando una voce, fuori dal menu o con Esc.
 const NAV_WIDE = matchMedia('(min-width: 900px)');
 const navMini = () => { try { return localStorage.getItem('navMini') === '1'; } catch { return false; } };
+// Menu compatto sul PC: passando col mouse le icone vicine si ingrandiscono, come nel Dock del Mac
+{ const nav = $('mainNav'), MAX = 0.55, R = 80; let y = null, raf = 0;
+  const icons = () => [...nav.querySelectorAll('.nav-i')].filter(i => i.offsetParent);
+  const paint = () => { raf = 0;
+    icons().forEach(i => { const b = i.getBoundingClientRect(), d = y == null ? R : Math.abs(b.top + b.height / 2 - y);
+      const k = d >= R ? 1 : 1 + MAX * (Math.cos(Math.PI * d / R) + 1) / 2; i.style.transform = k > 1.001 ? `scale(${k.toFixed(3)})` : ''; }); };
+  const on = () => document.body.classList.contains('nav-mini') && matchMedia('(hover: hover) and (prefers-reduced-motion: no-preference)').matches;
+  nav.addEventListener('mousemove', e => { if (!on()) return; y = e.clientY; raf ||= requestAnimationFrame(paint); });
+  nav.addEventListener('mouseleave', () => { y = null; raf ||= requestAnimationFrame(paint); });
+}
 function placeSideNav() {
   document.body.classList.toggle('side-nav', NAV_WIDE.matches);
   document.body.classList.toggle('nav-mini', NAV_WIDE.matches && navMini());
