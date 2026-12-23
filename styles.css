@@ -1985,6 +1985,8 @@ h2 .ki, h3 .ki, h4 .ki, .adv-group > summary .ki, .pp-t .ki { width: 1.45em; hei
     -webkit-mask-image: linear-gradient(to bottom, transparent, #000 45%); mask-image: linear-gradient(to bottom, transparent, #000 45%); }
   body:has(textarea:focus, input:not([type=checkbox], [type=radio], [type=range], [type=button]):focus) .tab-fade { display: none; }
   #menuBtn { display: none; }
+  /* iPhone: con una pagina più corta dello schermo (es. Calendario) gli elementi fissati in basso salivano: la pagina è sempre alta almeno quanto lo schermo */
+  body.app { min-height: calc(100lvh + 1px); }
   header { padding-left: max(16px, env(safe-area-inset-left)); }
   main { padding-bottom: calc(80px + env(safe-area-inset-bottom)); }
   .upd-bar { bottom: calc(76px + env(safe-area-inset-bottom)); }
