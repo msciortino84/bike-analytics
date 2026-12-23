@@ -92,7 +92,7 @@ function smooth(pts) {
     d += `C${(x0 + h).toFixed(1)} ${(y0 + t[i] * h).toFixed(1)} ${(x1 - h).toFixed(1)} ${(y1 - t[i + 1] * h).toFixed(1)} ${x1.toFixed(1)} ${y1.toFixed(1)}`; }
   return d;
 }
-function lineSvg({ series, d, labs, zero, fmt, yfmt, aria, leg, partial }) {
+function lineSvg({ series, d, labs, zero, fmt, yfmt, aria, leg, partial, sort }) {
   const W = chartW, H = W < 500 ? 170 : 200, L = 32, R = 8, B = 22, T = 8, n = d.length;
   const all = series.flatMap(x => x.v.filter(v => v != null));
   if (!all.length) return '<p class="hint">Ancora nessun dato: arriva quando gli amici aprono KAIROS.</p>';
@@ -115,7 +115,7 @@ function lineSvg({ series, d, labs, zero, fmt, yfmt, aria, leg, partial }) {
     const dot = li == null ? '' : partial && li === n - 1 ? `<circle cx="${X(li).toFixed(1)}" cy="${Y(v[li]).toFixed(1)}" r="3.5" fill="var(--card)" stroke="${c}" stroke-width="2"/>` : `<circle cx="${X(li).toFixed(1)}" cy="${Y(v[li]).toFixed(1)}" r="3.5" fill="${c}"/>`;
     return `<path d="${path}" fill="none" stroke="${c}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>${tail}${dot}`;
   }).join('');
-  const meta = { W, top: T, bot: H - B, x: d.map((_, i) => +X(i).toFixed(1)), d,
+  const meta = { W, top: T, bot: H - B, x: d.map((_, i) => +X(i).toFixed(1)), d, ...(sort ? { sort: 1 } : {}),
     y: series.map(({ v }) => v.map(y => (y == null ? null : +Y(y).toFixed(1)))), s: series.map(({ v }) => v.map(y => (y == null ? '–' : fmt(y)))) };
   return chartBox(meta, `<svg class="fr-fit" viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="${aria}"><g class="fr-grid">${grid}${lab}</g>${lines}${scrubSvg(series)}</svg><div class="fr-leg">${leg(series)}</div>`);
 }
@@ -132,7 +132,7 @@ function fitSvg(people, per) {
     const ser = people.map(p => { const f = p.s?.fitM; if (!f?.from || !Array.isArray(f.v)) return null; const ks = monthsFrom(f.from), m = new Map(); f.v.forEach((v, i) => { if (v != null && ks[i]) m.set(ks[i], v); }); return m.size > 1 ? { p, m } : null; }).filter(Boolean);
     if (!ser.length) return '<p class="hint">Nessun dato di fitness ancora.</p>';
     const keys = monthsFrom(ser.map(x => [...x.m.keys()][0]).sort()[0]);
-    return lineSvg({ series: byLast(ser.map(({ p, m }) => ({ p, v: keys.map(k => m.get(k) ?? null) }))), d: keys.map((k, i) => (i === keys.length - 1 ? 'questo mese' : mLbl(k))), labs: monthLabs(keys), fmt, yfmt: fmt, aria: 'Fitness di sempre', leg });
+    return lineSvg({ series: byLast(ser.map(({ p, m }) => ({ p, v: keys.map(k => m.get(k) ?? null) }))), d: keys.map((k, i) => (i === keys.length - 1 ? 'questo mese' : mLbl(k))), labs: monthLabs(keys), fmt, yfmt: fmt, aria: 'Fitness di sempre', leg, sort: true });
   }
   const n = per === '6m' ? 182 : 42, now = new Date(isoDay(Date.now()) + 'T12:00').getTime(), days = Array.from({ length: n }, (_, i) => now - (n - 1 - i) * DAY);
   const ser = people.map(p => {
@@ -145,7 +145,7 @@ function fitSvg(people, per) {
   if (!ser.length) return '<p class="hint">Nessun dato di fitness ancora.</p>';
   const labs = per === '6m' ? days.map((t, i) => ({ i, t: new Date(t).getDate() === 1 ? new Date(t).toLocaleDateString('it-IT', { month: 'short' }).replace('.', '') : '' })).filter(x => x.t && x.i > 6)
     : [0, 14, 28, 41].map(i => ({ i, t: i === 41 ? 'oggi' : sLbl(days[i]) }));
-  return lineSvg({ series: byLast(ser), d: days.map(dLbl), labs, fmt, yfmt: fmt, aria: `Fitness · ${PER[per]}`, leg });
+  return lineSvg({ series: byLast(ser), d: days.map(dLbl), labs, fmt, yfmt: fmt, aria: `Fitness · ${PER[per]}`, leg, sort: true });
 }
 
 // Barretta: tieni premuto (o passa col mouse) sul grafico per leggere data e valori di tutti; lasciando torna a oggi
@@ -156,13 +156,16 @@ export function bindFrCharts(root) {
     const m = JSON.parse(box.dataset.ch), svg = box.querySelector('svg'), g = svg.querySelector('.fr-scrub');
     const vl = g.querySelector('.fr-vl'), dots = [...g.querySelectorAll('.fr-vd')], vs = [...box.querySelectorAll('.fr-v')], def = vs.map(v => v.textContent);
     const vh = box.querySelector('.fr-vh'), vh0 = vh?.textContent;
+    // legenda ordinata (Fitness): sul giorno osservato le righe si riordinano dal valore più alto; lasciando tornano a oggi
+    const rows = m.sort ? vs.map(v => v.closest('tr')) : [], order = ks => ks.forEach(k => rows[k]?.parentNode.appendChild(rows[k]));
     vl.setAttribute('y1', m.top); vl.setAttribute('y2', m.bot);
     const show = i => {
-      if (i == null) { g.style.display = 'none'; vs.forEach((v, k) => { v.textContent = def[k]; }); if (vh) { vh.textContent = vh0; vh.classList.remove('on'); } return; }
+      if (i == null) { g.style.display = 'none'; vs.forEach((v, k) => { v.textContent = def[k]; }); order(rows.map((_, k) => k)); if (vh) { vh.textContent = vh0; vh.classList.remove('on'); } return; }
       const x = m.x[i]; g.style.display = ''; vl.setAttribute('x1', x); vl.setAttribute('x2', x);
       if (vh) { vh.textContent = m.d[i]; vh.classList.add('on'); }
       dots.forEach((c, k) => { const y = m.y[k]?.[i]; c.style.display = y == null ? 'none' : ''; if (y != null) { c.setAttribute('cx', x); c.setAttribute('cy', y); } });
       vs.forEach((v, k) => { v.textContent = m.s[k]?.[i] ?? '–'; });
+      order(rows.map((_, k) => k).sort((a, b) => (m.y[a]?.[i] ?? 1e9) - (m.y[b]?.[i] ?? 1e9))); // y più piccola = valore più alto
     };
     const at = e => { const r = svg.getBoundingClientRect(), vx = (e.clientX - r.left) / r.width * m.W; let b = 0; m.x.forEach((x, i) => { if (Math.abs(x - vx) < Math.abs(m.x[b] - vx)) b = i; }); return b; };
     svg.addEventListener('pointerdown', e => show(at(e)));
