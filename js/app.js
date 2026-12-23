@@ -25,7 +25,7 @@ import { barretta } from './barretta.js';
 import { habits, renderHabits, buildPlan, tssRate, setRoad, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange, blockWindow } from './plan.js';
 import { ico } from './icons.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v404.04';
+const APP_VERSION = 'v405';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -307,7 +307,7 @@ document.querySelectorAll(TAB_BTNS).forEach(b => b.onclick = () => {
   if (b.dataset.tab === 'cshare') { shUi.open = false; drawShare(); }
   if (b.dataset.tab === 'cbug') { bugUi.sent = false; bugUi.err = ''; drawBug(); }
   if (b.dataset.tab === 'creports') drawReports();
-  if (b.dataset.tab === 'friends') { markSeen('fr'); drawFriends(); refreshFriends(true); }
+  if (b.dataset.tab === 'friends') { markSeen('fr'); frUi.fresh = new Set(); frUi.openAt = Date.now(); drawFriends(); refreshFriends(true); }
   if (/^c(me|share|dev|bug|reports|users)$/.test(b.dataset.tab)) markSeen('kl');
 });
 // Guida dentro l'app (resta il menu laterale): si carica la prima volta che la apri, con i gruppi chiusi.
@@ -905,7 +905,20 @@ function openPlanDay(key) {
 // ---------- Amici ----------
 // La pagina e la scheda si disegnano subito con l'ultima risposta salvata; poi si chiede al cloud (al massimo ogni 2 minuti,
 // subito aprendo la pagina). Se il cloud non conosce ancora gli amici (Worker da aggiornare) la pagina lo dice.
-const frUi = { metric: 'h', sel: null, wkm: 'h', pwu: 'w', ykm: 'km', yr: new Date().getFullYear(), per: (() => { try { return localStorage.getItem('frPer') || '42'; } catch { return '42'; } })(), err: '', at: 0, busy: false, pushBusy: false, ptest: '', pdiag: '', find: { open: false, q: '', res: null, err: '', list: null, more: false, busy: false } };
+const frUi = { fresh: new Set(), openAt: 0, goRides: false, metric: 'h', sel: null, wkm: 'h', pwu: 'w', ykm: 'km', yr: new Date().getFullYear(), per: (() => { try { return localStorage.getItem('frPer') || '42'; } catch { return '42'; } })(), err: '', at: 0, busy: false, pushBusy: false, ptest: '', pdiag: '', find: { open: false, q: '', res: null, err: '', list: null, more: false, busy: false } };
+// Uscite nuove degli amici: si sommano nel numero su Amici finché non apri la pagina, che porta subito alle uscite.
+// La prima volta valgono tutte come già viste; si ricordano le uscite degli ultimi 15 giorni.
+const FR_SEEN = 'frRideSeen';
+const rideKeys = P => P.ok.flatMap(p => (p.s?.rides || []).map(r => `${p.id}|${r.d}|${r.s}`));
+function frRideSeen(P) {
+  let s; try { s = JSON.parse(localStorage.getItem(FR_SEEN)); } catch { s = null; }
+  if (!Array.isArray(s)) { s = rideKeys(P); if (P.ok.length) try { localStorage.setItem(FR_SEEN, JSON.stringify(s)); } catch { /* ok */ } }
+  return new Set(s);
+}
+function markRidesSeen(P) {
+  const d0 = dayKey(Date.now() - 15 * 864e5), keep = [...frRideSeen(P)].filter(k => k.split('|')[1] >= d0);
+  try { localStorage.setItem(FR_SEEN, JSON.stringify([...new Set([...keep, ...rideKeys(P)])])); } catch { /* ok */ }
+}
 function frPeople() {
   const c = friendsCached();
   const fr = c?.friends || [];
@@ -922,16 +935,25 @@ function drawFriends() {
   if (wasHidden !== card.hidden) pairHalves();
   if (!on) { $('friendsPage').innerHTML = friendsOffHtml({ logged: cloudReady() && loggedIn() }); return; } // Amici resta nel menu: senza cloud invita a collegarlo
   const P = frPeople();
-  const nIn = P.incoming.length;
-  $('frBadge').hidden = !nIn; $('frBadge').textContent = nIn; dot.fr = nIn; drawDot();
+  const nIn = P.incoming.length, seen = frRideSeen(P);
+  let fresh = rideKeys(P).filter(k => !seen.has(k));
+  if (fresh.length && document.querySelector('#tab-friends.active')) { // pagina aperta: le uscite nuove si segnano viste e si mostrano
+    fresh.forEach(k => frUi.fresh.add(k)); markRidesSeen(P);
+    if (Array.isArray(frUi.sel)) fresh.forEach(k => { const id = k.split('|')[0]; if (!frUi.sel.includes(id)) frUi.sel.push(id); }); // chi ha uscite nuove entra nel confronto
+    try { const f = JSON.parse(localStorage.getItem('frFold') || '[]'); if (f.includes('rides')) localStorage.setItem('frFold', JSON.stringify(f.filter(k => k !== 'rides'))); } catch { /* ok */ }
+    if (Date.now() - frUi.openAt < 8000) frUi.goRides = true; // solo appena aperta: dopo non si salta da nessuna parte
+    fresh = [];
+  }
+  const nBdg = nIn + fresh.length;
+  $('frBadge').hidden = !nBdg; $('frBadge').textContent = nBdg; dot.fr = nBdg; drawDot();
   // numero anche sull'icona di KAIROS (dove il telefono lo permette)
-  try { if (nIn) navigator.setAppBadge?.(nIn)?.catch?.(() => {}); else navigator.clearAppBadge?.()?.catch?.(() => {}); } catch { }
+  try { if (nBdg) navigator.setAppBadge?.(nBdg)?.catch?.(() => {}); else navigator.clearAppBadge?.()?.catch?.(() => {}); } catch { }
   card.querySelector('.fr-sub').hidden = !P.ok.length; // «ore della settimana» solo se c'è una classifica
   $('friendsMini').innerHTML = friendsCardHtml({ me: P.me, friends: P.ok, incoming: P.incoming.length });
   if (document.querySelector('#tab-friends.active') && !$('friendsPage').contains(document.activeElement?.closest?.('input:not([type=checkbox]), select') || null)) {
     const keep = $('frCode')?.value || '', pickX = $('friendsPage').querySelector('.fr-bar .fr-pick')?.scrollLeft || 0;
     { const pg = $('friendsPage').clientWidth || innerWidth, two = matchMedia('(min-width: 900px)').matches; setFrChartW(frChartBox || (two ? (pg - 14) / 2 : pg) - 30); frChartPx = pg; }
-    $('friendsPage').innerHTML = friendsPageHtml({ me: P.me, code: P.code, friends: P.ok, incoming: P.incoming, outgoing: P.outgoing, metric: frUi.metric, sel: frUi.sel, wkm: frUi.wkm, pwu: frUi.pwu, ykm: frUi.ykm, yr: frUi.yr, per: frUi.per, ride: frUi.ride, share: frShare(), err: frUi.err, push: frPushState(), find: frUi.find, findable: !!friendsCached()?.findable });
+    $('friendsPage').innerHTML = friendsPageHtml({ me: P.me, code: P.code, friends: P.ok, incoming: P.incoming, outgoing: P.outgoing, metric: frUi.metric, sel: frUi.sel, wkm: frUi.wkm, pwu: frUi.pwu, ykm: frUi.ykm, yr: frUi.yr, per: frUi.per, ride: frUi.ride, fresh: frUi.fresh, share: frShare(), err: frUi.err, push: frPushState(), find: frUi.find, findable: !!friendsCached()?.findable });
     if (keep && $('frCode')) $('frCode').value = keep;
     const pick = $('friendsPage').querySelector('.fr-bar .fr-pick'); if (pick) { // la fila degli amici resta dov'era; sfuma a destra solo se ce ne sono altri da scorrere
       pick.scrollLeft = pickX;
@@ -940,6 +962,7 @@ function drawFriends() {
     }
     bindFrCharts($('friendsPage'));
     frStick();
+    if (frUi.goRides) { frUi.goRides = false; setTimeout(() => { const c = $('friendsPage').querySelector('[data-fk=rides]'); if (c) scrollTo({ top: c.getBoundingClientRect().top + scrollY - 70, behavior: 'smooth' }); }, 150); } // dopo l'ultimo ridisegno
     // la prima volta la larghezza è stimata: se il grafico vero è diverso, si ridisegna una volta con quella giusta
     const box = $('friendsPage').querySelector('.fr-ch')?.clientWidth || 0;
     if (box && Math.abs(box - frChartBox) > 8) { frChartBox = box; drawFriends(); }
