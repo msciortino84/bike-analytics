@@ -36,14 +36,28 @@ export function accessHtml(list) {
 // miniatura dell'immagine allegata: si carica dopo (data-cm-img), si tocca per vederla grande
 const repImg = r => (r.img ? `<button type="button" class="cm-thumb" data-cm-img="${r.id}" aria-label="Apri l'immagine"></button>` : '');
 // La conversazione di una segnalazione: i messaggi in fila (dell'amministratore a sinistra con il bordo blu, dell'utente in grigio)
+// adminView: true (amministratore), false (le mie), 'all' (di un altro utente, in sola lettura)
 const thread = (r, adminView) => (r.msgs?.length ? r.msgs : r.reply ? [{ admin: true, at: r.replied, text: r.reply }] : [])
-  .map(m => `<div class="cm-reply${m.admin ? '' : ' me'}"><small>${m.admin ? (adminView ? 'Tu' : 'Risposta') : (adminView ? esc(r.name || 'Utente') : 'Tu')} · ${when(m.at)}</small>${esc(m.text || '')}${m.img && m.mid ? `<button type="button" class="cm-thumb" data-cm-img="m${+m.mid}" aria-label="Apri l'immagine"></button>` : ''}</div>`).join('');
+  .map(m => `<div class="cm-reply${m.admin ? '' : ' me'}"><small>${m.admin ? (adminView === true ? 'Tu' : 'Risposta') : (adminView === 'all' ? esc(nick(r.name)) : adminView ? esc(r.name || 'Utente') : 'Tu')} · ${when(m.at)}</small>${esc(m.text || '')}${m.img && m.mid ? `<button type="button" class="cm-thumb" data-cm-img="m${+m.mid}" aria-label="Apri l'immagine"></button>` : ''}</div>`).join('');
 // mimg: immagini scelte per un messaggio, per segnalazione ({ id: dataURL }); mbusy: la segnalazione la cui immagine si sta preparando
-export function bugHtml({ reports = null, err = '', sent = false, img = '', busy = false, mimg = {}, mbusy = null } = {}) {
+// nome e iniziale del cognome, come fra amici
+const nick = n => { const w = String(n || 'Utente').trim().split(/\s+/); return w.length > 1 ? `${w[0]} ${w[w.length - 1][0].toUpperCase()}.` : w[0]; };
+// Le segnalazioni degli altri utenti, in sola lettura: prima le aperte, le risolte chiuse sotto
+function allHtml(all) {
+  if (all == null) return '';
+  if (!all.length) return `<div class="card"><h3 class="cm-h">${ico('amici')} Segnalazioni degli altri</h3><p class="hint">Nessuna, per ora.</p></div>`;
+  const one = r => `<div class="cm-rep ro${r.done ? ' done' : ''}">
+      <div class="cm-rh"><b>${esc(nick(r.name))}</b><small>${when(r.created)}</small>${r.done ? '<span class="cm-st ok">Risolta</span>' : '<span class="cm-st">Aperta</span>'}</div>
+      <div class="cm-rb"><p>${esc(r.text)}</p>${repImg(r)}</div>${thread(r, 'all')}</div>`;
+  const open = all.filter(r => !r.done), done = all.filter(r => r.done);
+  return `<div class="card"><h3 class="cm-h">${ico('amici')} Segnalazioni degli altri</h3><p class="hint cm-ro">Solo in lettura: guarda se il tuo problema è già noto e com'è stato risolto.</p>
+    ${open.map(one).join('')}${done.length ? `<details class="cm-arch"><summary>Risolte · ${done.length}</summary>${done.map(one).join('')}</details>` : ''}</div>`;
+}
+export function bugHtml({ reports = null, all = null, err = '', sent = false, img = '', busy = false, mimg = {}, mbusy = null } = {}) {
   const st = r => (r.done ? '<span class="cm-st ok">Risolta</span>' : '<span class="cm-st">Aperta</span>');
   const act = (reports || []).filter(r => !r.arch), arch = (reports || []).filter(r => r.arch);
   const one = r => `<div class="cm-rep${r.done ? ' done' : ''}">
-      <div class="cm-rh"><small>${when(r.created)}</small>${st(r)}</div><div class="cm-rb"><p>${esc(r.text)}</p>${repImg(r)}</div>
+      <div class="cm-rh"><small>${when(r.created)}</small><button type="button" class="cm-pv${r.priv ? ' on' : ''}" data-cm-priv="${r.id}" data-v="${r.priv ? 0 : 1}" title="${r.priv ? 'La vedi solo tu e Matteo: tocca per renderla visibile a tutti' : 'La vedono tutti gli utenti: tocca per renderla solo per Matteo'}">${r.priv ? '🔒 Solo per Matteo' : '👥 Visibile a tutti'}</button>${st(r)}</div><div class="cm-rb"><p>${esc(r.text)}</p>${repImg(r)}</div>
       ${thread(r, false)}${ans(r)}</div>`;
   // sotto ogni segnalazione si scrive sempre (anche prima della risposta), con un'immagine se serve
   const ans = r => { const has = !!(r.msgs?.length || r.reply), mi = mimg[r.id];
@@ -60,9 +74,10 @@ export function bugHtml({ reports = null, err = '', sent = false, img = '', busy
     <input type="file" id="cmBugFile" accept="image/*" hidden><input type="file" id="cmMsgFile" accept="image/*" hidden>
     <div class="cm-att">${img ? `<span class="cm-prev"><img src="${img}" alt="Immagine allegata"><button type="button" class="cm-x" data-cm-imgdel aria-label="Togli l'immagine">✕</button></span>` : ''}
       <button type="button" class="cm-btn cm-pick" data-cm-imgpick${busy ? ' disabled' : ''}>${ico('foto')} ${busy ? 'Preparo l\'immagine…' : img ? 'Cambia immagine' : 'Allega un\'immagine'}</button></div>
-    <div class="cm-fr"><small class="hint">${few ? left ? `Puoi mandarne ancora <b>${left}</b> oggi; per aggiungere qualcosa, rispondi sotto una delle tue.` : 'Per oggi hai mandato tutte le segnalazioni: rispondi sotto una delle tue, o riprova domani.' : `Arriva all'amministratore insieme al dispositivo e alla versione dell'app${img ? ' e all\'immagine' : ''}.`}</small><button type="submit" class="primary"${few && !left ? ' disabled' : ''}>Invia</button></div></form>
+    <label class="cm-privck"><input type="checkbox" id="cmBugPriv"><span>🔒 Solo per Matteo</span></label>
+    <div class="cm-fr"><small class="hint">${few ? left ? `Puoi mandarne ancora <b>${left}</b> oggi; per aggiungere qualcosa, rispondi sotto una delle tue.` : 'Per oggi hai mandato tutte le segnalazioni: rispondi sotto una delle tue, o riprova domani.' : `La leggono tutti; a Matteo arrivano anche dispositivo e versione.`}</small><button type="submit" class="primary"${few && !left ? ' disabled' : ''}>Invia</button></div></form>
     ${err ? `<p class="fr-err">${esc(err)}</p>` : ''}${sent ? '<p class="cm-ok">✓ Inviata: riceverai una notifica quando c\'è una risposta.</p>' : ''}</div>
-    ${list ? `<div class="card">${list}</div>` : ''}`;
+    ${list ? `<div class="card">${list}</div>` : ''}${allHtml(all)}`;
 }
 
 // Amministratore: tutte le segnalazioni, prima le aperte
@@ -72,7 +87,7 @@ export function reportsHtml(reports, err = '') {
   if (!reports.length) return '<div class="card"><p class="hint">Nessuna segnalazione.</p></div>';
   const open = reports.filter(r => !r.done), done = reports.filter(r => r.done);
   const one = r => `<div class="cm-rep${r.done ? ' done' : ''}">
-      <div class="cm-rh"><b>${esc(r.name || r.user_id)}${r.done ? '' : r.msgs?.length && r.last === 'user' ? ' <span class="cm-tag">nuovo messaggio</span>' : r.last === 'admin' ? ' <span class="cm-tag wait">risposto</span>' : ''}</b><small>${when(r.created)} · ${esc(r.device || '')}${r.version ? ` · ${esc(r.version)}` : ''}</small></div>
+      <div class="cm-rh"><b>${esc(r.name || r.user_id)}${r.priv ? ' <span class="cm-tag">🔒 privata</span>' : ''}${r.done ? '' : r.msgs?.length && r.last === 'user' ? ' <span class="cm-tag">nuovo messaggio</span>' : r.last === 'admin' ? ' <span class="cm-tag wait">risposto</span>' : ''}</b><small>${when(r.created)} · ${esc(r.device || '')}${r.version ? ` · ${esc(r.version)}` : ''}</small></div>
       <div class="cm-rb"><p>${esc(r.text)}</p>${repImg(r)}</div>
       ${thread(r, true)}
       <form class="cm-ans" data-cm-ans="${r.id}"><input type="text" maxlength="1000" placeholder="Rispondi…" aria-label="Risposta"><button type="submit">Invia</button>

@@ -97,7 +97,10 @@ export const cloudAdminUser = id => api(`/v1/admin/user?id=${encodeURIComponent(
 // KAIROS Cloud per ogni utente: i miei dispositivi, segnala un problema
 export const cloudDevices = () => api('/v1/me/devices', { token: read().token }).then(r => ({ devices: r.devices || [], access: r.access || [] }));
 export const cloudDeviceRemove = id => api('/v1/me/devices/remove', { method: 'POST', token: read().token, body: { id } });
-export const cloudReport = (text, version, img) => api('/v1/report', { method: 'POST', token: read().token, body: { text, version, device: cloudDevice(), ...(img ? { img } : {}) } });
+export const cloudReport = (text, version, img, priv = false) => api('/v1/report', { method: 'POST', token: read().token, body: { text, version, device: cloudDevice(), ...(img ? { img } : {}), ...(priv ? { priv: true } : {}) } });
+// le segnalazioni degli altri (sola lettura) e la scelta «Solo per Matteo» su una delle mie
+export const cloudAllReports = () => api('/v1/reports/all', { token: read().token }).then(r => r.reports || []);
+export const cloudReportPriv = (id, priv) => api('/v1/me/report/priv', { method: 'POST', token: read().token, body: { id, priv } });
 // id della segnalazione, oppure «m» + id del messaggio per l'immagine allegata a un messaggio
 export const cloudReportImg = id => api('/v1/report/img?' + (String(id)[0] === 'm' ? 'm=' + encodeURIComponent(String(id).slice(1)) : 'id=' + encodeURIComponent(id)), { token: read().token }).then(r => r.img);
 export const cloudReportMsg = (id, text, img = '') => api('/v1/me/report/msg', { method: 'POST', token: read().token, body: img ? { id, text, img } : { id, text } });

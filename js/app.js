@@ -16,7 +16,7 @@ import { roadFactor } from './road.js';
 import { cloudDevice, cloudCountMany, cloudReady, cloudOn, cloudUser, cloudHello, cloudForget, cloudSetOff, cloudDeleteMe, cloudCount, cloudAdminUsers, cloudAdminUser, cloudDaily, cloudHealth, setCloudHealth,
   friendsCached, cloudFriends, cloudFriendAdd, cloudFriendAddId, cloudPeople, cloudPeopleList, cloudFindable, cloudFriendAccept, cloudFriendRemove, frShare, setFrShare, cloudStats,
   pushSupported, pushOn, cloudPushOn, cloudPushOff, cloudPushTest, cloudPushCheck,
-  cloudDevices, cloudDeviceRemove, cloudReport, cloudReportImg, cloudReportMsg, safeData, cloudReportDone, cloudReportArch, cloudMyReports, cloudAdminReports, cloudAdminReport, cloudAgentKey, cloudAgentKeySet } from './cloud.js';
+  cloudDevices, cloudDeviceRemove, cloudReport, cloudAllReports, cloudReportPriv, cloudReportImg, cloudReportMsg, safeData, cloudReportDone, cloudReportArch, cloudMyReports, cloudAdminReports, cloudAdminReport, cloudAgentKey, cloudAgentKeySet } from './cloud.js';
 import { setFrChartW, friendsOffHtml, friendsCardHtml, friendsPageHtml, findResHtml, mondayIso, frCodeFormat, bindFrCharts, frOrder, frFolded } from './friends.js';
 import { usersHtml, userHtml } from './cloudadmin.js';
 import { devicesHtml, accessHtml, sharePageHtml, bugHtml, reportsHtml, pushHtml, syncMeHtml, kloudIco } from './cloudme.js';
@@ -25,7 +25,7 @@ import { barretta } from './barretta.js';
 import { habits, renderHabits, buildPlan, tssRate, setRoad, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange, blockWindow } from './plan.js';
 import { ico } from './icons.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v403.05';
+const APP_VERSION = 'v404';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -633,14 +633,16 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 setInterval(() => { if (document.visibilityState === 'visible') refreshRepBadge(); }, 5 * 60e3); // il numero delle risposte nuove resta aggiornato
 setInterval(() => { if (document.visibilityState === 'visible') refreshRepTabs(); }, 60e3);
 // Segnala un problema
-const bugUi = { reports: null, err: '', sent: false, img: '', busy: false, mimg: {}, mbusy: null, mfor: null };
+const bugUi = { reports: null, all: null, err: '', sent: false, img: '', busy: false, mimg: {}, mbusy: null, mfor: null };
 async function drawBug(load = true) {
-  const keep = $('cmBugText')?.value || '', ans = new Map([...$('cBug').querySelectorAll('[data-cm-msg] input')].map(i => [i.closest('[data-cm-msg]').dataset.cmMsg, i.value]));
-  $('cBug').innerHTML = bugHtml(bugUi); if (keep) $('cmBugText').value = keep; // dopo l'invio il testo è già vuoto
+  const keep = $('cmBugText')?.value || '', priv = !!$('cmBugPriv')?.checked, ans = new Map([...$('cBug').querySelectorAll('[data-cm-msg] input')].map(i => [i.closest('[data-cm-msg]').dataset.cmMsg, i.value]));
+  $('cBug').innerHTML = bugHtml(bugUi); if (keep) $('cmBugText').value = keep; if (priv) $('cmBugPriv').checked = true; // dopo l'invio il testo è già vuoto
   $('cBug').querySelectorAll('[data-cm-msg] input').forEach(i => { const v = ans.get(i.closest('[data-cm-msg]').dataset.cmMsg); if (v) i.value = v; }); // i messaggi a metà restano
   fillThumbs($('cBug'));
   if (!load) return;
+  const all = cloudAllReports().catch(() => bugUi.all); // quelle degli altri: se non arrivano resta l'elenco di prima
   try { bugUi.reports = await cloudMyReports(); } catch (e) { bugUi.reports = []; bugUi.err = e.message; }
+  bugUi.all = await all;
   if (document.body.dataset.tab === 'cbug') { markRepSeen(bugUi.reports); refreshRepBadge(bugUi.reports); } // le risposte ora sono lette: via il numero
   drawBug(false);
 }
@@ -658,7 +660,7 @@ $('cBug').addEventListener('submit', async e => {
   const t = $('cmBugText').value.trim(); if (!t) return;
   const btn = e.target.querySelector('button[type=submit]'); btn.disabled = true;
   bugUi.err = ''; bugUi.sent = false;
-  try { await cloudReport(t, APP_VERSION, bugUi.img); bugUi.sent = true; bugUi.img = ''; $('cmBugText').value = ''; } catch (er) { bugUi.err = er.message; }
+  try { await cloudReport(t, APP_VERSION, bugUi.img, $('cmBugPriv')?.checked); bugUi.sent = true; bugUi.img = ''; $('cmBugText').value = ''; if ($('cmBugPriv')) $('cmBugPriv').checked = false; } catch (er) { bugUi.err = er.message; }
   drawBug();
 });
 // Immagine allegata: il telefono la rimpicciolisce (lato lungo 1600 px, JPEG) prima di inviarla
@@ -690,6 +692,9 @@ $('cBug').addEventListener('click', e => {
   else if (e.target.closest('[data-cm-arch]')) { // l'utente archivia (o ripristina) una segnalazione risolta
     const b = e.target.closest('[data-cm-arch]'); b.disabled = true;
     cloudReportArch(+b.dataset.cmArch, b.dataset.v === '1').then(() => drawBug(), er => { status(er.message); b.disabled = false; });
+  } else if (e.target.closest('[data-cm-priv]')) { // la sua segnalazione: «Solo per Matteo» o visibile a tutti
+    const b = e.target.closest('[data-cm-priv]'); b.disabled = true;
+    cloudReportPriv(+b.dataset.cmPriv, b.dataset.v === '1').then(() => drawBug(), er => { status(er.message); b.disabled = false; });
   } else if (e.target.closest('[data-cm-udone]')) { // l'utente segna risolta (o riapre) la sua segnalazione
     const b = e.target.closest('[data-cm-udone]'); b.disabled = true;
     cloudReportDone(+b.dataset.cmUdone, b.dataset.v === '1').then(() => drawBug(), er => { status(er.message); b.disabled = false; });
