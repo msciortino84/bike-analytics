@@ -25,7 +25,7 @@ import { barretta } from './barretta.js';
 import { habits, renderHabits, buildPlan, tssRate, setRoad, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange, blockWindow } from './plan.js';
 import { ico } from './icons.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v401.05';
+const APP_VERSION = 'v401.06';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -1046,7 +1046,11 @@ $('friendsPage').addEventListener('submit', e => {
 });
 $('friendsPage').addEventListener('change', async e => {
 });
-$('friendsMini').onclick = e => { if (e.target.closest('[data-fr-open]')) document.querySelector('#mainNav [data-tab=friends]')?.click(); };
+// un amico nella scheda: Amici con il confronto solo tra te e lui (poi lo cambi da Confronta); tu o «Apri Amici»: tutti
+const frOpen = b => { if (!b) return; const id = b.dataset.frOpen; if (id) frUi.sel = [id]; else if (b.classList.contains('fr-tap')) frUi.sel = null;
+  document.querySelector('#mainNav [data-tab=friends]')?.click(); scrollTo(0, 0); };
+$('friendsMini').onclick = e => frOpen(e.target.closest('[data-fr-open]'));
+$('friendsMini').onkeydown = e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.fr-tap')) { e.preventDefault(); frOpen(e.target); } };
 // link d'invito (?amico=CODICE): il codice va nella pagina Amici appena il cloud è collegato
 { const q = new URLSearchParams(location.search), c = q.get('amico');
   if (c) { try { localStorage.setItem('frInvite', c.slice(0, 12)); } catch { /* ok */ } q.delete('amico'); history.replaceState(history.state, '', location.pathname + (q.size ? `?${q}` : '') + location.hash); } }

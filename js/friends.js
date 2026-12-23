@@ -49,7 +49,8 @@ export function friendsCardHtml({ me, friends, incoming = 0 }) {
       <button type="button" class="primary" data-fr-open>${ico('amici')} Invita o aggiungi${incoming ? ` · ${incoming} richiest${incoming === 1 ? 'a' : 'e'}` : ''}</button>`;
   }
   const all = ranked([me, ...friends], 'h'), pos = all.indexOf(me) + 1;
-  return `<div class="fr-list">${all.map(p => `<div class="fr-row${p.me ? ' me' : ''}">${av(p)}<div class="fr-nm"><b>${esc(shortName(p))}</b><small>${fitLine(p)}</small></div>
+  // tocca un amico: si apre Amici con il confronto solo tra te e lui (tu: Amici con tutti)
+  return `<div class="fr-list">${all.map(p => `<div class="fr-row fr-tap${p.me ? ' me' : ''}" data-fr-open="${p.me ? '' : esc(p.id)}" role="button" tabindex="0" title="${p.me ? 'Apri Amici' : `Confronta con ${esc(shortName(p))}`}">${av(p)}<div class="fr-nm"><b>${esc(shortName(p))}</b><small>${fitLine(p)}</small></div>
       <span class="fr-num">${weekOf(p) ? fmtH(weekOf(p).h) : hid(p, 'week') ? ico('lucchetto') : '–'}</span>${pill(p)}</div>`).join('')}</div>
     <p class="hint fr-foot">Sei ${pos}° su ${all.length} questa settimana (ore)${incoming ? ` · <b>${incoming} richiest${incoming === 1 ? 'a' : 'e'} di amicizia</b>` : ''} · <button type="button" class="linkbtn" data-fr-open>Apri Amici</button></p>`;
 }

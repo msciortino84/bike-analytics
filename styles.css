@@ -1616,6 +1616,8 @@ body.nav-mini #mainNav button { position: relative; }
 .fr-av { flex: none; width: 30px; height: 30px; border-radius: 50%; background: var(--c); color: #fff; font: 700 12px/30px system-ui, sans-serif; text-align: center; }
 .fr-row { display: flex; align-items: center; gap: 10px; padding: 7px 0; border-top: 1px solid var(--line); }
 .fr-row:first-child, h3 + .fr-row { border-top: 0; }
+.fr-tap { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+@media (hover: hover) { .fr-tap:hover { background: color-mix(in srgb, var(--text) 5%, transparent); border-radius: 8px; } }
 .fr-row.me, .fr-lb.me { background: color-mix(in srgb, var(--accent) 9%, transparent); border-radius: 8px; margin: 0 -6px; padding-left: 6px; padding-right: 6px; }
 .fr-nm { flex: 1; min-width: 0; font-size: 14px; }
 .fr-nm small { display: block; color: var(--muted); font-size: 12px; }
