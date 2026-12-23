@@ -1963,7 +1963,7 @@ h2 .ki, h3 .ki, h4 .ki, .adv-group > summary .ki, .pp-t .ki { width: 1.45em; hei
 .lc-m { grid-template-columns: repeat(4, minmax(0, 1fr)); max-width: 520px; }
 
 /* Barra in basso (telefono e tablet stretto): Dashboard, Amici, Calendario, Attività e «Altro» con il resto del menu */
-.tab-bar { display: none; }
+.tab-bar, .tab-fade { display: none; }
 @media (max-width: 899.98px) {
   .tab-bar { position: fixed; left: max(10px, env(safe-area-inset-left)); right: max(10px, env(safe-area-inset-right)); bottom: max(8px, calc(env(safe-area-inset-bottom) - 14px)); z-index: 18; /* iPhone: dentro la zona della barretta di sistema, non sopra */
     display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); padding: 5px; border-radius: 28px;
@@ -1978,6 +1978,12 @@ h2 .ki, h3 .ki, h4 .ki, .adv-group > summary .ki, .pp-t .ki { width: 1.45em; hei
   .tab-bar .tb-bdg { position: absolute; top: -4px; right: -10px; min-width: 17px; padding: 0 4px; border-radius: 9px; background: #e5484d; color: #fff;
     font: 700 10.5px/17px system-ui, sans-serif; font-style: normal; text-align: center; }
   .tab-bar .tb-bdg[hidden] { display: none; }
+  /* sotto e intorno alla barra la pagina sfuma nello sfondo, sfocata: niente contenuto che spunta tra barra e bordo */
+  .tab-fade { display: block; position: fixed; left: 0; right: 0; bottom: 0; z-index: 17; pointer-events: none;
+    height: calc(64px + max(8px, calc(env(safe-area-inset-bottom) - 14px)) + 22px);
+    background: color-mix(in srgb, var(--bg) 96%, transparent); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+    -webkit-mask-image: linear-gradient(to bottom, transparent, #000 45%); mask-image: linear-gradient(to bottom, transparent, #000 45%); }
+  body:has(textarea:focus, input:not([type=checkbox], [type=radio], [type=range], [type=button]):focus) .tab-fade { display: none; }
   #menuBtn { display: none; }
   header { padding-left: max(16px, env(safe-area-inset-left)); }
   main { padding-bottom: calc(80px + env(safe-area-inset-bottom)); }
