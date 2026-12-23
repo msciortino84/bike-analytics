@@ -296,6 +296,12 @@ const routes = {
     const b = await body(req), now = Date.now(), device = clip(b.device, 60);
     await logAccess(env, s.id, s.hash, { device, version: clip(b.version, 20), country: clip(req.cf?.country, 4), kind: 'open' });
     const st = [];
+    // il nome mostrato agli amici segue quello del profilo intervals.icu (se cambia, si aggiorna all'apertura seguente)
+    const icu = req.headers.get('X-Icu-Auth');
+    if (icu) try {
+      const who = await icuWho(icu, s.id);
+      if (who && who.id === s.id && who.name && who.name !== s.name) { st.push(env.DB.prepare('UPDATE users SET name = ? WHERE id = ?').bind(who.name, s.id)); s.name = who.name; }
+    } catch { /* intervals non risponde: resta il nome di prima */ }
     const pj = b.prefs && typeof b.prefs === 'object' ? JSON.stringify(safe(b.prefs)) : null;
     if (pj && pj.length <= MAX_JSON) st.push(env.DB.prepare('INSERT INTO profile (user_id, updated, prefs) VALUES (?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET updated = excluded.updated, prefs = excluded.prefs').bind(s.id, now, pj));
     const uj = b.usage && typeof b.usage === 'object' ? JSON.stringify(safe(b.usage)) : null;

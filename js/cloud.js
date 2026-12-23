@@ -64,7 +64,7 @@ export async function cloudHello({ icuAuth, athleteId, version, prefs = null, fi
     try {
       // da quando usi KAIROS: la data più lontana trovata su questo dispositivo, mandata una volta sola
       let fs = null; if (!localStorage.getItem(FIRST)) try { fs = first?.() || null; } catch { /* ok */ }
-      const r = await api('/v1/hello', { method: 'POST', token: st.token, body: { device, version, ...(send ? { prefs: p } : {}), ...(fs ? { first: fs } : {}), usage: usage() } });
+      const r = await api('/v1/hello', { method: 'POST', token: st.token, icu: icuAuth, body: { device, version, ...(send ? { prefs: p } : {}), ...(fs ? { first: fs } : {}), usage: usage() } });
       try { localStorage.setItem(FIRST, '1'); } catch { /* ok */ }
       save({ ...st, user: r.user, at: Date.now(), ...(send ? { ps, pat: Date.now() } : {}) }); return r.user;
     }
