@@ -330,6 +330,7 @@ export function friendsPageHtml({ me, code, friends, incoming, outgoing, metric 
   const pw = `<div class="card"><div class="fr-head"><h3>${ico('fulmine')} Potenza migliore · ${PER[per]}</h3>${kgOk ? `<div class="seg mini"><button type="button" data-fr-pwu="w" class="${unit === 'w' ? 'on' : ''}">W</button><button type="button" data-fr-pwu="kg" class="${unit === 'kg' ? 'on' : ''}">W/kg</button></div>` : ''}</div>
     ${unit === 'kg' ? wkgHtml(chosen, pk) : wTab}<p class="hint">Migliori ${{ 42: 'delle ultime 6 settimane', '6m': 'degli ultimi 6 mesi', all: 'di sempre' }[per]} · in alto il più forte sui 20′ · in verde il più alto${unit === 'kg' && per !== '42' ? ' · W/kg col peso di oggi' : ''}.</p></div>`;
   const hs = people.filter(p => p.s?.ready != null || p.s?.hrv != null || p.s?.rhr != null), locked = people.filter(p => !hs.includes(p));
+  hs.sort((a, b) => (b.s.ready ?? -1) - (a.s.ready ?? -1)); // dalla Readiness più alta; chi non la condivide in fondo
   const health = `<div class="card"><h3>${ico('cuore')} Come stanno oggi</h3>
     ${hs.map(p => `<div class="fr-row">${av(p)}<div class="fr-nm"><b>${esc(shortName(p))}</b><small>${[p.s.hrv ? `HRV ${Math.round(p.s.hrv)} ms` : '', p.s.rhr ? `FC a riposo ${Math.round(p.s.rhr)}` : ''].filter(Boolean).join(' · ') || '–'}</small></div>${pill(p)}</div>`).join('')}
     ${locked.length ? `<p class="hint">${ico('lucchetto')} Non condividono come stanno: ${locked.map(p => esc(shortName(p))).join(', ')}</p>` : ''}</div>`;
