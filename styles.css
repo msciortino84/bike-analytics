@@ -806,7 +806,7 @@ button.pl-k { border: 0; margin: 0 4px 0 0; padding: 1px 6px; font: 700 11px/1.4
 .pl-tkw input { flex: 1; min-width: 0; font: inherit; font-size: 16px; padding: 5px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--text); }
 .pl-opts .pl-tkw button { flex-direction: row; padding: 5px 14px; border-radius: 999px; background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
 .pl-ex { font-size: 12.5px; margin: 5px 0; padding-left: 18px; line-height: 1.55; }
-.pl-ex b { font-weight: 600; color: var(--accent, #2f6fde); margin-left: 4px; }
+.pl-ex b { font-weight: 600; color: var(--accent, #2f6fde); margin-left: 4px; white-space: nowrap; } /* «2×10 per lato» tutto su una riga */
 .pl-ex .pl-rec { list-style: none; margin-left: -18px; color: var(--muted, #888); font-size: 12px; }
 .pl-day.past-day { opacity: .6; }
 /* i 7 giorni sempre su una riga: le colonne si stringono sui telefoni stretti o con il testo ingrandito */

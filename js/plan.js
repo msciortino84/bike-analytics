@@ -1148,7 +1148,7 @@ export function makeWorkout(kind, secs, ftp, opts = {}) {
   const add = (min, from, to = from, rpm) => B.push({ secs: Math.round(m(min)), from, to, ...(rpm ? { rpm } : {}) });
   let short = '', params = {};
   if (kind === 'rest') return { kind, name: 'Riposo', short: 'riposo o 20–30′ di camminata', blocks: [], description: '', secs: 0, tss: 0 };
-  if (kind === 'strength') return strengthWorkout(secs);
+  if (kind === 'strength') return strengthWorkout(secs, opts);
   if (kind === 'recovery') {
     const t = Math.min(60, Math.max(30, Math.round(secs / 60 / 5) * 5));
     add(t, opts.pct || 52); desc.push(`- ${t}m ${opts.pct || 52}% 90rpm`);
@@ -1311,18 +1311,43 @@ export function makeWorkout(kind, secs, ftp, opts = {}) {
   return { kind, params, name: params?.recall ? RECALL_NAME : KIND_NAME[kind], short, blocks: B, description: desc.join('\n'), secs: T, tss: Math.round(T / 3600 * IF * IF * 100), IF: +IF.toFixed(2) };
 }
 
-// Corpo libero al posto della bici: circuito a casa, senza attrezzi (20, 30 o 45′)
-// [esercizio, ripetizioni per serie] (i tempi sono a serie)
-const CIRCUIT = [['Squat', '12'], ['Affondi alternati', '10 per gamba'], ['Push-up (anche sulle ginocchia)', '10'], ['Plank', '40″'],
-  ['Ponte glutei', '15'], ['Plank laterale', '30″ per lato'], ['Superman', '12'], ['Mountain climber', '30″']];
-function strengthWorkout(secs) {
+// Corpo libero al posto della bici: circuito a casa, senza attrezzi (al massimo una sedia o un muro), 20, 30 o 45′.
+// Due circuiti che si alternano nella settimana (A gambe e core, B spinta e stabilità); in ogni posto 3 esercizi che
+// cambiano a rotazione di settimana in settimana; nel blocco di carico un po' più di ripetizioni (o secondi) ogni settimana,
+// nello scarico una serie in meno e le ripetizioni di base. [esercizio, quantità, unità] (″ = secondi; tutto a serie)
+const CIRCUITS = {
+  A: { name: 'gambe e core', ex: [
+    [['Squat', 12, ''], ['Squat con pausa 2″ in basso', 10, ''], ['Squat bulgaro (piede dietro su una sedia)', 8, ' per gamba']],
+    [['Affondi alternati', 10, ' per gamba'], ['Affondi indietro', 10, ' per gamba'], ['Step-up su una sedia', 10, ' per gamba']],
+    [['Ponte glutei', 15, ''], ['Ponte glutei a una gamba', 8, ' per gamba'], ['Ponte glutei con pausa 3″ in alto', 12, '']],
+    [['Plank', 40, '″'], ['Plank con tocco alla spalla', 30, '″'], ['Plank alzando una gamba alla volta', 30, '″']],
+    [['Sedia al muro', 40, '″'], ['Squat jump leggeri', 10, ''], ['Squat a metà, lenti', 12, '']],
+    [['Dead bug', 10, ' per lato'], ['Hollow hold (barchetta)', 25, '″'], ['Bird dog', 10, ' per lato']],
+    [['Calf raise a una gamba', 12, ' per gamba'], ['Affondi laterali', 10, ' per lato'], ['Calf raise (sulle punte)', 20, '']],
+    [['Mountain climber', 30, '″'], ['Skater (balzi laterali)', 30, '″'], ['Mountain climber lenti', 40, '″']]] },
+  B: { name: 'spinta e stabilità', ex: [
+    [['Push-up (anche sulle ginocchia)', 10, ''], ['Push-up con pausa in basso', 8, ''], ['Push-up a mani strette', 8, '']],
+    [['Affondi laterali', 10, ' per lato'], ['Affondi incrociati', 10, ' per gamba'], ['Affondo laterale con pausa', 8, ' per lato']],
+    [['Plank laterale', 30, '″ per lato'], ['Plank laterale con gamba alzata', 20, '″ per lato'], ['Plank laterale con rotazione', 8, ' per lato']],
+    [['Superman', 12, ''], ['Superman a braccia a Y', 10, ''], ['Superman alternato', 10, ' per lato']],
+    [['Dip su una sedia', 10, ''], ['Pike push-up', 8, ''], ['Dip su una sedia, lenti', 8, '']],
+    [['Stacco a una gamba (senza peso)', 10, ' per gamba'], ['Equilibrio su una gamba', 30, '″ per gamba'], ['Good morning', 15, '']],
+    [['Bird dog', 10, ' per lato'], ['Dead bug', 10, ' per lato'], ['Plank inverso', 30, '″']],
+    [['Jumping jack', 40, '″'], ['Burpee lenti', 8, ''], ['Corsa sul posto a ginocchia alte', 30, '″']]] },
+};
+// o: { circ: 'A'|'B', rot: settimana (rotazione), lvl: 0–2 (progressione), light: scarico }
+function strengthWorkout(secs, o = {}) {
   const mins = [20, 30, 45].reduce((a, b) => (Math.abs(b - secs / 60) < Math.abs(a - secs / 60) ? b : a));
-  const sets = { 20: 2, 30: 3, 45: 3 }[mins], rec = mins === 45 ? '1′' : '45″';
-  const ex = CIRCUIT.slice(0, mins === 45 ? 8 : 6).map(([n, r]) => ({ name: n, reps: `${sets}×${r}` }));
+  const circ = CIRCUITS[o.circ] ? o.circ : 'A', C = CIRCUITS[circ], rot = Math.abs(Math.trunc(o.rot || 0)), light = !!o.light;
+  const lvl = light ? 0 : Math.max(0, Math.min(2, Math.trunc(o.lvl || 0)));
+  const sets = Math.max(2, { 20: 2, 30: 3, 45: 3 }[mins] - (light ? 1 : 0)), rec = mins === 45 ? '1′' : '45″';
+  // più ripetizioni: +20% a livello (i secondi a 5″)
+  const qty = (n, u) => (u.startsWith('″') ? Math.round(n * (1 + 0.2 * lvl) / 5) * 5 : Math.round(n * (1 + 0.2 * lvl)));
+  const ex = C.ex.slice(0, mins === 45 ? 8 : 6).map((opts, i) => { const [n, q, u] = opts[(rot + i) % opts.length]; return { name: n, reps: `${sets}×${qty(q, u)}${u}` }; });
   // le righe con "•" restano testo per intervals (non diventano passi da ciclismo)
-  const desc = ['Corpo libero, senza attrezzi', '', 'Riscaldamento 5′: mobilità di anche e spalle, saltelli leggeri', '',
+  const desc = [`Corpo libero · circuito ${circ}, ${C.name} · senza attrezzi`, '', 'Riscaldamento 5′: mobilità di anche e spalle, saltelli leggeri', '',
     ...ex.map(e => `• ${e.name}: ${e.reps}`), '', `Recupero ${rec} tra le serie, 30″ per cambiare esercizio`, '', 'Allungamento finale 3–5′'];
-  return { kind: 'strength', params: {}, name: KIND_NAME.strength, short: `${mins}′ · ${ex.length} esercizi, ${sets} serie`,
+  return { kind: 'strength', params: { circ, rot, lvl, light }, name: KIND_NAME.strength, short: `${mins}′ · ${C.name}, ${sets} serie`,
     blocks: [], description: desc.join('\n'), secs: m(mins), tss: Math.round(mins * 0.7), IF: 0.6, exercises: ex, sets, rec };
 }
 
@@ -1760,7 +1785,11 @@ export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = 
   const build = (d, secs) => Object.assign(d, roadOf(d, build0(d, secs)));
   const build0 = (d, secs) => {
     if (!d.kind || d.kind === 'rest') return makeWorkout('rest', 0, ftp);
-    if (d.kind === 'strength') return Object.assign(d, makeWorkout('strength', d.edit?.secs || m(P.strength >= 2 ? 30 : 20), ftp));
+    if (d.kind === 'strength') { // circuito A/B alternato nella settimana (e da una settimana all'altra), esercizi a rotazione, progressione nel blocco
+      const i = plan.filter(x => x.state === 'free' && x.kind === 'strength').indexOf(d), wn = Math.round(wkStart / (7 * 864e5));
+      const sv = d.edit?.circ ? d.edit : { circ: (Math.max(0, i) + wn) % 2 ? 'B' : 'A', rot: wn, lvl: loadWk ? wk.j ?? 1 : 1, light: inDeload || taperWk };
+      return Object.assign(d, makeWorkout('strength', d.edit?.secs || m(P.strength >= 2 ? 30 : 20), ftp, sv));
+    }
     if (d.edit?.text) return tagWritten(Object.assign(d, makeWorkout(d.kind, d.edit.secs ?? secs ?? m(60), ftp, { v: vOf(d), ...(d.q || {}), ...d.edit }), written(d.edit.text)));
     if (sized(d)) return Object.assign(d, makeWorkout(d.kind, d.edit.secs ?? secs ?? m(60), ftp, { v: vOf(d), ...(d.q || {}), ...d.edit }));
     if (d.recall) return Object.assign(d, makeWorkout(d.kind, m(50), ftp, { recall: true }));
@@ -1932,6 +1961,7 @@ export function adjustOptions(d, dir, ftp, ctl = 0, plan = null) {
   const opt = (label, edit, note = '') => {
     if (d.params?.v != null && edit.v == null) edit = { ...edit, v: d.params.v }; // la variante resta
     if (d.params?.variant && edit.kind === d.kind && !edit.variant) edit = { ...['variant', 'series', 'reps', 'ext'].reduce((o, k) => (d.params[k] != null ? { ...o, [k]: d.params[k] } : o), {}), ...edit };
+    if (d.kind === 'strength' && edit.kind === 'strength') edit = { ...d.params, ...edit }; // stesso circuito, solo più corto o più lungo
     const wo = makeWorkout(edit.kind, edit.secs ?? d.secs, ftp, edit);
     // aumentare oltre i limiti sostenibili non è possibile: l'opzione non compare
     const limit = edit.kind === 'rest' ? null : withinLimits(edit, wo, ctl);
