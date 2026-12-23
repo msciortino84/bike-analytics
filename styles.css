@@ -1728,9 +1728,11 @@ body.nav-mini #mainNav button { position: relative; }
 .cm-st.ok { background: color-mix(in srgb, #1f9d55 15%, transparent); color: #1f9d55; }
 .cm-pv { border: 1px solid var(--line); background: transparent; color: var(--muted); border-radius: 999px; padding: 1px 8px; font: inherit; font-size: 11.5px; cursor: pointer; white-space: nowrap; }
 .cm-pv.on { color: var(--text); border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
-.cm-privck { display: flex; align-items: center; gap: 8px; margin: 10px 0 2px; font-size: 14px; cursor: pointer; width: max-content; }
-.cm-privck input { width: 18px; height: 18px; margin: 0; flex: none; accent-color: var(--accent); }
-.cm-ro { margin: -4px 0 8px; }
+[data-cm-bug] .cm-fr { justify-content: flex-start; }
+[data-cm-bug] .cm-fr .primary { margin-left: auto; }
+.cm-ico { display: inline-flex; align-items: center; padding: 7px 10px; }
+.cm-ico .ki { width: 20px; height: 20px; }
+.cm-fr .cm-pv { font-size: 13px; padding: 6px 12px; }
 .cm-reply { margin-top: 8px; padding: 8px 10px; border-left: 3px solid var(--accent); border-radius: 6px; background: color-mix(in srgb, var(--accent) 7%, transparent); font-size: 13.5px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .cm-tag.wait { background: color-mix(in srgb, var(--muted) 16%, transparent); color: var(--muted); }
 .cm-help { display: block; margin-top: 4px; font-size: 12px; }

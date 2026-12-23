@@ -25,7 +25,7 @@ import { barretta } from './barretta.js';
 import { habits, renderHabits, buildPlan, tssRate, setRoad, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange, blockWindow } from './plan.js';
 import { ico } from './icons.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v404';
+const APP_VERSION = 'v404.01';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -633,10 +633,10 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 setInterval(() => { if (document.visibilityState === 'visible') refreshRepBadge(); }, 5 * 60e3); // il numero delle risposte nuove resta aggiornato
 setInterval(() => { if (document.visibilityState === 'visible') refreshRepTabs(); }, 60e3);
 // Segnala un problema
-const bugUi = { reports: null, all: null, err: '', sent: false, img: '', busy: false, mimg: {}, mbusy: null, mfor: null };
+const bugUi = { reports: null, all: null, priv: false, err: '', sent: false, img: '', busy: false, mimg: {}, mbusy: null, mfor: null };
 async function drawBug(load = true) {
-  const keep = $('cmBugText')?.value || '', priv = !!$('cmBugPriv')?.checked, ans = new Map([...$('cBug').querySelectorAll('[data-cm-msg] input')].map(i => [i.closest('[data-cm-msg]').dataset.cmMsg, i.value]));
-  $('cBug').innerHTML = bugHtml(bugUi); if (keep) $('cmBugText').value = keep; if (priv) $('cmBugPriv').checked = true; // dopo l'invio il testo è già vuoto
+  const keep = $('cmBugText')?.value || '', ans = new Map([...$('cBug').querySelectorAll('[data-cm-msg] input')].map(i => [i.closest('[data-cm-msg]').dataset.cmMsg, i.value]));
+  $('cBug').innerHTML = bugHtml(bugUi); if (keep) $('cmBugText').value = keep; // dopo l'invio il testo è già vuoto
   $('cBug').querySelectorAll('[data-cm-msg] input').forEach(i => { const v = ans.get(i.closest('[data-cm-msg]').dataset.cmMsg); if (v) i.value = v; }); // i messaggi a metà restano
   fillThumbs($('cBug'));
   if (!load) return;
@@ -660,7 +660,7 @@ $('cBug').addEventListener('submit', async e => {
   const t = $('cmBugText').value.trim(); if (!t) return;
   const btn = e.target.querySelector('button[type=submit]'); btn.disabled = true;
   bugUi.err = ''; bugUi.sent = false;
-  try { await cloudReport(t, APP_VERSION, bugUi.img, $('cmBugPriv')?.checked); bugUi.sent = true; bugUi.img = ''; $('cmBugText').value = ''; if ($('cmBugPriv')) $('cmBugPriv').checked = false; } catch (er) { bugUi.err = er.message; }
+  try { await cloudReport(t, APP_VERSION, bugUi.img, bugUi.priv); bugUi.sent = true; bugUi.img = ''; bugUi.priv = false; $('cmBugText').value = ''; } catch (er) { bugUi.err = er.message; }
   drawBug();
 });
 // Immagine allegata: il telefono la rimpicciolisce (lato lungo 1600 px, JPEG) prima di inviarla
@@ -687,6 +687,7 @@ function shrinkImg(file) {
 $('cBug').addEventListener('click', e => {
   if (e.target.closest('[data-cm-imgpick]')) $('cmBugFile').click();
   else if (e.target.closest('[data-cm-imgdel]')) { bugUi.img = ''; drawBug(false); }
+  else if (e.target.closest('[data-cm-fpriv]')) { bugUi.priv = !bugUi.priv; drawBug(false); } // la prossima segnalazione: pubblica o privata
   else if (e.target.closest('[data-cm-mpick]')) { bugUi.mfor = e.target.closest('[data-cm-mpick]').dataset.cmMpick; $('cmMsgFile').click(); } // immagine per un messaggio
   else if (e.target.closest('[data-cm-mimgdel]')) { delete bugUi.mimg[e.target.closest('[data-cm-mimgdel]').dataset.cmMimgdel]; drawBug(false); }
   else if (e.target.closest('[data-cm-arch]')) { // l'utente archivia (o ripristina) una segnalazione risolta

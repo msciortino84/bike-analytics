@@ -50,14 +50,14 @@ function allHtml(all) {
       <div class="cm-rh"><b>${esc(nick(r.name))}</b><small>${when(r.created)}</small>${r.done ? '<span class="cm-st ok">Risolta</span>' : '<span class="cm-st">Aperta</span>'}</div>
       <div class="cm-rb"><p>${esc(r.text)}</p>${repImg(r)}</div>${thread(r, 'all')}</div>`;
   const open = all.filter(r => !r.done), done = all.filter(r => r.done);
-  return `<div class="card"><h3 class="cm-h">${ico('amici')} Segnalazioni degli altri</h3><p class="hint cm-ro">Solo in lettura: guarda se il tuo problema è già noto e com'è stato risolto.</p>
+  return `<div class="card"><h3 class="cm-h">${ico('amici')} Segnalazioni degli altri</h3>
     ${open.map(one).join('')}${done.length ? `<details class="cm-arch"><summary>Risolte · ${done.length}</summary>${done.map(one).join('')}</details>` : ''}</div>`;
 }
-export function bugHtml({ reports = null, all = null, err = '', sent = false, img = '', busy = false, mimg = {}, mbusy = null } = {}) {
+export function bugHtml({ reports = null, all = null, err = '', sent = false, img = '', busy = false, mimg = {}, mbusy = null, priv = false } = {}) {
   const st = r => (r.done ? '<span class="cm-st ok">Risolta</span>' : '<span class="cm-st">Aperta</span>');
   const act = (reports || []).filter(r => !r.arch), arch = (reports || []).filter(r => r.arch);
   const one = r => `<div class="cm-rep${r.done ? ' done' : ''}">
-      <div class="cm-rh"><small>${when(r.created)}</small><button type="button" class="cm-pv${r.priv ? ' on' : ''}" data-cm-priv="${r.id}" data-v="${r.priv ? 0 : 1}" title="${r.priv ? 'La vedi solo tu e Matteo: tocca per renderla visibile a tutti' : 'La vedono tutti gli utenti: tocca per renderla solo per Matteo'}">${r.priv ? '🔒 Solo per Matteo' : '👥 Visibile a tutti'}</button>${st(r)}</div><div class="cm-rb"><p>${esc(r.text)}</p>${repImg(r)}</div>
+      <div class="cm-rh"><small>${when(r.created)}</small><button type="button" class="cm-pv${r.priv ? ' on' : ''}" data-cm-priv="${r.id}" data-v="${r.priv ? 0 : 1}" title="${r.priv ? 'La vede solo Matteo: tocca per renderla pubblica' : 'La vedono tutti gli utenti: tocca per renderla privata'}">${r.priv ? '🔒 Privata' : '👥 Pubblica'}</button>${st(r)}</div><div class="cm-rb"><p>${esc(r.text)}</p>${repImg(r)}</div>
       ${thread(r, false)}${ans(r)}</div>`;
   // sotto ogni segnalazione si scrive sempre (anche prima della risposta), con un'immagine se serve
   const ans = r => { const has = !!(r.msgs?.length || r.reply), mi = mimg[r.id];
@@ -70,13 +70,14 @@ export function bugHtml({ reports = null, all = null, err = '', sent = false, im
     ${arch.length ? `<details class="cm-arch"><summary>Archiviate · ${arch.length}</summary>${arch.map(one).join('')}</details>` : ''}`;
   const left = reports?.left, few = left != null && left <= 3;
   return `<div class="card"><h3>${ico('fumetto')} Segnala un problema</h3>
-    <form class="cm-form" data-cm-bug><textarea id="cmBugText" rows="4" maxlength="1000" placeholder="Cosa non funziona? Es. «la sincronizzazione si ferma»"></textarea>
+    <form class="cm-form" data-cm-bug><textarea id="cmBugText" rows="4" maxlength="1000" placeholder="Cosa non funziona?"></textarea>
     <input type="file" id="cmBugFile" accept="image/*" hidden><input type="file" id="cmMsgFile" accept="image/*" hidden>
-    <div class="cm-att">${img ? `<span class="cm-prev"><img src="${img}" alt="Immagine allegata"><button type="button" class="cm-x" data-cm-imgdel aria-label="Togli l'immagine">✕</button></span>` : ''}
-      <button type="button" class="cm-btn cm-pick" data-cm-imgpick${busy ? ' disabled' : ''}>${ico('foto')} ${busy ? 'Preparo l\'immagine…' : img ? 'Cambia immagine' : 'Allega un\'immagine'}</button></div>
-    <label class="cm-privck"><input type="checkbox" id="cmBugPriv"><span>🔒 Solo per Matteo</span></label>
-    <div class="cm-fr"><small class="hint">${few ? left ? `Puoi mandarne ancora <b>${left}</b> oggi; per aggiungere qualcosa, rispondi sotto una delle tue.` : 'Per oggi hai mandato tutte le segnalazioni: rispondi sotto una delle tue, o riprova domani.' : `La leggono tutti; a Matteo arrivano anche dispositivo e versione.`}</small><button type="submit" class="primary"${few && !left ? ' disabled' : ''}>Invia</button></div></form>
-    ${err ? `<p class="fr-err">${esc(err)}</p>` : ''}${sent ? '<p class="cm-ok">✓ Inviata: riceverai una notifica quando c\'è una risposta.</p>' : ''}</div>
+    ${img ? `<div class="cm-att"><span class="cm-prev"><img src="${img}" alt="Immagine allegata"><button type="button" class="cm-x" data-cm-imgdel aria-label="Togli l'immagine">✕</button></span></div>` : ''}
+    <div class="cm-fr"><button type="button" class="cm-btn cm-ico" data-cm-imgpick title="Allega un'immagine" aria-label="Allega un'immagine"${busy ? ' disabled' : ''}>${ico('foto')}</button>
+      <button type="button" class="cm-pv${priv ? ' on' : ''}" data-cm-fpriv aria-pressed="${priv}" title="${priv ? 'La vede solo Matteo' : 'La vedono tutti gli utenti'}">${priv ? '🔒 Privata' : '👥 Pubblica'}</button>
+      <button type="submit" class="primary"${few && !left ? ' disabled' : ''}>Invia</button></div></form>
+    ${few ? `<small class="hint cm-help">${left ? `Ancora <b>${left}</b> oggi.` : 'Per oggi basta: rispondi sotto una delle tue.'}</small>` : ''}
+    ${err ? `<p class="fr-err">${esc(err)}</p>` : ''}${sent ? '<p class="cm-ok">✓ Inviata</p>' : ''}</div>
     ${list ? `<div class="card">${list}</div>` : ''}${allHtml(all)}`;
 }
 
