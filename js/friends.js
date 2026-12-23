@@ -1,4 +1,5 @@
 import { ico } from './icons.js';
+import { levelOf } from './readiness.js';
 // Amici: pagina e scheda della Dashboard. Solo disegno (HTML); dati e pulsanti li gestisce l'app.
 // Ogni persona: { id, name, me?, s: valori riassunti, updated }. I valori riassunti (s) li manda ognuno dalla sua app:
 //   week { from, h (secondi), km, up (m), load, n }, wks { from (lunedì), h [secondi], t [TSS] } (ultime 6 settimane; le app vecchie ne mandano 12), ctl, atl, form, fit [fitness degli ultimi 91 giorni], fitTo (giorno),
@@ -28,7 +29,7 @@ const weekOf = p => (p.s?.week?.from === mondayIso() ? p.s.week : null);
 const fmtH = s => { const m = Math.round((s || 0) / 60); return `${Math.floor(m / 60)}h${String(m % 60).padStart(2, '0')}`; };
 const n0 = v => String(Math.round(v || 0)).replace(/\B(?=(\d{3})+$)/g, '.'); // 9.233 anche con 4 cifre
 const sgn = v => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(Math.round(v));
-const readyCol = v => (v >= 70 ? '#1f9d55' : v >= 50 ? '#d98a00' : '#d64545');
+const readyCol = v => levelOf(Math.max(0, +v || 0)).color; // gli stessi colori della Readiness in Dashboard (Pronto, Buono, Attenzione, Recupera)
 const pill = p => (p.s?.ready != null ? `<span class="fr-pill" style="--c:${readyCol(p.s.ready)}" title="Readiness">${Math.round(p.s.ready)}</span>` : `<span class="fr-lock" title="Non condivide come sta">${ico('lucchetto')}</span>`);
 export const METRICS = {
   h: { lbl: 'Ore', val: w => w?.h || 0, fmt: fmtH },

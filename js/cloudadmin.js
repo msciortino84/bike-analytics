@@ -2,6 +2,7 @@
 // Solo lettura: niente si cambia negli account degli altri.
 import { GOAL_TYPES, GOAL_STYLES } from './plan.js';
 import { ico } from './icons.js';
+import { levelOf } from './readiness.js';
 
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const D = 864e5;
@@ -30,7 +31,7 @@ export function usersHtml(users, open = null) {
   return `<div class="ca-h"><span>utente</span><span>ultimo accesso</span><span>sinc.</span><span>accessi 30 gg</span></div>${rows}`;
 }
 
-const readyCol = s => (s >= 70 ? '#1f9d55' : s >= 50 ? '#d98a00' : '#d64545');
+const readyCol = v => levelOf(Math.max(0, +v || 0)).color; // gli stessi colori della Readiness in Dashboard (Pronto, Buono, Attenzione, Recupera)
 // Stato della sincronizzazione in breve: ✓ verde (oggi o ieri), ! arancio (2–6 giorni o errore dopo l'ultima riuscita),
 // ✕ rosso (da una settimana o mai)
 function syncState(d) {
