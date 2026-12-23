@@ -37,21 +37,27 @@ export function accessHtml(list) {
 const repImg = r => (r.img ? `<button type="button" class="cm-thumb" data-cm-img="${r.id}" aria-label="Apri l'immagine"></button>` : '');
 // La conversazione di una segnalazione: i messaggi in fila (dell'amministratore a sinistra con il bordo blu, dell'utente in grigio)
 const thread = (r, adminView) => (r.msgs?.length ? r.msgs : r.reply ? [{ admin: true, at: r.replied, text: r.reply }] : [])
-  .map(m => `<div class="cm-reply${m.admin ? '' : ' me'}"><small>${m.admin ? (adminView ? 'Tu' : 'Risposta') : (adminView ? esc(r.name || 'Utente') : 'Tu')} · ${when(m.at)}</small>${esc(m.text)}</div>`).join('');
-export function bugHtml({ reports = null, err = '', sent = false, img = '', busy = false } = {}) {
+  .map(m => `<div class="cm-reply${m.admin ? '' : ' me'}"><small>${m.admin ? (adminView ? 'Tu' : 'Risposta') : (adminView ? esc(r.name || 'Utente') : 'Tu')} · ${when(m.at)}</small>${esc(m.text || '')}${m.img && m.mid ? `<button type="button" class="cm-thumb" data-cm-img="m${+m.mid}" aria-label="Apri l'immagine"></button>` : ''}</div>`).join('');
+// mimg: immagini scelte per un messaggio, per segnalazione ({ id: dataURL }); mbusy: la segnalazione la cui immagine si sta preparando
+export function bugHtml({ reports = null, err = '', sent = false, img = '', busy = false, mimg = {}, mbusy = null } = {}) {
   const st = r => (r.done ? '<span class="cm-st ok">Risolta</span>' : '<span class="cm-st">Aperta</span>');
   const act = (reports || []).filter(r => !r.arch), arch = (reports || []).filter(r => r.arch);
   const one = r => `<div class="cm-rep${r.done ? ' done' : ''}">
       <div class="cm-rh"><small>${when(r.created)}</small>${st(r)}</div><div class="cm-rb"><p>${esc(r.text)}</p>${repImg(r)}</div>
-      ${thread(r, false)}${(r.msgs?.length || r.reply) ? `<form class="cm-ans" data-cm-msg="${r.id}"><input type="text" maxlength="1000" placeholder="Rispondi…" aria-label="Rispondi"><button type="submit">Invia</button>
-        <button type="button" class="cm-btn" data-cm-udone="${r.id}" data-v="${r.done ? 0 : 1}">${r.done ? 'Riapri' : '✓ Risolto'}</button>${r.done ? `<button type="button" class="cm-btn" data-cm-arch="${r.id}" data-v="${r.arch ? 0 : 1}">${r.arch ? 'Ripristina' : 'Archivia'}</button>` : ''}</form>
-        ${!r.done ? '<small class="hint cm-help">Se è a posto tocca <b>✓ Risolto</b>; altrimenti rispondi qui.</small>' : ''}` : r.done ? `<div class="cm-ans"><button type="button" class="cm-btn" data-cm-arch="${r.id}" data-v="${r.arch ? 0 : 1}">${r.arch ? 'Ripristina' : 'Archivia'}</button></div>` : ''}</div>`;
+      ${thread(r, false)}${ans(r)}</div>`;
+  // sotto ogni segnalazione si scrive sempre (anche prima della risposta), con un'immagine se serve
+  const ans = r => { const has = !!(r.msgs?.length || r.reply), mi = mimg[r.id];
+    return `<form class="cm-ans" data-cm-msg="${r.id}"><input type="text" maxlength="1000" placeholder="${has ? 'Rispondi…' : 'Aggiungi qualcosa…'}" aria-label="${has ? 'Rispondi' : 'Aggiungi un messaggio'}">
+        <button type="button" class="cm-btn cm-mpick" data-cm-mpick="${r.id}" title="Allega un'immagine" aria-label="Allega un'immagine"${mbusy === r.id ? ' disabled' : ''}>${ico('foto')}</button><button type="submit">Invia</button>
+        ${has || r.done ? `<button type="button" class="cm-btn" data-cm-udone="${r.id}" data-v="${r.done ? 0 : 1}">${r.done ? 'Riapri' : '✓ Risolto'}</button>` : ''}${r.done ? `<button type="button" class="cm-btn" data-cm-arch="${r.id}" data-v="${r.arch ? 0 : 1}">${r.arch ? 'Ripristina' : 'Archivia'}</button>` : ''}</form>
+      ${mbusy === r.id ? '<small class="hint cm-help">Preparo l\'immagine…</small>' : mi ? `<div class="cm-att"><span class="cm-prev"><img src="${mi}" alt="Immagine da inviare"><button type="button" class="cm-x" data-cm-mimgdel="${r.id}" aria-label="Togli l'immagine">✕</button></span></div>` : ''}
+      ${r.done ? '' : has ? '<small class="hint cm-help">Se è a posto tocca <b>✓ Risolto</b>; altrimenti rispondi qui.</small>' : '<small class="hint cm-help">Vuoi aggiungere qualcosa? Scrivilo qui, anche con un\'immagine.</small>'}`; };
   const list = reports == null ? '<p class="hint">Caricamento…</p>' : !reports.length ? '' : `${act.length ? `<h3 class="cm-h">Le tue segnalazioni</h3>${act.map(one).join('')}` : ''}
     ${arch.length ? `<details class="cm-arch"><summary>Archiviate · ${arch.length}</summary>${arch.map(one).join('')}</details>` : ''}`;
   const left = reports?.left, few = left != null && left <= 3;
   return `<div class="card"><h3>${ico('fumetto')} Segnala un problema</h3>
     <form class="cm-form" data-cm-bug><textarea id="cmBugText" rows="4" maxlength="1000" placeholder="Cosa non funziona? Es. «la sincronizzazione si ferma»"></textarea>
-    <input type="file" id="cmBugFile" accept="image/*" hidden>
+    <input type="file" id="cmBugFile" accept="image/*" hidden><input type="file" id="cmMsgFile" accept="image/*" hidden>
     <div class="cm-att">${img ? `<span class="cm-prev"><img src="${img}" alt="Immagine allegata"><button type="button" class="cm-x" data-cm-imgdel aria-label="Togli l'immagine">✕</button></span>` : ''}
       <button type="button" class="cm-btn cm-pick" data-cm-imgpick${busy ? ' disabled' : ''}>${ico('foto')} ${busy ? 'Preparo l\'immagine…' : img ? 'Cambia immagine' : 'Allega un\'immagine'}</button></div>
     <div class="cm-fr"><small class="hint">${few ? left ? `Puoi mandarne ancora <b>${left}</b> oggi; per aggiungere qualcosa, rispondi sotto una delle tue.` : 'Per oggi hai mandato tutte le segnalazioni: rispondi sotto una delle tue, o riprova domani.' : `Arriva all'amministratore insieme al dispositivo e alla versione dell'app${img ? ' e all\'immagine' : ''}.`}</small><button type="submit" class="primary"${few && !left ? ' disabled' : ''}>Invia</button></div></form>

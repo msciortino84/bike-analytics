@@ -98,8 +98,9 @@ export const cloudAdminUser = id => api(`/v1/admin/user?id=${encodeURIComponent(
 export const cloudDevices = () => api('/v1/me/devices', { token: read().token }).then(r => ({ devices: r.devices || [], access: r.access || [] }));
 export const cloudDeviceRemove = id => api('/v1/me/devices/remove', { method: 'POST', token: read().token, body: { id } });
 export const cloudReport = (text, version, img) => api('/v1/report', { method: 'POST', token: read().token, body: { text, version, device: cloudDevice(), ...(img ? { img } : {}) } });
-export const cloudReportImg = id => api('/v1/report/img?id=' + encodeURIComponent(id), { token: read().token }).then(r => r.img);
-export const cloudReportMsg = (id, text) => api('/v1/me/report/msg', { method: 'POST', token: read().token, body: { id, text } });
+// id della segnalazione, oppure «m» + id del messaggio per l'immagine allegata a un messaggio
+export const cloudReportImg = id => api('/v1/report/img?' + (String(id)[0] === 'm' ? 'm=' + encodeURIComponent(String(id).slice(1)) : 'id=' + encodeURIComponent(id)), { token: read().token }).then(r => r.img);
+export const cloudReportMsg = (id, text, img = '') => api('/v1/me/report/msg', { method: 'POST', token: read().token, body: img ? { id, text, img } : { id, text } });
 export const cloudReportDone = (id, done) => api('/v1/me/report/done', { method: 'POST', token: read().token, body: { id, done } });
 // l'elenco porta anche quante segnalazioni si possono mandare ancora oggi (left) e il massimo (max)
 export const cloudMyReports = () => api('/v1/me/reports', { token: read().token }).then(r => Object.assign(r.reports || [], { left: r.left, max: r.max }));

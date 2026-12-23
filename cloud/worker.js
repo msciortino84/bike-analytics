@@ -64,6 +64,8 @@ const SCHEMA = [
   // segnalazioni risolte che l'utente ha archiviato (le toglie dal suo elenco; l'amministratore le vede sempre)
   `CREATE TABLE IF NOT EXISTS report_arch (report_id INTEGER PRIMARY KEY)`,
   `CREATE TABLE IF NOT EXISTS report_img (report_id INTEGER PRIMARY KEY, user_id TEXT NOT NULL, data TEXT NOT NULL, done_at INTEGER)`,
+  `CREATE TABLE IF NOT EXISTS msg_img (msg_id INTEGER PRIMARY KEY, report_id INTEGER NOT NULL, user_id TEXT NOT NULL, data TEXT NOT NULL, done_at INTEGER)`,
+  `CREATE INDEX IF NOT EXISTS msg_img_rep ON msg_img (report_id)`,
 ];
 const CODE_ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // senza 0/O, 1/I/L: si leggono e si dettano senza errori
 const MAX_STATS = 16e3; // valori riassunti per gli amici: al massimo 16 kB (con la storia di fitness e mesi)
@@ -119,14 +121,18 @@ function cors(req, env) {
 const json = (data, status, h) => new Response(JSON.stringify(data), { status, headers: { ...h, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' } });
 
 async function body(req) { try { return await req.json(); } catch { return {}; } }
+// immagine allegata (segnalazione o messaggio): data URL JPEG/PNG/WebP, non troppo grande → [img] oppure [null, errore]
+const imgOf = v => { if (v == null || v === '') return [null];
+  if (typeof v !== 'string' || !/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(v)) return [null, [400, { error: 'immagine non valida' }]];
+  return v.length > MAX_IMG ? [null, [413, { error: 'immagine troppo grande' }]] : [v]; };
 
-// Messaggi delle segnalazioni elencate: [{ admin, at, text }] in ordine. Le risposte salvate prima della conversazione
+// Messaggi delle segnalazioni elencate: [{ admin, at, text, mid?, img? }] in ordine (mid e img se il messaggio ha un'immagine). Le risposte salvate prima della conversazione
 // (solo reports.reply) diventano il primo messaggio dell'amministratore. last: chi ha scritto per ultimo ('user' | 'admin').
 async function withMsgs(env, list) {
   if (!list.length) return list;
-  const ids = list.map(r => r.id), { results } = await env.DB.prepare(`SELECT report_id, admin, at, text FROM report_msgs WHERE report_id IN (${ids.map(() => '?').join(',')}) ORDER BY at`).bind(...ids).all();
+  const ids = list.map(r => r.id), { results } = await env.DB.prepare(`SELECT m.id, m.report_id, m.admin, m.at, m.text, EXISTS(SELECT 1 FROM msg_img i WHERE i.msg_id = m.id) AS img FROM report_msgs m WHERE m.report_id IN (${ids.map(() => '?').join(',')}) ORDER BY m.at, m.id`).bind(...ids).all();
   return list.map(r => {
-    let msgs = results.filter(m => m.report_id === r.id).map(({ admin, at, text }) => ({ admin: !!admin, at, text }));
+    let msgs = results.filter(m => m.report_id === r.id).map(({ id, admin, at, text, img }) => (img ? { admin: !!admin, at, text, mid: id, img: 1 } : { admin: !!admin, at, text }));
     if (!msgs.length && r.reply) msgs = [{ admin: true, at: r.replied, text: r.reply }];
     return { ...r, msgs, last: msgs.length ? (msgs[msgs.length - 1].admin ? 'admin' : 'user') : 'user' };
   });
@@ -469,7 +475,7 @@ const routes = {
   'DELETE /v1/me': async (req, env, s) => {
     await env.DB.batch([env.DB.prepare('DELETE FROM pushs WHERE hash IN (SELECT hash FROM sessions WHERE user_id = ?)').bind(s.id),
       env.DB.prepare('DELETE FROM report_msgs WHERE report_id IN (SELECT id FROM reports WHERE user_id = ?)').bind(s.id),
-      env.DB.prepare('DELETE FROM report_arch WHERE report_id IN (SELECT id FROM reports WHERE user_id = ?)').bind(s.id)].concat(['access', 'sessions', 'usage', 'profile', 'diag', 'days', 'codes', 'tries', 'stats', 'push', 'seek', 'seeks', 'hide', 'reports', 'report_img', 'firstuse'].map(t => env.DB.prepare(`DELETE FROM ${t} WHERE user_id = ?`).bind(s.id)))
+      env.DB.prepare('DELETE FROM report_arch WHERE report_id IN (SELECT id FROM reports WHERE user_id = ?)').bind(s.id)].concat(['access', 'sessions', 'usage', 'profile', 'diag', 'days', 'codes', 'tries', 'stats', 'push', 'seek', 'seeks', 'hide', 'reports', 'report_img', 'msg_img', 'firstuse'].map(t => env.DB.prepare(`DELETE FROM ${t} WHERE user_id = ?`).bind(s.id)))
       .concat(env.DB.prepare('DELETE FROM friends WHERE a = ? OR b = ?').bind(s.id, s.id), env.DB.prepare('DELETE FROM fr_sent WHERE a = ? OR b = ?').bind(s.id, s.id), env.DB.prepare('DELETE FROM users WHERE id = ?').bind(s.id)));
     return [200, { ok: true }];
   },
@@ -520,30 +526,31 @@ const routes = {
     if (text.length < 3) return [400, { error: 'scrivi cosa succede' }];
     const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM reports WHERE user_id = ? AND created > ?').bind(s.id, now - DAY).first();
     if (n.n >= MAX_REPORTS) return [429, { error: `al massimo ${MAX_REPORTS} segnalazioni al giorno: puoi rispondere sotto una delle tue, o riprova domani` }];
-    const img = typeof b.img === 'string' && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(b.img) ? b.img : null;
-    if (b.img && !img) return [400, { error: 'immagine non valida' }];
-    if (img && img.length > MAX_IMG) return [413, { error: 'immagine troppo grande' }];
+    const [img, bad] = imgOf(b.img); if (bad) return bad;
     const ins = await env.DB.prepare('INSERT INTO reports (user_id, created, text, device, version) VALUES (?, ?, ?, ?, ?)').bind(s.id, now, text, clip(b.device, 60), clip(b.version, 20)).run();
     if (img) await env.DB.prepare('INSERT INTO report_img (report_id, user_id, data) VALUES (?, ?, ?)').bind(ins.meta.last_row_id, s.id, img).run();
-    later(ctx, env.DB.prepare('DELETE FROM report_img WHERE done_at < ?').bind(now - IMG_KEEP).run());
+    later(ctx, env.DB.batch(['report_img', 'msg_img'].map(t => env.DB.prepare(`DELETE FROM ${t} WHERE done_at < ?`).bind(now - IMG_KEEP))));
     for (const a of adminIds(env)) if (a !== s.id) later(ctx, pushTo(env, a, { title: 'KAIROS · Segnalazione', body: `${nameOf(s)}: ${text.slice(0, 90)}`, tag: 'report', url: './?apri=segnalazioni' }));
     return [200, { ok: true }];
   },
-  // L'utente risponde nella sua segnalazione: { id, text } → la segnalazione torna aperta e l'amministratore riceve la notifica
+  // L'utente scrive nella sua segnalazione (anche prima della risposta): { id, text, img? } → torna aperta e l'amministratore riceve la notifica
   'POST /v1/me/report/msg': async (req, env, s, ctx) => {
     const b = await body(req), id = Math.trunc(+b.id), text = String(b.text || '').trim().slice(0, 1000), now = Date.now();
-    if (text.length < 1) return [400, { error: 'scrivi il messaggio' }];
+    const [img, bad] = imgOf(b.img); if (bad) return bad;
+    if (text.length < 1 && !img) return [400, { error: 'scrivi il messaggio' }];
     const r = await env.DB.prepare('SELECT user_id, reply, replied, (SELECT COUNT(*) FROM report_msgs WHERE report_id = reports.id) AS n FROM reports WHERE id = ?').bind(id).first();
     if (!r || r.user_id !== s.id) return [404, { error: 'segnalazione non trovata' }];
     const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM report_msgs m JOIN reports r ON r.id = m.report_id WHERE r.user_id = ? AND m.admin = 0 AND m.at > ?').bind(s.id, now - DAY).first();
     if (n.n >= 30) return [429, { error: 'troppi messaggi oggi: riprova domani' }];
-    const st = [];
-    if (!r.n && r.reply) st.push(env.DB.prepare('INSERT INTO report_msgs (report_id, admin, at, text) VALUES (?, 1, ?, ?)').bind(id, r.replied || now - 1, r.reply));
-    st.push(env.DB.prepare('INSERT INTO report_msgs (report_id, admin, at, text) VALUES (?, 0, ?, ?)').bind(id, now, text),
-      env.DB.prepare('UPDATE reports SET done = 0 WHERE id = ?').bind(id), env.DB.prepare('UPDATE report_img SET done_at = NULL WHERE report_id = ?').bind(id),
-      env.DB.prepare('DELETE FROM report_arch WHERE report_id = ?').bind(id));
+    if (img) { const k = await env.DB.prepare('SELECT COUNT(*) AS n FROM msg_img i JOIN report_msgs m ON m.id = i.msg_id WHERE i.user_id = ? AND m.at > ?').bind(s.id, now - DAY).first();
+      if (k.n >= 10) return [429, { error: 'troppe immagini oggi: riprova domani' }]; }
+    if (!r.n && r.reply) await env.DB.prepare('INSERT INTO report_msgs (report_id, admin, at, text) VALUES (?, 1, ?, ?)').bind(id, r.replied || now - 1, r.reply).run();
+    const ins = await env.DB.prepare('INSERT INTO report_msgs (report_id, admin, at, text) VALUES (?, 0, ?, ?)').bind(id, now, text).run();
+    const st = [env.DB.prepare('UPDATE reports SET done = 0 WHERE id = ?').bind(id), env.DB.prepare('DELETE FROM report_arch WHERE report_id = ?').bind(id)]
+      .concat(['report_img', 'msg_img'].map(t => env.DB.prepare(`UPDATE ${t} SET done_at = NULL WHERE report_id = ?`).bind(id)));
+    if (img) st.push(env.DB.prepare('INSERT INTO msg_img (msg_id, report_id, user_id, data) VALUES (?, ?, ?, ?)').bind(ins.meta.last_row_id, id, s.id, img));
     await env.DB.batch(st);
-    for (const a of adminIds(env)) if (a !== s.id) later(ctx, pushTo(env, a, { title: 'KAIROS · Segnalazione', body: `${nameOf(s)}: ${text.slice(0, 90)}`, tag: 'report', url: './?apri=segnalazioni' }));
+    for (const a of adminIds(env)) if (a !== s.id) later(ctx, pushTo(env, a, { title: 'KAIROS · Segnalazione', body: `${nameOf(s)}: ${(text || '📷 immagine').slice(0, 90)}`, tag: 'report', url: './?apri=segnalazioni' }));
     return [200, { ok: true }];
   },
   // L'utente segna la sua segnalazione come risolta (o la riapre): { id, done }
@@ -552,7 +559,8 @@ const routes = {
     const r = await env.DB.prepare('SELECT user_id FROM reports WHERE id = ?').bind(id).first();
     if (!r || r.user_id !== s.id) return [404, { error: 'segnalazione non trovata' }];
     await env.DB.batch([env.DB.prepare('UPDATE reports SET done = ? WHERE id = ?').bind(done, id),
-      env.DB.prepare('UPDATE report_img SET done_at = ? WHERE report_id = ?').bind(done ? Date.now() : null, id)]
+      env.DB.prepare('UPDATE report_img SET done_at = ? WHERE report_id = ?').bind(done ? Date.now() : null, id),
+      env.DB.prepare('UPDATE msg_img SET done_at = ? WHERE report_id = ?').bind(done ? Date.now() : null, id)]
       .concat(done ? [] : [env.DB.prepare('DELETE FROM report_arch WHERE report_id = ?').bind(id)]));
     return [200, { ok: true }];
   },
@@ -578,10 +586,10 @@ const routes = {
       ORDER BY r.done, r.created DESC LIMIT 100`).all();
     return [200, { reports: await withMsgs(env, results) }];
   },
-  // L'immagine di una segnalazione (?id=): la vede chi l'ha inviata e l'amministratore
+  // L'immagine di una segnalazione (?id=) o di un suo messaggio (?m=): la vede chi l'ha inviata e l'amministratore
   'GET /v1/report/img': async (req, env, s) => {
-    const id = Math.trunc(+new URL(req.url).searchParams.get('id'));
-    const r = await env.DB.prepare('SELECT user_id, data FROM report_img WHERE report_id = ?').bind(id).first();
+    const q = new URL(req.url).searchParams, m = q.get('m'), id = Math.trunc(+(m ?? q.get('id')));
+    const r = await env.DB.prepare(m != null ? 'SELECT user_id, data FROM msg_img WHERE msg_id = ?' : 'SELECT user_id, data FROM report_img WHERE report_id = ?').bind(id).first();
     if (!r || (r.user_id !== s.id && !canAdmin(env, s))) return [404, { error: 'immagine non trovata' }];
     return [200, { img: r.data }];
   },
@@ -607,7 +615,8 @@ const routes = {
     if (!r) return [404, { error: 'segnalazione non trovata' }];
     const reply = b.reply == null ? null : String(b.reply).trim().slice(0, 1000);
     if (b.done != null) await env.DB.batch([env.DB.prepare('UPDATE reports SET done = ? WHERE id = ?').bind(b.done ? 1 : 0, id),
-      env.DB.prepare('UPDATE report_img SET done_at = ? WHERE report_id = ?').bind(b.done ? Date.now() : null, id)]);
+      env.DB.prepare('UPDATE report_img SET done_at = ? WHERE report_id = ?').bind(b.done ? Date.now() : null, id),
+      env.DB.prepare('UPDATE msg_img SET done_at = ? WHERE report_id = ?').bind(b.done ? Date.now() : null, id)]);
     // { id, reply, edit: true }: corregge il testo dell'ultima risposta dell'amministratore (se è ancora l'ultimo messaggio), senza notifica
     if (b.edit && reply) {
       const last = await env.DB.prepare('SELECT id, admin FROM report_msgs WHERE report_id = ? ORDER BY at DESC, id DESC LIMIT 1').bind(id).first();

@@ -25,7 +25,7 @@ import { barretta } from './barretta.js';
 import { habits, renderHabits, buildPlan, tssRate, setRoad, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange, blockWindow } from './plan.js';
 import { ico } from './icons.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v402.04';
+const APP_VERSION = 'v403';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -609,16 +609,17 @@ function refreshRepTabs() {
   const t = document.querySelector('.tab.active')?.id, box = t && $(t);
   // mentre scrivi (testo o risposta) non si ridisegna nulla
   if (!box || box.contains(document.activeElement) && document.activeElement.matches('input, textarea')) return;
-  if (t === 'tab-cbug' && !bugUi.busy && ![...box.querySelectorAll('.cm-ans input')].some(i => i.value)) drawBug();
+  if (t === 'tab-cbug' && !bugUi.busy && !bugUi.mbusy && !Object.keys(bugUi.mimg).length && ![...box.querySelectorAll('.cm-ans input')].some(i => i.value)) drawBug();
   if (t === 'tab-creports' && ![...box.querySelectorAll('.cm-ans input')].some(i => i.value)) drawReports();
 }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refreshRepTabs(); });
 setInterval(() => { if (document.visibilityState === 'visible') refreshRepTabs(); }, 60e3);
 // Segnala un problema
-const bugUi = { reports: null, err: '', sent: false, img: '', busy: false };
+const bugUi = { reports: null, err: '', sent: false, img: '', busy: false, mimg: {}, mbusy: null, mfor: null };
 async function drawBug(load = true) {
-  const keep = $('cmBugText')?.value || '';
+  const keep = $('cmBugText')?.value || '', ans = new Map([...$('cBug').querySelectorAll('[data-cm-msg] input')].map(i => [i.closest('[data-cm-msg]').dataset.cmMsg, i.value]));
   $('cBug').innerHTML = bugHtml(bugUi); if (keep) $('cmBugText').value = keep; // dopo l'invio il testo è già vuoto
+  $('cBug').querySelectorAll('[data-cm-msg] input').forEach(i => { const v = ans.get(i.closest('[data-cm-msg]').dataset.cmMsg); if (v) i.value = v; }); // i messaggi a metà restano
   fillThumbs($('cBug'));
   if (!load) return;
   try { bugUi.reports = await cloudMyReports(); } catch (e) { bugUi.reports = []; bugUi.err = e.message; }
@@ -628,9 +629,9 @@ $('cBug').addEventListener('submit', async e => {
   const m = e.target.closest('[data-cm-msg]');
   if (m) { // risposta dell'utente nella sua segnalazione: torna aperta e l'amministratore riceve la notifica
     e.preventDefault();
-    const inp = m.querySelector('input'), v = inp.value.trim(); if (!v) return;
-    m.querySelector('button').disabled = true;
-    try { await cloudReportMsg(+m.dataset.cmMsg, v); inp.value = ''; status('Messaggio inviato.'); } catch (er) { status(er.message); m.querySelector('button').disabled = false; return; }
+    const id = m.dataset.cmMsg, inp = m.querySelector('input'), v = inp.value.trim(), im = bugUi.mimg[id] || ''; if (!v && !im) return;
+    const sb = m.querySelector('button[type=submit]'); sb.disabled = true;
+    try { await cloudReportMsg(+id, v, im); inp.value = ''; delete bugUi.mimg[id]; status('Messaggio inviato.'); } catch (er) { status(er.message); sb.disabled = false; return; }
     drawBug(); return;
   }
   if (!e.target.matches('[data-cm-bug]')) return;
@@ -665,6 +666,8 @@ function shrinkImg(file) {
 $('cBug').addEventListener('click', e => {
   if (e.target.closest('[data-cm-imgpick]')) $('cmBugFile').click();
   else if (e.target.closest('[data-cm-imgdel]')) { bugUi.img = ''; drawBug(false); }
+  else if (e.target.closest('[data-cm-mpick]')) { bugUi.mfor = e.target.closest('[data-cm-mpick]').dataset.cmMpick; $('cmMsgFile').click(); } // immagine per un messaggio
+  else if (e.target.closest('[data-cm-mimgdel]')) { delete bugUi.mimg[e.target.closest('[data-cm-mimgdel]').dataset.cmMimgdel]; drawBug(false); }
   else if (e.target.closest('[data-cm-arch]')) { // l'utente archivia (o ripristina) una segnalazione risolta
     const b = e.target.closest('[data-cm-arch]'); b.disabled = true;
     cloudReportArch(+b.dataset.cmArch, b.dataset.v === '1').then(() => drawBug(), er => { status(er.message); b.disabled = false; });
@@ -674,6 +677,11 @@ $('cBug').addEventListener('click', e => {
   }
 });
 $('cBug').addEventListener('change', async e => {
+  if (e.target.id === 'cmMsgFile' && e.target.files[0] && bugUi.mfor) {
+    const id = bugUi.mfor; bugUi.mbusy = id; drawBug(false);
+    try { bugUi.mimg[id] = await shrinkImg(e.target.files[0]); } catch (er) { status(er.message); }
+    bugUi.mbusy = null; drawBug(false); return;
+  }
   if (e.target.id !== 'cmBugFile' || !e.target.files[0]) return;
   bugUi.busy = true; bugUi.err = ''; bugUi.sent = false; drawBug(false);
   try { bugUi.img = await shrinkImg(e.target.files[0]); } catch (er) { bugUi.err = er.message; }
