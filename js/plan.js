@@ -1472,7 +1472,7 @@ export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = 
   // Modifiche dell'utente: "non posso" toglie il giorno (il piano si ridistribuisce), "esco" lo aggiunge, un tipo scelto resta
   use = use.filter(d => !d.edit?.skip && d.edit?.kind !== 'rest');
   for (const d of free) if (!d.edit?.skip && (d.edit?.add || (d.edit?.kind && d.edit.kind !== 'rest')) && !use.includes(d)) use.push(d);
-  for (const d of use) if (d.edit?.kind) d.kind = d.edit.kind;
+  for (const d of use) if (d.edit?.kind) { d.kind = d.edit.kind; if (d.edit.recall) d.recall = true; } // un richiamo spostato o bloccato resta un richiamo
   for (const d of free) if (d.edit?.skip) d.why = 'non disponibile';
   // Feste in cui di solito non esci: niente allenamento (salvo che tu l'abbia aggiunto); il carico va sugli altri giorni
   const hol = ref ? ref.hol : holidayHabits(acts);
@@ -1608,9 +1608,12 @@ export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = 
     Object.assign(lightDay, { kind, light: true, why: road ? 'leggero: soglia e VO2max sono sui rulli' : 'terzo specifico, breve: settimana di carico', q: { variant: 'steady', ...(road ? { sets: 2, work: kind === 'tempo' ? 20 : 15 } : progression(kind, 'steady', 0, P.type)) }, ...(road ? { roadQ: true } : {}) });
     chosen.add(kind);
   }
+  const rk = plan.filter(d => d.state === 'free' && d.recall && !best.includes(d)).map(d => d.kind); // tipi dei richiami già fissati
   for (const d of best.filter(x => x !== lightDay).sort((a, b) => a.date - b.date)) {
     if (inDeload && dlEasy) { d.kind = 'endurance'; d.why = 'scarico tutto facile: fondo in Z2'; continue; } // scelta nella scheda Obiettivo
-    if (inDeload) { d.kind = ['sweetspot', 'tempo'][si++ % 2]; d.recall = true; d.why = 'richiamo leggero (scarico): 2×5′ a ritmo per non perdere brillantezza'; continue; }
+    if (inDeload) { // richiami alternati, contando anche quelli già fissati (spostati, bloccati) della settimana
+      const base = ['sweetspot', 'tempo'][si++ % 2], other = base === 'tempo' ? 'sweetspot' : 'tempo', n = k => rk.filter(x => x === k).length;
+      d.kind = n(base) <= n(other) ? base : other; rk.push(d.kind); d.recall = true; d.why = 'richiamo leggero (scarico): 2×5′ a ritmo per non perdere brillantezza'; continue; }
     const [kind, variant, extra] = sessions[si++ % sessions.length];
     d.kind = kind; chosen.add(kind);
     d.q = { variant, ...progression(kind, variant, posQ, P.type, rounds), ...(extra || {}) };
