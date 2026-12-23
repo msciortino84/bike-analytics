@@ -1730,6 +1730,10 @@ body.nav-mini #mainNav button { position: relative; }
 .cm-pv.on { color: var(--text); border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
 [data-cm-bug] .cm-fr { justify-content: flex-start; }
 [data-cm-bug] .cm-fr .primary { margin-left: auto; }
+.cs-nick { display: flex; gap: 8px; margin: 2px 0 6px; }
+.cs-nick input { flex: 1; min-width: 0; font: inherit; font-size: 16px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--text); }
+.cs-nick button { margin: 0; flex: none; }
+.ca-nk { font-weight: 500; color: var(--muted); }
 .cm-ico { display: inline-flex; align-items: center; padding: 7px 10px; }
 .cm-ico .ki { width: 20px; height: 20px; }
 .cm-fr .cm-pv { font-size: 13px; padding: 6px 12px; }

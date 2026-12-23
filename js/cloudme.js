@@ -38,16 +38,16 @@ const repImg = r => (r.img ? `<button type="button" class="cm-thumb" data-cm-img
 // La conversazione di una segnalazione: i messaggi in fila (dell'amministratore a sinistra con il bordo blu, dell'utente in grigio)
 // adminView: true (amministratore), false (le mie), 'all' (di un altro utente, in sola lettura)
 const thread = (r, adminView) => (r.msgs?.length ? r.msgs : r.reply ? [{ admin: true, at: r.replied, text: r.reply }] : [])
-  .map(m => `<div class="cm-reply${m.admin ? '' : ' me'}"><small>${m.admin ? (adminView === true ? 'Tu' : 'Risposta') : (adminView === 'all' ? esc(nick(r.name)) : adminView ? esc(r.name || 'Utente') : 'Tu')} · ${when(m.at)}</small>${esc(m.text || '')}${m.img && m.mid ? `<button type="button" class="cm-thumb" data-cm-img="m${+m.mid}" aria-label="Apri l'immagine"></button>` : ''}</div>`).join('');
+  .map(m => `<div class="cm-reply${m.admin ? '' : ' me'}"><small>${m.admin ? (adminView === true ? 'Tu' : 'Risposta') : (adminView === 'all' ? esc(nick(r.name, r.nk)) : adminView ? esc(r.name || 'Utente') : 'Tu')} · ${when(m.at)}</small>${esc(m.text || '')}${m.img && m.mid ? `<button type="button" class="cm-thumb" data-cm-img="m${+m.mid}" aria-label="Apri l'immagine"></button>` : ''}</div>`).join('');
 // mimg: immagini scelte per un messaggio, per segnalazione ({ id: dataURL }); mbusy: la segnalazione la cui immagine si sta preparando
 // nome e iniziale del cognome, come fra amici
-const nick = n => { const w = String(n || 'Utente').trim().split(/\s+/); return w.length > 1 ? `${w[0]} ${w[w.length - 1][0].toUpperCase()}.` : w[0]; };
+const nick = (n, nk) => { if (nk) return String(n || 'Utente'); const w = String(n || 'Utente').trim().split(/\s+/); return w.length > 1 ? `${w[0]} ${w[w.length - 1][0].toUpperCase()}.` : w[0]; };
 // Le segnalazioni degli altri utenti, in sola lettura: prima le aperte, le risolte chiuse sotto
 function allHtml(all) {
   if (all == null) return '';
   if (!all.length) return `<div class="card"><h3 class="cm-h">${ico('amici')} Segnalazioni degli altri</h3><p class="hint">Nessuna, per ora.</p></div>`;
   const one = r => `<div class="cm-rep ro${r.done ? ' done' : ''}">
-      <div class="cm-rh"><b>${esc(nick(r.name))}</b><small>${when(r.created)}</small>${r.done ? '<span class="cm-st ok">Risolta</span>' : '<span class="cm-st">Aperta</span>'}</div>
+      <div class="cm-rh"><b>${esc(nick(r.name, r.nk))}</b><small>${when(r.created)}</small>${r.done ? '<span class="cm-st ok">Risolta</span>' : '<span class="cm-st">Aperta</span>'}</div>
       <div class="cm-rb"><p>${esc(r.text)}</p>${repImg(r)}</div>${thread(r, 'all')}</div>`;
   const open = all.filter(r => !r.done), done = all.filter(r => r.done);
   return `<div class="card"><h3 class="cm-h">${ico('amici')} Segnalazioni degli altri</h3>
@@ -160,8 +160,10 @@ function friendViewHtml(o) {
   ];
   return `<dl class="ca-dl cs-view">${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>`;
 }
-export function sharePageHtml({ share, findable, admin = false, hz = false, preview = null, open = false }) {
-  return `<div class="card"><h3>${ico('amici')} Con gli amici</h3><p class="hint cs-intro">Vale per tutti i tuoi amici.</p>
+export function sharePageHtml({ share, findable, admin = false, hz = false, preview = null, open = false, nick = '', real = '' }) {
+  return `<div class="card"><h3>${ico('utente')} Il tuo nome</h3><form class="cs-nick" data-sh-nick><input type="text" maxlength="20" value="${esc(nick)}" placeholder="${esc(real || 'Il tuo nome')}" aria-label="Il tuo nome per gli amici"><button type="submit">Salva</button></form>
+      <small class="hint">Lo vedono gli amici. Vuoto: quello di intervals.icu.</small></div>
+    <div class="card"><h3>${ico('amici')} Con gli amici</h3><p class="hint cs-intro">Vale per tutti i tuoi amici.</p>
       ${SHARE.map(([k, t, sm]) => sw(`data-sh="${k}"`, share[k], t, sm) + (k === 'rides' && share.rides ? `<div class="cs-sub">${sw('data-sh="rname"', share.rname, 'Mostra il nome delle uscite', 'Senza nome: «All\'aperto» o «Rulli»')}</div>` : '')).join('')}
       <button type="button" class="linkbtn cs-prev" data-sh-prev aria-expanded="${open}">${open ? 'Chiudi l\'anteprima' : 'Vedi come ti vede un amico ›'}</button>
       ${open ? `<div class="cs-box">${friendViewHtml(preview)}<p class="hint">Si aggiorna su ogni dispositivo dei tuoi amici alla loro prossima apertura di KAIROS.</p></div>` : ''}</div>

@@ -137,7 +137,7 @@ export async function cloudFriends() {
   const st = read();
   if (!cloudOn() || !st.token) return null;
   const r = await api('/v1/friends', { token: st.token });
-  const c = { at: Date.now(), code: r.code, friends: r.friends || [], findable: !!r.findable };
+  const c = { at: Date.now(), code: r.code, friends: r.friends || [], findable: !!r.findable, nick: r.nick || '' };
   try { localStorage.setItem(FR, JSON.stringify(c)); } catch { /* ok */ }
   return c;
 }
@@ -147,6 +147,12 @@ export const cloudFriendAddId = id => api('/v1/friends/add', { method: 'POST', t
 // Cerca per nome tra chi usa KAIROS e si fa trovare; «Fammi trovare» (sì / no)
 export const cloudPeopleList = (off = 0) => api(`/v1/people/list?off=${off}`, { token: read().token }).then(r => ({ people: r.people || [], more: !!r.more }));
 export const cloudPeople = q => api(`/v1/people?q=${encodeURIComponent(q)}`, { token: read().token }).then(r => r.people || []);
+// il nome per amici e utenti KAIROS (vuoto: quello di intervals.icu)
+export async function cloudNick(nick) {
+  const r = await api('/v1/me/nick', { method: 'POST', token: read().token, body: { nick } });
+  const c = friendsCached(); if (c) try { localStorage.setItem(FR, JSON.stringify({ ...c, nick: r.nick })); } catch { /* ok */ }
+  return r.nick;
+}
 export async function cloudFindable(on) {
   await api('/v1/findable', { method: 'POST', token: read().token, body: { on: !!on } });
   const c = friendsCached(); if (c) try { localStorage.setItem(FR, JSON.stringify({ ...c, findable: !!on })); } catch { /* ok */ }

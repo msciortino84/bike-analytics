@@ -14,7 +14,7 @@ import { renderAnalysis, goalCard, powerCurveCard, fitCP } from './analysis.js';
 import { drawRideAnalysis } from './rideana.js';
 import { roadFactor } from './road.js';
 import { cloudDevice, cloudCountMany, cloudReady, cloudOn, cloudUser, cloudHello, cloudForget, cloudSetOff, cloudDeleteMe, cloudCount, cloudAdminUsers, cloudAdminUser, cloudDaily, cloudHealth, setCloudHealth,
-  friendsCached, cloudFriends, cloudFriendAdd, cloudFriendAddId, cloudPeople, cloudPeopleList, cloudFindable, cloudFriendAccept, cloudFriendRemove, frShare, setFrShare, cloudStats,
+  friendsCached, cloudFriends, cloudFriendAdd, cloudFriendAddId, cloudPeople, cloudPeopleList, cloudFindable, cloudNick, cloudFriendAccept, cloudFriendRemove, frShare, setFrShare, cloudStats,
   pushSupported, pushOn, cloudPushOn, cloudPushOff, cloudPushTest, cloudPushCheck,
   cloudDevices, cloudDeviceRemove, cloudReport, cloudAllReports, cloudReportPriv, cloudReportImg, cloudReportMsg, safeData, cloudReportDone, cloudReportArch, cloudMyReports, cloudAdminReports, cloudAdminReport, cloudAgentKey, cloudAgentKeySet } from './cloud.js';
 import { setFrChartW, friendsOffHtml, friendsCardHtml, friendsPageHtml, findResHtml, mondayIso, frCodeFormat, bindFrCharts, frOrder, frFolded } from './friends.js';
@@ -25,7 +25,7 @@ import { barretta } from './barretta.js';
 import { habits, renderHabits, buildPlan, tssRate, setRoad, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange, blockWindow } from './plan.js';
 import { ico } from './icons.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v404.01';
+const APP_VERSION = 'v404.02';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -525,9 +525,15 @@ const shUi = { open: false };
 function drawShare() {
   if (!document.querySelector('#tab-cshare.active')) return;
   if (!friendsCached() && cloudUser()) refreshFriends(true).then(() => { if (friendsCached()) drawShare(); });
-  $('cShare').innerHTML = sharePageHtml({ share: frShare(), findable: friendsCached() ? !!friendsCached().findable : true, admin: !!cloudUser()?.admin, hz: cloudHealth() === '1', preview: frMe ? frSend(frMe) : null, open: shUi.open });
+  $('cShare').innerHTML = sharePageHtml({ share: frShare(), findable: friendsCached() ? !!friendsCached().findable : true, admin: !!cloudUser()?.admin, hz: cloudHealth() === '1', preview: frMe ? frSend(frMe) : null, open: shUi.open, nick: friendsCached()?.nick || '', real: cloudUser()?.name || '' });
 }
 $('cShare').onclick = e => { if (e.target.closest('[data-sh-prev]')) { shUi.open = !shUi.open; drawShare(); } };
+$('cShare').addEventListener('submit', async e => { // il nome per gli amici
+  if (!e.target.matches('[data-sh-nick]')) return;
+  e.preventDefault(); const i = e.target.querySelector('input'), b = e.target.querySelector('button'); b.disabled = true;
+  try { const n = await cloudNick(i.value); status(n ? `Gli amici ora ti vedono come «${n}».` : 'Gli amici ti vedono col nome di intervals.icu.'); drawShare(); refreshFriends(true); }
+  catch (er) { status(`Nome non salvato: ${er.message}`); b.disabled = false; }
+});
 $('cShare').addEventListener('change', async e => {
   const t = e.target;
   if (t.dataset.sh) {

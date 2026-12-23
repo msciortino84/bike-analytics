@@ -26,7 +26,7 @@ export function usersHtml(users, open = null) {
   if (!users.length) return '<p class="hint">Ancora nessun utente.</p>';
   const rows = users.map(u => { const sy = syncState(u.diag);
     return `<button type="button" class="ca-u${open === u.id ? ' on' : ''}" data-cu="${esc(u.id)}">
-      <span class="ca-n"><b>${u.ready != null ? `<i class="ca-dot" style="--c:${readyCol(u.ready)}" title="Readiness">${Math.round(u.ready)}</i>` : ''}${esc(u.name || u.id)}</b><small>${esc(u.device || '')}${u.version ? ` · ${esc(u.version)}` : ''}</small></span>
+      <span class="ca-n"><b>${u.ready != null ? `<i class="ca-dot" style="--c:${readyCol(u.ready)}" title="Readiness">${Math.round(u.ready)}</i>` : ''}${esc(u.name || u.id)}${u.nick ? ` <small class="ca-nk">«${esc(u.nick)}»</small>` : ''}</b><small>${esc(u.device || '')}${u.version ? ` · ${esc(u.version)}` : ''}</small></span>
       <span class="ca-w">${when(u.last_seen)}</span><span class="ca-s" style="--c:${sy.c}" title="${esc(sy.t)}">${sy.i}</span><span class="ca-c">${u.n30 || 0}</span></button><div class="ca-det" data-cd="${esc(u.id)}"${open === u.id ? '' : ' hidden'}></div>`; }).join('');
   return `<div class="ca-h"><span>utente</span><span>ultimo accesso</span><span>sinc.</span><span>accessi 30 gg</span></div>${rows}`;
 }

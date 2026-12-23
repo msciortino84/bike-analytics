@@ -68,7 +68,10 @@ const SCHEMA = [
   `CREATE INDEX IF NOT EXISTS msg_img_rep ON msg_img (report_id)`,
   // segnalazioni «Solo per Matteo»: le altre le leggono tutti gli utenti (testo, immagini e risposte)
   `CREATE TABLE IF NOT EXISTS report_priv (report_id INTEGER PRIMARY KEY)`,
+  // nome scelto dall'utente per amici e utenti KAIROS (vuoto: quello di intervals.icu)
+  `CREATE TABLE IF NOT EXISTS nick (user_id TEXT PRIMARY KEY, name TEXT NOT NULL)`,
 ];
+const NK = a => `(SELECT name FROM nick WHERE user_id = ${a}.id)`; // il nickname di un utente, in una query su users
 const CODE_ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // senza 0/O, 1/I/L: si leggono e si dettano senza errori
 const MAX_STATS = 16e3; // valori riassunti per gli amici: al massimo 16 kB (con la storia di fitness e mesi)
 const MAX_FRIENDS = 50;
@@ -156,10 +159,10 @@ async function session(req, env) {
   const m = (req.headers.get('Authorization') || '').match(/^Bearer\s+(\S{20,})$/);
   if (!m) return null;
   const hash = await sha(m[1]);
-  const s = await env.DB.prepare('SELECT s.hash, s.user_id, s.last_seen, u.name FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.hash = ?').bind(hash).first();
+  const s = await env.DB.prepare(`SELECT s.hash, s.user_id, s.last_seen, u.name, ${NK('u')} AS nk FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.hash = ?`).bind(hash).first();
   if (!s) return null;
   if (Date.now() - s.last_seen > SESSION_DAYS * DAY) { await env.DB.prepare('DELETE FROM sessions WHERE hash = ?').bind(hash).run(); return null; }
-  return { hash, id: s.user_id, name: s.name };
+  return { hash, id: s.user_id, name: s.name, nick: s.nk || '' };
 }
 
 // Un accesso: nuovo se dall'ultimo dello stesso dispositivo è passata mezz'ora, altrimenti si aggiorna quello
@@ -272,7 +275,7 @@ async function pushTo(env, userId, msg) {
 }
 // la notifica parte dopo la risposta all'app (non la fa aspettare)
 const later = (ctx, p) => (ctx?.waitUntil ? ctx.waitUntil(p.catch(() => {})) : p.catch(() => {}));
-const nameOf = s => s.name || 'Un ciclista';
+const nameOf = s => s.nick || s.name || 'Un ciclista';
 
 // Gli atleti che segui o alleni su intervals.icu (con l'accesso dell'app, usato solo per questa richiesta e non salvato)
 const routes = {
@@ -314,7 +317,7 @@ const routes = {
     if (st.length) await env.DB.batch(st);
     // da quando usa KAIROS e quante volte l'ha aperta (per «Il mio cloud»)
     const me = await env.DB.prepare('SELECT MIN(u.created, COALESCE((SELECT at FROM firstuse WHERE user_id = u.id), u.created)) AS since, (SELECT COUNT(*) FROM access WHERE user_id = u.id) AS n FROM users u WHERE u.id = ?').bind(s.id).first();
-    return [200, { user: { id: s.id, name: s.name, admin: isAdmin(env, s.id), since: me?.since || null, n: me?.n || 0 } }];
+    return [200, { user: { id: s.id, name: s.name, nick: s.nick || '', admin: isAdmin(env, s.id), since: me?.since || null, n: me?.n || 0 } }];
   },
   // Valori del giorno e stato della sincronizzazione: { days: [{ day, ctl, atl, ready, hrv, rhr, sleep }], health, diag }
   // health falso: Readiness, HRV, FC a riposo e sonno non si salvano e quelli già salvati si cancellano
@@ -337,15 +340,25 @@ const routes = {
   // Amici: il mio codice, gli amici (con i loro valori riassunti) e le richieste in arrivo e in uscita
   'GET /v1/friends': async (req, env, s) => {
     const code = await myCode(env, s.id);
-    const { results } = await env.DB.prepare(`SELECT f.a, f.b, f.status, f.created, u.id, u.name, st.updated, st.data FROM friends f
+    const { results } = await env.DB.prepare(`SELECT f.a, f.b, f.status, f.created, u.id, u.name, ${NK('u')} AS nk, st.updated, st.data FROM friends f
         JOIN users u ON u.id = CASE WHEN f.a = ? THEN f.b ELSE f.a END
         LEFT JOIN stats st ON st.user_id = u.id AND f.status = 'ok'
       WHERE f.a = ? OR f.b = ?`).bind(s.id, s.id, s.id).all();
     const parse = t => { try { return safe(JSON.parse(t)); } catch { return null; } };
-    const friends = results.map(r => ({ id: r.id, name: r.name, state: r.status === 'ok' ? 'ok' : r.a === s.id ? 'out' : 'in', since: r.created,
+    const friends = results.map(r => ({ id: r.id, name: r.nk || r.name, ...(r.nk ? { nk: 1 } : {}), state: r.status === 'ok' ? 'ok' : r.a === s.id ? 'out' : 'in', since: r.created,
       ...(r.status === 'ok' && r.data ? { stats: { updated: r.updated, data: parse(r.data) } } : {}) }));
     const hid = await env.DB.prepare('SELECT 1 AS y FROM hide WHERE user_id = ?').bind(s.id).first();
-    return [200, { code: code.slice(0, 3) + '-' + code.slice(3), friends, findable: !hid }];
+    return [200, { code: code.slice(0, 3) + '-' + code.slice(3), friends, findable: !hid, nick: s.nick || '' }];
+  },
+  // Il nome per amici e utenti KAIROS: { nick } (2–20 caratteri; vuoto = quello di intervals.icu). Mai uguale al nome di un altro.
+  'POST /v1/me/nick': async (req, env, s) => {
+    const n = String((await body(req)).nick ?? '').replace(/[\p{C}<>"]/gu, '').replace(/\s+/g, ' ').trim();
+    if (!n) { await env.DB.prepare('DELETE FROM nick WHERE user_id = ?').bind(s.id).run(); return [200, { nick: '' }]; }
+    if ([...n].length < 2 || [...n].length > 20) return [400, { error: 'da 2 a 20 caratteri' }];
+    const taken = await env.DB.prepare('SELECT 1 AS y FROM users u WHERE u.id != ? AND (lower(u.name) = lower(?) OR lower(COALESCE((SELECT name FROM nick WHERE user_id = u.id), \'\')) = lower(?))').bind(s.id, n, n).first();
+    if (taken) return [409, { error: 'questo nome lo usa già un altro utente' }];
+    await env.DB.prepare('INSERT INTO nick (user_id, name) VALUES (?, ?) ON CONFLICT(user_id) DO UPDATE SET name = excluded.name').bind(s.id, n).run();
+    return [200, { nick: n }];
   },
   // Fammi trovare per nome (sì / no)
   'POST /v1/findable': async (req, env, s) => {
@@ -366,11 +379,11 @@ const routes = {
     const pats = [...new Set([qc, qc.slice(0, 3), qc.length > 3 ? qc.slice(1) : '', ...qa].filter(x => x.length >= 2))].slice(0, 5);
     if (!pats.length) return [200, { people: [] }];
     const esc = x => '%' + x.replace(/[\\%_]/g, c => '\\' + c) + '%';
-    const { results: rows } = await env.DB.prepare(`SELECT u.id, u.name, f.a, f.status FROM users u
+    const { results: rows } = await env.DB.prepare(`SELECT u.id, u.name, ${NK('u')} AS nk, f.a, f.status FROM users u
         LEFT JOIN friends f ON (f.a = ? AND f.b = u.id) OR (f.b = ? AND f.a = u.id)
-      WHERE u.id != ? AND u.id NOT IN (SELECT user_id FROM hide) AND (${pats.map(() => "u.name LIKE ? ESCAPE '\\'").join(' OR ')}) ORDER BY u.name LIMIT 300`).bind(s.id, s.id, s.id, ...pats.map(esc)).all();
-    const results = rows.filter(r => nameMatch(r.name, q)).slice(0, 10);
-    return [200, { people: results.map(r => ({ id: r.id, name: r.name, state: !r.status ? null : r.status === 'ok' ? 'ok' : r.a === s.id ? 'out' : 'in' })) }];
+      WHERE u.id != ? AND u.id NOT IN (SELECT user_id FROM hide) AND (${pats.map(() => `u.name LIKE ? ESCAPE '\\' OR ${NK('u')} LIKE ? ESCAPE '\\'`).join(' OR ')}) ORDER BY u.name LIMIT 300`).bind(s.id, s.id, s.id, ...pats.flatMap(x => [esc(x), esc(x)])).all();
+    const results = rows.filter(r => nameMatch(r.name, q) || (r.nk && nameMatch(r.nk, q))).slice(0, 10);
+    return [200, { people: results.map(r => ({ id: r.id, name: r.nk || r.name, ...(r.nk ? { nk: 1 } : {}), state: !r.status ? null : r.status === 'ok' ? 'ok' : r.a === s.id ? 'out' : 'in' })) }];
   },
   // Elenco (dopo «Invita»): chi si fa trovare, 10 alla volta (?off=0, 10, 20…), prima chi ha usato KAIROS più di
   // recente; senza me, i miei amici e chi ha già una richiesta con me. Solo id e nome, mai quando era attivo.
@@ -380,11 +393,11 @@ const routes = {
     const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM seeks WHERE user_id = ? AND at > ?').bind(s.id, now - 600e3).first();
     if (n.n >= MAX_SEEKS) return [429, { error: 'troppe ricerche: riprova tra qualche minuto' }];
     await env.DB.batch([env.DB.prepare('INSERT INTO seeks (user_id, at) VALUES (?, ?)').bind(s.id, now), env.DB.prepare('DELETE FROM seeks WHERE at < ?').bind(now - 600e3)]);
-    const { results: rows } = await env.DB.prepare(`SELECT u.id, u.name FROM users u
+    const { results: rows } = await env.DB.prepare(`SELECT u.id, u.name, ${NK('u')} AS nk FROM users u
       WHERE u.id != ? AND u.id NOT IN (SELECT user_id FROM hide) AND COALESCE(u.name, '') != ''
         AND NOT EXISTS (SELECT 1 FROM friends f WHERE (f.a = ? AND f.b = u.id) OR (f.b = ? AND f.a = u.id))
       ORDER BY COALESCE(u.last_seen, u.created) DESC, u.id LIMIT 11 OFFSET ?`).bind(s.id, s.id, s.id, off).all();
-    return [200, { people: rows.slice(0, 10).map(r => ({ id: r.id, name: r.name, state: null })), more: rows.length > 10 && off + 10 <= 200 }];
+    return [200, { people: rows.slice(0, 10).map(r => ({ id: r.id, name: r.nk || r.name, ...(r.nk ? { nk: 1 } : {}), state: null })), more: rows.length > 10 && off + 10 <= 200 }];
   },
   // Richiesta di amicizia col codice dell'altro: { code }. Se l'altro aveva già chiesto a me, diventiamo amici subito.
   'POST /v1/friends/add': async (req, env, s, ctx) => {
@@ -409,7 +422,7 @@ const routes = {
     const o = t.user_id;
     if (o === s.id) return [400, { error: 'è il tuo codice' }];
     const rel = await env.DB.prepare('SELECT a, b, status FROM friends WHERE (a = ? AND b = ?) OR (a = ? AND b = ?)').bind(s.id, o, o, s.id).first();
-    const who = await env.DB.prepare('SELECT id, name FROM users WHERE id = ?').bind(o).first();
+    const who = await env.DB.prepare(`SELECT u.id, COALESCE(${NK('u')}, u.name) AS name FROM users u WHERE u.id = ?`).bind(o).first();
     if (rel?.status === 'ok') return [200, { state: 'ok', friend: who }];
     if (rel && rel.a === o) {
       await env.DB.prepare("UPDATE friends SET status = 'ok' WHERE a = ? AND b = ?").bind(o, s.id).run();
@@ -484,7 +497,7 @@ const routes = {
     await env.DB.batch([env.DB.prepare('DELETE FROM pushs WHERE hash IN (SELECT hash FROM sessions WHERE user_id = ?)').bind(s.id),
       env.DB.prepare('DELETE FROM report_msgs WHERE report_id IN (SELECT id FROM reports WHERE user_id = ?)').bind(s.id),
       env.DB.prepare('DELETE FROM report_arch WHERE report_id IN (SELECT id FROM reports WHERE user_id = ?)').bind(s.id),
-      env.DB.prepare('DELETE FROM report_priv WHERE report_id IN (SELECT id FROM reports WHERE user_id = ?)').bind(s.id)].concat(['access', 'sessions', 'usage', 'profile', 'diag', 'days', 'codes', 'tries', 'stats', 'push', 'seek', 'seeks', 'hide', 'reports', 'report_img', 'msg_img', 'firstuse'].map(t => env.DB.prepare(`DELETE FROM ${t} WHERE user_id = ?`).bind(s.id)))
+      env.DB.prepare('DELETE FROM report_priv WHERE report_id IN (SELECT id FROM reports WHERE user_id = ?)').bind(s.id)].concat(['access', 'sessions', 'usage', 'profile', 'diag', 'days', 'codes', 'tries', 'stats', 'push', 'seek', 'seeks', 'hide', 'reports', 'report_img', 'msg_img', 'firstuse', 'nick'].map(t => env.DB.prepare(`DELETE FROM ${t} WHERE user_id = ?`).bind(s.id)))
       .concat(env.DB.prepare('DELETE FROM friends WHERE a = ? OR b = ?').bind(s.id, s.id), env.DB.prepare('DELETE FROM fr_sent WHERE a = ? OR b = ?').bind(s.id, s.id), env.DB.prepare('DELETE FROM users WHERE id = ?').bind(s.id)));
     return [200, { ok: true }];
   },
@@ -492,7 +505,7 @@ const routes = {
   'GET /v1/admin/users': async (req, env, s) => {
     if (!isAdmin(env, s.id)) return [403, { error: 'solo amministratori' }];
     const since = Date.now() - 30 * DAY;
-    const { results } = await env.DB.prepare(`SELECT u.id, u.name, u.created, u.last_seen,
+    const { results } = await env.DB.prepare(`SELECT u.id, u.name, ${NK('u')} AS nick, u.created, u.last_seen,
         (SELECT COUNT(*) FROM access a WHERE a.user_id = u.id AND a.at >= ?) AS n30,
         (SELECT COUNT(*) FROM sessions x WHERE x.user_id = u.id) AS devices,
         (SELECT version FROM access a WHERE a.user_id = u.id ORDER BY at DESC LIMIT 1) AS version,
@@ -593,7 +606,7 @@ const routes = {
   },
   // Le segnalazioni degli altri utenti, in sola lettura (non quelle «Solo per Matteo»): prima le aperte
   'GET /v1/reports/all': async (req, env, s) => {
-    const { results } = await env.DB.prepare(`SELECT r.id, u.name, r.created, r.text, r.done, r.reply, r.replied, EXISTS(SELECT 1 FROM report_img i WHERE i.report_id = r.id) AS img FROM reports r LEFT JOIN users u ON u.id = r.user_id
+    const { results } = await env.DB.prepare(`SELECT r.id, COALESCE(${NK('u')}, u.name) AS name, ${NK('u')} IS NOT NULL AS nk, r.created, r.text, r.done, r.reply, r.replied, EXISTS(SELECT 1 FROM report_img i WHERE i.report_id = r.id) AS img FROM reports r LEFT JOIN users u ON u.id = r.user_id
       WHERE r.user_id != ? AND NOT EXISTS(SELECT 1 FROM report_priv p WHERE p.report_id = r.id) ORDER BY r.done, r.created DESC LIMIT 100`).bind(s.id).all();
     return [200, { reports: await withMsgs(env, results) }];
   },

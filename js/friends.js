@@ -19,7 +19,7 @@ export const frColor = p => (p.me ? ME_COL : colOf.get(p.id) || COLS[hash(p.id) 
 const pickHtml = (friends, sel) => `<div class="fr-pick"><span class="fr-chip me on" style="--c:${ME_COL}">Tu</span>${friends.map(f => { const on = sel.includes(f.id);
   return `<button type="button" class="fr-chip${on ? ' on' : ''}" data-fr-pick="${esc(f.id)}" aria-pressed="${on}" style="--c:${frColor(f)}">${esc(shortName(f))}</button>`; }).join('')}</div>`;
 // «Luca Amico» → «Luca A.»
-export const shortName = p => { if (p.me) return 'Tu'; const w = String(p.name || p.id).trim().split(/\s+/); return w.length > 1 ? `${w[0]} ${w[w.length - 1][0].toUpperCase()}.` : w[0]; };
+export const shortName = p => { if (p.me) return 'Tu'; if (p.nk) return String(p.name || p.id); const w = String(p.name || p.id).trim().split(/\s+/); return w.length > 1 ? `${w[0]} ${w[w.length - 1][0].toUpperCase()}.` : w[0]; };
 const initials = p => (p.me ? 'Tu' : String(p.name || p.id).trim().split(/\s+/).slice(0, 2).map(w => w[0]?.toUpperCase() || '').join(''));
 const av = p => `<span class="fr-av" style="--c:${frColor(p)}">${esc(initials(p))}</span>`;
 const isoDay = t => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
