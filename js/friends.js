@@ -42,6 +42,15 @@ const fitLine = p => (hid(p, 'fit') ? `${ico('lucchetto')} Fitness non condivisa
 const ranked = (people, m) => [...people].sort((a, b) => METRICS[m].val(weekOf(b)) - METRICS[m].val(weekOf(a)));
 
 // Scheda della Dashboard: tu e gli amici per ore della settimana, con fitness, forma e Readiness
+// Pagina Amici senza cloud: cosa trovi e il pulsante per collegarlo (o, senza intervals, per accedere prima)
+export function friendsOffHtml({ logged }) {
+  const li = (i, t) => `<li>${ico(i)}<span>${t}</span></li>`;
+  return `<div class="card fr-off"><div class="fr-off-i">${ico('amici')}</div><h3>Allenati in compagnia</h3>
+    <p>Per confrontarti con gli amici serve il <b>cloud di KAIROS</b>: si collega con un tocco e condividi solo ciò che scegli.</p>
+    <ul>${li('coppa', 'Classifica della settimana')}${li('trend', 'Fitness e potenza a confronto')}${li('cuore', 'Come stanno oggi')}</ul>
+    ${logged ? '<button type="button" class="primary" data-fr-connect>Collega il cloud</button><small>Lo scolleghi quando vuoi da <span class="kk">K</span>loud › Il mio cloud.</small>'
+      : '<button type="button" class="primary" data-fr-login>Accedi a intervals.icu</button><small>Prima collega il tuo account in Impostazioni.</small>'}</div>`;
+}
 export function friendsCardHtml({ me, friends, incoming = 0 }) {
   setCols(friends);
   if (!friends.length) {

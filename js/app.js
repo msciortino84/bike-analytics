@@ -17,7 +17,7 @@ import { cloudDevice, cloudCountMany, cloudReady, cloudOn, cloudUser, cloudHello
   friendsCached, cloudFriends, cloudFriendAdd, cloudFriendAddId, cloudPeople, cloudPeopleList, cloudFindable, cloudFriendAccept, cloudFriendRemove, frShare, setFrShare, cloudStats,
   pushSupported, pushOn, cloudPushOn, cloudPushOff, cloudPushTest, cloudPushCheck,
   cloudDevices, cloudDeviceRemove, cloudReport, cloudReportImg, cloudReportMsg, safeData, cloudReportDone, cloudReportArch, cloudMyReports, cloudAdminReports, cloudAdminReport, cloudAgentKey, cloudAgentKeySet } from './cloud.js';
-import { setFrChartW, friendsCardHtml, friendsPageHtml, findResHtml, mondayIso, frCodeFormat, bindFrCharts, frOrder, frFolded } from './friends.js';
+import { setFrChartW, friendsOffHtml, friendsCardHtml, friendsPageHtml, findResHtml, mondayIso, frCodeFormat, bindFrCharts, frOrder, frFolded } from './friends.js';
 import { usersHtml, userHtml } from './cloudadmin.js';
 import { devicesHtml, accessHtml, sharePageHtml, bugHtml, reportsHtml, pushHtml, syncMeHtml, kloudIco } from './cloudme.js';
 import { initGuide, guideGo } from './guide.js';
@@ -25,7 +25,7 @@ import { barretta } from './barretta.js';
 import { habits, renderHabits, buildPlan, tssRate, setRoad, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange, blockWindow } from './plan.js';
 import { ico } from './icons.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v401.07';
+const APP_VERSION = 'v402';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -210,8 +210,41 @@ function chart(id, cfg) {
 // schede: i pulsanti del menu e l'ingranaggio delle impostazioni nell'intestazione
 const TAB_BTNS = 'nav button[data-tab]';
 // nome della pagina nell'intestazione, accanto al ☰
-const PAGE_TITLES = { dash: 'Dashboard', ana: 'Analisi', plan: 'Piano', cal: 'Calendario', acts: 'Attività', friends: 'Amici', cme: 'Il mio cloud', cshare: 'Condivisione', cdev: 'Dispositivi', cbug: 'Segnala un problema', creports: 'Segnalazioni', cusers: 'Utenti', set: 'Impostazioni', guide: 'Guida', detail: 'Dettaglio' };
-function setPageTitle(tab) { document.body.dataset.tab = tab; const t = PAGE_TITLES[tab] || ''; $('pageTitle').textContent = t; document.title = t ? `Kairos · ${t}` : 'Kairos'; }
+const PAGE_TITLES = { more: 'Altro', dash: 'Dashboard', ana: 'Analisi', plan: 'Piano', cal: 'Calendario', acts: 'Attività', friends: 'Amici', cme: 'Il mio cloud', cshare: 'Condivisione', cdev: 'Dispositivi', cbug: 'Segnala un problema', creports: 'Segnalazioni', cusers: 'Utenti', set: 'Impostazioni', guide: 'Guida', detail: 'Dettaglio' };
+function setPageTitle(tab) {
+  document.body.dataset.tab = tab; const t = PAGE_TITLES[tab] || ''; $('pageTitle').textContent = t; document.title = t ? `Kairos · ${t}` : 'Kairos';
+  // barra in basso: acceso il pulsante della pagina, «Altro» per tutte le altre; il dettaglio uscita lascia quello da cui arrivi
+  if (tab !== 'detail') $('tabBar').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.tab === (BAR_TABS.includes(tab) ? tab : 'more')));
+}
+// Telefono e tablet stretto: barra in basso con le quattro pagine principali; «Altro» apre una pagina con tutto il resto del menu.
+// Le icone sono quelle del menu (senza ripeterne gli id: il colore resta quello del menu).
+const BAR_TABS = ['dash', 'friends', 'cal', 'acts'];
+const navIco = t => (document.querySelector(`#mainNav [data-tab=${t}] .nav-i`)?.innerHTML || '').replace(/ id="[^"]*"/g, '');
+{
+  const lab = { dash: 'Dashboard', friends: 'Amici', cal: 'Calendario', acts: 'Attività' };
+  const dots = '<svg class="kl-ico" viewBox="0 0 100 100" aria-hidden="true"><g fill="none" stroke="url(#kiG)" stroke-width="7"><circle cx="18" cy="50" r="10"/><circle cx="50" cy="50" r="10"/><circle cx="82" cy="50" r="10"/></g></svg>';
+  const btn = (t, ico, l) => `<button type="button" data-tab="${t}"><span class="tb-i">${ico}<i class="tb-bdg" hidden></i></span><span class="tb-l">${l}</span></button>`;
+  $('tabBar').innerHTML = BAR_TABS.map(t => btn(t, navIco(t), lab[t])).join('') + btn('more', dots, 'Altro');
+  $('tabBar').querySelector('[data-tab=dash]').classList.add('on'); // all'avvio si apre la Dashboard
+}
+const tbBadge = (t, n) => { const b = $('tabBar').querySelector(`:scope > [data-tab=${t}] .tb-bdg`); if (b) { b.hidden = !n; b.textContent = n || ''; } }; // :scope: anche <body> ha data-tab
+// Pagina «Altro»: le voci del menu che non sono nella barra, con la stessa visibilità (Kloud, amministratore) e gli stessi numeri
+function drawMore() {
+  const nb = t => document.querySelector(`#mainNav [data-tab=${t}]`);
+  const row = t => { const b = nb(t); if (!b || b.hidden) return '';
+    const bd = b.querySelector('.nav-bdg:not([hidden])');
+    return `<button type="button" class="mp-r" data-go="${t}"><span class="nav-i">${navIco(t)}</span><span class="mp-l">${esc(b.querySelector('.nav-l')?.textContent || '')}</span>${bd ? `<span class="nav-bdg">${esc(bd.textContent)}</span>` : ''}<span class="mp-ch" aria-hidden="true">›</span></button>`; };
+  const grp = rows => rows.join('') ? `<div class="mp-g">${rows.join('')}</div>` : '';
+  const kl = $('navCloud').hidden ? '' : `<p class="mp-t"><span><span class="kk">K</span>loud</span>${$('newKl').hidden ? '' : '<span class="nav-new">NEW</span>'}</p>${grp(['cme', 'cshare', 'cdev', 'cbug', 'creports', 'cusers'].map(row))}`;
+  const dark = $('themeBtn').classList.contains('on');
+  $('morePage').innerHTML = grp(['ana', 'plan'].map(row)) + kl
+    + `<div class="mp-g">${row('set')}${row('guide')}<button type="button" class="mp-r theme-toggle${dark ? ' on' : ''}" data-go-theme role="switch" aria-checked="${dark}"><span class="nav-i">${($('themeBtn').querySelector('.nav-i')?.innerHTML || '').replace(/ id="[^"]*"/g, '')}</span><span class="mp-l">Tema scuro</span>${$('themeBtn').querySelector('.tt-track')?.outerHTML || ''}</button></div>`
+    + `<p class="mp-ver"><img src="icon.svg" alt="" width="18" height="18"> Kairos ${esc($('appVer').textContent || '')}</p>`;
+}
+$('morePage').onclick = e => {
+  if (e.target.closest('[data-go-theme]')) { $('themeBtn').click(); return drawMore(); }
+  const r = e.target.closest('[data-go]'); if (r) document.querySelector(`#mainNav [data-tab=${r.dataset.go}]`)?.click();
+};
 // Menu laterale. Schermo largo: sempre visibile, la freccia lo riduce a sole icone (scelta salvata sul dispositivo).
 // Telefono e tablet stretto: si apre col ☰ sopra la pagina e si chiude toccando una voce, fuori dal menu o con Esc.
 const NAV_WIDE = matchMedia('(min-width: 900px)');
@@ -250,11 +283,12 @@ NAV_WIDE.addEventListener('change', placeSideNav);
 placeSideNav();
 document.querySelectorAll(TAB_BTNS).forEach(b => b.onclick = () => {
   leaveDetailHist();
-  document.querySelectorAll(TAB_BTNS).forEach(x => x.classList.toggle('active', x === b));
+  document.querySelectorAll(TAB_BTNS).forEach(x => x.classList.toggle('active', x.dataset.tab === b.dataset.tab));
   document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.id === 'tab-' + b.dataset.tab));
   placeRangeBar(b.dataset.tab); setPageTitle(b.dataset.tab); closeNav();
   window.scrollTo(0, 0); // il menu resta fisso: una scheda nuova si apre sempre dall'inizio
   cloudCount('tab_' + b.dataset.tab); // uso dell'app (per l'amministratore)
+  if (b.dataset.tab === 'more') drawMore();
   if (b.dataset.tab === 'set') drawCloud();
   if (b.dataset.tab === 'cusers') drawCloudUsers();
   if (b.dataset.tab === 'cme') { drawCloud(); if (pushSupported() && pushOn()) pushDiag().then(d => { frUi.pdiag = d; drawCmPush(); }); }
@@ -551,7 +585,7 @@ function drawNavCloud() {
 }
 // Puntino sul ☰: richieste di amicizia o (per l'amministratore) segnalazioni aperte
 const dot = { fr: 0, rep: 0 };
-const drawDot = () => { $('frDot').hidden = !(dot.fr || dot.rep); };
+const drawDot = () => { $('frDot').hidden = !(dot.fr || dot.rep); tbBadge('friends', dot.fr); tbBadge('more', dot.rep); if (document.body.dataset.tab === 'more') drawMore(); };
 async function refreshRepBadge(list = null) {
   if (!(cloudOn() && cloudUser()?.admin)) { dot.rep = 0; $('repBadge').hidden = true; return drawDot(); }
   try { list ||= await cloudAdminReports(); } catch { return; }
@@ -834,11 +868,10 @@ function frPeople() {
 let frChartPx = 0, frChartBox = 0; // larghezza della pagina e del grafico Amici all'ultimo disegno
 function drawFriends() {
   const on = cloudReady() && loggedIn() && cloudOn() && !!cloudUser();
-  $('navFriends').hidden = !on;
   const card = $('friendsCard'), wasHidden = card.hidden;
   card.hidden = !on;
   if (wasHidden !== card.hidden) pairHalves();
-  if (!on) return;
+  if (!on) { $('friendsPage').innerHTML = friendsOffHtml({ logged: cloudReady() && loggedIn() }); return; } // Amici resta nel menu: senza cloud invita a collegarlo
   const P = frPeople();
   const nIn = P.incoming.length;
   $('frBadge').hidden = !nIn; $('frBadge').textContent = nIn; dot.fr = nIn; drawDot();
@@ -923,6 +956,14 @@ $('friendsPage').onclick = async e => {
   }
   if (t.matches('[data-fr-ordreset]')) { try { localStorage.removeItem('frOrder'); } catch { /* ok */ } return drawFriends(); }
   if (t.matches('[data-fr-invite]')) return frInvite();
+  if (t.matches('[data-fr-login]')) return document.querySelector('#mainNav [data-tab=set]')?.click();
+  if (t.matches('[data-fr-connect]')) { // senza cloud: lo collega da qui, come «Collega» in Il mio cloud
+    t.disabled = true; t.textContent = 'Collegamento…';
+    await cloudSetOff(false); await cloudGo(true);
+    status(cloudUser() ? 'Collegato al cloud.' : 'Non riesco a collegarmi al cloud: riprova più tardi.');
+    drawNavCloud(); drawFriends(); if (cloudUser()) refreshFriends(true);
+    return;
+  }
   if (t.matches('[data-fr-goshare]')) return document.querySelector('#mainNav [data-tab="cshare"]')?.click();
   if (t.matches('[data-fr-find]')) {
     const f = frUi.find; f.open = !f.open;
@@ -3924,7 +3965,7 @@ addEventListener('popstate', () => {
 // verso sinistra si chiude. Basta oltre un terzo, o un gesto veloce.
 // Su grafici, mappa e zone che si toccano/scorrono vale solo partendo dal bordo sinistro dello schermo.
 (function backSwipe() {
-  const navOk = () => !document.body.classList.contains('side-nav'); // schermo largo: il menu è già visibile
+  const navOk = () => false; // schermo largo: il menu è già visibile; telefono: il menu è nella pagina «Altro»
   const nav = $('mainNav'), scrim = $('navScrim'), page = $('tab-detail');
   // cosa fa il gesto: menu che esce col dito, dettaglio che scorre via col dito, mese precedente del Calendario (freccia)
   const action = edge => {
