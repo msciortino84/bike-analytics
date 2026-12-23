@@ -415,7 +415,8 @@ function foldCard(k, html, shut) {
 
 // Statistiche a confronto: una colonna per persona (tu e gli amici scelti), solo bici
 const tH = s => { const m = Math.round((s || 0) / 60); return `${n0(Math.floor(m / 60))}h${String(m % 60).padStart(2, '0')}`; };
-const tKm = v => `${v >= 1000 ? n0(v) : it1(v)} km`;
+const tKm = v => (v >= 1000 ? n0(v) : it1(v)); // l'unità sta nel nome della riga
+const KM = 'Distanza <small class="fr-u">km</small>', UP = 'Dislivello <small class="fr-u">m</small>';
 function totHtml(people, pd = '42') {
   const yr = new Date().getFullYear(), T = p => (hid(p, 'tot') ? 'lock' : p.s?.tot || null);
   // prima sezione: media a settimana nel periodo scelto (di sempre: dalla prima uscita)
@@ -426,10 +427,10 @@ function totHtml(people, pd = '42') {
   const sec = l => `<tr class="sec"><td colspan="${people.length + 1}">${l}</td></tr>`;
   // l'anno: se i dati dell'amico sono ancora dell'anno scorso non valgono per quest'anno
   const per = (k, l) => { const g = t => (k === 'y' && t.yr !== yr ? null : t[k]);
-    return sec(l) + row('Uscite', t => (g(t) ? n0(g(t).n) : null)) + row('Distanza', t => (g(t) ? tKm(g(t).km) : null)) + row('Dislivello', t => (g(t) ? `${n0(g(t).up)} m` : null)) + row('Tempo', t => (g(t) ? tH(g(t).s) : null)); };
+    return sec(l) + row('Uscite', t => (g(t) ? n0(g(t).n) : null)) + row(KM, t => (g(t) ? tKm(g(t).km) : null)) + row(UP, t => (g(t) ? n0(g(t).up) : null)) + row('Tempo', t => (g(t) ? tH(g(t).s) : null)); };
   return `<div class="card"><h3>${ico('lista')} Statistiche a confronto</h3><div class="fr-totw"><table class="fr-tot"><tr><th></th>${people.map(p => `<th>${av(p)}<span style="color:${frColor(p)}">${esc(shortName(p))}</span></th>`).join('')}</tr>
-    ${sec(`${PER[pd]} · a settimana`)}${row('Uscite', t => (pg(t) ? avg(pg(t).n, t) : null))}${row('Distanza', t => (pg(t) ? `${it1(pg(t).km / nw(t))} km` : null))}${row('Dislivello', t => (pg(t) ? `${n0(pg(t).up / nw(t))} m` : null))}${row('Tempo', t => (pg(t) ? fmtH(pg(t).s / nw(t)) : null))}
-    ${sec('Record · in un\'uscita')}${row('Distanza', t => (t.rec ? tKm(t.rec.km) : null))}${row('Dislivello', t => (t.rec ? `${n0(t.rec.up)} m` : null))}${row('Tempo', t => (t.rec ? fmtH(t.rec.s) : null))}
+    ${sec(`${PER[pd]} · a settimana`)}${row('Uscite', t => (pg(t) ? avg(pg(t).n, t) : null))}${row(KM, t => (pg(t) ? it1(pg(t).km / nw(t)) : null))}${row(UP, t => (pg(t) ? n0(pg(t).up / nw(t)) : null))}${row('Tempo', t => (pg(t) ? fmtH(pg(t).s / nw(t)) : null))}
+    ${sec('Record · in un\'uscita')}${row(KM, t => (t.rec ? tKm(t.rec.km) : null))}${row(UP, t => (t.rec ? n0(t.rec.up) : null))}${row('Tempo', t => (t.rec ? fmtH(t.rec.s) : null))}
     ${per('y', String(yr))}${per('all', 'Da sempre')}</table></div>
     <p class="hint">Solo bici · dislivello all'aperto. «–»: l'amico deve ancora aggiornare KAIROS.</p></div>`;
 }
