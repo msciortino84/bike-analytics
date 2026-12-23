@@ -164,13 +164,17 @@ async function logAccess(env, user, sess, { device, version, country, kind }) {
 }
 
 // Chi è secondo intervals.icu (con l'accesso che l'app usa già)
+// Sempre /athlete/0 = il proprietario della chiave o del token: chi allena o segue un atleta su intervals può leggerlo,
+// ma non deve poter entrare nel cloud al suo posto. Se l'app indica un atleta diverso dal proprietario, l'accesso è rifiutato.
 async function icuWho(auth, athleteId) {
   if (!/^(Bearer|Basic) \S+$/.test(auth || '')) return null;
-  const id = /^i?\d+$/.test(String(athleteId || '')) ? String(athleteId) : '0';
-  const r = await fetch(`${ICU}/athlete/${id}`, { headers: { Authorization: auth, Accept: 'application/json' } });
+  const r = await fetch(`${ICU}/athlete/0`, { headers: { Authorization: auth, Accept: 'application/json' } });
   if (!r.ok) return null;
   const a = await r.json().catch(() => null);
-  return a?.id ? { id: String(a.id), name: clip(a.name || a.firstname || '', 80) } : null;
+  if (!a?.id) return null;
+  const want = String(athleteId || '').replace(/^i/, ''), got = String(a.id).replace(/^i/, '');
+  if (want && want !== '0' && want !== got) return null;
+  return { id: String(a.id), name: clip(a.name || a.firstname || '', 80) };
 }
 
 // ---------- Notifiche push (Web Push: RFC 8291 per cifrare il messaggio, RFC 8292 per firmarlo) ----------
