@@ -202,3 +202,16 @@ export async function cloudPushCheck() {
   let ses = null; try { ses = localStorage.getItem('frPushS'); } catch { /* ok */ }
   if (!had || sub.endpoint !== saved || ses !== read().token.slice(-8)) await pushSend(sub);
 }
+
+// Dati che arrivano da altri (amici, utenti per l'amministratore): solo numeri finiti, testi senza < > " (non possono
+// diventare codice nella pagina), sì/no e strutture fino a 8 livelli. Lo fa anche il cloud: qui è una seconda difesa.
+export function safeData(v, depth = 0) {
+  if (v == null || typeof v === 'boolean') return v ?? null;
+  if (typeof v === 'number') return Number.isFinite(v) ? v : null;
+  if (typeof v === 'string') return v.replace(/[<>"]/g, '');
+  if (depth > 8 || typeof v !== 'object') return null;
+  if (Array.isArray(v)) return v.map(x => safeData(x, depth + 1));
+  const o = {};
+  for (const [k, x] of Object.entries(v)) if (!/^(__proto__|constructor|prototype)$/.test(k)) o[safeData(k)] = safeData(x, depth + 1);
+  return o;
+}

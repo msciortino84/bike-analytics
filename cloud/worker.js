@@ -51,6 +51,8 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS seeks (user_id TEXT NOT NULL, at INTEGER NOT NULL)`,
   // a quale sessione (dispositivo) appartiene un'iscrizione alle notifiche: togliendo il dispositivo smette di ricevere
   `CREATE TABLE IF NOT EXISTS pushs (endpoint TEXT PRIMARY KEY, hash TEXT NOT NULL)`,
+  // richieste di amicizia mandate nelle ultime 24 ore (limite contro le notifiche a raffica)
+  `CREATE TABLE IF NOT EXISTS fr_sent (a TEXT NOT NULL, b TEXT NOT NULL, at INTEGER NOT NULL)`,
   `CREATE INDEX IF NOT EXISTS pushs_hash ON pushs (hash)`,
   // Segnala un problema: il testo dell'utente, dispositivo e versione; l'amministratore lo segna risolto e può rispondere
   `CREATE TABLE IF NOT EXISTS reports (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id TEXT NOT NULL, created INTEGER NOT NULL, text TEXT NOT NULL, device TEXT, version TEXT, done INTEGER NOT NULL DEFAULT 0, reply TEXT, replied INTEGER)`,
@@ -163,6 +165,19 @@ async function logAccess(env, user, sess, { device, version, country, kind }) {
   await env.DB.batch(stmts);
 }
 
+// Dati liberi (statistiche per gli amici, impostazioni, uso, diagnosi): si tengono solo numeri finiti, testi senza < > "
+// (così non possono diventare codice nella pagina di chi li guarda), sì/no e strutture fino a 8 livelli; niente __proto__ & co.
+function safe(v, depth = 0) {
+  if (v == null || typeof v === 'boolean') return v ?? null;
+  if (typeof v === 'number') return Number.isFinite(v) ? v : null;
+  if (typeof v === 'string') return v.replace(/[<>"]/g, '').slice(0, 500);
+  if (depth > 8 || typeof v !== 'object') return null;
+  if (Array.isArray(v)) return v.slice(0, 500).map(x => safe(x, depth + 1));
+  const o = {};
+  for (const [k, x] of Object.entries(v).slice(0, 200)) if (!/^(__proto__|constructor|prototype)$/.test(k)) o[safe(k)] = safe(x, depth + 1);
+  return o;
+}
+
 // Chi è secondo intervals.icu (con l'accesso che l'app usa già)
 // Sempre /athlete/0 = il proprietario della chiave o del token: chi allena o segue un atleta su intervals può leggerlo,
 // ma non deve poter entrare nel cloud al suo posto. Se l'app indica un atleta diverso dal proprietario, l'accesso è rifiutato.
@@ -261,6 +276,10 @@ const routes = {
       env.DB.prepare('INSERT INTO users (id, name, created, last_seen) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET name = excluded.name, last_seen = excluded.last_seen').bind(who.id, who.name, now, now),
       env.DB.prepare('INSERT INTO sessions (hash, user_id, device, created, last_seen) VALUES (?, ?, ?, ?, ?)').bind(hash, who.id, device, now, now),
     ]);
+    // al massimo 20 sessioni per persona: le più vecchie si chiudono (con le loro notifiche)
+    const old = (await env.DB.prepare('SELECT hash FROM sessions WHERE user_id = ? ORDER BY last_seen DESC LIMIT -1 OFFSET 20').bind(who.id).all()).results.map(x => x.hash);
+    if (old.length) await env.DB.batch(old.flatMap(h => [env.DB.prepare('DELETE FROM push WHERE endpoint IN (SELECT endpoint FROM pushs WHERE hash = ?)').bind(h),
+      env.DB.prepare('DELETE FROM pushs WHERE hash = ?').bind(h), env.DB.prepare('DELETE FROM sessions WHERE hash = ?').bind(h)]));
     await logAccess(env, who.id, hash, { device, version: clip(b.version, 20), country: clip(req.cf?.country, 4), kind: 'login' });
     return [200, { token, user: { id: who.id, name: who.name, admin: isAdmin(env, who.id) } }];
   },
@@ -269,9 +288,9 @@ const routes = {
     const b = await body(req), now = Date.now(), device = clip(b.device, 60);
     await logAccess(env, s.id, s.hash, { device, version: clip(b.version, 20), country: clip(req.cf?.country, 4), kind: 'open' });
     const st = [];
-    const pj = b.prefs && typeof b.prefs === 'object' ? JSON.stringify(b.prefs) : null;
+    const pj = b.prefs && typeof b.prefs === 'object' ? JSON.stringify(safe(b.prefs)) : null;
     if (pj && pj.length <= MAX_JSON) st.push(env.DB.prepare('INSERT INTO profile (user_id, updated, prefs) VALUES (?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET updated = excluded.updated, prefs = excluded.prefs').bind(s.id, now, pj));
-    const uj = b.usage && typeof b.usage === 'object' ? JSON.stringify(b.usage) : null;
+    const uj = b.usage && typeof b.usage === 'object' ? JSON.stringify(safe(b.usage)) : null;
     if (uj && uj.length <= MAX_JSON) st.push(env.DB.prepare('INSERT INTO usage (session, user_id, device, since, updated, data) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(session) DO UPDATE SET device = excluded.device, since = excluded.since, updated = excluded.updated, data = excluded.data')
       .bind(s.hash, s.id, device, +b.usage.since || null, now, uj));
     const first = Number(b.first); // KAIROS esiste da dicembre 2026: date prima o nel futuro si ignorano
@@ -285,10 +304,11 @@ const routes = {
   // health falso: Readiness, HRV, FC a riposo e sonno non si salvano e quelli già salvati si cancellano
   'POST /v1/days': async (req, env, s) => {
     const b = await body(req), now = Date.now(), health = b.health === true, st = [];
-    const dj = b.diag && typeof b.diag === 'object' ? JSON.stringify(b.diag) : null;
+    const dj = b.diag && typeof b.diag === 'object' ? JSON.stringify(safe(b.diag)) : null;
     if (dj && dj.length <= MAX_JSON) st.push(env.DB.prepare('INSERT INTO diag (user_id, updated, data) VALUES (?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET updated = excluded.updated, data = excluded.data').bind(s.id, now, dj));
     for (const d of (Array.isArray(b.days) ? b.days : []).slice(-60)) {
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(d?.day || '')) continue;
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(d?.day || '') || Math.abs(Date.parse(d.day) - now) > 400 * DAY) continue; // niente date nel futuro o troppo vecchie
+      if (Date.parse(d.day) > now + 2 * DAY) continue;
       const h = health ? [d.ready == null ? null : Math.round(d.ready), num(d.hrv), num(d.rhr), num(d.sleep)] : [null, null, null, null];
       st.push(env.DB.prepare('INSERT INTO days (user_id, day, ctl, atl, ready, hrv, rhr, sleep) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(user_id, day) DO UPDATE SET ctl = excluded.ctl, atl = excluded.atl, ready = excluded.ready, hrv = excluded.hrv, rhr = excluded.rhr, sleep = excluded.sleep')
         .bind(s.id, d.day, num(d.ctl), num(d.atl), ...h));
@@ -305,7 +325,7 @@ const routes = {
         JOIN users u ON u.id = CASE WHEN f.a = ? THEN f.b ELSE f.a END
         LEFT JOIN stats st ON st.user_id = u.id AND f.status = 'ok'
       WHERE f.a = ? OR f.b = ?`).bind(s.id, s.id, s.id).all();
-    const parse = t => { try { return JSON.parse(t); } catch { return null; } };
+    const parse = t => { try { return safe(JSON.parse(t)); } catch { return null; } };
     const friends = results.map(r => ({ id: r.id, name: r.name, state: r.status === 'ok' ? 'ok' : r.a === s.id ? 'out' : 'in', since: r.created,
       ...(r.status === 'ok' && r.data ? { stats: { updated: r.updated, data: parse(r.data) } } : {}) }));
     const hid = await env.DB.prepare('SELECT 1 AS y FROM hide WHERE user_id = ?').bind(s.id).first();
@@ -381,10 +401,15 @@ const routes = {
       return [200, { state: 'ok', friend: who }];
     }
     if (rel) return [200, { state: 'out', friend: who }];
+    // contro le notifiche a raffica (aggiungi, togli, riaggiungi): al massimo 20 richieste nuove al giorno,
+    // e alla stessa persona una notifica al giorno
+    const sent = await env.DB.prepare('SELECT COUNT(*) AS n, SUM(b = ?) AS same FROM fr_sent WHERE a = ? AND at > ?').bind(o, s.id, now - DAY).first();
+    if (sent.n >= 20) return [429, { error: 'troppe richieste oggi: riprova domani' }];
     const c = await env.DB.prepare('SELECT COUNT(*) AS n FROM friends WHERE a = ? OR b = ?').bind(s.id, s.id).first();
     if (c.n >= MAX_FRIENDS) return [400, { error: `al massimo ${MAX_FRIENDS} amici` }];
-    await env.DB.prepare("INSERT INTO friends (a, b, status, created) VALUES (?, ?, 'pending', ?)").bind(s.id, o, now).run();
-    await later(ctx, pushTo(env, o, { title: 'KAIROS · Amici', body: `${nameOf(s)} vuole essere tuo amico`, tag: 'fr-in', url: './?apri=amici' }));
+    await env.DB.batch([env.DB.prepare("INSERT INTO friends (a, b, status, created) VALUES (?, ?, 'pending', ?)").bind(s.id, o, now),
+      env.DB.prepare('INSERT INTO fr_sent (a, b, at) VALUES (?, ?, ?)').bind(s.id, o, now), env.DB.prepare('DELETE FROM fr_sent WHERE at < ?').bind(now - DAY)]);
+    if (!sent.same) await later(ctx, pushTo(env, o, { title: 'KAIROS · Amici', body: `${nameOf(s)} vuole essere tuo amico`, tag: 'fr-in', url: './?apri=amici' }));
     return [200, { state: 'out', friend: who }];
   },
   // Accetta una richiesta arrivata: { id } di chi l'ha mandata
@@ -405,7 +430,7 @@ const routes = {
   // I miei valori riassunti per gli amici (settimana, fitness, gara, potenza migliore; Readiness, HRV, FC e peso solo se li condivido)
   'POST /v1/stats': async (req, env, s) => {
     const b = await body(req);
-    const dj = b.data && typeof b.data === 'object' ? JSON.stringify(b.data) : null;
+    const dj = b.data && typeof b.data === 'object' ? JSON.stringify(safe(b.data)) : null;
     if (!dj || dj.length > MAX_STATS) return [400, { error: 'dati non validi' }];
     await env.DB.prepare('INSERT INTO stats (user_id, updated, data) VALUES (?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET updated = excluded.updated, data = excluded.data').bind(s.id, Date.now(), dj).run();
     return [200, { ok: true }];
@@ -423,6 +448,7 @@ const routes = {
       .bind(ep, s.id, String(k.p256dh), String(k.auth), clip(b.device, 60), now).run();
     await env.DB.prepare('INSERT INTO pushs (endpoint, hash) VALUES (?, ?) ON CONFLICT(endpoint) DO UPDATE SET hash = excluded.hash').bind(ep, s.hash).run();
     await env.DB.prepare('DELETE FROM push WHERE user_id = ? AND endpoint NOT IN (SELECT endpoint FROM push WHERE user_id = ? ORDER BY created DESC LIMIT ?)').bind(s.id, s.id, MAX_PUSH).run();
+    await env.DB.prepare('DELETE FROM pushs WHERE endpoint NOT IN (SELECT endpoint FROM push)').run(); // collegamenti rimasti senza iscrizione
     return [200, { ok: true }];
   },
   // Toglie questo dispositivo: { endpoint }
@@ -441,7 +467,7 @@ const routes = {
   'DELETE /v1/me': async (req, env, s) => {
     await env.DB.batch([env.DB.prepare('DELETE FROM pushs WHERE hash IN (SELECT hash FROM sessions WHERE user_id = ?)').bind(s.id),
       env.DB.prepare('DELETE FROM report_msgs WHERE report_id IN (SELECT id FROM reports WHERE user_id = ?)').bind(s.id)].concat(['access', 'sessions', 'usage', 'profile', 'diag', 'days', 'codes', 'tries', 'stats', 'push', 'seek', 'seeks', 'hide', 'reports', 'report_img', 'firstuse'].map(t => env.DB.prepare(`DELETE FROM ${t} WHERE user_id = ?`).bind(s.id)))
-      .concat(env.DB.prepare('DELETE FROM friends WHERE a = ? OR b = ?').bind(s.id, s.id), env.DB.prepare('DELETE FROM users WHERE id = ?').bind(s.id)));
+      .concat(env.DB.prepare('DELETE FROM friends WHERE a = ? OR b = ?').bind(s.id, s.id), env.DB.prepare('DELETE FROM fr_sent WHERE a = ? OR b = ?').bind(s.id, s.id), env.DB.prepare('DELETE FROM users WHERE id = ?').bind(s.id)));
     return [200, { ok: true }];
   },
   // Admin: tutti gli utenti con ultimo accesso, accessi negli ultimi 30 giorni, dispositivi e versione
@@ -457,7 +483,7 @@ const routes = {
         (SELECT ready FROM days y WHERE y.user_id = u.id AND y.ready IS NOT NULL ORDER BY day DESC LIMIT 1) AS ready,
         (SELECT COUNT(*) FROM friends f WHERE (f.a = u.id OR f.b = u.id) AND f.status = 'ok') AS friends
       FROM users u ORDER BY u.last_seen DESC`).bind(since).all();
-    const parse = t => { try { return JSON.parse(t); } catch { return null; } };
+    const parse = t => { try { return safe(JSON.parse(t)); } catch { return null; } };
     return [200, { users: results.map(u => ({ ...u, diag: parse(u.diag) })) }];
   },
   // Admin: un utente nel dettaglio: impostazioni di KAIROS, uso per dispositivo, ultimi accessi
@@ -596,7 +622,7 @@ async function userDetail(env, id) {
     const a = (await env.DB.prepare('SELECT at, device, version, country, kind FROM access WHERE user_id = ? ORDER BY at DESC LIMIT 20').bind(id).all()).results;
     const dg = await env.DB.prepare('SELECT updated, data FROM diag WHERE user_id = ?').bind(id).first();
     const days = (await env.DB.prepare('SELECT day, ctl, atl, ready, hrv, rhr, sleep FROM days WHERE user_id = ? ORDER BY day DESC LIMIT 42').bind(id).all()).results.reverse();
-    const parse = t => { try { return JSON.parse(t); } catch { return null; } };
+    const parse = t => { try { return safe(JSON.parse(t)); } catch { return null; } };
     return [200, { user, prefs: p ? { updated: p.updated, data: parse(p.prefs) } : null, usage: u.map(x => ({ device: x.device, since: x.since, updated: x.updated, data: parse(x.data) })), access: a,
       diag: dg ? { updated: dg.updated, data: parse(dg.data) } : null, days }];
   }

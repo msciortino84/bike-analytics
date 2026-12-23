@@ -16,7 +16,7 @@ import { roadFactor } from './road.js';
 import { cloudDevice, cloudCountMany, cloudReady, cloudOn, cloudUser, cloudHello, cloudForget, cloudSetOff, cloudDeleteMe, cloudCount, cloudAdminUsers, cloudAdminUser, cloudDaily, cloudHealth, setCloudHealth,
   friendsCached, cloudFriends, cloudFriendAdd, cloudFriendAddId, cloudPeople, cloudPeopleList, cloudFindable, cloudFriendAccept, cloudFriendRemove, frShare, setFrShare, cloudStats,
   pushSupported, pushOn, cloudPushOn, cloudPushOff, cloudPushTest, cloudPushCheck,
-  cloudDevices, cloudDeviceRemove, cloudReport, cloudReportImg, cloudReportMsg, cloudReportDone, cloudMyReports, cloudAdminReports, cloudAdminReport, cloudAgentKey, cloudAgentKeySet } from './cloud.js';
+  cloudDevices, cloudDeviceRemove, cloudReport, cloudReportImg, cloudReportMsg, safeData, cloudReportDone, cloudMyReports, cloudAdminReports, cloudAdminReport, cloudAgentKey, cloudAgentKeySet } from './cloud.js';
 import { setFrChartW, friendsCardHtml, friendsPageHtml, findResHtml, mondayIso, frCodeFormat, bindFrCharts, frOrder, frFolded } from './friends.js';
 import { usersHtml, userHtml } from './cloudadmin.js';
 import { devicesHtml, accessHtml, sharePageHtml, bugHtml, reportsHtml, pushHtml, syncMeHtml, kloudIco } from './cloudme.js';
@@ -25,7 +25,7 @@ import { barretta } from './barretta.js';
 import { habits, renderHabits, buildPlan, tssRate, setRoad, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange, blockWindow } from './plan.js';
 import { ico } from './icons.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v399.01';
+const APP_VERSION = 'v400';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -755,14 +755,14 @@ async function drawCmSync() {
 $('cmSyncNow').onclick = async () => { $('cmSyncNow').disabled = true; try { await sync(); } finally { $('cmSyncNow').disabled = false; drawCmSync(); } };
 async function drawCloudUsers() {
   const box = $('cloudUsers');
-  try { box.innerHTML = usersHtml(await cloudAdminUsers(), cloudOpen); if (cloudOpen) openCloudUser(cloudOpen); }
+  try { box.innerHTML = usersHtml(safeData(await cloudAdminUsers()), cloudOpen); if (cloudOpen) openCloudUser(cloudOpen); }
   catch (e) { box.innerHTML = `<p class="hint">Non riesco a leggere gli utenti: ${esc(e.message)}</p>`; }
 }
 async function openCloudUser(id) {
   const det = $('cloudUsers').querySelector(`[data-cd="${CSS.escape(id)}"]`);
   if (!det) return;
   det.hidden = false; det.innerHTML = '<p class="hint">Caricamento…</p>';
-  try { det.innerHTML = userHtml(await cloudAdminUser(id), cardNames()); } catch (e) { det.innerHTML = `<p class="hint">Errore: ${esc(e.message)}</p>`; }
+  try { det.innerHTML = userHtml(safeData(await cloudAdminUser(id)), cardNames()); } catch (e) { det.innerHTML = `<p class="hint">Errore: ${esc(e.message)}</p>`; }
 }
 $('cloudUsers').onclick = e => {
   const b = e.target.closest('[data-cu]'); if (!b) return;
@@ -822,7 +822,9 @@ const frUi = { metric: 'h', sel: null, wkm: 'h', pwu: 'w', ykm: 'km', yr: new Da
 function frPeople() {
   const c = friendsCached();
   const fr = c?.friends || [];
-  const ok = fr.filter(f => f.state === 'ok').map(f => ({ id: f.id, name: f.name, s: f.stats?.data || null, updated: f.stats?.updated || null }));
+  // i dati degli amici sono di altri: solo numeri e testi puliti, uscite con la data giusta (anche quelli già salvati qui)
+  const clean = d => { const x = safeData(d); if (x && Array.isArray(x.rides)) x.rides = x.rides.filter(r => r && typeof r.d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(r.d)); return x; };
+  const ok = fr.filter(f => f.state === 'ok').map(f => ({ id: f.id, name: f.name, s: clean(f.stats?.data) || null, updated: f.stats?.updated || null }));
   return { code: c?.code || null, ok, incoming: fr.filter(f => f.state === 'in'), outgoing: fr.filter(f => f.state === 'out'), me: { id: 'me', me: true, name: 'Tu', s: frMe, sim: frSim } };
 }
 let frChartPx = 0, frChartBox = 0; // larghezza della pagina e del grafico Amici all'ultimo disegno
@@ -1047,11 +1049,11 @@ $('friendsMini').onclick = e => { if (e.target.closest('[data-fr-open]')) docume
   if (c) { try { localStorage.setItem('frInvite', c.slice(0, 12)); } catch { /* ok */ } q.delete('amico'); history.replaceState(history.state, '', location.pathname + (q.size ? `?${q}` : '') + location.hash); } }
 // notifica toccata: ?apri=amici|segnala|segnalazioni (app chiusa) o messaggio dal service worker (app già aperta)
 const OPEN_TAB = { amici: 'friends', segnala: 'cbug', segnalazioni: 'creports' };
-const openFromPush = k => document.querySelector(`#mainNav [data-tab=${OPEN_TAB[k] || 'friends'}]`)?.click();
+const openFromPush = k => document.querySelector(`#mainNav [data-tab=${Object.hasOwn(OPEN_TAB, k) ? OPEN_TAB[k] : 'friends'}]`)?.click();
 { const q = new URLSearchParams(location.search);
-  if (OPEN_TAB[q.get('apri')]) { try { localStorage.setItem('frOpen', q.get('apri')); } catch { /* ok */ } q.delete('apri'); history.replaceState(history.state, '', location.pathname + (q.size ? `?${q}` : '') + location.hash); } }
+  if (Object.hasOwn(OPEN_TAB, q.get('apri') || '')) { try { localStorage.setItem('frOpen', q.get('apri')); } catch { /* ok */ } q.delete('apri'); history.replaceState(history.state, '', location.pathname + (q.size ? `?${q}` : '') + location.hash); } }
 navigator.serviceWorker?.addEventListener('message', e => {
-  if (OPEN_TAB[e.data?.open]) { drawNavCloud(); openFromPush(e.data.open); if (e.data.open === 'amici') refreshFriends(true); }
+  if (Object.hasOwn(OPEN_TAB, e.data?.open || '')) { drawNavCloud(); openFromPush(e.data.open); if (e.data.open === 'amici') refreshFriends(true); }
   else if (e.data?.fr === 'report') refreshRepBadge(); else if (e.data?.fr) refreshFriends(true);
 });
 function frInviteOpen() {
@@ -2550,7 +2552,8 @@ async function render() {
     $('workout').innerHTML = `<h2>Benvenuto</h2>
       <div>Per iniziare vai in <b>Impostazioni</b> e premi <b>Accedi con intervals.icu</b>.
       In alternativa carica i tuoi file .fit nella scheda Attività.</div>
-      <button class="primary" onclick="document.querySelector('[data-tab=set]').click()">Vai alle impostazioni</button>`;
+      <button class="primary" id="goSettings">Vai alle impostazioni</button>`;
+    $('goSettings').onclick = () => document.querySelector('[data-tab=set]').click(); // niente onclick nell'HTML: la protezione CSP lo bloccherebbe
   } else $('workout').innerHTML = `
     <details class="wo-box">
       <summary>

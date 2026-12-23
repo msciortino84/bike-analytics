@@ -12,6 +12,8 @@
   <meta name="apple-mobile-web-app-title" content="Kairos">
   <title>Kairos</title>
   <link rel="stylesheet" href="styles.css">
+  <!-- protezione: si eseguono solo i file di KAIROS, le librerie da cdnjs e lo script qui sotto (impronta sha256: se lo cambi, aggiornala) -->
+  <meta http-equiv="Content-Security-Policy" content="script-src 'self' https://cdnjs.cloudflare.com 'sha256-EaEM2H5k9wa4afZjtvYfNWiD6oN/O4U5blteVLkYjrI='; object-src 'none'; base-uri 'self'">
   <script>
     // Applica subito il tema scelto, prima che la pagina venga disegnata (niente lampo bianco)
     try { const t = localStorage.getItem('theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch {}
