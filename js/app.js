@@ -25,7 +25,7 @@ import { barretta } from './barretta.js';
 import { habits, renderHabits, buildPlan, tssRate, setRoad, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange, blockWindow } from './plan.js';
 import { ico } from './icons.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v405.03';
+const APP_VERSION = 'v405.04';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -4890,7 +4890,7 @@ render();
 cloudGo(justLogged); // accesso al cloud di KAIROS (se attivo), in sottofondo
 if (justLogged) { document.querySelector('[data-tab=dash]').click(); sync(); }
 else if (loggedIn()) prefs.sync();
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').then(watchUpdates).catch(() => {});
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').then(r => watchUpdates(r, APP_VERSION)).catch(() => {});
 // novità della versione (una volta per dispositivo); chi usava già l'app ha le impostazioni salvate
 showNews(APP_VERSION, { existingUser: (() => { try { return !!localStorage.getItem('settings'); } catch { return false; } })() });
 kvGet('lastSync').then(t => t && status('Ultima sincronizzazione: ' + new Date(t).toLocaleString('it-IT'))).then(autoSync);

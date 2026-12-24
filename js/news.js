@@ -60,11 +60,16 @@ export function showNews(appVersion, { existingUser = false } = {}) {
 }
 
 // Barra di aggiornamento: quando il service worker nuovo prende il controllo mentre l'app è aperta
-export function watchUpdates(reg) {
+// (la pagina si carica già dalla rete: se il service worker nuovo ha la stessa versione della pagina, l'app è già aggiornata e la barra non serve)
+const swVersion = sw => new Promise(ok => { if (!sw) return ok(''); const c = new MessageChannel(); c.port1.onmessage = e => ok(e.data?.version || ''); sw.postMessage({ ask: 'version' }, [c.port2]); setTimeout(() => ok(''), 2000); });
+export function watchUpdates(reg, appVersion = '') {
   if (!('serviceWorker' in navigator)) return;
   const hadController = !!navigator.serviceWorker.controller; // alla prima installazione non è un aggiornamento
-  navigator.serviceWorker.addEventListener('controllerchange', () => {
+  navigator.serviceWorker.addEventListener('controllerchange', async () => {
     if (!hadController || document.querySelector('.upd-bar')) return;
+    const v = await swVersion(navigator.serviceWorker.controller);
+    if (appVersion && v === appVersion) return; // pagina e service worker già alla stessa versione
+    if (document.querySelector('.upd-bar')) return;
     const bar = document.createElement('div');
     bar.className = 'upd-bar';
     bar.innerHTML = '<span>È disponibile una nuova versione di KAIROS</span><button>Aggiorna</button>';
