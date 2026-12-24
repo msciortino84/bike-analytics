@@ -148,6 +148,9 @@ export const cloudFriendAddId = id => api('/v1/friends/add', { method: 'POST', t
 export const cloudPeopleList = (off = 0) => api(`/v1/people/list?off=${off}`, { token: read().token }).then(r => ({ people: r.people || [], more: !!r.more }));
 export const cloudPeople = q => api(`/v1/people?q=${encodeURIComponent(q)}`, { token: read().token }).then(r => r.people || []);
 // il nome per amici e utenti KAIROS (vuoto: quello di intervals.icu)
+// avvisi già visti, condivisi tra i dispositivi dell'account
+export const cloudSeen = () => api('/v1/me/seen', { token: read().token });
+export const cloudSeenAdd = (o) => api('/v1/me/seen', { method: 'POST', token: read().token, body: o });
 export async function cloudNick(nick) {
   const r = await api('/v1/me/nick', { method: 'POST', token: read().token, body: { nick } });
   const c = friendsCached(); if (c) try { localStorage.setItem(FR, JSON.stringify({ ...c, nick: r.nick })); } catch { /* ok */ }

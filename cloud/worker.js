@@ -70,6 +70,7 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS report_priv (report_id INTEGER PRIMARY KEY)`,
   // nome scelto dall'utente per amici e utenti KAIROS (vuoto: quello di intervals.icu)
   `CREATE TABLE IF NOT EXISTS nick (user_id TEXT PRIMARY KEY, name TEXT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS seen (user_id TEXT PRIMARY KEY, rep TEXT NOT NULL DEFAULT '{}', fr TEXT NOT NULL DEFAULT '[]', updated INTEGER NOT NULL)`,
 ];
 const NK = a => `(SELECT name FROM nick WHERE user_id = ${a}.id)`; // il nickname di un utente, in una query su users
 const CODE_ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // senza 0/O, 1/I/L: si leggono e si dettano senza errori
@@ -360,6 +361,23 @@ const routes = {
     await env.DB.prepare('INSERT INTO nick (user_id, name) VALUES (?, ?) ON CONFLICT(user_id) DO UPDATE SET name = excluded.name').bind(s.id, n).run();
     return [200, { nick: n }];
   },
+  // Avvisi già visti (risposte alle segnalazioni, uscite nuove degli amici): uguali su tutti i dispositivi dell'account
+  'GET /v1/me/seen': async (req, env, s) => {
+    const r = await env.DB.prepare('SELECT rep, fr FROM seen WHERE user_id = ?').bind(s.id).first();
+    return [200, { rep: r ? JSON.parse(r.rep) : {}, fr: r ? JSON.parse(r.fr) : [] }];
+  },
+  // si aggiungono solo cose viste: per ogni segnalazione l'ora più recente, per le uscite le chiavi degli ultimi 20 giorni
+  'POST /v1/me/seen': async (req, env, s) => {
+    const b = await body(req), r = await env.DB.prepare('SELECT rep, fr FROM seen WHERE user_id = ?').bind(s.id).first();
+    const rp = r ? JSON.parse(r.rep) : {}, d0 = new Date(Date.now() - 20 * 864e5).toISOString().slice(0, 10);
+    for (const [k, v] of Object.entries(b.rep && typeof b.rep === 'object' ? b.rep : {}).slice(0, 200)) if (/^\d{1,9}$/.test(k) && Number.isFinite(v) && v > (rp[k] || 0)) rp[k] = Math.round(v);
+    const ok = k => typeof k === 'string' && k.length <= 80 && /^[^|]+\|(\d{4}-\d{2}-\d{2})\|[^|]*$/.test(k) && k.split('|')[1] >= d0;
+    const fr = [...new Set([...(r ? JSON.parse(r.fr) : []), ...(Array.isArray(b.fr) ? b.fr.slice(0, 500) : [])])].filter(ok).slice(-600);
+    const ids = Object.keys(rp).sort((a, c) => rp[c] - rp[a]).slice(0, 200), rep2 = Object.fromEntries(ids.map(k => [k, rp[k]]));
+    await env.DB.prepare('INSERT INTO seen (user_id, rep, fr, updated) VALUES (?, ?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET rep = excluded.rep, fr = excluded.fr, updated = excluded.updated')
+      .bind(s.id, JSON.stringify(rep2), JSON.stringify(fr), Date.now()).run();
+    return [200, { rep: rep2, fr }];
+  },
   // Fammi trovare per nome (sì / no)
   'POST /v1/findable': async (req, env, s) => {
     const b = await body(req);
@@ -497,7 +515,7 @@ const routes = {
     await env.DB.batch([env.DB.prepare('DELETE FROM pushs WHERE hash IN (SELECT hash FROM sessions WHERE user_id = ?)').bind(s.id),
       env.DB.prepare('DELETE FROM report_msgs WHERE report_id IN (SELECT id FROM reports WHERE user_id = ?)').bind(s.id),
       env.DB.prepare('DELETE FROM report_arch WHERE report_id IN (SELECT id FROM reports WHERE user_id = ?)').bind(s.id),
-      env.DB.prepare('DELETE FROM report_priv WHERE report_id IN (SELECT id FROM reports WHERE user_id = ?)').bind(s.id)].concat(['access', 'sessions', 'usage', 'profile', 'diag', 'days', 'codes', 'tries', 'stats', 'push', 'seek', 'seeks', 'hide', 'reports', 'report_img', 'msg_img', 'firstuse', 'nick'].map(t => env.DB.prepare(`DELETE FROM ${t} WHERE user_id = ?`).bind(s.id)))
+      env.DB.prepare('DELETE FROM report_priv WHERE report_id IN (SELECT id FROM reports WHERE user_id = ?)').bind(s.id)].concat(['access', 'sessions', 'usage', 'profile', 'diag', 'days', 'codes', 'tries', 'stats', 'push', 'seek', 'seeks', 'hide', 'reports', 'report_img', 'msg_img', 'firstuse', 'nick', 'seen'].map(t => env.DB.prepare(`DELETE FROM ${t} WHERE user_id = ?`).bind(s.id)))
       .concat(env.DB.prepare('DELETE FROM friends WHERE a = ? OR b = ?').bind(s.id, s.id), env.DB.prepare('DELETE FROM fr_sent WHERE a = ? OR b = ?').bind(s.id, s.id), env.DB.prepare('DELETE FROM users WHERE id = ?').bind(s.id)));
     return [200, { ok: true }];
   },

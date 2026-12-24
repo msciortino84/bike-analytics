@@ -16,7 +16,7 @@ import { roadFactor } from './road.js';
 import { cloudDevice, cloudCountMany, cloudReady, cloudOn, cloudUser, cloudHello, cloudForget, cloudSetOff, cloudDeleteMe, cloudCount, cloudAdminUsers, cloudAdminUser, cloudDaily, cloudHealth, setCloudHealth,
   friendsCached, cloudFriends, cloudFriendAdd, cloudFriendAddId, cloudPeople, cloudPeopleList, cloudFindable, cloudNick, cloudFriendAccept, cloudFriendRemove, frShare, setFrShare, cloudStats,
   pushSupported, pushOn, cloudPushOn, cloudPushOff, cloudPushTest, cloudPushCheck,
-  cloudDevices, cloudDeviceRemove, cloudReport, cloudAllReports, cloudReportPriv, cloudReportImg, cloudReportMsg, safeData, cloudReportDone, cloudReportArch, cloudMyReports, cloudAdminReports, cloudAdminReport, cloudAgentKey, cloudAgentKeySet } from './cloud.js';
+  cloudDevices, cloudDeviceRemove, cloudReport, cloudAllReports, cloudReportPriv, cloudReportImg, cloudReportMsg, safeData, cloudReportDone, cloudReportArch, cloudMyReports, cloudSeen, cloudSeenAdd, cloudAdminReports, cloudAdminReport, cloudAgentKey, cloudAgentKeySet } from './cloud.js';
 import { setFrChartW, friendsOffHtml, friendsCardHtml, friendsPageHtml, findResHtml, mondayIso, frCodeFormat, bindFrCharts, frOrder, frFolded } from './friends.js';
 import { usersHtml, userHtml } from './cloudadmin.js';
 import { devicesHtml, accessHtml, sharePageHtml, bugHtml, reportsHtml, pushHtml, syncMeHtml, kloudIco } from './cloudme.js';
@@ -25,7 +25,7 @@ import { barretta } from './barretta.js';
 import { habits, renderHabits, buildPlan, tssRate, setRoad, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange, blockWindow } from './plan.js';
 import { ico } from './icons.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v405.02';
+const APP_VERSION = 'v405.03';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -607,13 +607,32 @@ const drawDot = () => { $('frDot').hidden = !(dot.fr || dot.rep); tbBadge('frien
 const REP_SEEN = 'repSeen';
 const repSeen = () => { try { return JSON.parse(localStorage.getItem(REP_SEEN)); } catch { return null; } };
 const lastAdminAt = r => (r.last === 'admin' ? r.msgs?.[r.msgs.length - 1]?.at || r.replied || 0 : 0);
-function markRepSeen(list) { // aprendo «Segnala un problema» le risposte sono lette
-  const m = repSeen() || {}; (list || []).forEach(r => { const at = lastAdminAt(r); if (at) m[r.id] = at; });
+function markRepSeen(list) { // aprendo «Segnala un problema» le risposte sono lette (anche sugli altri dispositivi)
+  const m = repSeen() || {}, add = {}; (list || []).forEach(r => { const at = lastAdminAt(r); if (at && at > (m[r.id] || 0)) m[r.id] = add[r.id] = at; });
   try { localStorage.setItem(REP_SEEN, JSON.stringify(m)); } catch { /* ok */ }
+  if (Object.keys(add).length) seenPush({ rep: add });
+}
+// Avvisi visti su un altro dispositivo dello stesso account: si prendono dal cloud (al massimo ogni 30 secondi)
+// e si uniscono a quelli di qui; quello che vedi qui si manda al cloud
+let seenAt = 0, seenP = null;
+function seenPush(o) { if (cloudOn() && cloudUser()) cloudSeenAdd(o).catch(() => {}); }
+function pullSeen() {
+  if (!cloudOn() || !cloudUser()) return Promise.resolve(false);
+  if (seenP) return seenP;
+  if (Date.now() - seenAt < 30e3) return Promise.resolve(false);
+  seenP = cloudSeen().then(c => {
+    seenAt = Date.now(); let ch = false;
+    const m = repSeen();
+    if (m && c.rep) { for (const [k, v] of Object.entries(c.rep)) if (v > (m[k] || 0)) { m[k] = v; ch = true; } if (ch) try { localStorage.setItem(REP_SEEN, JSON.stringify(m)); } catch { /* ok */ } }
+    let f; try { f = JSON.parse(localStorage.getItem(FR_SEEN)); } catch { f = null; }
+    if (Array.isArray(f) && Array.isArray(c.fr)) { const set = new Set(f), add = c.fr.filter(k => !set.has(k)); if (add.length) { ch = true; try { localStorage.setItem(FR_SEEN, JSON.stringify([...f, ...add])); } catch { /* ok */ } } }
+    return ch;
+  }).catch(() => false).finally(() => { seenP = null; });
+  return seenP;
 }
 async function refreshRepBadge(list = null) {
   if (cloudOn() && cloudUser() && !cloudUser().admin) {
-    try { list ||= await cloudMyReports(); } catch { return; }
+    try { [list] = await Promise.all([list || cloudMyReports(), pullSeen()]); } catch { return; }
     let m = repSeen();
     if (!m) { m = {}; list.forEach(r => { const at = lastAdminAt(r); if (at && at < Date.now() - 864e5) m[r.id] = at; }); try { localStorage.setItem(REP_SEEN, JSON.stringify(m)); } catch { /* ok */ } } // la prima volta valgono solo le risposte dell'ultimo giorno
     dot.rep = document.body.dataset.tab === 'cbug' ? 0 : list.filter(r => lastAdminAt(r) > (m[r.id] || 0)).length;
@@ -918,6 +937,7 @@ function frRideSeen(P) {
 function markRidesSeen(P) {
   const d0 = dayKey(Date.now() - 15 * 864e5), keep = [...frRideSeen(P)].filter(k => k.split('|')[1] >= d0);
   try { localStorage.setItem(FR_SEEN, JSON.stringify([...new Set([...keep, ...rideKeys(P)])])); } catch { /* ok */ }
+  seenPush({ fr: rideKeys(P) }); // viste anche sugli altri dispositivi
 }
 function frPeople() {
   const c = friendsCached();
@@ -991,7 +1011,7 @@ addEventListener('scroll', frStick, { passive: true });
 async function refreshFriends(force = false) {
   if (!cloudOn() || !cloudUser() || frUi.busy || (!force && Date.now() - frUi.at < 30e3)) return; // al ritorno sull'app si ricontrolla presto se ci sono richieste nuove
   frUi.busy = true;
-  try { await cloudFriends(); frUi.at = Date.now(); if (/aggiornato/.test(frUi.err)) frUi.err = ''; }
+  try { await Promise.all([cloudFriends(), pullSeen()]); frUi.at = Date.now(); if (/aggiornato/.test(frUi.err)) frUi.err = ''; }
   catch (e) { if (e.status === 404) frUi.err = 'Gli amici non sono ancora attivi: il cloud va aggiornato dall\'amministratore.'; console.warn('cloud', e.message); }
   finally { frUi.busy = false; }
   drawFriends();
