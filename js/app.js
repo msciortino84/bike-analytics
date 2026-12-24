@@ -25,7 +25,7 @@ import { barretta } from './barretta.js';
 import { habits, renderHabits, buildPlan, tssRate, setRoad, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange, blockWindow } from './plan.js';
 import { ico } from './icons.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v405.04';
+const APP_VERSION = 'v405.05';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -2428,6 +2428,8 @@ function getRange() {
   if (pr === 'all') return { from: firstActDate ?? today - 365 * 864e5, to: today };
   if (pr) { const f = new Date(today); f.setDate(f.getDate() - (pr - 1)); return { from: startOfDay(f.getTime()), to: today }; }
   const from = startOfDay(new Date(range.from + 'T12:00').getTime()), to = startOfDay(new Date(range.to + 'T12:00').getTime());
+  // periodo salvato non valido (es. un anno a 5 cifre scritto a mano): si torna a 3 mesi invece di bloccare la dashboard
+  if (!Number.isFinite(from) || !Number.isFinite(to) || new Date(from).getFullYear() < 1990 || to > today + 366 * 864e5) { range = { preset: '3m' }; try { localStorage.setItem('range', JSON.stringify(range)); } catch { /* ok */ } return getRange(); }
   return from <= to ? { from, to } : { from: to, to: from };
 }
 function setRange(r) {
@@ -2445,9 +2447,13 @@ function syncRangeUi() {
   document.querySelectorAll('[data-range]').forEach(b => b.classList.toggle('on', b.dataset.range === range.preset));
 }
 document.querySelectorAll('[data-range]').forEach(b => b.onclick = () => setRange({ preset: b.dataset.range }));
-for (const id of ['rangeFrom', 'rangeTo']) $(id).addEventListener('change', () => {
-  if ($('rangeFrom').value && $('rangeTo').value) setRange({ preset: null, from: $('rangeFrom').value, to: $('rangeTo').value });
-});
+// Date scritte a mano: valgono solo se complete e sensate (mentre scrivi l'anno il browser passa da 0002, 0020…: si ignorano);
+// una data cancellata o a metà, uscendo dalla casella, torna quella del periodo in uso
+const okDay = v => /^\d{4}-\d{2}-\d{2}$/.test(v) && v >= '1990-01-01' && v <= isoDay(Date.now() + 366 * 864e5);
+for (const id of ['rangeFrom', 'rangeTo']) {
+  $(id).addEventListener('change', () => { if (okDay($('rangeFrom').value) && okDay($('rangeTo').value)) setRange({ preset: null, from: $('rangeFrom').value, to: $('rangeTo').value }); });
+  $(id).addEventListener('blur', () => setTimeout(() => { if (document.activeElement?.id === 'rangeFrom' || document.activeElement?.id === 'rangeTo') return; if (!okDay($('rangeFrom').value) || !okDay($('rangeTo').value)) syncRangeUi(); }, 0));
+}
 
 // Menu e barra date restano attaccati in alto mentre si scorre. Il menu, quando è attaccato, si sposta sotto
 // la barra di stato dell'iPhone; la barra date si ferma sotto il menu e diventa compatta (solo telefono, via CSS)
