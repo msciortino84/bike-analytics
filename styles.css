@@ -537,6 +537,10 @@ svg.wo-svg { background: color-mix(in srgb, var(--muted) 10%, transparent); }
 /* Pulsante sincronizza: solo icona, gira durante l'aggiornamento */
 .icon-btn { width: 42px; height: 42px; padding: 0; display: grid; place-items: center; border-radius: 50%; margin: 0; }
 .icon-btn.spin svg { animation: spin 1s linear infinite; }
+/* Sincronizza: due frecce sfumate come le icone di KAIROS, su un tondo con il solo contorno */
+.sync-btn { background: transparent; border: 1.5px solid var(--line); color: var(--text); }
+.sync-btn:hover:not(:disabled) { background: color-mix(in srgb, var(--text) 6%, transparent); }
+.sync-btn:disabled { opacity: 1; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
 /* Fumetti dei riquadri: piccoli, larghi quanto il testo */
