@@ -485,7 +485,7 @@ svg.wo-svg { background: color-mix(in srgb, var(--muted) 10%, transparent); }
 .ad-note { margin-top: 6px; font-size: 13px; color: var(--muted); }
 
 /* Barra date: vetro smerigliato come la testata (sfondo quasi pieno, sotto si intravede sfocato) */
-.range-bar { background: color-mix(in srgb, var(--bg) 86%, transparent) !important; -webkit-backdrop-filter: blur(16px) saturate(1.5); backdrop-filter: blur(16px) saturate(1.5); opacity: 1; }
+.range-bar { background: color-mix(in srgb, var(--bg) 74%, transparent) !important; -webkit-backdrop-filter: blur(16px) saturate(1.5); backdrop-filter: blur(16px) saturate(1.5); opacity: 1; }
 .range-bar.stuck { box-shadow: 0 2px 8px #0000001a; }
 /* telefono: scorrendo in giù la barra si nasconde sotto la testata, tornando su riappare */
 .range-bar.stuck, #friendsPage > .fr-bar.stuck { transition: transform .25s ease, opacity .2s ease, box-shadow .2s; }
@@ -1565,10 +1565,10 @@ button.ra-vr.me { font-weight: 700; background: color-mix(in srgb, #2f6fde 9%, t
 /* Intestazione fissa in alto: ☰ (solo telefono e tablet stretto), nome della pagina, Sincronizza */
 /* vetro smerigliato: il contenuto che scorre sotto si intravede sfocato; sotto la testata una sfumatura morbida invece della riga */
 header { position: sticky; top: 0; z-index: 6; display: flex; align-items: center; gap: 8px; border-bottom: 0;
-  background: color-mix(in srgb, var(--bg) 78%, transparent); -webkit-backdrop-filter: blur(16px) saturate(1.5); backdrop-filter: blur(16px) saturate(1.5);
+  background: color-mix(in srgb, var(--bg) 62%, transparent); -webkit-backdrop-filter: blur(16px) saturate(1.5); backdrop-filter: blur(16px) saturate(1.5);
   padding: calc(8px + env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 8px max(10px, env(safe-area-inset-left)); }
 header::after { content: ''; position: absolute; left: 0; right: 0; top: 100%; height: 14px; pointer-events: none;
-  background: color-mix(in srgb, var(--bg) 78%, transparent); -webkit-backdrop-filter: blur(16px) saturate(1.5); backdrop-filter: blur(16px) saturate(1.5);
+  background: color-mix(in srgb, var(--bg) 62%, transparent); -webkit-backdrop-filter: blur(16px) saturate(1.5); backdrop-filter: blur(16px) saturate(1.5);
   -webkit-mask-image: linear-gradient(#000, transparent); mask-image: linear-gradient(#000, transparent); }
 .menu-btn { position: relative; display: grid; place-items: center; width: 40px; height: 40px; margin: 0; padding: 0; border: 0; border-radius: 10px; background: none; color: var(--text); }
 .head-logo { display: none; } /* il logo nell'intestazione serve solo sul telefono, dove non c'è il menu laterale */
@@ -2007,7 +2007,7 @@ h2 .ki, h3 .ki, h4 .ki, .adv-group > summary .ki, .pp-t .ki { width: 1.45em; hei
   /* sotto e intorno alla barra la pagina sfuma nello sfondo, sfocata: niente contenuto che spunta tra barra e bordo */
   .tab-fade { display: block; position: fixed; left: 0; right: 0; bottom: 0; z-index: 17; pointer-events: none;
     height: calc(64px + max(8px, calc(env(safe-area-inset-bottom) - 14px)) + 22px);
-    background: color-mix(in srgb, var(--bg) 78%, transparent); -webkit-backdrop-filter: blur(16px) saturate(1.5); backdrop-filter: blur(16px) saturate(1.5); /* vetro smerigliato come la testata */
+    background: color-mix(in srgb, var(--bg) 62%, transparent); -webkit-backdrop-filter: blur(16px) saturate(1.5); backdrop-filter: blur(16px) saturate(1.5); /* vetro smerigliato come la testata */
     -webkit-mask-image: linear-gradient(to bottom, transparent, #000 45%); mask-image: linear-gradient(to bottom, transparent, #000 45%); }
   body:has(textarea:focus, input:not([type=checkbox], [type=radio], [type=range], [type=button]):focus) .tab-fade { display: none; }
   #menuBtn { display: none; }
