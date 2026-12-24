@@ -25,7 +25,7 @@ import { barretta } from './barretta.js';
 import { habits, renderHabits, buildPlan, tssRate, setRoad, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange, blockWindow } from './plan.js';
 import { ico } from './icons.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v405.12';
+const APP_VERSION = 'v405.13';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -1985,6 +1985,9 @@ function applyTheme(t) {
   else delete document.documentElement.dataset.theme;
   const dark = t === 'dark' || (t !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
   document.querySelector('meta[name=theme-color]')?.setAttribute('content', dark ? '#111418' : '#f4f5f7');
+  // l'icona sulla schermata Home segue il tema: il telefono la prende quando salvi KAIROS (chi l'ha già salvata la risalva)
+  $('touchIcon')?.setAttribute('href', dark ? 'icon-180.png' : 'icon-light-180.png');
+  $('manifestLink')?.setAttribute('href', dark ? 'manifest.json' : 'manifest-light.json');
 }
 // Interruttore scuro sì/no accanto a Sincronizza: forza chiaro o scuro (Automatico resta in Impostazioni)
 const isDark = () => {
