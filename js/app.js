@@ -25,7 +25,7 @@ import { barretta } from './barretta.js';
 import { habits, renderHabits, buildPlan, tssRate, setRoad, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange, blockWindow } from './plan.js';
 import { ico } from './icons.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v405.13';
+const APP_VERSION = 'v405.14';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -1985,9 +1985,15 @@ function applyTheme(t) {
   else delete document.documentElement.dataset.theme;
   const dark = t === 'dark' || (t !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
   document.querySelector('meta[name=theme-color]')?.setAttribute('content', dark ? '#111418' : '#f4f5f7');
-  // l'icona sulla schermata Home segue il tema: il telefono la prende quando salvi KAIROS (chi l'ha già salvata la risalva)
-  $('touchIcon')?.setAttribute('href', dark ? 'icon-180.png' : 'icon-light-180.png');
-  $('manifestLink')?.setAttribute('href', dark ? 'manifest.json' : 'manifest-light.json');
+  setAppIcon(dark);
+}
+// Icona sulla schermata Home: come il tema oppure scelta (chiara/scura). Il telefono la prende quando salvi KAIROS
+// (chi l'ha già salvata la rimuove e la risalva)
+const appIconPref = () => { try { return localStorage.getItem('appIcon') || 'auto'; } catch { return 'auto'; } };
+function setAppIcon(dark = isDark()) {
+  const p = appIconPref(), d = p === 'auto' ? dark : p === 'dark';
+  $('touchIcon')?.setAttribute('href', d ? 'icon-180.png' : 'icon-light-180.png');
+  $('manifestLink')?.setAttribute('href', d ? 'manifest.json' : 'manifest-light.json');
 }
 // Interruttore scuro sì/no accanto a Sincronizza: forza chiaro o scuro (Automatico resta in Impostazioni)
 const isDark = () => {
@@ -2008,6 +2014,19 @@ $('themeBtn').onclick = () => {
 };
 const savedTheme = (() => { try { return localStorage.getItem('theme') || 'auto'; } catch { return 'auto'; } })();
 applyTheme(savedTheme);
+// arrivo da «Apri in Safari» (?icon=…): Safari ha una memoria sua, la scelta viaggia nell'indirizzo
+{ const q = new URLSearchParams(location.search).get('icon');
+  if (['auto', 'light', 'dark'].includes(q)) { try { localStorage.setItem('appIcon', q); } catch { /* ok */ } setAppIcon(); history.replaceState(null, '', location.pathname + location.hash); } }
+// iPhone, app aperta dalla schermata Home: un link riapre KAIROS in Safari con l'icona scelta, per salvarla di nuovo
+const iconSafari = () => { $('iconSafari').href = 'x-safari-' + location.origin + location.pathname + '?icon=' + appIconPref(); };
+if (navigator.standalone === true) {
+  $('iconSafariRow').hidden = false; iconSafari();
+  $('iconHint').textContent = 'Per cambiarla: apri KAIROS in Safari, tocca Condividi → Aggiungi alla schermata Home, poi togli la vecchia icona.';
+}
+document.querySelectorAll('input[name=appIcon]').forEach(r => {
+  r.checked = r.value === appIconPref();
+  r.onchange = () => { try { localStorage.setItem('appIcon', r.value); } catch { /* ok */ } setAppIcon(); if (navigator.standalone === true) iconSafari(); };
+});
 document.querySelectorAll('input[name=theme]').forEach(r => {
   r.checked = r.value === savedTheme;
   r.onchange = () => {
