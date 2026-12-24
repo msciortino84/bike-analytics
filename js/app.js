@@ -25,7 +25,7 @@ import { barretta } from './barretta.js';
 import { habits, renderHabits, buildPlan, tssRate, setRoad, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange, blockWindow } from './plan.js';
 import { ico } from './icons.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v405.05';
+const APP_VERSION = 'v405.06';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -2450,9 +2450,14 @@ document.querySelectorAll('[data-range]').forEach(b => b.onclick = () => setRang
 // Date scritte a mano: valgono solo se complete e sensate (mentre scrivi l'anno il browser passa da 0002, 0020…: si ignorano);
 // una data cancellata o a metà, uscendo dalla casella, torna quella del periodo in uso
 const okDay = v => /^\d{4}-\d{2}-\d{2}$/.test(v) && v >= '1990-01-01' && v <= isoDay(Date.now() + 366 * 864e5);
+// mentre scrivi non si ricalcola nulla: il periodo nuovo vale dopo una pausa di un secondo, con Invio o uscendo dalla casella
+let rangeT = 0;
+const applyRange = () => { clearTimeout(rangeT); const f = $('rangeFrom').value, t = $('rangeTo').value, R = getRange();
+  if (okDay(f) && okDay(t) && (f !== isoDay(R.from) || t !== isoDay(R.to) || range.preset)) setRange({ preset: null, from: f, to: t }); };
 for (const id of ['rangeFrom', 'rangeTo']) {
-  $(id).addEventListener('change', () => { if (okDay($('rangeFrom').value) && okDay($('rangeTo').value)) setRange({ preset: null, from: $('rangeFrom').value, to: $('rangeTo').value }); });
-  $(id).addEventListener('blur', () => setTimeout(() => { if (document.activeElement?.id === 'rangeFrom' || document.activeElement?.id === 'rangeTo') return; if (!okDay($('rangeFrom').value) || !okDay($('rangeTo').value)) syncRangeUi(); }, 0));
+  $(id).addEventListener('change', () => { clearTimeout(rangeT); rangeT = setTimeout(applyRange, 1000); });
+  $(id).addEventListener('keydown', e => { if (e.key === 'Enter') applyRange(); });
+  $(id).addEventListener('blur', () => setTimeout(() => { if (document.activeElement?.id === 'rangeFrom' || document.activeElement?.id === 'rangeTo') return; applyRange(); if (!okDay($('rangeFrom').value) || !okDay($('rangeTo').value)) syncRangeUi(); }, 0));
 }
 
 // Menu e barra date restano attaccati in alto mentre si scorre. Il menu, quando è attaccato, si sposta sotto
