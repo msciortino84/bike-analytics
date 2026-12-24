@@ -103,7 +103,7 @@ export function pushHtml(p, admin = false) {
   const body = !p.supported
     ? (p.ios ? '<p class="hint">Su iPhone e iPad arrivano solo con KAIROS sulla schermata Home: in Safari tocca Condividi → Aggiungi alla schermata Home, poi apri KAIROS da lì.</p>'
       : '<p class="hint">Questo browser non riceve notifiche.</p>')
-    : `<label class="fr-sw"><input type="checkbox" data-fr-push${p.on ? ' checked' : ''}${p.busy ? ' disabled' : ''}><span>Ricevi le notifiche<small>${admin ? 'Amicizie e nuove segnalazioni' : 'Amicizie e risposte alle tue segnalazioni'} · solo su questo dispositivo</small></span></label>
+    : `<div class="fr-sw"><input type="checkbox" data-fr-push${p.on ? ' checked' : ''}${p.busy ? ' disabled' : ''} aria-label="Ricevi le notifiche"><span>Ricevi le notifiche<small>${admin ? 'Amicizie e nuove segnalazioni' : 'Amicizie e risposte alle tue segnalazioni'} · solo su questo dispositivo</small></span></div>
       ${p.denied && !p.on ? '<p class="hint">Notifiche bloccate per KAIROS: riattivale nelle impostazioni del telefono o del browser.</p>' : ''}
       ${p.on ? `<div class="pu-row">${!p.diag ? '<span class="pu-st">Controllo…</span>' : p.diag.issue ? `<span class="pu-st warn">${esc(p.diag.issue)}</span>` : '<span class="pu-st ok">Attive</span>'}
         <button type="button" class="pu-test" data-fr-ptest>Invia notifica test</button></div>
@@ -140,7 +140,8 @@ const SHARE = [
   ['kg', `${ico('bilancia')} Peso`, 'Per il confronto in W/kg'],
   ['rides', `${ico('bici')} Le mie uscite`, 'Ultimi 14 giorni, senza mappa'],
 ];
-const sw = (attr, on, t, sm) => `<label class="fr-sw"><input type="checkbox" ${attr}${on ? ' checked' : ''}><span>${t}<small>${sm}</small></span></label>`;
+// interruttore: si cambia solo toccando la casella, non il testo accanto
+const sw = (attr, on, t, sm) => `<div class="fr-sw"><input type="checkbox" ${attr}${on ? ' checked' : ''} aria-label="${t.replace(/<[^>]*>/g, '').trim()}"><span>${t}<small>${sm}</small></span></div>`;
 const hm = s => { const m = Math.round((s || 0) / 60); return `${Math.floor(m / 60)}h${String(m % 60).padStart(2, '0')}`; };
 const it0 = v => Math.round(v || 0).toLocaleString('it-IT');
 const sg = v => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(Math.round(v));
