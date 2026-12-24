@@ -25,7 +25,7 @@ import { barretta } from './barretta.js';
 import { habits, renderHabits, buildPlan, tssRate, setRoad, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange, blockWindow } from './plan.js';
 import { ico } from './icons.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v405.10';
+const APP_VERSION = 'v405.11';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -2480,6 +2480,22 @@ function onStick() {
 addEventListener('scroll', onStick, { passive: true });
 addEventListener('resize', onStick);
 onStick();
+// Telefono: scorrendo in giù la barra date (e Confronta in Amici) si nasconde sotto la testata, così resta fissa
+// solo la testata; appena torni un po' su riappare. Sul PC resta sempre visibile
+const PHONE = matchMedia('(max-width: 899.98px)');
+let barY = scrollY, barDir = 0, barAt = scrollY;
+function barAway() {
+  const y = scrollY, d = y > barY ? 1 : y < barY ? -1 : 0; barY = y;
+  if (d && d !== barDir) { barDir = d; barAt = y; }
+  const bars = [$('rangeBar'), document.querySelector('#tab-friends.active .fr-bar')].filter(Boolean);
+  for (const b of bars) {
+    const stuck = b.classList.contains('stuck');
+    const away = PHONE.matches && stuck && !b.classList.contains('open') && !b.contains(document.activeElement)
+      && (b.classList.contains('away') ? !(barDir < 0 && barAt - y > 12) : barDir > 0 && y - barAt > 24);
+    b.classList.toggle('away', away);
+  }
+}
+addEventListener('scroll', barAway, { passive: true });
 $('rangeInfo').onclick = () => { if ($('rangeBar').classList.contains('stuck')) $('rangeBar').classList.toggle('open'); };
 
 // Curva di potenza di intervals per l'intervallo scelto (in memoria per la sessione)
