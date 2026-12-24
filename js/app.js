@@ -25,7 +25,7 @@ import { barretta } from './barretta.js';
 import { habits, renderHabits, buildPlan, tssRate, setRoad, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange, blockWindow } from './plan.js';
 import { ico } from './icons.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v405.06';
+const APP_VERSION = 'v405.07';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -1055,6 +1055,7 @@ $('friendsPage').onclick = async e => {
     const k = t.dataset.frFold, f = frFolded(), card = t.closest('.card'), shut = !card.classList.contains('collapsed');
     shut ? f.add(k) : f.delete(k); try { localStorage.setItem('frFold', JSON.stringify([...f])); } catch { /* ok */ }
     card.classList.toggle('collapsed', shut); t.textContent = shut ? '+' : '−'; t.title = shut ? 'Apri' : 'Chiudi'; t.setAttribute('aria-expanded', String(!shut));
+    if (shut && k === 'list' && frUi.find.open) { frUi.find.open = false; drawFriends(); } // chiudendo «I tuoi amici» si chiude anche Invita: resta solo la riga del codice
     return;
   }
   if (t.matches('[data-fr-ordreset]')) { try { localStorage.removeItem('frOrder'); } catch { /* ok */ } return drawFriends(); }
