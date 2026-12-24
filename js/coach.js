@@ -53,7 +53,7 @@ export function structuredAdvice(pmcData, activities, events, wstat, fase = null
   const rec = [...(wstat?.flags || [])];
   if (tsb < -30) rec.push({ level: 'bad', text: `Forma ${f0(tsb)}: fatica molto alta. Prevedi 1–2 giorni di riposo o recupero attivo in Z1.` });
   else if (tsb < -10) rec.push({ level: 'ok', text: `Forma ${f0(tsb)}: zona di allenamento produttivo. Inserisci un giorno facile ogni 3–4.` });
-  else if (tsb <= 5) rec.push({ level: 'good', text: `Forma ${f0(tsb)}: equilibrio, buon momento per un lavoro di qualità.` });
+  else if (tsb <= 5) rec.push({ level: 'good', text: fase?.deload ? `Forma ${f0(tsb)}: equilibrio. Settimana di scarico: la qualità riprende col carico.` : `Forma ${f0(tsb)}: equilibrio, buon momento per un lavoro di qualità.` });
   else rec.push({ level: tsb > 25 ? 'ok' : 'good', text: `Forma +${f0(tsb)}: sei fresco${tsb > 25 ? ', anche troppo: rischi di perdere fitness' : ', ideale per una gara o un test'}.` });
   let streak = 0;
   for (let i = pmcData.length - 1; i >= 0 && (pmcData[i].load || 0) > 0; i--) streak++;

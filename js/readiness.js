@@ -134,6 +134,7 @@ export function computeReadiness({ pmc, wellness, activities, day, feel, goal })
   const ok = (k, v) => v > 0 && (k !== 'restingHR' || (v >= 30 && v <= 90));
   const base = (k, days) => well.filter(w => w.date >= t - days * D && ok(k, w[k])).map(w => w[k]);
   const parts = [], bodyNotes = [];
+  let hrvLow = false;
   // HRV: l'Apple Watch misura l'SDNN, che oscilla molto da una notte all'altra. Come negli studi
   // (Plews et al.) si usa la MEDIA MOBILE DI 7 GIORNI del logaritmo, confrontata con la tua media
   // di 60 giorni: dentro ±0,5 deviazioni standard sei nella tua norma. La notte singola pesa poco.
@@ -142,6 +143,7 @@ export function computeReadiness({ pmc, wellness, activities, day, feel, goal })
   if (hb.length >= 7 && h7.length >= 3) {
     const mB = avg(hb), sB = sd(hb) || 0.1, m7 = avg(h7);
     const z = (m7 - mB) / sB;
+    hrvLow = z < -0.5; // sotto la tua norma: «Pronto» invita a non esagerare
     let sc = clamp(70 + z * 20); // nella fascia normale (±0,5) → 60–80
     const dev = Math.exp(m7 - mB) - 1;
     bodyNotes.push(`HRV 7 gg ${Math.round(Math.exp(m7))} (${dev >= 0 ? '+' : ''}${Math.round(dev * 100)}%${Math.abs(z) <= 0.5 ? ', nella norma' : z < 0 ? ', sotto la norma' : ', sopra la norma'})`);
@@ -246,12 +248,12 @@ export function computeReadiness({ pmc, wellness, activities, day, feel, goal })
   const pillars = PL.map(p => ({ ...p, score: res[p.key] == null ? null : Math.round(res[p.key]), note: notes[p.key] }));
   const weakest = pillars.filter(p => p.score != null).sort((a, b) => a.score - b.score)[0];
   const lvl = levelOf(score);
-  let sentence = `${lvl.name}: ${lvl.advice}.`;
+  let sentence = `${lvl.name}: ${lvl.min === 80 && hrvLow ? 'qualità senza esagerare, HRV bassa' : lvl.advice}.`;
   if (layoff) sentence = `${lvl.name}: riposato ma fuori allenamento da ${layoff.days} giorni${layoff.ctlDrop >= 2 ? ` (fitness −${Math.round(layoff.ctlDrop)} in una settimana)` : ''}. Riparti con 1–2 uscite di fondo prima dei lavori intensi.`;
   else if (cap < raw) sentence += ` Limitato da ${caps.find(c => c.cap === cap).why}.`;
   else if (weakest && weakest.score < 60) sentence += ` Punto debole: ${weakest.name.toLowerCase()} (${weakest.note}).`;
   // le stesse cose a pezzi, per mostrarle con le parole chiave in evidenza
-  const msg = { name: lvl.name, advice: lvl.advice, extra: null };
+  const msg = { name: lvl.name, advice: lvl.min === 80 && hrvLow ? 'qualità senza esagerare, HRV bassa' : lvl.advice, extra: null };
   if (layoff) { msg.advice = 'riposato ma fuori allenamento'; msg.extra = { icon: 'pausa', label: 'Fermo da', key: `${layoff.days} giorni`, text: `${layoff.ctlDrop >= 2 ? `fitness −${Math.round(layoff.ctlDrop)} in una settimana · ` : ''}riparti con 1–2 uscite di fondo prima dei lavori intensi` }; }
   else if (cap < raw) msg.extra = { icon: 'avviso', label: 'Limitato da', key: caps.find(c => c.cap === cap).why, text: '' };
   else if (weakest && weakest.score < 60) msg.extra = { icon: weakest.icon, label: 'Punto debole', key: weakest.name, text: weakest.note.replace(/^./, c => c.toLowerCase()) };

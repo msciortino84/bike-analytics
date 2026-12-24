@@ -25,7 +25,7 @@ import { barretta } from './barretta.js';
 import { habits, renderHabits, buildPlan, tssRate, setRoad, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange, blockWindow } from './plan.js';
 import { ico } from './icons.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v405.17';
+const APP_VERSION = 'v405.18';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -1836,7 +1836,7 @@ function drawReadiness(r, hist) {
   const card = $('readyCard');
   card.hidden = !r;
   if (!r) return;
-  card.dataset.rday = 'oggi'; readyScrub = false;
+  card.dataset.rday = 'oggi'; readyScrub = false; readyNow = r;
   const R = 62, C = 2 * Math.PI * R, gap = 4;
   // Anello esterno: un arco per pilastro, lungo quanto il suo peso, colorato in base al suo punteggio
   const tot = r.pillars.reduce((s, x) => s + x.weight, 0);
@@ -1878,7 +1878,7 @@ function drawReadiness(r, hist) {
         </svg>${rb ? rb.right : ''}
       </div>
       <div class="ready-side">
-        <div class="ready-msgbox">${readyMsg(r)}</div>
+        <div class="ready-msgbox">${readyMsg(r, true)}</div>
         ${FEEL_BETA ? `<div class="feel-row"><span>Come ti senti oggi?</span><div class="feel-btns">${[1, 2, 3, 4, 5].map(l => `<button data-feel="${l}" class="${feelToday() === l ? 'on' : ''}" title="${l} · ${FEEL[l].t}" aria-label="${FEEL[l].t}">${feelIco(l)}</button>`).join('')}</div></div>` : ''}
         <details class="ready-det" id="readyDet"${readyDetOpen() ? ' open' : ''}><summary>Dettagli dei pilastri <span class="rd-dots">${r.pillars.filter(pl => pl.score != null).map(pl => `<i style="background:${pcol(pl.score)}" title="${esc(pl.name)} ${pl.score}"></i>`).join('')}</span></summary>
         <div class="ready-pillars">${r.pillars.map(pl => { const ed = ['sleep', 'body'].includes(pl.key); return `
@@ -1958,7 +1958,7 @@ function drawReadiness(r, hist) {
     const rr = today ? r : h.full, key = today ? 'oggi' : h.date;
     if (rr && card.dataset.rday !== String(key)) {
       card.dataset.rday = key;
-      if (msgBox) msgBox.innerHTML = readyMsg(rr); // il riquadro ha già l'altezza della frase più lunga: niente salti
+      if (msgBox) msgBox.innerHTML = readyMsg(rr, today); // il riquadro ha già l'altezza della frase più lunga: niente salti
       const bb = resaBars(rr, !today), ring = card.querySelector('.ready-ring');
       if (bb) { ring.querySelector('.rb-l')?.remove(); ring.querySelector('.rb-r')?.remove(); ring.insertAdjacentHTML('afterbegin', bb.left); ring.insertAdjacentHTML('beforeend', bb.right); }
     }
@@ -3273,6 +3273,8 @@ async function render() {
       let { plan, src } = weekPlan(off);
       // fase della settimana in corso per i consigli della Dashboard (senza obiettivo: nessuna fase)
       if (off === 0 || advFase === null) try { const cur = off === 0 ? plan : weekPlan(0).plan; drawAdvice(goal && cur.phase !== 'keep' ? { phase: cur.phase, deload: !!cur.deload, block: planMix(blockWindow(goal)) } : null); } catch (e) { console.error('fase', e); }
+      if (off === 0) try { const cur = plan, td = cur.days?.find(d => d.date === sod(Date.now()));
+        setPlanNow(goal && cur.phase !== 'keep' ? { deload: !!cur.deload, easy: !!cur.dlEasy, rest: !!td && td.state === 'free' && (!td.kind || td.kind === 'rest') } : null); } catch (e) { console.error('piano oggi', e); }
       wkLoad.set(dayKey(plan.wkStart), { total: plan.total, target: plan.target }); // per ↑ Aumenta sugli allenamenti in calendario
       if (off < 0) plan.notes = [];
       const dr = draftGet();
@@ -3875,8 +3877,20 @@ function wkButtons(menu, ev, openBox) {
 // Editor lasciato aperto: dopo un ridisegno (sincronizzazione al ritorno sull'app) o se iOS ha chiuso l'app,
 // si riapre sullo stesso allenamento con le modifiche non ancora salvate.
 // Messaggio della Readiness: livello in evidenza, poi il punto debole (o il limite) con i numeri in grassetto
-function readyMsg(r) {
-  const m = r.msg; if (!m) return `<div class="ready-sentence">${esc(r.sentence)}</div>`;
+// Piano di oggi (fase della settimana e giorno di riposo): la frase di «Pronto» lo segue, così Readiness e Piano dicono la stessa cosa
+let planNow = null, readyNow = null;
+function setPlanNow(v) {
+  if (JSON.stringify(v) === JSON.stringify(planNow)) return;
+  planNow = v;
+  const card = $('readyCard'), box = card?.querySelector('.ready-msgbox');
+  if (box && readyNow && card.dataset.rday === 'oggi') box.innerHTML = readyMsg(readyNow, true);
+}
+function readyMsg(r, today = false) {
+  let m = r.msg; if (!m) return `<div class="ready-sentence">${esc(r.sentence)}</div>`;
+  if (today && planNow && r.level?.min === 80 && !r.layoff) {
+    const adv = planNow.rest ? 'oggi riposo come da piano' : planNow.deload ? `settimana di scarico: ${planNow.easy ? 'solo uscite facili' : 'solo richiamo leggero'}` : null;
+    if (adv) m = { ...m, advice: adv };
+  }
   const nums = t => esc(t).replace(/([+−-]?\d+[.,]\d+\s?(?:h|%|bpm|ms)?|[+−-]?\d+\s?(?:h|%|bpm|ms|giorni)(?![a-z]))/g, '<b>$1</b>'); // numeri con unità o decimali, non "3 notti"
   const x = m.extra;
   return `<div class="ready-msg"><div class="rm-h"><b style="color:${r.level.color}">${esc(m.name)}</b><span>${esc(m.advice)}</span></div>${x ? `
