@@ -2007,7 +2007,7 @@ h2 .ki, h3 .ki, h4 .ki, .adv-group > summary .ki, .pp-t .ki { width: 1.45em; hei
   /* sotto e intorno alla barra la pagina sfuma nello sfondo, sfocata: niente contenuto che spunta tra barra e bordo */
   .tab-fade { display: block; position: fixed; left: 0; right: 0; bottom: 0; z-index: 17; pointer-events: none;
     height: calc(64px + max(8px, calc(env(safe-area-inset-bottom) - 14px)) + 22px);
-    background: color-mix(in srgb, var(--bg) 96%, transparent); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+    background: color-mix(in srgb, var(--bg) 78%, transparent); -webkit-backdrop-filter: blur(16px) saturate(1.5); backdrop-filter: blur(16px) saturate(1.5); /* vetro smerigliato come la testata */
     -webkit-mask-image: linear-gradient(to bottom, transparent, #000 45%); mask-image: linear-gradient(to bottom, transparent, #000 45%); }
   body:has(textarea:focus, input:not([type=checkbox], [type=radio], [type=range], [type=button]):focus) .tab-fade { display: none; }
   #menuBtn { display: none; }
