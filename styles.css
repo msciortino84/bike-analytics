@@ -484,8 +484,8 @@ svg.wo-svg { background: color-mix(in srgb, var(--muted) 10%, transparent); }
 .ad-leg small { display: block; color: var(--muted); font-size: 11.5px; }
 .ad-note { margin-top: 6px; font-size: 13px; color: var(--muted); }
 
-/* Barra date: sfondo pieno, nessuna trasparenza o sfocatura */
-.range-bar { background: var(--bg) !important; backdrop-filter: none; -webkit-backdrop-filter: none; opacity: 1; }
+/* Barra date: vetro smerigliato come la testata (sfondo quasi pieno, sotto si intravede sfocato) */
+.range-bar { background: color-mix(in srgb, var(--bg) 86%, transparent) !important; -webkit-backdrop-filter: blur(16px) saturate(1.5); backdrop-filter: blur(16px) saturate(1.5); opacity: 1; }
 .range-bar.stuck { box-shadow: 0 2px 8px #0000001a; }
 
 /* Grafici a disco */
@@ -1560,8 +1560,13 @@ button.ra-vr.me { font-weight: 700; background: color-mix(in srgb, #2f6fde 9%, t
 
 /* ---------- Intestazione e menu laterale ---------- */
 /* Intestazione fissa in alto: ☰ (solo telefono e tablet stretto), nome della pagina, Sincronizza */
-header { position: sticky; top: 0; z-index: 6; display: flex; align-items: center; gap: 8px; background: var(--bg); border-bottom: 1px solid var(--line);
+/* vetro smerigliato: il contenuto che scorre sotto si intravede sfocato; sotto la testata una sfumatura morbida invece della riga */
+header { position: sticky; top: 0; z-index: 6; display: flex; align-items: center; gap: 8px; border-bottom: 0;
+  background: color-mix(in srgb, var(--bg) 78%, transparent); -webkit-backdrop-filter: blur(16px) saturate(1.5); backdrop-filter: blur(16px) saturate(1.5);
   padding: calc(8px + env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 8px max(10px, env(safe-area-inset-left)); }
+header::after { content: ''; position: absolute; left: 0; right: 0; top: 100%; height: 14px; pointer-events: none;
+  background: color-mix(in srgb, var(--bg) 78%, transparent); -webkit-backdrop-filter: blur(16px) saturate(1.5); backdrop-filter: blur(16px) saturate(1.5);
+  -webkit-mask-image: linear-gradient(#000, transparent); mask-image: linear-gradient(#000, transparent); }
 .menu-btn { position: relative; display: grid; place-items: center; width: 40px; height: 40px; margin: 0; padding: 0; border: 0; border-radius: 10px; background: none; color: var(--text); }
 .head-logo { display: none; } /* il logo nell'intestazione serve solo sul telefono, dove non c'è il menu laterale */
 .page-title { flex: 1; min-width: 0; font-size: 19px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -2006,7 +2011,7 @@ h2 .ki, h3 .ki, h4 .ki, .adv-group > summary .ki, .pp-t .ki { width: 1.45em; hei
   .head-logo { display: block; flex: none; width: 28px; height: 28px; margin-right: 2px; }
   /* iPhone: con una pagina più corta dello schermo (es. Calendario) gli elementi fissati in basso salivano: la pagina è sempre alta almeno quanto lo schermo */
   body.app { min-height: calc(100lvh + 1px); }
-  header { padding-left: max(16px, env(safe-area-inset-left)); }
+  header { padding-left: max(16px, env(safe-area-inset-left)); padding-top: calc(14px + env(safe-area-inset-top)); } /* telefono: testata un po' più giù, staccata dalla barra di stato */
   main { padding-bottom: calc(80px + env(safe-area-inset-bottom)); }
   .upd-bar { bottom: calc(76px + env(safe-area-inset-bottom)); }
   /* scrivendo, la tastiera la spingerebbe sopra il campo: si nasconde */
