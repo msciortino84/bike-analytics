@@ -815,7 +815,7 @@ button.pl-k { border: 0; margin: 0 4px 0 0; padding: 1px 6px; font: 700 11px/1.4
 .goal-days .gd { width: 100%; height: auto; aspect-ratio: 1; border-radius: 50%; border: 1.5px solid var(--line); background: transparent; color: inherit; font-weight: 600; font-size: 13px; padding: 0; }
 .goal-days .gd.on { background: #2f6fde; border-color: #2f6fde; color: #fff; }
 .goal-days .gd-lbl { grid-column: 1 / -1; font-size: 12px; color: var(--muted, #888); }
-.goal-str { display: flex !important; flex-direction: row !important; justify-content: flex-start; gap: 8px; align-items: center; font-size: 13px; margin-bottom: 12px; }
+.goal-str { display: flex !important; flex-direction: row !important; justify-content: flex-start; gap: 8px; align-items: center; font-size: 13px; margin-bottom: 12px; color: var(--muted); min-width: 0; }
 .goal-str input { width: 18px !important; height: 18px; margin: 0; flex: none; }
 .pl-day.done { opacity: .75; } .pl-day.goal { outline: 2px solid var(--accent); }
 .pl-acts { display: flex; flex-wrap: nowrap; gap: 4px; margin-top: 6px; }
@@ -1305,7 +1305,7 @@ button.linklike { background: none; border: 0; padding: 0; margin: 0; color: var
 .pp-k i.b { width: 8px; height: 10px; border: 0; background: rgba(47,111,222,.25); vertical-align: -1px; }
 /* finestra: allenamenti già su intervals da sostituire (scarico/carico) */
 .sw-g { font-size: 12px; font-weight: 600; color: var(--muted); margin: 12px 0 4px; text-transform: uppercase; letter-spacing: .03em; }
-.sw-it { display: flex; gap: 10px; align-items: flex-start; padding: 7px 2px; border-top: 1px solid var(--line); font-size: 14px; cursor: pointer; }
+.sw-it { display: flex; gap: 10px; align-items: flex-start; padding: 7px 2px; border-top: 1px solid var(--line); font-size: 14px; }
 .sw-it input { width: 20px; height: 20px; margin: 1px 0 0; flex: none; accent-color: var(--accent); }
 .sw-b { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14px; }
 .sw-b button { margin: 0; }

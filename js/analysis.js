@@ -983,9 +983,9 @@ export function goalCard(ctx) {
     <div class="goal-days" id="goalDays"><span class="gd-lbl">Giorni in cui ti alleni${Array.isArray(g.days) && g.days.length ? '' : ' (dalle tue abitudini)'} · tocca: ${ico('casa')} rulli → ${ico('albero')} fuori → riposo</span>${['L', 'M', 'M', 'G', 'V', 'S', 'D'].map(gdBtn).join('')}</div>
     <div class="goal-hours"><label for="goalHours">Ore a settimana</label><b id="goalHoursLbl"></b>
       <input type="range" id="goalHours" min="0" max="20" step="0.5" value="${g.hours || 0}"><small id="goalHoursInfo"></small></div>
-    <label class="goal-str"${Y ? ' hidden' : ''}><input type="checkbox" id="goalMore"${plus0 ? ' checked' : ''}> Più ore negli ultimi 3 mesi</label>
+    <div class="goal-str"${Y ? ' hidden' : ''}><input type="checkbox" id="goalMore"${plus0 ? ' checked' : ''} aria-label="Più ore negli ultimi 3 mesi"><span>Più ore negli ultimi 3 mesi</span></div>
     <div class="goal-plus" id="goalPlus"${plus0 && !Y ? '' : ' hidden'}>${[1, 2, 3, 4, 5, 6].map(n => `<button type="button" class="gp${n === (plus0 || 2) ? ' on' : ''}" data-n="${n}">+${n} h</button>`).join('')}<small id="goalHoursEndInfo"></small></div>
-    <label class="goal-str"><input type="checkbox" id="goalStr"${g.strength !== false ? ' checked' : ''}> Corpo libero nei giorni di riposo</label>
+    <div class="goal-str"><input type="checkbox" id="goalStr"${g.strength !== false ? ' checked' : ''} aria-label="Corpo libero nei giorni di riposo"><span>Corpo libero nei giorni di riposo</span></div>
     <div class="goal-form">
       <label${Y ? ' hidden' : ''}>Evento <input id="goalName" placeholder="es. Granfondo" value="${(g.name || '').replace(/"/g, '&quot;')}"></label>
       <label${Y ? ' hidden' : ''}>Data <input type="date" id="goalDate" value="${g.date}"></label>

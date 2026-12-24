@@ -25,7 +25,7 @@ import { barretta } from './barretta.js';
 import { habits, renderHabits, buildPlan, tssRate, setRoad, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange, blockWindow } from './plan.js';
 import { ico } from './icons.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v405.01';
+const APP_VERSION = 'v405.02';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -962,7 +962,7 @@ function drawFriends() {
     }
     bindFrCharts($('friendsPage'));
     frStick();
-    if (frUi.goRides) { frUi.goRides = false; setTimeout(() => { const c = $('friendsPage').querySelector('[data-fk=rides]'); if (c) scrollTo({ top: c.getBoundingClientRect().top + scrollY - 70, behavior: 'smooth' }); }, 150); } // dopo l'ultimo ridisegno
+    if (frUi.goRides) { frUi.goRides = false; setTimeout(frGoRides, 150); } // dopo l'ultimo ridisegno
     // la prima volta la larghezza è stimata: se il grafico vero è diverso, si ridisegna una volta con quella giusta
     const box = $('friendsPage').querySelector('.fr-ch')?.clientWidth || 0;
     if (box && Math.abs(box - frChartBox) > 8) { frChartBox = box; drawFriends(); }
@@ -972,6 +972,17 @@ function drawFriends() {
 let frRsz = 0;
 addEventListener('resize', () => { clearTimeout(frRsz); frRsz = setTimeout(() => { if (document.querySelector('#tab-friends.active') && Math.abs(($('friendsPage').clientWidth || 0) - frChartPx) > 40) { frChartBox = 0; drawFriends(); } }, 250); });
 // La barra Confronta/Periodo resta ferma sotto l'intestazione: quando è attaccata prende l'ombra
+// Porta la scheda «Le uscite dei tuoi amici» subito sotto l'intestazione e la barra Confronta (che resta fissa in alto);
+// a fine scorrimento si ricontrolla e si corregge, perché la pagina può cambiare altezza mentre si scorre
+function frGoRides(fix = 2) {
+  const c = $('friendsPage').querySelector('[data-fk=rides]'); if (!c) return;
+  const top = () => { const h = document.querySelector('header')?.getBoundingClientRect().bottom || 0, bar = document.querySelector('#tab-friends.active .fr-bar');
+    return Math.max(h, bar ? bar.getBoundingClientRect().height + h : h) + 10; };
+  const d = c.getBoundingClientRect().top - top();
+  if (Math.abs(d) < 4) return;
+  scrollTo({ top: scrollY + d, behavior: fix === 2 ? 'smooth' : 'auto' });
+  if (fix) setTimeout(() => frGoRides(fix - 1), fix === 2 ? 700 : 200);
+}
 function frStick() {
   const bar = document.querySelector('#tab-friends.active .fr-bar');
   if (bar) bar.classList.toggle('stuck', scrollY > 0 && bar.getBoundingClientRect().top <= document.querySelector('header').getBoundingClientRect().height + 1);
@@ -3808,7 +3819,7 @@ function askSwap(mine, other, what, line, { sub = null, ok = 'Sostituisci' } = {
   return new Promise(resolve => {
     const ov = document.createElement('div');
     ov.className = 'news-ov';
-    const item = (d, on, i) => `<label class="sw-it"><input type="checkbox" data-i="${i}"${on ? ' checked' : ''}><span>${esc(line(d).replace(/^• /, ''))}</span></label>`;
+    const item = (d, on, i) => { const t = esc(line(d).replace(/^• /, '')); return `<div class="sw-it"><input type="checkbox" data-i="${i}"${on ? ' checked' : ''} aria-label="${t}"><span>${t}</span></div>`; }; // si sceglie solo dalla casella
     const all = [...mine, ...other];
     ov.innerHTML = `<div class="news sw" role="dialog" aria-modal="true" aria-labelledby="swT">
       <h3 id="swT">Allenamenti già su intervals</h3>
