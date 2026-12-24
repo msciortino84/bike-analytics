@@ -1633,7 +1633,12 @@ export function buildPlan({ habits: h, pmc = [], events = [], acts = [], goal = 
     Object.assign(lightDay, { kind, light: true, why: road ? 'leggero: soglia e VO2max sono sui rulli' : 'terzo specifico, breve: settimana di carico', q: { variant: 'steady', ...(road ? { sets: 2, work: kind === 'tempo' ? 20 : 15 } : progression(kind, 'steady', 0, P.type)) }, ...(road ? { roadQ: true } : {}) });
     chosen.add(kind);
   }
-  const rk = plan.filter(d => d.state === 'free' && d.recall && !best.includes(d)).map(d => d.kind); // tipi dei richiami già fissati
+  // tipi dei richiami già fissati (spostati, bloccati), già caricati su intervals o già fatti questa settimana:
+  // l'alternanza 83% / 88% continua da lì anche se elimini o sposti un richiamo
+  const recallOf = e => { const m = String(e?.description || '').match(/2x\s*\n\s*-\s*5m\s+(8\d)%/);
+    return m && (/richiamo leggero/i.test(e.name || '') || /-\s*3m\s+55%/.test(e.description)) ? (+m[1] <= 85 ? 'tempo' : 'sweetspot') : null; };
+  const rk = plan.filter(d => d.state === 'free' && d.recall && !best.includes(d)).map(d => d.kind)
+    .concat(plan.map(d => recallOf(d.state === 'done' ? d.doneEvent : d.state === 'fixed' ? d.event : null)).filter(Boolean));
   for (const d of best.filter(x => x !== lightDay).sort((a, b) => a.date - b.date)) {
     if (inDeload && dlEasy) { d.kind = 'endurance'; d.why = 'scarico tutto facile: fondo in Z2'; continue; } // scelta nella scheda Obiettivo
     if (inDeload) { // richiami alternati, contando anche quelli già fissati (spostati, bloccati) della settimana
