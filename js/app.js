@@ -17,7 +17,7 @@ import { cloudDevice, cloudCountMany, cloudReady, cloudOn, cloudUser, cloudHello
   friendsCached, cloudFriends, cloudFriendAdd, cloudFriendAddId, cloudPeople, cloudPeopleList, cloudFindable, cloudNick, cloudFriendAccept, cloudFriendRemove, frShare, setFrShare, cloudStats,
   pushSupported, pushOn, cloudPushOn, cloudPushOff, cloudPushTest, cloudPushCheck,
   cloudDevices, cloudDeviceRemove, cloudReport, cloudAllReports, cloudReportPriv, cloudReportImg, cloudReportMsg, safeData, cloudReportDone, cloudReportArch, cloudMyReports, cloudSeen, cloudSeenAdd, cloudAdminReports, cloudAdminReport, cloudAgentKey, cloudAgentKeySet } from './cloud.js';
-import { setFrChartW, friendsOffHtml, friendsCardHtml, friendsPageHtml, findResHtml, mondayIso, frCodeFormat, bindFrCharts, frOrder, frFolded } from './friends.js';
+import { setFrChartW, friendsOffHtml, friendsCardHtml, friendsPageHtml, rideKey, oldRideKey, rideList, findResHtml, mondayIso, frCodeFormat, bindFrCharts, frOrder, frFolded } from './friends.js';
 import { usersHtml, userHtml } from './cloudadmin.js';
 import { devicesHtml, accessHtml, sharePageHtml, bugHtml, reportsHtml, pushHtml, syncMeHtml, kloudIco } from './cloudme.js';
 import { initGuide, guideGo } from './guide.js';
@@ -25,7 +25,7 @@ import { barretta } from './barretta.js';
 import { habits, renderHabits, buildPlan, tssRate, setRoad, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange, blockWindow } from './plan.js';
 import { ico } from './icons.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v405.20';
+const APP_VERSION = 'v405.21';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -928,11 +928,16 @@ const frUi = { fresh: new Set(), openAt: 0, goRides: false, metric: 'h', sel: nu
 // Uscite nuove degli amici: si sommano nel numero su Amici finché non apri la pagina, che porta subito alle uscite.
 // La prima volta valgono tutte come già viste; si ricordano le uscite degli ultimi 15 giorni.
 const FR_SEEN = 'frRideSeen';
-const rideKeys = P => P.ok.flatMap(p => (p.s?.rides || []).map(r => `${p.id}|${r.d}|${r.s}`));
+const rideKeys = P => [...new Set(P.ok.flatMap(p => (p.s?.rides || []).map(r => rideKey(p, r))))];
 function frRideSeen(P) {
   let s; try { s = JSON.parse(localStorage.getItem(FR_SEEN)); } catch { s = null; }
   if (!Array.isArray(s)) { s = rideKeys(P); if (P.ok.length) try { localStorage.setItem(FR_SEEN, JSON.stringify(s)); } catch { /* ok */ } }
-  return new Set(s);
+  const set = new Set(s);
+  // già viste quando si riconoscevano dalla durata: valgono viste anche col nome
+  const n0 = set.size;
+  for (const p of P.ok) for (const r of p.s?.rides || []) if (set.has(oldRideKey(p, r))) set.add(rideKey(p, r));
+  if (set.size > n0) try { localStorage.setItem(FR_SEEN, JSON.stringify([...set])); } catch { /* ok */ } // si ricordano col nome, anche se poi cambia la durata
+  return set;
 }
 function markRidesSeen(P) {
   const d0 = dayKey(Date.now() - 15 * 864e5), keep = [...frRideSeen(P)].filter(k => k.split('|')[1] >= d0);
@@ -956,7 +961,7 @@ function drawFriends() {
   if (!on) { $('friendsPage').innerHTML = friendsOffHtml({ logged: cloudReady() && loggedIn() }); return; } // Amici resta nel menu: senza cloud invita a collegarlo
   const P = frPeople();
   const nIn = P.incoming.length, seen = frRideSeen(P);
-  let fresh = rideKeys(P).filter(k => !seen.has(k));
+  let fresh = rideList(P.ok).map(x => x.key).filter(k => !seen.has(k)); // solo quelle che poi vedi in elenco con «Nuova»
   if (fresh.length && document.querySelector('#tab-friends.active')) { // pagina aperta: le uscite nuove si segnano viste e si mostrano
     fresh.forEach(k => frUi.fresh.add(k)); markRidesSeen(P);
     if (Array.isArray(frUi.sel)) fresh.forEach(k => { const id = k.split('|')[0]; if (!frUi.sel.includes(id)) frUi.sel.push(id); }); // chi ha uscite nuove entra nel confronto

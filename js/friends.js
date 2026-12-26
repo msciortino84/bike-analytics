@@ -316,6 +316,16 @@ function findHtml(find) {
     <div id="frFindRes">${findResHtml(find)}</div>
     <button type="button" class="fr-wa" data-fr-invite>Non lo trovi? Invia con WhatsApp ${ico('telefono')}</button></div>`;
 }
+// Un'uscita di un amico si riconosce da amico, giorno e nome (non dalla durata, che cambia se la risincronizza);
+// senza nome condiviso, dalla durata. Stesso amico, stesso giorno, stesso nome: un doppione, conta una volta sola.
+export const rideKey = (p, r) => `${p.id}|${r.d}|${r.n ? String(r.n).toLowerCase().replace(/[|\s]+/g, ' ').trim().slice(0, 40) : r.s}`;
+export const oldRideKey = (p, r) => `${p.id}|${r.d}|${r.s}`; // come si riconoscevano prima: servono per non ricontare quelle già viste
+// le uscite in elenco: dalla più recente, senza doppioni, al massimo 15 più quelle nuove che resterebbero fuori
+export function rideList(people, fresh = new Set()) {
+  const seen = new Set(), all = people.flatMap(p => (p.s?.rides || []).map(r => ({ p, r, key: rideKey(p, r) })))
+    .sort((a, b) => b.r.d.localeCompare(a.r.d)).filter(x => !seen.has(x.key) && seen.add(x.key));
+  return all.filter((x, i) => i < 15 || fresh.has(x.key));
+}
 export function friendsPageHtml({ me, code, friends, incoming, outgoing, metric = 'h', sel = null, wkm = 'h', pwu = 'w', ykm = 'km', yr = new Date().getFullYear(), per = '42', ride = null, fresh = new Set(), share, err, push, find, findable }) {
   setCols(friends);
   const people = [me, ...friends];
@@ -371,10 +381,10 @@ export function friendsPageHtml({ me, code, friends, incoming, outgoing, metric 
       <button type="button" class="fr-ban" data-fr-del="${esc(f.id)}" data-fr-what="dagli amici" aria-label="Togli ${esc(f.name || f.id)} dagli amici" title="Togli dagli amici">${ico('divieto')}</button></div>`).join('')}</div>`;
   // ultime uscite di tutti (o di uno solo), dalla più recente: niente mappa né percorso
   const rpeople = chosen.filter(p => !p.me); // solo le uscite degli amici: le tue sono già in Attività
-  const rl = rpeople.flatMap(p => (p.s?.rides || []).map(r => ({ p, r }))).sort((a, b) => b.r.d.localeCompare(a.r.d)).slice(0, 15);
+  const rl = rideList(rpeople, fresh);
   const rlock = rpeople.filter(p => hid(p, 'rides'));
   const rides = `<div class="card"><div class="fr-head"><h3>${ico('bici')} Le uscite dei tuoi amici</h3></div><div class="fr-rides">
-    ${rl.length ? rl.map(({ p, r }) => { const key = `${p.id}|${r.d}|${r.s}`, more = hasMore(r), open = more && ride === key;
+    ${rl.length ? rl.map(({ p, r, key }) => { const more = hasMore(r), open = more && ride === key;
       return `<div class="fr-ride${more ? ' more' : ''}${open ? ' open' : ''}"${fresh.has(key) ? ` data-fr-key="${esc(key)}"` : ''}${more ? ` data-fr-ride="${esc(key)}" role="button" tabindex="0" aria-expanded="${open}"` : ''}>${av(p)}<div class="fr-nm"><div class="fr-rl">${fresh.has(key) ? '<span class="fr-new">Nuova</span>' : ''}<b>${esc(r.n || (r.o ? 'All\'aperto' : 'Rulli'))}${more ? '<i class="fr-chev"></i>' : ''}</b><em>${fmtH(r.s)}</em></div>
       <small>${p.me ? 'Tu' : esc(shortName(p))} · ${new Date(r.d + 'T12:00').toLocaleDateString('it-IT', { weekday: 'short', day: 'numeric', month: 'short' }).replace('.', '')} · ${ico(r.o ? 'albero' : 'casa')}</small>
       <div class="fr-chips">${[r.km ? `${String(r.km).replace('.', ',')} km` : '', r.o && r.up ? `${String(r.up).replace(/\B(?=(\d{3})+$)/g, '.')} m` : '', r.tss ? `TSS ${r.tss}` : '', r.np ? `NP ${r.np} W` : ''].filter(Boolean).map(c => `<span>${c}</span>`).join('')}</div>${open ? rideDet(p, r, me) : ''}</div></div>`; }).join('')
