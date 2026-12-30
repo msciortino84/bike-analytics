@@ -2,6 +2,7 @@
 import { startOfDay } from './metrics.js';
 import { fuelPlan, fuelHtml } from './fuel.js';
 import { ico } from './icons.js';
+import { exHowHtml } from './exhow.js';
 
 // ---------- Struttura del workout ----------
 // Ritorna un elenco piatto di blocchi { secs, from, to } con intensità in % FTP.
@@ -91,7 +92,7 @@ function textWorkout(text) {
   if (!L.some(isB)) return `<div class="ws-txt">${esc(text)}</div>`;
   const first = L.findIndex(isB), last = L.length - 1 - [...L].reverse().findIndex(isB);
   const li = x => { const t = x.replace(/^[•·*-]\s+/, ''), i = t.lastIndexOf(':');
-    return i > 0 ? `<li>${esc(t.slice(0, i))} <b>${esc(t.slice(i + 1).trim())}</b></li>` : `<li>${esc(t)}</li>`; };
+    return i > 0 ? `<li>${esc(t.slice(0, i))} <b>${esc(t.slice(i + 1).trim())}</b>${exHowHtml(t.slice(0, i), esc)}</li>` : `<li>${esc(t)}${exHowHtml(t, esc)}</li>`; };
   return `${L.slice(0, first).map(x => `<p class="ws-th">${esc(x)}</p>`).join('')}<ul class="pl-ex">${L.slice(first, last + 1).map(x => (isB(x) ? li(x) : `<li class="pl-rec">${esc(x)}</li>`)).join('')}${L.slice(last + 1).map(x => `<li class="pl-rec">${esc(x)}</li>`).join('')}</ul>`;
 }
 export function stepsBlock(ev, ftp) {
