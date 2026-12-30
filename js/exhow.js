@@ -1,5 +1,6 @@
 // Come si esegue ogni esercizio di forza proposto da KAIROS (circuiti A e B del Piano): 2–3 frasi pratiche.
 // Si riconosce dal nome, quindi vale anche per i workout già su intervals; i nomi scritti a mano senza spiegazione restano senza.
+import { exFig } from './exfig.js';
 const HOW = {
   'squat': 'Piedi larghi quanto le spalle, punte un po’ in fuori. Scendi come per sederti finché le cosce sono parallele al pavimento, poi risali spingendo coi talloni. Schiena dritta, ginocchia in linea con le punte.',
   'squat con pausa 2″ in basso': 'Come lo squat: scendi come per sederti, resta fermo 2″ in basso, poi risali. Talloni a terra, schiena dritta, ginocchia in linea con le punte dei piedi.',
@@ -49,9 +50,10 @@ const HOW = {
 };
 const norm = s => String(s || '').toLowerCase().replace(/\s*\([^)]*\)\s*/g, ' ').replace(/[″"]/g, '″').replace(/\s+/g, ' ').trim();
 export const exHow = name => HOW[norm(name)] || null;
+
 // Il pulsantino «i» accanto all'esercizio e la spiegazione (nascosta) sotto
 export const exHowHtml = (name, esc) => { const h = exHow(name);
-  return h ? `<button type="button" class="ex-hb" data-exhow aria-expanded="false" aria-label="Come si fa: ${esc(name)}">i</button><span class="ex-ht" hidden>${esc(h)}</span>` : ''; };
+  return h ? `<button type="button" class="ex-hb" data-exhow aria-expanded="false" aria-label="Come si fa: ${esc(name)}">i</button><span class="ex-ht" hidden>${exFig(norm(name))}${esc(h)}</span>` : ''; };
 // Un solo ascoltatore per tutta l'app: apre/chiude la spiegazione senza far scattare i tocchi della scheda sotto
 if (typeof document !== 'undefined') document.addEventListener('click', e => {
   const b = e.target.closest?.('[data-exhow]'); if (!b) return;

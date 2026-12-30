@@ -820,6 +820,11 @@ button.pl-k { border: 0; margin: 0 4px 0 0; padding: 1px 6px; font: 700 11px/1.4
 .ex-hb.on { background: var(--accent); color: #fff; }
 .ex-ht { display: block; margin: 2px 0 6px; font-size: 11.5px; line-height: 1.4; color: var(--muted); }
 .ex-ht[hidden] { display: none; }
+.ex-fig { display: block; max-width: 100%; height: auto; margin: 6px 0 2px; fill: none; stroke: var(--accent); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.ex-fig circle { fill: var(--accent); }
+.ex-fig .ex-a { opacity: .25; }
+.ex-fig .ex-fl, .ex-fig .ex-pr { stroke: var(--muted); stroke-width: 1.2; opacity: .7; }
+.ex-fig .ex-pr { stroke-width: 2; }
 .ws-th { margin: 2px 0; font-size: 12.5px; color: var(--muted); line-height: 1.45; } /* titolo e riscaldamento del workout a testo */
 .ws-txt { white-space: pre-line; font-size: 13px; line-height: 1.5; }
 .pl-day.past-day { opacity: .6; }
