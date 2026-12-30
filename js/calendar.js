@@ -84,9 +84,19 @@ const fmtStep = s => { const h = Math.floor(s / 3600), m = Math.floor(s % 3600 /
   return h ? `${h}h${m ? String(m).padStart(2, '0') + '′' : ''}` : m ? `${m}′${x ? String(x).padStart(2, '0') + '″' : ''}` : `${x}″`; };
 // Il workout come si mostra ovunque in KAIROS (calendario, Piano, Dashboard): elenco compatto dei passi; le righe di
 // testo libero restano come nota (non i titoli di sezione tipo "Warmup"); se non ci sono passi, il testo com'è.
+// Workout scritto a testo (palestra, corpo libero): come nel Piano. Le righe «• esercizio: serie» diventano un elenco
+// con le serie in evidenza; le righe prima sono il titolo, quelle dopo (recupero, allungamento) note in grigio.
+function textWorkout(text) {
+  const L = String(text).split('\n').map(x => x.trim()).filter(Boolean), isB = x => /^[•·*-]\s+/.test(x);
+  if (!L.some(isB)) return `<div class="ws-txt">${esc(text)}</div>`;
+  const first = L.findIndex(isB), last = L.length - 1 - [...L].reverse().findIndex(isB);
+  const li = x => { const t = x.replace(/^[•·*-]\s+/, ''), i = t.lastIndexOf(':');
+    return i > 0 ? `<li>${esc(t.slice(0, i))} <b>${esc(t.slice(i + 1).trim())}</b></li>` : `<li>${esc(t)}</li>`; };
+  return `${L.slice(0, first).map(x => `<p class="ws-th">${esc(x)}</p>`).join('')}<ul class="pl-ex">${L.slice(first, last + 1).map(x => (isB(x) ? li(x) : `<li class="pl-rec">${esc(x)}</li>`)).join('')}${L.slice(last + 1).map(x => `<li class="pl-rec">${esc(x)}</li>`).join('')}</ul>`;
+}
 export function stepsBlock(ev, ftp) {
   const groups = workoutGroups(ev);
-  if (!groups.length) return ev.description ? `<pre>${esc(ev.description)}</pre>` : '';
+  if (!groups.length) return ev.description ? textWorkout(ev.description) : '';
   const notes = (ev.description || '').split('\n').map(x => x.trim())
     .filter(x => x && !x.startsWith('-') && !/(?:^|\s)\d+\s*x\s*$/i.test(x) && !/^(warm ?up|main ?set|cool ?down|riscaldamento|parte centrale|defaticamento|recupero)$/i.test(x)).join(' · ');
   return stepsHtml(groups, ftp) + (notes ? `<p class="hint ws-note">${esc(notes)}</p>` : '');
