@@ -3,7 +3,7 @@ import { startOfDay } from './metrics.js';
 import { fuelPlan, fuelHtml } from './fuel.js';
 import { ico } from './icons.js';
 import { exHowHtml } from './exhow.js';
-import { timerBtn } from './extimer.js';
+import { timerBtn, timerSteps } from './extimer.js';
 
 // ---------- Struttura del workout ----------
 // Ritorna un elenco piatto di blocchi { secs, from, to } con intensità in % FTP.
@@ -654,7 +654,11 @@ export function renderCalendar(el, { month, acts, events, reverse = false, weeks
       html += `<div class="cal-day${out ? ' out' : ''}${d === today ? ' today' : ''}${d < today ? ' past' : ''}">
         <div class="cal-date"><span class="cal-dname">${DOW[i]}</span> ${date.getDate()}</div>`;
       // allenamento fatto: l'uscita registrata dello stesso giorno (in ordine di orario, una per allenamento, come nel dettaglio)
+      // abbinamento per tipo: il corpo libero previsto con la palestra fatta (es. «Allenamento del core» da Salute), il resto con le uscite in bici
+      const isStr = e => /WeightTraining/i.test(e.type || '') || !!timerSteps(e.description);
       const rides = dayActs.filter(a => !a.sport).sort((x, y) => x.date - y.date), wos = dayEvs.filter(e => e.category === 'WORKOUT');
+      const gyms = dayActs.filter(a => a.sport === 'gym').sort((x, y) => x.date - y.date), wosS = wos.filter(isStr), wosR = wos.filter(e => !isStr(e));
+      const doneOf = e => (isStr(e) ? gyms[wosS.indexOf(e)] : rides[wosR.indexOf(e)]) || null;
       for (const e of dayEvs) {
         const isRace = /RACE/.test(e.category || '');
         if (e.category === 'WORKOUT' || isRace) {
@@ -662,16 +666,17 @@ export function renderCalendar(el, { month, acts, events, reverse = false, weeks
           const secs = e.duration || blocksDuration(blocks);
           pTss += e.load || 0; pTime += secs || 0;
           if (d <= today) { pTssNow += e.load || 0; pTimeNow += secs || 0; }
-          const done = e.category === 'WORKOUT' ? rides[wos.indexOf(e)] : null;
-          html += `<div class="cal-ev ${isRace ? 'race' : 'plan'}${done ? ' done' : ''}" data-ev="${esc(e.id)}"${done ? ` data-act="${esc(done.id)}" title="Fatto"` : ''}>
-            ${done ? `<div class="cal-band">✓ ${fmtDur(done.movingTime)}${done.tss ? ` · ${Math.round(done.tss)} TSS` : ''}</div>` : ''}<div class="cal-ev-t">${isRace ? `${ico('bandiera')} ` : ''}${esc(clean(e.name))}</div>
+          const done = e.category === 'WORKOUT' ? doneOf(e) : null, gymDone = done?.sport === 'gym';
+          html += `<div class="cal-ev ${isRace ? 'race' : 'plan'}${done ? ' done' : ''}" data-ev="${esc(e.id)}"${done && !gymDone ? ` data-act="${esc(done.id)}"` : ''}${done ? ' title="Fatto"' : ''}>
+            ${gymDone ? `<div class="cal-band cal-band-g" data-gym="${esc(done.id)}" data-gs="gym" role="button" title="Apri l'attività fatta">✓ ${fmtDur(done.movingTime)}${done.tss ? ` · ${Math.round(done.tss)} TSS` : ''} · ${esc(clean(done.name))} ›</div>`
+              : done ? `<div class="cal-band">✓ ${fmtDur(done.movingTime)}${done.tss ? ` · ${Math.round(done.tss)} TSS` : ''}</div>` : ''}<div class="cal-ev-t">${isRace ? `${ico('bandiera')} ` : ''}${esc(clean(e.name))}</div>
             ${blocks.length ? workoutSvg(blocks) : done?.blk?.b ? workoutSvg(blkBlocks(done.blk)) : ''}
             <div class="cal-ev-s">${secs ? fmtDur(secs) : ''}${e.load ? ` · ${e.load} TSS` : ''}</div></div>`; // previsto; il fatto è nella fascia verde in alto
         } else if (e.category === 'NOTE') {
           html += `<div class="cal-ev note" data-ev="${esc(e.id)}">${ico('nota')} ${esc(clean(e.name))}</div>`;
         }
       }
-      const paired = new Set(wos.map((e, k) => rides[k]?.id).filter(Boolean)); // già mostrate sull'allenamento
+      const paired = new Set(wos.map(e => doneOf(e)?.id).filter(Boolean)); // già mostrate sull'allenamento
       for (const a of dayActs) {
         if (paired.has(a.id)) continue;
         if (a.sport) { // palestra, corsa, camminata: solo riepilogo
