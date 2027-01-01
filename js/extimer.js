@@ -2,7 +2,7 @@
 // riscaldamento → serie ed esercizi (a tempo col conto alla rovescia, a ripetizioni con «Fatto») → recuperi → allungamento.
 // Il tempo si conta sugli orari (non sui tic), così regge anche se l'iPhone rallenta la pagina o si esce un momento.
 import { exFig } from './exfig.js';
-import { exHow } from './exhow.js';
+import { exHow, howList } from './exhow.js';
 
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const norm = s => String(s || '').toLowerCase().replace(/\s*\([^)]*\)\s*/g, ' ').replace(/[″"]/g, '″').replace(/\s+/g, ' ').trim();
@@ -89,6 +89,9 @@ function loop() {
   const left = (T.end - now) / 1000, sec = Math.ceil(left);
   // cerchio e secondi: anche in pausa mostrano il tempo rimasto (prima si ridisegnava pieno)
   const r = T.el.querySelector('.tm-ring'); if (r) { r.querySelector('b').textContent = mmss(left); const c = r.querySelector('.tm-arc'), L = +c.dataset.l; c.style.strokeDashoffset = String(L * (1 - Math.max(0, left) / s.secs)); }
+  const q = T.el.querySelector('.tm-seq'); if (q) { const k = Math.min(q.children.length - 1, Math.floor((s.secs - Math.max(0, left)) / +q.dataset.per));
+    const per = +q.dataset.per;
+    [...q.children].forEach((li, j) => { li.classList.toggle('ok', j < k); li.classList.toggle('on', j === k); li.querySelector('i').textContent = mmss(j === k ? per * (k + 1) - (s.secs - Math.max(0, left)) : j < k ? 0 : per); }); }
   if (T.pauseAt) return;
   if (s.ex?.side && !T.mid && left <= s.secs / 2) { T.mid = true; beep(660, 0.25); const h = T.el.querySelector('.tm-side'); if (h) h.textContent = 'Cambia lato'; }
   if (sec <= 3 && sec >= 1 && T.beeped !== sec) { T.beeped = sec; beep(880, 0.1); }
@@ -96,6 +99,15 @@ function loop() {
 }
 const ring = (s, rest) => { const R = 88, L = 2 * Math.PI * R;
   return `<div class="tm-ring${rest ? ' rest' : ''}"><svg viewBox="0 0 200 200"><circle cx="100" cy="100" r="${R}" class="tm-trk"/><circle cx="100" cy="100" r="${R}" class="tm-arc" data-l="${L}" stroke-dasharray="${L}" stroke-dashoffset="0" transform="rotate(-90 100 100)"/></svg><div><b>${mmss(s.secs)}</b><small>di ${s.secs >= 60 ? Math.round(s.secs / 60) + '′' : s.secs + '″'}</small></div></div>`; };
+// riscaldamento/allungamento: il testo diventa una scaletta di movimenti, ognuno con la sua parte di tempo
+const seqOf = st => { const [body, hint = ''] = (st.text || '').split(':'), out = [];
+  for (const p of body.split(/[,;]/).map(x => x.trim()).filter(Boolean)) {
+    const m = p.match(/^(.+?) di (.+)$/);
+    if (m) m[2].split(/\s+e\s+/).forEach(x => out.push(`${m[1]} ${x}`)); else p.split(/\s+e\s+/).forEach(x => out.push(x)); }
+  const L = out.length ? out : st.kind === 'warm' ? ['Mobilità articolare', 'Attivazione leggera'] : [];
+  return { items: L.map(x => x.charAt(0).toUpperCase() + x.slice(1)), hint: hint.trim() }; };
+const seqHtml = st => { const q = seqOf(st); if (!q.items.length) return ''; const per = st.secs / q.items.length;
+  return `<ol class="tm-seq" data-per="${per}">${q.items.map((x, k) => `<li${k ? '' : ' class="on"'}><span>${esc(x)}</span><i>${mmss(per)}</i></li>`).join('')}</ol>${q.hint ? `<div class="tm-txt">${esc(q.hint.charAt(0).toUpperCase() + q.hint.slice(1))}</div>` : ''}`; };
 const nextTxt = i => { const n = T.steps[i]; if (!n) return 'fine!';
   return n.kind === 'work' ? `${esc(n.ex.name)} · serie ${n.set} di ${n.ex.sets}` : n.kind === 'rest' ? `${n.title.toLowerCase()} ${n.secs}″` : esc(n.title.toLowerCase()); };
 function draw() {
@@ -104,16 +116,16 @@ function draw() {
   if (s.kind === 'work') {
     const e = s.ex; stage = `Esercizio ${s.idx + 1} di ${s.n}`; name = esc(e.name);
     fig = exFig(norm(e.name)); const how = exHow(e.name);
-    set = `<div class="tm-set">Serie ${s.set} di ${e.sets}</div>`;
+    set = `<div class="tm-set"><span>Serie <b>${s.set}</b> di ${e.sets}</span><span class="tm-dots">${Array.from({ length: e.sets }, (_, k) => `<i class="${k < s.set - 1 ? 'ok' : k === s.set - 1 ? 'on' : ''}"></i>`).join('')}</span></div>`;
     if (e.secs) { mid = ring(s) + (e.side ? `<div class="tm-side">${esc(e.extra.replace(/^.*?(per (lato|gamba)).*$/i, '$1'))}: cambia a metà</div>` : '');
       btns = `<button data-tm="pause">${paused ? '▶ Riprendi' : '⏸ Pausa'}</button><button data-tm="skip">⏭ Salta</button>`; }
     else if (e.reps) { mid = `<div class="tm-reps"><b>${e.reps}</b><small>ripetizioni${e.extra ? ' ' + esc(e.extra) : ''}</small></div>`;
       btns = `<button data-tm="prev">‹ Indietro</button><button class="tm-go" data-tm="done">✓ Fatto</button>`; }
     else { mid = `<div class="tm-reps"><small>${esc(e.extra)}</small></div>`; btns = `<button data-tm="prev">‹ Indietro</button><button class="tm-go" data-tm="done">✓ Fatto</button>`; }
-    if (how) foot = `<details class="tm-how"><summary>Come si fa</summary>${esc(how)}</details>`;
+    if (how) foot = `<div class="tm-how"><b>Come si fa</b>${howList(how, esc)}</div>`;
   } else {
     const rest = s.kind === 'rest'; stage = rest ? s.title : s.kind === 'warm' ? 'Inizio' : 'Fine';
-    name = rest ? 'Respira, scuoti le gambe' : esc(s.title); mid = ring(s, true) + (s.text ? `<div class="tm-txt">${esc(s.text)}</div>` : '');
+    name = rest ? 'Respira, scuoti le gambe' : esc(s.title); mid = ring(s, true) + (rest ? (s.text ? `<div class="tm-txt">${esc(s.text)}</div>` : '') : seqHtml(s));
     const n = T.steps[T.i + 1]; if (rest && n?.kind === 'work') fig = `<div class="tm-nf">${exFig(norm(n.ex.name))}</div>`;
     btns = `${rest ? '<button data-tm="plus">+15″</button>' : `<button data-tm="pause">${paused ? '▶ Riprendi' : '⏸ Pausa'}</button>`}<button data-tm="skip">⏭ Salta</button>`;
   }

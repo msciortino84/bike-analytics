@@ -849,7 +849,10 @@ body.tm-open .tab-bar, body.tm-open .tab-fade { display: none; }
 .tm-name { font-size: 23px; font-weight: 700; text-align: center; margin: 4px 0 2px; line-height: 1.2; }
 .tm-fig .ex-fig { width: 190px; height: auto; margin: 6px auto 0; }
 .tm-nf { display: flex; justify-content: center; margin-top: auto; } .tm-nf .ex-fig { width: 150px; height: auto; margin: 0; }
-.tm-set { margin: 6px 0 4px; padding: 3px 12px; border-radius: 12px; background: color-mix(in srgb, var(--accent) 13%, transparent); color: var(--accent); font-size: 13px; font-weight: 600; }
+.tm-set { margin: 8px 0 6px; padding: 8px 16px; border-radius: 14px; background: color-mix(in srgb, var(--accent) 13%, transparent); color: var(--accent); font-size: 18px; font-weight: 700; display: flex; align-items: center; gap: 14px; white-space: nowrap; }
+.tm-set b { font-size: 24px; }
+.tm-dots { display: flex; gap: 6px; } .tm-dots i { width: 22px; height: 8px; border-radius: 4px; background: color-mix(in srgb, var(--accent) 25%, transparent); }
+.tm-dots i.ok { background: var(--accent); opacity: .55; } .tm-dots i.on { background: var(--accent); width: 34px; }
 .tm-ring { position: relative; width: min(210px, 56vw); aspect-ratio: 1; margin: 10px 0 4px; }
 .tm-ring svg { width: 100%; height: 100%; }
 .tm-ring .tm-trk { fill: none; stroke: var(--line); stroke-width: 10; }
@@ -861,14 +864,24 @@ body.tm-open .tab-bar, body.tm-open .tab-fade { display: none; }
 .tm-reps { display: grid; place-content: center; text-align: center; margin: 18px 0 4px; }
 .tm-reps b { font-size: 84px; line-height: 1; color: var(--accent); }
 .tm-reps small { font-size: 16px; color: var(--muted); }
+.tm-seq { list-style: none; margin: 14px auto 0; padding: 0; width: 100%; max-width: 340px; display: grid; gap: 6px; }
+.tm-seq li { display: flex; align-items: center; gap: 10px; padding: 9px 14px; border-radius: 12px; background: var(--card); border: 1px solid var(--line); font-size: 15px; color: var(--muted); white-space: nowrap; }
+.tm-seq li::before { content: ''; flex: none; width: 9px; height: 9px; border-radius: 50%; border: 2px solid var(--line); }
+.tm-seq li span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; text-align: left; }
+.tm-seq li i { font-style: normal; font-variant-numeric: tabular-nums; font-size: 13px; }
+.tm-seq li.on { color: var(--text); font-weight: 600; border-color: var(--good); box-shadow: 0 0 0 1px var(--good) inset; }
+.tm-seq li.on::before { background: var(--good); border-color: var(--good); }
+.tm-seq li.ok { opacity: .55; } .tm-seq li.ok::before { content: '✓'; border: 0; width: 9px; height: auto; font-size: 12px; line-height: 1; color: var(--good); }
 .tm-side, .tm-txt { font-size: 14px; color: var(--muted); text-align: center; margin-top: 4px; }
 .tm-side { font-weight: 600; color: var(--accent); }
 .tm-pz { margin-top: 6px; font-weight: 700; color: var(--ok); }
 .tm-next { font-size: 15px; color: var(--muted); margin: 10px 0; text-align: center; }
 .tm-next b { color: var(--text); font-weight: 600; }
-.tm-how { font-size: 12.5px; color: var(--muted); line-height: 1.45; margin: 0 0 10px; }
-.tm-how summary { cursor: pointer; color: var(--accent); font-weight: 600; text-align: center; list-style: none; }
-.tm-how summary::-webkit-details-marker { display: none; }
+.tm-how { font-size: 14px; color: var(--text); line-height: 1.4; margin: 0 auto 10px; padding: 10px 14px; width: 100%; max-width: 420px; box-sizing: border-box; background: var(--card); border: 1px solid var(--line); border-radius: 12px; text-align: left; }
+.tm-how > b { display: block; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--accent); margin-bottom: 4px; }
+.ex-hl { margin: 4px 0 0; padding: 0; list-style: none; display: grid; gap: 3px; }
+.ex-hl li { position: relative; padding-left: 14px; } .ex-hl li::before { content: ''; position: absolute; left: 2px; top: .55em; width: 5px; height: 5px; border-radius: 50%; background: var(--accent); }
+.tm-how .ex-hl li { color: var(--text); }
 .tm-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .tm-btns.one { grid-template-columns: 1fr; }
 .tm-btns button { height: 54px; border-radius: 27px; border: 1px solid var(--line); background: var(--card); color: var(--text); font: 600 17px/1 inherit; font-family: inherit; cursor: pointer; }
