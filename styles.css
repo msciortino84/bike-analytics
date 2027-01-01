@@ -838,7 +838,7 @@ body.tm-open .tab-bar, body.tm-open .tab-fade { display: none; }
 .tm-x { flex: none; width: 36px; height: 36px; border-radius: 50%; border: 1px solid var(--line); background: var(--card); color: var(--text); font-size: 15px; cursor: pointer; }
 .tm-prog { height: 5px; border-radius: 3px; background: var(--line); margin: 12px 0 16px; overflow: hidden; }
 .tm-prog i { display: block; height: 100%; background: var(--accent); border-radius: 3px; transition: width .3s; }
-.tm-body { flex: 1; display: flex; flex-direction: column; align-items: center; min-height: 0; }
+.tm-body { flex: 1 0 auto; display: flex; flex-direction: column; align-items: center; min-height: 0; }
 .tm-stage { font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--accent); }
 .tm-stage.rest { color: var(--good); }
 .tm-name { font-size: 23px; font-weight: 700; text-align: center; margin: 4px 0 2px; line-height: 1.2; }
@@ -869,6 +869,23 @@ body.tm-open .tab-bar, body.tm-open .tab-fade { display: none; }
 .tm-btns button { height: 54px; border-radius: 27px; border: 1px solid var(--line); background: var(--card); color: var(--text); font: 600 17px/1 inherit; font-family: inherit; cursor: pointer; }
 .tm-btns .tm-go { background: var(--accent); border-color: var(--accent); color: #fff; }
 .tm-end { justify-content: center; }
+/* telefono in orizzontale: a sinistra esercizio e contatore, a destra «Poi», come si fa e pulsanti (niente sovrapposizioni) */
+@media (orientation: landscape) and (max-height: 540px) {
+  .tm { display: grid; grid-template-columns: minmax(0, 430px) minmax(0, 360px); grid-auto-rows: min-content; column-gap: 28px; align-content: start; justify-content: center;
+    padding-top: calc(8px + env(safe-area-inset-top)); }
+  .tm > * { max-width: none; }
+  .tm-top, .tm-prog { grid-column: 1 / -1; }
+  .tm-prog { margin: 8px 0 10px; }
+  .tm-body { grid-column: 1; grid-row: 3 / span 5; }
+  .tm-nf, .tm-next, .tm-how, .tm-btns { grid-column: 2; }
+  .tm-nf { margin-top: 0; } .tm-next { margin-top: 0; }
+  .tm-btns { align-self: end; }
+  .tm-name { font-size: 20px; }
+  .tm-fig .ex-fig { width: 130px; margin-top: 2px; }
+  .tm-reps { margin-top: 8px; } .tm-reps b { font-size: 64px; }
+  .tm-ring { width: 170px; margin-top: 6px; } .tm-ring b { font-size: 44px; }
+  .tm-end { grid-column: 1 / -1; }
+}
 .tm-big { font-size: 56px; font-weight: 800; color: var(--good); margin: 8px 0; }
 .tm-sum { font-size: 18px; color: var(--muted); }
 .ws-th { margin: 2px 0; font-size: 12.5px; color: var(--muted); line-height: 1.45; } /* titolo e riscaldamento del workout a testo */
