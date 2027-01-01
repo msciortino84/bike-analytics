@@ -52,11 +52,14 @@ const norm = s => String(s || '').toLowerCase().replace(/\s*\([^)]*\)\s*/g, ' ')
 export const exHow = name => HOW[norm(name)] || null;
 
 // Il pulsantino «i» accanto all'esercizio e la spiegazione (nascosta) sotto
-export const exHowHtml = (name, esc) => { const h = exHow(name);
-  return h ? `<button type="button" class="ex-hb" data-exhow aria-expanded="false" aria-label="Come si fa: ${esc(name)}">i</button><span class="ex-ht" hidden>${exFig(norm(name))}${esc(h)}</span>` : ''; };
+// Una riga dell'elenco esercizi, sempre su una riga: nome (con … se non ci sta), serie e «i»; la spiegazione si apre sotto
+// e, se il nome era tagliato, lo riporta intero sopra la figura
+export const exLi = (name, reps, esc) => { const h = exHow(name);
+  return `<li class="ex-li"><span class="ex-row"><span class="ex-n">${esc(name)}</span>${reps ? ` <b>${esc(reps)}</b>` : ''}${h ? `<button type="button" class="ex-hb" data-exhow aria-expanded="false" aria-label="Come si fa: ${esc(name)}">i</button>` : ''}</span>${h ? `<span class="ex-ht" hidden><b class="ex-fn">${esc(name)}</b>${exFig(norm(name))}${esc(h)}</span>` : ''}</li>`; };
 // Un solo ascoltatore per tutta l'app: apre/chiude la spiegazione senza far scattare i tocchi della scheda sotto
 if (typeof document !== 'undefined') document.addEventListener('click', e => {
   const b = e.target.closest?.('[data-exhow]'); if (!b) return;
   e.stopPropagation(); e.preventDefault();
-  const t = b.nextElementSibling, open = t.hidden; t.hidden = !open; b.setAttribute('aria-expanded', String(open)); b.classList.toggle('on', open);
+  const li = b.closest('li'), t = li?.querySelector('.ex-ht'); if (!t) return;
+  const open = t.hidden; t.hidden = !open; b.setAttribute('aria-expanded', String(open)); b.classList.toggle('on', open); li.classList.toggle('ex-open', open); const n = li.querySelector('.ex-n'); li.classList.toggle('ex-trunc', !!n && n.scrollWidth > n.clientWidth + 1);
 }, true);

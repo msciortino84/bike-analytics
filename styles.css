@@ -816,6 +816,11 @@ button.pl-k { border: 0; margin: 0 4px 0 0; padding: 1px 6px; font: 700 11px/1.4
 .pl-ex { font-size: 12.5px; margin: 5px 0; padding-left: 18px; line-height: 1.55; }
 .pl-ex b { font-weight: 600; color: var(--accent, #2f6fde); margin-left: 4px; white-space: nowrap; } /* «2×10 per lato» tutto su una riga */
 .pl-ex .pl-rec { list-style: none; margin-left: -18px; color: var(--muted, #888); font-size: 12px; }
+.ex-row { display: flex; align-items: center; min-width: 0; white-space: nowrap; }
+.ex-row .ex-n { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.ex-row b { flex: none; }
+.ex-row .ex-hb { flex: none; align-self: center; }
+.ex-fn { display: none; } .ex-li.ex-trunc .ex-fn { display: block; color: var(--text); font-weight: 600; margin-bottom: 2px; } /* nome tagliato: intero nella spiegazione */
 .ex-hb { display: inline-grid; place-items: center; width: 18px; height: 18px; margin-left: 6px; padding: 0; vertical-align: 1px; border: 1px solid var(--accent); border-radius: 50%; background: transparent; color: var(--accent); font: italic 600 11px/1 Georgia, serif; cursor: pointer; }
 .ex-hb.on { background: var(--accent); color: #fff; }
 .ex-ht { display: block; margin: 2px 0 6px; font-size: 11.5px; line-height: 1.4; color: var(--muted); }

@@ -4,7 +4,7 @@ import { stats as wkStats, blocksIF } from './wkedit.js';
 import { todayTss } from './readiness.js';
 import { guidedEditor, draftGet, draftSet, draftDrop } from './wkguide.js';
 import { ico } from './icons.js';
-import { exHowHtml } from './exhow.js';
+import { exLi } from './exhow.js';
 import { timerBtn } from './extimer.js';
 const D = 864e5;
 const $ = id => document.getElementById(id);
@@ -2102,7 +2102,7 @@ export function renderPlan(el, plan, { svg = () => '', blocksOf = () => [], ftp 
       const tagEl = tkEd ? `<button class="pl-k pl-kb k-${d.tk}" data-dir="type" data-k="${key}" title="Cambia il tipo" aria-label="Tipo: ${esc(d.name)}, tocca per cambiarlo">${tagTxt}</button>`
         : `<span class="pl-k k-${d.written ? d.tk : d.kind}">${tagTxt}</span>`;
       body = `<div class="pl-n">${tagEl} ${esc(d.short)}${ed?.sent ? ' <span class="pl-sent">inviato</span>' : ''}</div>
-        ${d.kind === 'strength' ? `<ul class="pl-ex">${d.exercises.map(e => `<li>${esc(e.name)} <b>${esc(e.reps)}</b>${exHowHtml(e.name, esc)}</li>`).join('')}<li class="pl-rec">Recupero ${d.rec} tra le serie</li></ul>${timerBtn(d.description, esc)}` : svg(d.blocks)}<div class="pl-s">${fmtDur(d.secs)} · ${d.tss} TSS${roadTag(d)}${tag(d)}${ed?.ok ? ' · <b class="pl-tag ok">✓ ok</b>' : ''}${ed?.mod && !ed.sent ? ' · <em>modificato</em>' : ''}</div>${sel && d.why ? `<div class="pl-why">${esc(d.why)}</div>` : ''}${sel ? ioBtns(d) : ''}`;
+        ${d.kind === 'strength' ? `<ul class="pl-ex">${d.exercises.map(e => exLi(e.name, e.reps, esc)).join('')}<li class="pl-rec">Recupero ${d.rec} tra le serie</li></ul>${timerBtn(d.description, esc)}` : svg(d.blocks)}<div class="pl-s">${fmtDur(d.secs)} · ${d.tss} TSS${roadTag(d)}${tag(d)}${ed?.ok ? ' · <b class="pl-tag ok">✓ ok</b>' : ''}${ed?.mod && !ed.sent ? ' · <em>modificato</em>' : ''}</div>${sel && d.why ? `<div class="pl-why">${esc(d.why)}</div>` : ''}${sel ? ioBtns(d) : ''}`;
       if (onEdit && !ed?.sent && sel) {
         acts = `<button data-dir="less" data-k="${key}">↓ Riduci</button><button data-dir="more" data-k="${key}">↑ Aumenta</button>${d.kind !== 'strength' ? `<button data-dir="write" data-k="${key}">✎ Modifica</button>` : ''}<button data-skip="${key}">✕ Non posso</button>${ed?.mod ? `<button data-undo="${key}" title="Annulla la modifica" aria-label="Annulla la modifica">↺</button>` : ''}`;
         okBtn = `<button class="pl-okbtn${ed?.ok ? ' on' : ''}" data-ok="${key}" aria-pressed="${!!ed?.ok}" title="${ed?.ok ? 'Confermato: tocca per togliere' : 'Va bene così'}">${ed?.ok ? '✓ OK' : 'OK'}</button>`;

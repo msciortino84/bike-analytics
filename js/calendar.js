@@ -2,7 +2,7 @@
 import { startOfDay } from './metrics.js';
 import { fuelPlan, fuelHtml } from './fuel.js';
 import { ico } from './icons.js';
-import { exHowHtml } from './exhow.js';
+import { exLi } from './exhow.js';
 import { timerBtn, timerSteps } from './extimer.js';
 
 // ---------- Struttura del workout ----------
@@ -93,7 +93,7 @@ function textWorkout(text) {
   if (!L.some(isB)) return `<div class="ws-txt">${esc(text)}</div>`;
   const first = L.findIndex(isB), last = L.length - 1 - [...L].reverse().findIndex(isB);
   const li = x => { const t = x.replace(/^[•·*-]\s+/, ''), i = t.lastIndexOf(':');
-    return i > 0 ? `<li>${esc(t.slice(0, i))} <b>${esc(t.slice(i + 1).trim())}</b>${exHowHtml(t.slice(0, i), esc)}</li>` : `<li>${esc(t)}${exHowHtml(t, esc)}</li>`; };
+    return i > 0 ? exLi(t.slice(0, i).trim(), t.slice(i + 1).trim(), esc) : exLi(t, '', esc); };
   return `${L.slice(0, first).map(x => `<p class="ws-th">${esc(x)}</p>`).join('')}<ul class="pl-ex">${L.slice(first, last + 1).map(x => (isB(x) ? li(x) : `<li class="pl-rec">${esc(x)}</li>`)).join('')}${L.slice(last + 1).map(x => `<li class="pl-rec">${esc(x)}</li>`).join('')}</ul>${timerBtn(text, esc)}`;
 }
 export function stepsBlock(ev, ftp) {
