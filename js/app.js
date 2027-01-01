@@ -25,7 +25,7 @@ import { barretta } from './barretta.js';
 import { habits, renderHabits, buildPlan, tssRate, setRoad, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange, blockWindow } from './plan.js';
 import { ico } from './icons.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v406.03';
+const APP_VERSION = 'v406.04';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -234,7 +234,8 @@ const navIco = (t, k = 'tb') => ownIds(document.querySelector(`#mainNav [data-ta
 const vv = window.visualViewport;
 function glueBars() {
   if (!vv) return;
-  const zoom = Math.abs(vv.scale - 1) > 0.01, top = zoom ? 0 : vv.offsetTop, dy = zoom ? 0 : vv.offsetTop + vv.height - document.documentElement.clientHeight;
+  // solo lo spostamento della parte visibile (offsetTop): le altezze su iPhone non coincidono mai del tutto e spingerebbero giù la barra
+  const zoom = Math.abs(vv.scale - 1) > 0.01, top = zoom || vv.offsetTop < 2 ? 0 : vv.offsetTop, dy = top;
   const set = (el, y) => { if (el) el.style.transform = Math.abs(y) > 1 ? `translate3d(0, ${Math.round(y)}px, 0)` : ''; };
   document.querySelectorAll('.tab-bar, .tab-fade').forEach(el => set(el, dy));
   set(document.querySelector('header'), top);
