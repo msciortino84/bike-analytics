@@ -174,12 +174,15 @@ export function computeReadiness({ pmc, wellness, activities, day, feel, goal })
   // ---------- 😴 Sonno: stanotte e media delle ultime 3 notti ----------
   const sl = h => clamp((h - 4) / (7.5 - 4) * 100);
   const sleeps = well.filter(w => w.date > t - 3 * D && w.sleepSecs > 0);
+  // punteggio del sonno (es. Sleep Score di Salute su iPhone, arriva su intervals come «sleepScore», 0–100): se c'è vale metà
+  const sc = todayW?.sleepScore > 0 ? Math.min(100, todayW.sleepScore) : null;
   if (todayW?.sleepSecs) {
-    const h = todayW.sleepSecs / 3600, h3 = avg(sleeps.map(w => w.sleepSecs / 3600)) || h;
-    res.sleep = 0.6 * sl(h) + 0.4 * sl(h3);
-    notes.sleep = `Stanotte ${h.toFixed(1)} h · media 3 notti ${h3.toFixed(1)} h`;
+    const h = todayW.sleepSecs / 3600, h3 = avg(sleeps.map(w => w.sleepSecs / 3600)) || h, hrs = 0.6 * sl(h) + 0.4 * sl(h3);
+    res.sleep = sc != null ? 0.5 * hrs + 0.5 * sc : hrs;
+    notes.sleep = `Stanotte ${h.toFixed(1)} h · media 3 notti ${h3.toFixed(1)} h${sc != null ? ` · punteggio ${Math.round(sc)}` : ''}`;
     if (h < 5) caps.push({ cap: 50, why: `solo ${h.toFixed(1)} h di sonno` });
-  } else { res.sleep = null; notes.sleep = 'Nessun dato di sonno per stanotte'; }
+  } else if (sc != null) { res.sleep = sc; notes.sleep = `Punteggio del sonno ${Math.round(sc)}`; }
+  else { res.sleep = null; notes.sleep = 'Nessun dato di sonno per stanotte'; }
 
   // ---------- 📊 Equilibrio del carico ----------
   const loads = n => pmc.slice(Math.max(0, idx - n + 1), idx + 1).map(d => d.load || 0);
