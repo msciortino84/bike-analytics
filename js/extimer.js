@@ -12,8 +12,9 @@ const secOf = (n, u) => (u === '′' || u === "'" ? n * 60 : n);
 // Dalla descrizione ai passi. null se non ci sono esercizi riconoscibili.
 export function timerSteps(text) {
   const L = String(text || '').split('\n').map(x => x.trim()).filter(Boolean);
-  const bul = L.filter(x => /^[•·*-]\s+/.test(x));
-  if (!bul.length) return null;
+  // righe degli esercizi: «• nome: 3×10» (non i passi da bici «- 10m 70%»)
+  const bul = L.filter(x => /^[•·*-]\s+/.test(x) && !/\d\s*%|\brpm\b/i.test(x));
+  if (!bul.length || !bul.some(x => /\d\s*[×x]\s*\d/i.test(x))) return null;
   const all = L.join('\n');
   const rm = all.match(/Recupero\s+(\d+)\s*([″′"'])/i), rest = rm ? secOf(+rm[1], rm[2]) : 45;
   const cm = all.match(/(\d+)\s*[″"]\s+per cambiare/i), change = cm ? +cm[1] : 30;

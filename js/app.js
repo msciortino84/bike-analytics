@@ -8,6 +8,7 @@ import { showNews, watchUpdates } from './news.js';
 import { wellnessStatus, suggestWorkout } from './advice.js';
 import { structuredAdvice } from './coach.js';
 import { computeReadiness, readinessHistory, PILLARS, FEEL, feelIco, todayTss, markRhr, LEVELS } from './readiness.js';
+import { timerSteps } from './extimer.js';
 import { renderCalendar, renderEventDetail, detailCols, linkSteps, barCursor, setCursorFtp, mondayOf, addWeeks, workoutSvg, workoutBlocks, stepsBlock, movingWatts, movingClock, rideBlocks, rideSvg, blkSimplify, blkSeries, BLK_V } from './calendar.js';
 import { fuelPlan, fuelHtml, setStartHabits } from './fuel.js';
 import { renderAnalysis, goalCard, powerCurveCard, fitCP } from './analysis.js';
@@ -25,7 +26,7 @@ import { barretta } from './barretta.js';
 import { habits, renderHabits, buildPlan, tssRate, setRoad, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange, blockWindow } from './plan.js';
 import { ico } from './icons.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v407.03';
+const APP_VERSION = 'v407.04';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -3763,6 +3764,8 @@ function drawCalendar(acts, events) {
     if (ev && loggedIn()) menu.querySelector('.pl-det').after(trash());
     wkButtons(menu, ev, () => openIn('wk'));
     b.appendChild(menu);
+    // corpo libero: esercizi e «▶ Inizia la sessione» subito aperti, senza toccare Dettagli
+    if (timerSteps(ev?.description)) menu.querySelector('.pl-det')?.click();
   });
   // tocco sul giorno (la data): si chiude l'allenamento aperto e il calendario torna compatto
   $('calView').querySelectorAll('.cal-date').forEach(d => d.onclick = () => { if ($('calView').querySelector('.cal-ev.sel, .cal-act.sel')) closeSel(); });
