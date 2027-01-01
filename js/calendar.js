@@ -720,5 +720,9 @@ export function renderEventDetail(el, e, athlete = {}, { onDelete = null, action
   linkSteps(el);
   const del = el.querySelector('[data-delev]');
   if (del) del.onclick = async () => { del.disabled = true; if (!(await onDelete(e))) del.disabled = false; };
-  el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  // come «scrollIntoView» ma tenendo conto di intestazione e barra in basso (e senza spostare la parte visibile su iPhone)
+  requestAnimationFrame(() => { const r = el.getBoundingClientRect(), top = (document.querySelector('header')?.getBoundingClientRect().bottom || 0) + 8,
+    bot = innerHeight - ((document.querySelector('.tab-bar')?.offsetHeight || 0) + 24);
+    const d = r.bottom > bot ? Math.min(r.bottom - bot, r.top - top) : r.top < top ? r.top - top : 0;
+    if (Math.abs(d) > 2) window.scrollBy({ top: d, behavior: 'smooth' }); });
 }

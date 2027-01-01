@@ -25,7 +25,7 @@ import { barretta } from './barretta.js';
 import { habits, renderHabits, buildPlan, tssRate, setRoad, renderPlan, dayKey, KIND_NAME, dayTssCap, guessKind, deloadSignals, setDeloads, setNoDeloads, autoCycle, setAutoCycle, autoCycleInfo, noteCycleChange, blockWindow } from './plan.js';
 import { ico } from './icons.js';
 // Versione dell'app (uguale a VERSION in sw.js): scritta piccolissima in fondo alla pagina, per vedere se l'aggiornamento è arrivato
-const APP_VERSION = 'v406.02';
+const APP_VERSION = 'v406.03';
 document.getElementById('appVer').textContent = APP_VERSION;
 let calOthers = []; // altri sport per il calendario
 let planWeek = 0; // piano: 0 = settimana in corso, ±n = settimane avanti/indietro
@@ -228,10 +228,19 @@ const navIco = (t, k = 'tb') => ownIds(document.querySelector(`#mainNav [data-ta
   $('tabBar').innerHTML = BAR_TABS.map(t => btn(t, navIco(t), lab[t])).join('') + btn('more', dots, 'Altro');
   $('tabBar').querySelector('[data-tab=dash]').classList.add('on'); // all'avvio si apre la Dashboard
 }
-// iPhone: quando la pagina cambia altezza (si apre o chiude un dettaglio, una «i») Safari a volte lascia la barra
-// in basso a metà schermo; ridisegnarla subito dopo la rimette al suo posto
-if (window.ResizeObserver) { let raf = 0; new ResizeObserver(() => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => {
-  for (const el of document.querySelectorAll('.tab-bar, .tab-fade')) { el.style.display = 'none'; void el.offsetHeight; el.style.display = ''; } }); }).observe(document.body); }
+// iPhone: a volte Safari sposta la parte visibile della pagina rispetto a quella «di riferimento» (dopo uno scorrimento
+// automatico o un cambio di altezza) e barra in basso e intestazione restano a metà schermo o spariscono in alto.
+// Qui le si riaggancia alla parte visibile: se le due coincidono (quasi sempre, e sempre sul PC) non cambia niente.
+const vv = window.visualViewport;
+function glueBars() {
+  if (!vv) return;
+  const zoom = Math.abs(vv.scale - 1) > 0.01, top = zoom ? 0 : vv.offsetTop, dy = zoom ? 0 : vv.offsetTop + vv.height - document.documentElement.clientHeight;
+  const set = (el, y) => { if (el) el.style.transform = Math.abs(y) > 1 ? `translate3d(0, ${Math.round(y)}px, 0)` : ''; };
+  document.querySelectorAll('.tab-bar, .tab-fade').forEach(el => set(el, dy));
+  set(document.querySelector('header'), top);
+}
+if (vv) { vv.addEventListener('resize', glueBars); vv.addEventListener('scroll', glueBars); addEventListener('scroll', glueBars, { passive: true }); }
+if (window.ResizeObserver) { let raf = 0; new ResizeObserver(() => { cancelAnimationFrame(raf); raf = requestAnimationFrame(glueBars); }).observe(document.body); }
 const tbBadge = (t, n) => { const b = $('tabBar').querySelector(`:scope > [data-tab=${t}] .tb-bdg`); if (b) { b.hidden = !n; b.textContent = n || ''; } }; // :scope: anche <body> ha data-tab
 // Pagina «Altro»: le voci del menu che non sono nella barra, con la stessa visibilità (Kloud, amministratore) e gli stessi numeri
 function drawMore() {
