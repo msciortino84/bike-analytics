@@ -52,7 +52,7 @@ const wake = async () => { try { lock = await navigator.wakeLock?.request('scree
 let T = null;
 export function openTimer(text, title = 'Corpo libero') {
   const steps = timerSteps(text); if (!steps?.length) return;
-  try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch { /* */ }   // iPhone: suona anche col silenzioso
+  try { if (navigator.audioSession) navigator.audioSession.type = 'ambient'; } catch { /* */ }   // iPhone: i bip si mescolano alla musica, senza fermarla
   try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); ac.resume?.(); } catch { ac = null; }
   wake();
   const el = document.createElement('div'); el.className = 'tm'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Timer ' + title);
