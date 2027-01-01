@@ -85,12 +85,14 @@ function loop() {
   const now = T.pauseAt || Date.now();
   // tempo trascorso
   const el = T.el.querySelector('.tm-el'); if (el) el.textContent = `${Math.floor((now - T.t0 - T.paused) / 60000)}′ / ~${Math.round(T.total / 60)}′`;
-  if (!s.secs || T.pauseAt) return;
-  const left = (T.end - Date.now()) / 1000, sec = Math.ceil(left);
+  if (!s.secs) return;
+  const left = (T.end - now) / 1000, sec = Math.ceil(left);
+  // cerchio e secondi: anche in pausa mostrano il tempo rimasto (prima si ridisegnava pieno)
+  const r = T.el.querySelector('.tm-ring'); if (r) { r.querySelector('b').textContent = mmss(left); const c = r.querySelector('.tm-arc'), L = +c.dataset.l; c.style.strokeDashoffset = String(L * (1 - Math.max(0, left) / s.secs)); }
+  if (T.pauseAt) return;
   if (s.ex?.side && !T.mid && left <= s.secs / 2) { T.mid = true; beep(660, 0.25); const h = T.el.querySelector('.tm-side'); if (h) h.textContent = 'Cambia lato'; }
   if (sec <= 3 && sec >= 1 && T.beeped !== sec) { T.beeped = sec; beep(880, 0.1); }
   if (left <= 0) { beep(1320, 0.45, 0.3); return start(T.i + 1); }
-  const r = T.el.querySelector('.tm-ring'); if (r) { r.querySelector('b').textContent = mmss(left); const c = r.querySelector('.tm-arc'), L = +c.dataset.l; c.style.strokeDashoffset = String(L * (1 - Math.max(0, left) / s.secs)); }
 }
 const ring = (s, rest) => { const R = 88, L = 2 * Math.PI * R;
   return `<div class="tm-ring${rest ? ' rest' : ''}"><svg viewBox="0 0 200 200"><circle cx="100" cy="100" r="${R}" class="tm-trk"/><circle cx="100" cy="100" r="${R}" class="tm-arc" data-l="${L}" stroke-dasharray="${L}" stroke-dashoffset="0" transform="rotate(-90 100 100)"/></svg><div><b>${mmss(s.secs)}</b><small>di ${s.secs >= 60 ? Math.round(s.secs / 60) + '′' : s.secs + '″'}</small></div></div>`; };
